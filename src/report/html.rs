@@ -300,14 +300,14 @@ pub fn render(ws: &Workspace) -> Result<String> {
     let mut actions: Vec<String> = Vec::new();
     if t1 > 0 {
         actions.push(format!(
-            "<strong>Migrate {} now.</strong> {} high quantum exposure with a practical migration path and should be completed before the 2028 milestone.",
+            "<strong>Migrate {} now.</strong> {} high exposure with a practical migration path and should be completed before the 2028 milestone.",
             plural(t1, "Tier 1 asset", "Tier 1 assets"),
             if t1 == 1 { "It combines" } else { "They combine" }
         ));
     }
     if broken > 0 {
         actions.push(format!(
-            "<strong>Replace {} using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, whatever their quantum triage tier, and are marked <em>Broken today</em> below.",
+            "<strong>Replace {} using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, so they are triaged as Tier 1 (Tier 2 where migration is hard) and marked <em>Broken today</em> below.",
             plural(broken, "asset", "assets")
         ));
     }
@@ -658,7 +658,7 @@ pub fn render(ws: &Workspace) -> Result<String> {
     h.push_str("<dt>Data sensitivity and system criticality</dt><dd>Taken from the protective marking and criticality of the linked business system; SOCI-regulated systems score as mission critical.</dd>\n");
     h.push_str("<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>\n");
     h.push_str("</dl>\n");
-    h.push_str("<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7 with a practical migration path, migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Assets using classically broken algorithms are marked <em>Broken today</em> and should be replaced now, whatever their tier.</p>\n");
+    h.push_str("<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>\n");
     h.push_str("<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>\n");
     h.push_str("<p>Refer to the ASD Information Security Manual for control mappings. Boab does not map findings to specific ISM control IDs in this version.</p>\n");
     h.push_str("</section>\n</main>\n");
@@ -733,11 +733,7 @@ fn asset_table<'a>(
             p.replace('.', "").parse::<u32>().unwrap_or(0),
             p,
             tier_badge(score.triage_tier),
-            if broken {
-                "Replace now: already weak against conventional (non-quantum) attacks".to_string()
-            } else {
-                esc(&score.recommended_action)
-            }
+            esc(&score.recommended_action)
         ));
     }
     if n == 0 {

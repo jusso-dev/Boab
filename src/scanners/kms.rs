@@ -359,20 +359,25 @@ fn parse_azure(v: &Value) -> Vec<KmsKey> {
         })
         .filter(|s| !s.is_empty());
     // Public modulus / coordinate length gives the size. The values are not kept.
-    let b64len = |k: &str| {
+    // `az keyvault key show` emits standard base64 (`+`, `/`), whereas REST JWKs
+    // use base64url (`-`, `_`); accept both.
+    let b64_modulus_bits = |k: &str| {
         s(jwk, k).and_then(|x| {
-            base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(x.trim_end_matches('='))
-                .ok()
-                .map(|b| b.len())
+            let trimmed_b64 = x.trim_end_matches('=');
+            let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(trimmed_b64)
+                .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(trimmed_b64))
+                .ok()?;
+            let first = bytes.iter().position(|b| *b != 0)?;
+            let trimmed = &bytes[first..];
+            Some((trimmed.len() as u64 - 1) * 8 + (8 - trimmed[0].leading_zeros() as u64))
         })
     };
     let curve = s(jwk, "crv");
     let size = match kty.as_deref() {
-        Some(t) if t.starts_with("RSA") => b64len("n").map(|n| {
-            let n = n as u64 * 8;
-            // Round to the usual sizes in case of a leading zero byte.
-            [2048, 3072, 4096]
+        Some(t) if t.starts_with("RSA") => b64_modulus_bits("n").map(|n| {
+            // Round to the usual sizes when the high bits are zero.
+            [1024, 2048, 3072, 4096, 8192]
                 .into_iter()
                 .find(|b| n <= *b && n + 8 >= *b)
                 .unwrap_or(n)
@@ -405,8 +410,8 @@ fn parse_azure(v: &Value) -> Vec<KmsKey> {
             .map(|m| if m { "AZURE" } else { "CUSTOMER" }.to_string()),
         key_size_bits: size,
         curve,
-        created: s(&attrs, "created"),
-        expires: s(&attrs, "expires"),
+        created: aws_time(attrs.get("created")),
+        expires: aws_time(attrs.get("expires")),
         version,
         sources: vec![source.into()],
         ..Default::default()
@@ -559,7 +564,7 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
     let digits = |s: &str| -> Option<u64> {
         s.split(|c: char| !c.is_ascii_digit())
             .filter_map(|d| d.parse::<u64>().ok())
-            .find(|n| matches!(n, 1024 | 2048 | 3072 | 4096))
+            .find(|n| matches!(n, 1024 | 2048 | 3072 | 4096 | 8192))
     };
     let ec = |bits: Option<u64>, label: &str| {
         let base = if agree { "ECDH" } else { "ECDSA" };
@@ -618,12 +623,12 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
         return a(&name, SymmetricOk, "block_cipher", key.key_size_bits, true);
     }
     if up.starts_with("HMAC") {
-        // AWS and GCP both spell these `HMAC_SHA256`; the digest size is the trailing number.
-        let bits = up
-            .rsplit('_')
-            .next()
-            .map(|b| b.trim_start_matches("SHA"))
-            .and_then(|b| b.parse::<u64>().ok());
+        // AWS and GCP both spell these `HMAC_SHA256` (and GCP also has `HMAC_SHA1`).
+        let tail = up.rsplit('_').next().unwrap_or("");
+        if tail == "SHA1" {
+            return a("HMAC-SHA1", Vulnerable, "mac", Some(160), true);
+        }
+        let bits = tail.strip_prefix("SHA").unwrap_or(tail).parse::<u64>().ok();
         let name = match bits {
             Some(b) => format!("HMAC-SHA{}", b),
             None => "HMAC".to_string(),
@@ -754,7 +759,15 @@ mod tests {
         let c = classify(&key("RSA_DECRYPT_OAEP_4096_SHA256", "ASYMMETRIC_DECRYPT"));
         assert_eq!((c.bits, c.primitive), (Some(4096), "pke"));
         let c = classify(&key("HMAC_SHA256", "MAC"));
-        assert_eq!(c.name, "HMAC-SHA256");
+        assert_eq!(
+            (c.name.as_str(), c.bits, c.status),
+            ("HMAC-SHA256", Some(256), PqcStatus::SymmetricOk)
+        );
+        let c = classify(&key("HMAC_SHA1", "MAC"));
+        assert_eq!(
+            (c.name.as_str(), c.bits, c.status),
+            ("HMAC-SHA1", Some(160), PqcStatus::Vulnerable)
+        );
         let c = classify(&key("KEM_XWING", "KEY_ENCAPSULATION"));
         assert_eq!(c.status, PqcStatus::Hybrid);
         let c = classify(&key("ECC_NIST_EDWARDS25519", "SIGN_VERIFY"));
@@ -842,6 +855,29 @@ mod tests {
         let keys = parse_listing(raw, None).unwrap();
         assert_eq!(keys.len(), 2);
         assert_eq!(keys[0].scope, "aws:111122223333:ap-southeast-2");
+    }
+
+    #[test]
+    fn azure_rsa_modulus_handles_leading_zero_and_1024() {
+        let mut n2048 = vec![0u8; 257];
+        n2048[1] = 0x80;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&n2048);
+        let raw = format!(
+            r#"{{"key":{{"kid":"https://v.vault.azure.net/keys/k2048/v1","kty":"RSA","n":"{}"}}}}"#,
+            b64
+        );
+        let keys = parse_listing(&raw, None).unwrap();
+        assert_eq!(keys[0].key_size_bits, Some(2048));
+
+        let mut n1024 = vec![0u8; 129];
+        n1024[1] = 0x80;
+        let b64_1024 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&n1024);
+        let raw_1024 = format!(
+            r#"{{"key":{{"kid":"https://v.vault.azure.net/keys/k1024/v1","kty":"RSA","n":"{}"}}}}"#,
+            b64_1024
+        );
+        let keys_1024 = parse_listing(&raw_1024, None).unwrap();
+        assert_eq!(keys_1024[0].key_size_bits, Some(1024));
     }
 
     #[test]

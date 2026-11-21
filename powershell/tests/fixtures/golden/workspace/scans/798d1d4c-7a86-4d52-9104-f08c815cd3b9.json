@@ -24,7 +24,7 @@
     {
       "id": "4c72d241-2d72-4623-a323-87d5ce034a1a",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "7bfce873-1955-4282-93e3-4b3dbf3da080",
+      "crypto_asset_id": "23def34d-75db-42c7-b6e6-e7b2e6f35f4f",
       "source_type": "file",
       "source_location": "go/example.go:10",
       "evidence": {
@@ -47,7 +47,7 @@
     {
       "id": "92b53a4d-78aa-4b64-b153-788e727086d7",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "344e5fbf-1171-43de-88fc-5ccfccf0d80c",
+      "crypto_asset_id": "a8e9d125-c4cc-4d27-b787-b2d42cd0e06b",
       "source_type": "file",
       "source_location": "go/example.go:11",
       "evidence": {
@@ -70,7 +70,7 @@
     {
       "id": "52002d16-8865-489d-bf24-f8cc8e12cc76",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "d35a8eab-eee5-4542-9cef-f3256ca0a6b1",
+      "crypto_asset_id": "c23df238-2660-41e6-86a1-f045e5997105",
       "source_type": "file",
       "source_location": "go/example.go:11",
       "evidence": {
@@ -93,7 +93,7 @@
     {
       "id": "98db162a-589a-4d7e-a977-0e54ea475207",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "3facf76b-bfd7-4447-a747-da049f6a0a56",
+      "crypto_asset_id": "d9048cd7-60a0-4d0f-b236-a4fb9b973d60",
       "source_type": "file",
       "source_location": "go/example.go:9",
       "evidence": {
@@ -116,7 +116,7 @@
     {
       "id": "333ca537-8919-4cbc-80ab-9e2d6bd07cf9",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "ba69441d-ec19-4985-98db-161d9b26cfe3",
+      "crypto_asset_id": "72104a84-a156-4723-8113-8dec0ef39d02",
       "source_type": "file",
       "source_location": "go/example.go:6",
       "evidence": {
@@ -139,7 +139,7 @@
     {
       "id": "9b330d71-5602-4f42-ac66-0aaad5524bb5",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "ba69441d-ec19-4985-98db-161d9b26cfe3",
+      "crypto_asset_id": "72104a84-a156-4723-8113-8dec0ef39d02",
       "source_type": "file",
       "source_location": "go/example.go:9",
       "evidence": {
@@ -162,7 +162,7 @@
     {
       "id": "c50b4ebd-93f0-482d-bc9e-fd63f6ec3349",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "bf9f9819-bcca-4ff4-9e11-b9a7d5c89c19",
+      "crypto_asset_id": "16ccd0ed-234b-4292-a985-fe88b08a3e15",
       "source_type": "file",
       "source_location": "go/example.go:5",
       "evidence": {
@@ -184,7 +184,7 @@
     {
       "id": "941a4562-fe71-4a9f-b9db-a6e6b51617f7",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "3f17fb7a-d5c3-41af-845c-cccf035ed0b0",
+      "crypto_asset_id": "758b8d3a-d839-41dc-951d-8aba375f9ad7",
       "source_type": "file",
       "source_location": "go/example.go:10",
       "evidence": {
@@ -206,7 +206,7 @@
     {
       "id": "03ed3729-64b3-4f3a-bab1-1c7f0e7c9645",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "506e9c4e-ecd1-4eb7-82b9-930b64908594",
+      "crypto_asset_id": "720f6ea5-02e0-404d-bfe3-e92b66a6c32c",
       "source_type": "file",
       "source_location": "go/example.go:12",
       "evidence": {
@@ -228,7 +228,7 @@
     {
       "id": "c18a468c-23f9-4fa2-bcb2-eea677bb6576",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "71b6741a-d272-401b-a0c0-809aa8e7dbea",
+      "crypto_asset_id": "5fdce81a-350f-4514-9354-b9ec88fc6835",
       "source_type": "file",
       "source_location": "go/example.go:4",
       "evidence": {
@@ -246,7 +246,7 @@
     {
       "id": "66cf2749-5ce3-4454-9bc7-a18b5f4ae50a",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "71b6741a-d272-401b-a0c0-809aa8e7dbea",
+      "crypto_asset_id": "5fdce81a-350f-4514-9354-b9ec88fc6835",
       "source_type": "file",
       "source_location": "go/example.go:5",
       "evidence": {
@@ -264,7 +264,7 @@
     {
       "id": "5dba8ee8-0880-47b6-95b3-23cc75005925",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "de899126-c034-4371-913b-e99a0f25811d",
+      "crypto_asset_id": "714b6947-3e4e-46c0-ae46-1a4ad696e09f",
       "source_type": "file",
       "source_location": "go/example.go:6",
       "evidence": {
@@ -282,7 +282,7 @@
     {
       "id": "12f27b26-c17b-483a-bac3-feb7ab20a6e3",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "3696e9a4-8011-48fa-baf6-b75b4961908d",
+      "crypto_asset_id": "d8d47ae0-9147-48bb-9710-713ed1c81450",
       "source_type": "file",
       "source_location": "python/example.py:5",
       "evidence": {
@@ -304,7 +304,7 @@
     {
       "id": "13445770-cf29-44eb-a313-83d7d94acea2",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "3696e9a4-8011-48fa-baf6-b75b4961908d",
+      "crypto_asset_id": "d8d47ae0-9147-48bb-9710-713ed1c81450",
       "source_type": "file",
       "source_location": "python/example.py:6",
       "evidence": {
@@ -326,7 +326,7 @@
     {
       "id": "5ba52245-9e68-4d0a-b811-4b15d1b9bcba",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "c5819788-48a3-4578-8897-b357364bbd6f",
+      "crypto_asset_id": "4aa0e56b-4b3e-42b0-94cb-a204fc3f8aa6",
       "source_type": "file",
       "source_location": "python/example.py:12",
       "evidence": {
@@ -349,7 +349,7 @@
     {
       "id": "1245900d-e25e-4848-9a6c-e256ada5c96f",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "a7a3db62-316d-4221-acfc-c504104e048f",
+      "crypto_asset_id": "c409e7b1-aba3-448d-a82f-ca2a77001286",
       "source_type": "file",
       "source_location": "python/example.py:7",
       "evidence": {
@@ -372,7 +372,7 @@
     {
       "id": "b810e4d8-9eb4-4101-930f-362fc461d7c9",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "a7a3db62-316d-4221-acfc-c504104e048f",
+      "crypto_asset_id": "c409e7b1-aba3-448d-a82f-ca2a77001286",
       "source_type": "file",
       "source_location": "python/example.py:8",
       "evidence": {
@@ -395,7 +395,7 @@
     {
       "id": "4a18ba30-c7cc-4341-9e1b-680a6462f3d1",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "86e40244-b68e-4f45-9a4b-996df0c7caef",
+      "crypto_asset_id": "2d26c8ff-ef7f-4aff-88e9-3f7e9f22002a",
       "source_type": "file",
       "source_location": "python/example.py:9",
       "evidence": {
@@ -417,7 +417,7 @@
     {
       "id": "bffc0a15-3d2a-409f-aff1-5871f9e5f475",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "86e40244-b68e-4f45-9a4b-996df0c7caef",
+      "crypto_asset_id": "2d26c8ff-ef7f-4aff-88e9-3f7e9f22002a",
       "source_type": "file",
       "source_location": "python/example.py:10",
       "evidence": {
@@ -439,7 +439,7 @@
     {
       "id": "cbf03bf1-94b3-4ad1-918a-e9c03d554ae8",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "39927877-97dc-483a-a6d0-4bf2b6ba89c6",
+      "crypto_asset_id": "e6c6ac57-8a01-4c35-90e1-698db1223fc0",
       "source_type": "file",
       "source_location": "python/example.py:1",
       "evidence": {
@@ -457,7 +457,7 @@
     {
       "id": "4aabe002-0077-45dd-ba59-db6687133b3b",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "bfb43cfd-f8d8-4427-b27b-4c74971eca94",
+      "crypto_asset_id": "41903438-436b-4cc7-abed-99434124c0a1",
       "source_type": "file",
       "source_location": "python/example.py:2",
       "evidence": {
@@ -475,7 +475,7 @@
     {
       "id": "c4656c6a-c46d-4bd3-98cd-55957d9b62db",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "79bb7551-1ce5-413c-bada-f883b84e056e",
+      "crypto_asset_id": "b23b3e12-db2b-4e99-aa2b-552e765b930c",
       "source_type": "file",
       "source_location": "python/example.py:3",
       "evidence": {
@@ -493,7 +493,7 @@
     {
       "id": "f9dec21f-2026-4451-9c1d-c055224c0872",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "fddc4eb8-fa98-41bf-b1c8-9e2106b41730",
+      "crypto_asset_id": "d252b8a9-059f-4269-9e1c-f2813d45c505",
       "source_type": "file",
       "source_location": "js/example.js:10",
       "evidence": {
@@ -516,7 +516,7 @@
     {
       "id": "1ac14b34-366b-4c4e-829d-30727947137b",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "fddc4eb8-fa98-41bf-b1c8-9e2106b41730",
+      "crypto_asset_id": "d252b8a9-059f-4269-9e1c-f2813d45c505",
       "source_type": "file",
       "source_location": "js/example.js:11",
       "evidence": {
@@ -539,7 +539,7 @@
     {
       "id": "958973c7-e673-4634-807a-2b3cf556d54a",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "4217f958-0a8b-479c-b383-5470b80f0143",
+      "crypto_asset_id": "6685f9fa-6a69-447f-a92d-d9cbf6501e43",
       "source_type": "file",
       "source_location": "js/example.js:6",
       "evidence": {
@@ -562,7 +562,7 @@
     {
       "id": "04d95e66-46b1-425a-b11d-4a068e033b5c",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "ce58647f-587d-4366-ad7c-61644c57e845",
+      "crypto_asset_id": "06252e25-0f0e-41f5-bc7b-64ef5609f2fb",
       "source_type": "file",
       "source_location": "js/example.js:7",
       "evidence": {
@@ -585,7 +585,7 @@
     {
       "id": "de69ae8b-28e6-4f8e-86f6-c9e5cf1614a2",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "4aa475e8-e87f-497e-8db7-08854aab466a",
+      "crypto_asset_id": "b37d5f2f-d8f7-4683-8af1-93128c0fa1d1",
       "source_type": "file",
       "source_location": "js/example.js:8",
       "evidence": {
@@ -607,7 +607,7 @@
     {
       "id": "fe605385-a750-4414-af80-d46a26cb68d9",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "78b74add-0c54-4344-ad7a-db3bc44bfe85",
+      "crypto_asset_id": "fee8ad4c-80f3-4930-91e3-a74b4197396e",
       "source_type": "file",
       "source_location": "js/example.js:1",
       "evidence": {
@@ -625,7 +625,7 @@
     {
       "id": "b7f40bb0-5f03-4815-b85f-06ebb24d737f",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "61515240-5b78-4229-a4eb-9bed6fb0c4ab",
+      "crypto_asset_id": "e99852a1-252a-4723-8105-33669610a5d9",
       "source_type": "file",
       "source_location": "js/example.js:2",
       "evidence": {
@@ -643,7 +643,7 @@
     {
       "id": "6d8fb4df-1a44-4bfa-b3c9-a31d63b75daa",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "140e0048-736f-4cbf-b15e-a675e813a07d",
+      "crypto_asset_id": "fa4f2343-5b86-49ee-982d-0ef775f9c7de",
       "source_type": "file",
       "source_location": "js/example.js:3",
       "evidence": {
@@ -661,7 +661,7 @@
     {
       "id": "8cde3370-a4ba-4136-abdd-9eda22952006",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "c790e2a2-c3b8-4efa-a924-ba07fe99f66e",
+      "crypto_asset_id": "ff516b3e-c15e-4ba4-b859-59c29cb7ba71",
       "source_type": "file",
       "source_location": "rust/example.rs:9",
       "evidence": {
@@ -683,7 +683,7 @@
     {
       "id": "3bb2ccf5-a6a0-4130-b3ba-226689990668",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "c790e2a2-c3b8-4efa-a924-ba07fe99f66e",
+      "crypto_asset_id": "ff516b3e-c15e-4ba4-b859-59c29cb7ba71",
       "source_type": "file",
       "source_location": "rust/example.rs:10",
       "evidence": {
@@ -705,7 +705,7 @@
     {
       "id": "c98f5a37-ec35-4946-b723-7b5cc4790adc",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "f99762f4-6dd7-4ac3-96de-09ee00566890",
+      "crypto_asset_id": "bb103c9a-14ad-48be-aaa6-9fff0909c5db",
       "source_type": "file",
       "source_location": "rust/example.rs:7",
       "evidence": {
@@ -728,7 +728,7 @@
     {
       "id": "4ecdf8bb-0457-412b-b79e-d311e4cd1f93",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "f99762f4-6dd7-4ac3-96de-09ee00566890",
+      "crypto_asset_id": "bb103c9a-14ad-48be-aaa6-9fff0909c5db",
       "source_type": "file",
       "source_location": "rust/example.rs:8",
       "evidence": {
@@ -751,7 +751,7 @@
     {
       "id": "87036015-ad57-4dc5-9c00-446dc91a35fc",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8b4a1a72-3bcc-4e10-a4b1-6887527871a0",
+      "crypto_asset_id": "af06d3ad-3bc8-4fdf-b0e8-db5fa9e0963c",
       "source_type": "file",
       "source_location": "rust/example.rs:4",
       "evidence": {
@@ -773,7 +773,7 @@
     {
       "id": "e08a515d-6c52-4a8b-8caa-b7c29455d8ba",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8b4a1a72-3bcc-4e10-a4b1-6887527871a0",
+      "crypto_asset_id": "af06d3ad-3bc8-4fdf-b0e8-db5fa9e0963c",
       "source_type": "file",
       "source_location": "rust/example.rs:13",
       "evidence": {
@@ -795,7 +795,7 @@
     {
       "id": "72e67fbf-985f-4d38-bf87-4b4c03ca0ae0",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8b4a1a72-3bcc-4e10-a4b1-6887527871a0",
+      "crypto_asset_id": "af06d3ad-3bc8-4fdf-b0e8-db5fa9e0963c",
       "source_type": "file",
       "source_location": "rust/example.rs:14",
       "evidence": {
@@ -817,7 +817,7 @@
     {
       "id": "38cfc641-c3c1-429d-a799-13f5a9cb91e1",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8fddd123-f397-4e40-8aea-4b838d6e3961",
+      "crypto_asset_id": "e42257ba-0268-40f8-b205-169a08026597",
       "source_type": "file",
       "source_location": "rust/example.rs:11",
       "evidence": {
@@ -839,7 +839,7 @@
     {
       "id": "a45c5086-f703-489a-b006-3cc26ae00c93",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8fddd123-f397-4e40-8aea-4b838d6e3961",
+      "crypto_asset_id": "e42257ba-0268-40f8-b205-169a08026597",
       "source_type": "file",
       "source_location": "rust/example.rs:12",
       "evidence": {
@@ -861,7 +861,7 @@
     {
       "id": "0130f99d-a124-4087-bbe4-4cc46a50d094",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "e335f91f-9acf-4219-934c-29f47094836f",
+      "crypto_asset_id": "b013cf95-113e-4e76-a6c1-5029a1449ac9",
       "source_type": "file",
       "source_location": "rust/example.rs:2",
       "evidence": {
@@ -879,7 +879,7 @@
     {
       "id": "675c18a1-ca40-455b-8cc0-796704bc5da9",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "2837ae3c-8932-4b87-a66b-c5242d642847",
+      "crypto_asset_id": "48aaac97-b20b-45e3-b647-a1f6e69f7313",
       "source_type": "file",
       "source_location": "rust/example.rs:3",
       "evidence": {
@@ -897,7 +897,7 @@
     {
       "id": "a4494cab-6a2b-47d2-a40b-dac10d0406e3",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "27c8d420-3704-4984-90f2-cdd0422887c4",
+      "crypto_asset_id": "7e80034a-2ced-40f1-87b7-10a1432c10a6",
       "source_type": "file",
       "source_location": "rust/example.rs:4",
       "evidence": {
@@ -915,7 +915,7 @@
     {
       "id": "5f8aa85b-b71f-4299-b55b-f6e61cc43e35",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8bf7be95-480a-4b20-8466-ff669f9d65b6",
+      "crypto_asset_id": "58e8a6ab-53f4-44a5-839b-87f01f4b95f3",
       "source_type": "file",
       "source_location": "java/Example.java:6",
       "evidence": {
@@ -938,7 +938,7 @@
     {
       "id": "e1c93c1e-230a-4ae2-9427-bdc80e22b535",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "8bf7be95-480a-4b20-8466-ff669f9d65b6",
+      "crypto_asset_id": "58e8a6ab-53f4-44a5-839b-87f01f4b95f3",
       "source_type": "file",
       "source_location": "java/Example.java:7",
       "evidence": {
@@ -961,7 +961,7 @@
     {
       "id": "d8520c03-5031-4da6-9885-f6a64c0df6af",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "59c6fe53-7bdb-4482-9bda-b39eef28b315",
+      "crypto_asset_id": "6fd925cf-861e-4e8f-820f-267a49437087",
       "source_type": "file",
       "source_location": "java/Example.java:9",
       "evidence": {
@@ -983,7 +983,7 @@
     {
       "id": "2fed2eb9-867a-47de-aa7e-97637f41ac17",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "43549e59-4235-4335-b6b2-c631243fe7c3",
+      "crypto_asset_id": "a72a604f-498b-4f69-8d43-3c4270059be7",
       "source_type": "file",
       "source_location": "java/Example.java:6",
       "evidence": {
@@ -1005,7 +1005,7 @@
     {
       "id": "7983744e-2594-45f0-9e9c-71368fcc3d83",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "43549e59-4235-4335-b6b2-c631243fe7c3",
+      "crypto_asset_id": "a72a604f-498b-4f69-8d43-3c4270059be7",
       "source_type": "file",
       "source_location": "java/Example.java:8",
       "evidence": {
@@ -1027,7 +1027,7 @@
     {
       "id": "06af2f1d-b174-4c44-be4b-9f3bac35f185",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "bf29e942-c3f8-4f83-b71f-9ff92916aa64",
+      "crypto_asset_id": "e8fd6e6e-ea98-431c-88d6-6a8cdf547a43",
       "source_type": "file",
       "source_location": "java/Example.java:1",
       "evidence": {
@@ -1045,7 +1045,7 @@
     {
       "id": "e2c73a57-756d-4dbf-8132-03b2c1afdd44",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "25558667-5143-44b9-a03f-74a50c77635d",
+      "crypto_asset_id": "c34c8159-4b07-472d-a4ce-8ff55db3855b",
       "source_type": "file",
       "source_location": "java/Example.java:2",
       "evidence": {
@@ -1063,7 +1063,7 @@
     {
       "id": "a3bab0c0-44ca-4a35-9824-88b3823845c4",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "288d9d9f-9bb2-41b0-bd7a-64fab50c7248",
+      "crypto_asset_id": "1ed2c935-4f00-46ed-abe7-55e8532afd73",
       "source_type": "file",
       "source_location": "java/Example.java:3",
       "evidence": {
@@ -1081,7 +1081,7 @@
     {
       "id": "bbe4186f-c11f-48a6-a04d-65464b186373",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "5000c4db-e18a-4a9c-881d-86ac7c6be31d",
+      "crypto_asset_id": "1804c12c-1037-429e-9133-e9ffacce69b4",
       "source_type": "file",
       "source_location": "dotnet/Example.cs:3",
       "evidence": {
@@ -1104,7 +1104,7 @@
     {
       "id": "1951ea23-2962-48bf-acde-ecbb0c9c55a2",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "5000c4db-e18a-4a9c-881d-86ac7c6be31d",
+      "crypto_asset_id": "1804c12c-1037-429e-9133-e9ffacce69b4",
       "source_type": "file",
       "source_location": "dotnet/Example.cs:7",
       "evidence": {
@@ -1127,7 +1127,7 @@
     {
       "id": "7bfab42d-2cff-4cd1-97f1-ec0f805a8653",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "d2fbb2ae-c726-4d3a-b19d-dd610200ad41",
+      "crypto_asset_id": "f326bb84-5d06-4941-a1f3-f3d2e94a6802",
       "source_type": "file",
       "source_location": "dotnet/Example.cs:3",
       "evidence": {
@@ -1149,7 +1149,7 @@
     {
       "id": "b587e8bf-7d48-44a4-a941-b21bfd0d9c02",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "d2fbb2ae-c726-4d3a-b19d-dd610200ad41",
+      "crypto_asset_id": "f326bb84-5d06-4941-a1f3-f3d2e94a6802",
       "source_type": "file",
       "source_location": "dotnet/Example.cs:6",
       "evidence": {
@@ -1171,7 +1171,7 @@
     {
       "id": "3234ff44-a56e-4213-a0d8-1bd82e7b4c36",
       "scan_id": "798d1d4c-7a86-4d52-9104-f08c815cd3b9",
-      "crypto_asset_id": "f4ad7dad-9ef3-415c-bb41-b3778b2e7a51",
+      "crypto_asset_id": "8330fdef-fe26-4a77-801a-e1ba6d63494a",
       "source_type": "file",
       "source_location": "dotnet/Example.cs:1",
       "evidence": {

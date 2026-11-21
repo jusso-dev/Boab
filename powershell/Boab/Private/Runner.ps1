@@ -113,7 +113,7 @@ function Select-BoabInventoryRow {
     param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm)
     $rows = New-BoabList
     foreach ($a in $Inventory) {
-        if ($null -ne $PqcStatus -and -not (Test-BoabAsciiEqualIgnoreCase (Get-BoabDebugName $a.pqc_status) ([string]$PqcStatus))) { continue }
+        if ($null -ne $PqcStatus -and -not (Test-BoabAsciiEqualIgnoreCase (Get-BoabDebugName $a.pqc_status) ([string]$PqcStatus)) -and -not (Test-BoabAsciiEqualIgnoreCase ([string]$a.pqc_status) ([string]$PqcStatus))) { continue }
         if ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
         if ($null -ne $Algorithm -and -not (ConvertTo-BoabAsciiLower $a.algorithm_name).Contains((ConvertTo-BoabAsciiLower ([string]$Algorithm)))) { continue }
         $sys = Find-BoabSystemById -Systems $Systems -Id $a.system_id
@@ -226,6 +226,14 @@ function Invoke-BoabRunScan {
             Save-BoabStoredScan -Workspace $ws -Scan $scan
             Write-BoabStdout $Context ("cert scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
             return 0
+        }
+        'host' {
+            Write-BoabStderr $Context 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary'
+            return $script:BoabExitNotImplemented
+        }
+        'kms' {
+            Write-BoabStderr $Context 'boab scan kms is not yet implemented in the PowerShell port; use the Rust boab binary'
+            return $script:BoabExitNotImplemented
         }
     }
 }

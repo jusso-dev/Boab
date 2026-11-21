@@ -156,6 +156,14 @@ Describe 'priority and triage tier' {
             Get-BoabTriageTier -Priority $p -MigDiff 10 -AlgoVuln 8 | Should -Be 2
             $p = Get-BoabPriority 7 0 0 0 1
             Get-BoabTriageTier -Priority $p -MigDiff 1 -AlgoVuln 7 | Should -Be 3
+            # Classically broken: Tier 1 when migratable, Tier 2 when hard to migrate.
+            Get-BoabTriageTier -Priority 4.5 -MigDiff 6 -AlgoVuln 10 | Should -Be 1
+            Get-BoabTriageTier -Priority 4.5 -MigDiff 7 -AlgoVuln 10 | Should -Be 2
+            Get-BoabTriageTier -Priority 4.5 -MigDiff 3 -AlgoVuln 9 | Should -Be 3
+            # Compound asymmetric signature names do not score as safe symmetric hashes.
+            Get-BoabAlgorithmVulnerabilityScore -Asset (New-TestAlgoAsset -Name 'sha1WithRSAEncryption') | Should -Be 10
+            Get-BoabAlgorithmVulnerabilityScore -Asset (New-TestAlgoAsset -Name 'sha256WithRSAEncryption') | Should -Be 9
+            Get-BoabAlgorithmVulnerabilityScore -Asset (New-TestAlgoAsset -Name 'ecdsa-with-SHA512') | Should -Be 9
             $p = Get-BoabPriority 0 0 0 0 1
             Get-BoabTriageTier -Priority $p -MigDiff 1 -AlgoVuln 0 | Should -Be 4
         }

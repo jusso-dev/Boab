@@ -104,6 +104,7 @@ impl Endpoint {
         } else {
             bail!("push URL must start with https:// (or http:// with --insecure)");
         };
+        let rest = rest.split('#').next().unwrap_or(rest);
         let (authority, path) = match rest.find(['/', '?']) {
             Some(i) if rest.as_bytes()[i] == b'/' => (&rest[..i], rest[i..].to_string()),
             Some(i) => (&rest[..i], format!("/{}", &rest[i..])),
@@ -120,7 +121,12 @@ impl Endpoint {
             let host = &v6[..end];
             let port = match &v6[end + 1..] {
                 "" => default_port,
-                p => parse_port(p.strip_prefix(':').unwrap_or(p))?,
+                p => {
+                    let port_str = p
+                        .strip_prefix(':')
+                        .ok_or_else(|| anyhow!("invalid port in push URL: {}", p))?;
+                    parse_port(port_str)?
+                }
             };
             (host.to_string(), port)
         } else {
@@ -129,8 +135,8 @@ impl Endpoint {
                 None => (authority.to_string(), default_port),
             }
         };
-        if host.is_empty() {
-            bail!("push URL has no host");
+        if host.is_empty() || host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            bail!("push URL has no valid host");
         }
         if path.chars().any(|c| c.is_control() || c == ' ') {
             bail!("push URL path contains invalid characters");
@@ -183,10 +189,10 @@ pub fn redact_url(url: &str) -> String {
 
 /// Parses `--header key=value` (or `key: value`) arguments.
 pub fn parse_header(raw: &str) -> Result<(String, String)> {
-    let (name, value) = raw
-        .split_once('=')
-        .or_else(|| raw.split_once(':'))
+    let split_at = raw
+        .find(['=', ':'])
         .ok_or_else(|| anyhow!("--header must be key=value"))?;
+    let (name, value) = (&raw[..split_at], &raw[split_at + 1..]);
     let name = name.trim();
     let value = value.trim();
     let valid_name = !name.is_empty()
@@ -625,6 +631,14 @@ mod tests {
         assert_eq!(
             parse_header("X-Env: prod").unwrap(),
             ("X-Env".into(), "prod".into())
+        );
+        assert_eq!(
+            parse_header("X-Query: a=1&b=2").unwrap(),
+            ("X-Query".into(), "a=1&b=2".into())
+        );
+        assert_eq!(
+            parse_header("X-Url=https://example.com").unwrap(),
+            ("X-Url".into(), "https://example.com".into())
         );
         assert!(parse_header("Authorization=Bearer x").is_err());
         assert!(parse_header("Content-Type=text/plain").is_err());

@@ -32,6 +32,7 @@ BeforeAll {
         param([string[]]$Argv)
         $psi = [System.Diagnostics.ProcessStartInfo]::new($script:Bin)
         foreach ($a in $Argv) { $psi.ArgumentList.Add($a) }
+        $psi.RedirectStandardInput = $true
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.UseShellExecute = $false
@@ -39,6 +40,7 @@ BeforeAll {
         $psi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
         $psi.WorkingDirectory = (Get-Location).ProviderPath
         $p = [System.Diagnostics.Process]::Start($psi)
+        $p.StandardInput.Close()
         $outTask = $p.StandardOutput.ReadToEndAsync()
         $errTask = $p.StandardError.ReadToEndAsync()
         $p.WaitForExit()

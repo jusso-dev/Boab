@@ -128,19 +128,39 @@ fn parse_cert_file(
             file,
             "PKCS12 (feature disabled)",
         )]),
-        // JKS and JCEKS are read by the in-tree parser. Anything it cannot
-        // read still appears in the inventory as a placeholder.
-        "jks" | "jceks" => match parse_jks(scan_id, file, &bytes, _password, _host) {
-            Ok(f) => Ok(f),
-            Err(e) => {
-                tracing::debug!("JKS parse failed for {}: {}", file.display(), e);
+        // JKS and JCEKS are read by the in-tree parser. Java 9+ writes PKCS#12
+        // into `.jks` files by default, so fall back to PKCS#12 when the magic
+        // bytes are not JKS/JCEKS. Anything unreadable still appears as a
+        // placeholder.
+        "jks" | "jceks" => {
+            if crate::scanners::jks::is_jks(&bytes) {
+                match parse_jks(scan_id, file, &bytes, _password, _host) {
+                    Ok(f) => Ok(f),
+                    Err(e) => {
+                        tracing::debug!("JKS parse failed for {}: {}", file.display(), e);
+                        Ok(vec![keystore_placeholder(
+                            scan_id,
+                            file,
+                            "JKS (could not be parsed; convert to PKCS12 with keytool)",
+                        )])
+                    }
+                }
+            } else {
+                #[cfg(feature = "pkcs12")]
+                if let Ok(f) = parse_pkcs12(scan_id, file, &bytes, _password, _host) {
+                    return Ok(f);
+                }
+                tracing::debug!(
+                    "JKS/PKCS12 parse failed for {}: unrecognised keystore format",
+                    file.display()
+                );
                 Ok(vec![keystore_placeholder(
                     scan_id,
                     file,
                     "JKS (could not be parsed; convert to PKCS12 with keytool)",
                 )])
             }
-        },
+        }
         _ => Ok(Vec::new()),
     }
 }
@@ -241,40 +261,97 @@ fn parse_pkcs12(
 }
 
 /// True when a PFX carries `macData`: the outer SEQUENCE has a third element
-/// after `version` and `authSafe`.
+/// after `version` and `authSafe`. Handles both DER definite length and BER
+/// indefinite length (which `openssl pkcs12 -export` commonly emits).
 #[cfg(feature = "pkcs12")]
 fn pkcs12_has_mac(bytes: &[u8]) -> bool {
-    fn tlv(b: &[u8]) -> Option<(usize, usize)> {
-        // Returns (header length, content length).
-        let first = *b.get(1)?;
-        if first < 0x80 {
-            return Some((2, first as usize));
-        }
-        let n = (first & 0x7F) as usize;
-        if n == 0 || n > 4 {
+    /// Advance past one BER/DER TLV element at `pos`, returning the next offset.
+    fn skip_tlv(b: &[u8], pos: usize, depth: usize) -> Option<usize> {
+        if depth > 32 {
             return None;
         }
-        let mut len = 0usize;
-        for i in 0..n {
-            len = (len << 8) | *b.get(2 + i)? as usize;
+        let tag = *b.get(pos)?;
+        let mut i = pos + 1;
+        if tag & 0x1F == 0x1F {
+            loop {
+                let tb = *b.get(i)?;
+                i += 1;
+                if tb & 0x80 == 0 {
+                    break;
+                }
+            }
         }
-        Some((2 + n, len))
+        let first = *b.get(i)?;
+        i += 1;
+        if first == 0x80 {
+            // Indefinite length: only valid on constructed tags; ends with 0x00 0x00.
+            if tag & 0x20 == 0 {
+                return None;
+            }
+            while b.get(i..i + 2) != Some(&[0x00, 0x00]) {
+                i = skip_tlv(b, i, depth + 1)?;
+            }
+            return Some(i + 2);
+        }
+        let len = if first < 0x80 {
+            first as usize
+        } else {
+            let n = (first & 0x7F) as usize;
+            if n == 0 || n > 4 {
+                return None;
+            }
+            let mut l = 0usize;
+            for k in 0..n {
+                l = (l << 8) | *b.get(i + k)? as usize;
+            }
+            i += n;
+            l
+        };
+        let end = i.checked_add(len)?;
+        (end <= b.len()).then_some(end)
     }
-    let Some((h, len)) = tlv(bytes) else {
+
+    // Outer PFX must be a SEQUENCE (0x30).
+    if bytes.first().copied() != Some(0x30) {
         return false;
+    }
+    let first_len = match bytes.get(1) {
+        Some(&l) => l,
+        None => return false,
     };
-    let Some(mut body) = bytes.get(h..h.saturating_add(len)) else {
-        return false;
-    };
-    let mut count = 0;
-    while !body.is_empty() {
-        let Some((eh, el)) = tlv(body) else {
+    let (mut pos, end, indefinite) = if first_len == 0x80 {
+        (2usize, bytes.len(), true)
+    } else if first_len < 0x80 {
+        let end = 2usize.saturating_add(first_len as usize);
+        if end > bytes.len() {
+            return false;
+        }
+        (2usize, end, false)
+    } else {
+        let n = (first_len & 0x7F) as usize;
+        if n == 0 || n > 4 || bytes.len() < 2 + n {
+            return false;
+        }
+        let mut len = 0usize;
+        for k in 0..n {
+            len = (len << 8) | bytes[2 + k] as usize;
+        }
+        let start = 2 + n;
+        let Some(end) = start.checked_add(len).filter(|e| *e <= bytes.len()) else {
             return false;
         };
-        let Some(rest) = body.get(eh.saturating_add(el)..) else {
+        (start, end, false)
+    };
+
+    let mut count = 0usize;
+    while pos < end {
+        if indefinite && bytes.get(pos..pos + 2) == Some(&[0x00, 0x00]) {
+            break;
+        }
+        let Some(next) = skip_tlv(&bytes[..end], pos, 0) else {
             return false;
         };
-        body = rest;
+        pos = next;
         count += 1;
     }
     count >= 3
@@ -487,10 +564,14 @@ fn pqc_status_str(s: PqcStatus) -> &'static str {
 
 fn friendly_sig_oid(oid: &str) -> String {
     match oid {
+        "1.2.840.113549.1.1.4" => "md5WithRSAEncryption",
         "1.2.840.113549.1.1.5" => "sha1WithRSAEncryption",
+        "1.2.840.113549.1.1.10" => "rsassa-pss",
         "1.2.840.113549.1.1.11" => "sha256WithRSAEncryption",
         "1.2.840.113549.1.1.12" => "sha384WithRSAEncryption",
         "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
+        "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
+        "1.2.840.10040.4.3" => "dsa-with-SHA1",
         "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
         "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
         "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
@@ -504,6 +585,7 @@ fn friendly_sig_oid(oid: &str) -> String {
 fn friendly_pk_oid(oid: &str) -> String {
     match oid {
         "1.2.840.113549.1.1.1" => "RSA",
+        "1.2.840.10040.4.1" => "DSA",
         "1.2.840.10045.2.1" => "EC",
         "1.3.101.112" => "Ed25519",
         "1.3.101.113" => "Ed448",
@@ -514,18 +596,23 @@ fn friendly_pk_oid(oid: &str) -> String {
 
 fn pqc_status_for_sig_alg(name: &str) -> PqcStatus {
     let lower = name.to_ascii_lowercase();
-    if lower.contains("sha1") {
+    if lower.contains("sha1") || lower.contains("md5") {
         return PqcStatus::Vulnerable;
     }
+    if lower.contains("mldsa")
+        || lower.contains("ml-dsa")
+        || lower.contains("slhdsa")
+        || lower.contains("slh-dsa")
+    {
+        return PqcStatus::Resistant;
+    }
     if lower.contains("rsa")
+        || lower.contains("dsa")
         || lower.contains("ecdsa")
         || lower.contains("ed25519")
         || lower.contains("ed448")
     {
         return PqcStatus::Vulnerable;
-    }
-    if lower.contains("mldsa") || lower.contains("ml-dsa") || lower.contains("slhdsa") {
-        return PqcStatus::Resistant;
     }
     PqcStatus::Unknown
 }

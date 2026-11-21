@@ -82,6 +82,8 @@ struct FindingKey {
     library_name: Option<String>,
     /// Display name supplied by the scanner (host crypto kinds).
     asset_name: Option<String>,
+    /// Computed SHA-256 fingerprint for `cert_or_keystore_file` findings.
+    computed_fingerprint: Option<String>,
 }
 
 fn parse_primitive(s: &str) -> Option<Primitive> {
@@ -155,6 +157,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root,
                 library_name: None,
                 asset_name: None,
+                computed_fingerprint: Some(digest),
             })
         }
         "algorithm_match" => {
@@ -194,6 +197,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root,
                 library_name: None,
                 asset_name: None,
+                computed_fingerprint: None,
             })
         }
         "library_import" => {
@@ -214,6 +218,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root,
                 library_name: Some(lib),
                 asset_name: None,
+                computed_fingerprint: None,
             })
         }
         "tls_certificate" => {
@@ -242,6 +247,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root,
                 library_name: None,
                 asset_name: None,
+                computed_fingerprint: None,
             })
         }
         "tls_endpoint" => {
@@ -262,6 +268,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root: source_root.clone(),
                 library_name: None,
                 asset_name: None,
+                computed_fingerprint: None,
             })
         }
         "tls_supported_group" => {
@@ -282,6 +289,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
                 source_root: source_root.clone(),
                 library_name: None,
                 asset_name: None,
+                computed_fingerprint: None,
             })
         }
         _ => Ok(FindingKey {
@@ -294,6 +302,7 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
             source_root,
             library_name: None,
             asset_name: None,
+            computed_fingerprint: None,
         }),
     }
 }
@@ -334,6 +343,7 @@ fn host_crypto_finding_key(finding: &Finding, kind: &str, asset_type: AssetType)
             .and_then(|v| v.as_str())
             .map(str::to_string),
         algorithm_name,
+        computed_fingerprint: None,
     }
 }
 
@@ -472,11 +482,35 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
         .evidence
         .get("fingerprint_sha256")
         .and_then(|v| v.as_str())
+        .or(key.computed_fingerprint.as_deref())
     {
         params.insert(
             "fingerprint_sha256".to_string(),
             Value::from(fp.to_string()),
         );
+    }
+    // Preserve top-level TLS/certificate evidence fields needed for dedup
+    // (`tls_supported_group`) and CBOM generation (`subject`, `issuer`,
+    // `not_before_unix`, `not_after_unix`, `tls_version`).
+    if let Some(kind) = finding.evidence.get("kind").and_then(|v| v.as_str()) {
+        if kind == "tls_supported_group" {
+            params
+                .entry("kind".to_string())
+                .or_insert_with(|| Value::from(kind.to_string()));
+        }
+    }
+    for field in [
+        "tls_version",
+        "subject",
+        "issuer",
+        "not_before_unix",
+        "not_after_unix",
+    ] {
+        if let Some(v) = finding.evidence.get(field) {
+            if !v.is_null() {
+                params.entry(field.to_string()).or_insert_with(|| v.clone());
+            }
+        }
     }
 
     let mut asset = CryptoAsset::new(

@@ -567,10 +567,14 @@ function Get-BoabFriendlySignatureName {
     [OutputType([string])]
     param([string] $Oid)
     switch -CaseSensitive ($Oid) {
+        '1.2.840.113549.1.1.4' { return 'md5WithRSAEncryption' }
         '1.2.840.113549.1.1.5' { return 'sha1WithRSAEncryption' }
+        '1.2.840.113549.1.1.10' { return 'rsassa-pss' }
         '1.2.840.113549.1.1.11' { return 'sha256WithRSAEncryption' }
         '1.2.840.113549.1.1.12' { return 'sha384WithRSAEncryption' }
         '1.2.840.113549.1.1.13' { return 'sha512WithRSAEncryption' }
+        '1.2.840.113549.1.1.14' { return 'sha224WithRSAEncryption' }
+        '1.2.840.10040.4.3' { return 'dsa-with-SHA1' }
         '1.2.840.10045.4.3.2' { return 'ecdsa-with-SHA256' }
         '1.2.840.10045.4.3.3' { return 'ecdsa-with-SHA384' }
         '1.2.840.10045.4.3.4' { return 'ecdsa-with-SHA512' }
@@ -586,6 +590,7 @@ function Get-BoabFriendlyPublicKeyName {
     param([string] $Oid)
     switch -CaseSensitive ($Oid) {
         '1.2.840.113549.1.1.1' { return 'RSA' }
+        '1.2.840.10040.4.1' { return 'DSA' }
         '1.2.840.10045.2.1' { return 'EC' }
         '1.3.101.112' { return 'Ed25519' }
         '1.3.101.113' { return 'Ed448' }
@@ -599,12 +604,12 @@ function Get-BoabSignaturePqcStatus {
     [OutputType([string])]
     param([string] $Name)
     $lower = $Name.ToLowerInvariant()
-    if ($lower.Contains('sha1')) { return 'vulnerable' }
-    if ($lower.Contains('rsa') -or $lower.Contains('ecdsa') -or $lower.Contains('ed25519') -or $lower.Contains('ed448')) {
-        return 'vulnerable'
-    }
-    if ($lower.Contains('mldsa') -or $lower.Contains('ml-dsa') -or $lower.Contains('slhdsa')) {
+    if ($lower.Contains('sha1') -or $lower.Contains('md5')) { return 'vulnerable' }
+    if ($lower.Contains('mldsa') -or $lower.Contains('ml-dsa') -or $lower.Contains('slhdsa') -or $lower.Contains('slh-dsa')) {
         return 'resistant'
+    }
+    if ($lower.Contains('rsa') -or $lower.Contains('dsa') -or $lower.Contains('ecdsa') -or $lower.Contains('ed25519') -or $lower.Contains('ed448')) {
+        return 'vulnerable'
     }
     return 'unknown'
 }

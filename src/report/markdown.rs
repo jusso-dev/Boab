@@ -85,7 +85,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     md.push_str("|-----------|------|--------|\n");
     md.push_str(&format!(
         "| Refined transition plan | 2026 | {} |\n",
-        if plans.iter().any(|p| p.milestone.year() == 2026) {
+        if !plans.is_empty() {
             "plan drafted"
         } else {
             "plan outstanding"

@@ -98,13 +98,16 @@ fn component_for(asset: &CryptoAsset) -> Value {
         "oid".into(),
         Value::String(asset.algorithm_oid.clone().unwrap_or_default()),
     );
-    json!({
-        "type": "cryptographic-asset",
-        "bom-ref": bom_ref,
-        "name": asset.name,
-        "description": asset.description,
-        "cryptoProperties": crypto_props,
-    })
+    let mut component = serde_json::Map::new();
+    component.insert("type".into(), json!("cryptographic-asset"));
+    component.insert("bom-ref".into(), json!(bom_ref));
+    component.insert("name".into(), json!(asset.name));
+    // CycloneDX requires a string; omit rather than write null.
+    if let Some(d) = &asset.description {
+        component.insert("description".into(), json!(d));
+    }
+    component.insert("cryptoProperties".into(), Value::Object(crypto_props));
+    Value::Object(component)
 }
 
 fn primitive_str(p: Option<crate::model::asset::Primitive>) -> &'static str {
@@ -128,13 +131,25 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
         return 0;
     }
     let algo = asset.algorithm_name.to_ascii_lowercase();
-    if algo.contains("ml-kem-512") || algo.contains("mlkem-512") || algo.contains("kyber512") {
+    if algo.contains("ml-kem-512")
+        || algo.contains("mlkem-512")
+        || algo.contains("mlkem512")
+        || algo.contains("kyber512")
+    {
         return 1;
     }
-    if algo.contains("ml-kem-768") || algo.contains("mlkem-768") || algo.contains("kyber768") {
+    if algo.contains("ml-kem-768")
+        || algo.contains("mlkem-768")
+        || algo.contains("mlkem768")
+        || algo.contains("kyber768")
+    {
         return 3;
     }
-    if algo.contains("ml-kem-1024") || algo.contains("mlkem-1024") || algo.contains("kyber1024") {
+    if algo.contains("ml-kem-1024")
+        || algo.contains("mlkem-1024")
+        || algo.contains("mlkem1024")
+        || algo.contains("kyber1024")
+    {
         return 5;
     }
     if algo.contains("ml-dsa-44") || algo.contains("dilithium2") {
@@ -367,16 +382,16 @@ fn host_crypto_component(asset: &CryptoAsset, kind: &str) -> Value {
         AssetType::ProtocolEndpoint => {
             crypto.insert("assetType".into(), json!("protocol"));
             let mut suites: Vec<Value> = Vec::new();
-            for key in ["ciphersuites", "groups"] {
-                if let Some(list) = asset.parameter_set.get(key).and_then(|v| v.as_array()) {
-                    if key == "ciphersuites" {
-                        suites.extend(
-                            list.iter()
-                                .filter_map(|v| v.as_str())
-                                .map(|n| json!({ "name": n })),
-                        );
-                    }
-                }
+            if let Some(list) = asset
+                .parameter_set
+                .get("ciphersuites")
+                .and_then(|v| v.as_array())
+            {
+                suites.extend(
+                    list.iter()
+                        .filter_map(|v| v.as_str())
+                        .map(|n| json!({ "name": n })),
+                );
             }
             if let Some(cs) = param_str(asset, "cipher_string") {
                 suites.push(json!({ "name": cs }));

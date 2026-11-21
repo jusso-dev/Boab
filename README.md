@@ -140,8 +140,11 @@ priority = round(
 
 Triage tiers:
 
-- **Tier 1.** Priority at or above 7 with migration difficulty at or
-  below 6. Must be migrated inside the 2028 milestone window.
+- **Tier 1.** Priority at or above 7, or a classically broken
+  algorithm (algorithm vulnerability 10: MD5, SHA-1, RSA-1024,
+  DSA-1024, 3DES, RC4), with migration difficulty at or below 6. Must
+  be migrated inside the 2028 milestone window; broken algorithms are
+  flagged for immediate replacement.
 - **Tier 2.** Priority at or above 6, or hardware-locked and clearly
   vulnerable. Fits inside the 2028 milestone but harder.
 - **Tier 3.** Algorithm vulnerability at or above 7 with migration
@@ -566,8 +569,8 @@ milestone clock.
 Live KMS API scanners (exported listings are supported via
 `boab scan kms`), Kubernetes secret enumeration, GPG key inventory,
 live vendor PQC roadmap fetching, automatic remediation,
-specific ISM control ID mapping, scoring weight overrides, HTML
-reports, web UI, daemon mode, and multi-machine federation. These
+specific ISM control ID mapping, scoring weight overrides,
+web UI, daemon mode, and multi-machine federation. These
 are tracked in `docs/backlog-v1.1.md`.
 
 ## Project status

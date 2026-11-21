@@ -190,6 +190,9 @@ pub(crate) fn classify_public_key(
     if lower == "rsa" {
         return ("RSA".into(), PqcStatus::Vulnerable, "signature");
     }
+    if lower == "dsa" {
+        return ("DSA".into(), PqcStatus::Vulnerable, "signature");
+    }
     if lower == "ec" {
         let name = match key_bits {
             Some(256) => "ECDSA-P256",
@@ -202,7 +205,11 @@ pub(crate) fn classify_public_key(
     if lower == "ed25519" || lower == "ed448" {
         return (pk_algorithm.into(), PqcStatus::Vulnerable, "signature");
     }
-    if lower.contains("ml-dsa") || lower.contains("mldsa") || lower.contains("slh-dsa") {
+    if lower.contains("ml-dsa")
+        || lower.contains("mldsa")
+        || lower.contains("slh-dsa")
+        || lower.contains("slhdsa")
+    {
         return (pk_algorithm.into(), PqcStatus::Resistant, "signature");
     }
     (pk_algorithm.into(), PqcStatus::Unknown, "signature")

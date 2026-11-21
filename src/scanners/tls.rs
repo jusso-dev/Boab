@@ -178,9 +178,8 @@ async fn handshake(
         TlsVersionPolicy::Tls12Only => &[&rustls::version::TLS12],
     };
 
-    // Pin the ring provider explicitly. Transitive deps (reqwest via gix) also
-    // enable rustls' aws-lc-rs feature, so relying on the process default
-    // would panic, and would change the offered suites / key exchange groups.
+    // Pin the ring provider explicitly so relying on a process-wide default
+    // cannot panic or silently change the offered suites / key exchange groups.
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut cfg = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(versions)
@@ -193,9 +192,14 @@ async fn handshake(
     let server_name = ServerName::try_from(host.clone())
         .with_context(|| format!("invalid server name: {}", host))?;
 
+    let connect_addr = if host.contains(':') {
+        format!("[{}]:{}", host, port)
+    } else {
+        format!("{}:{}", host, port)
+    };
     let stream = timeout(
         Duration::from_secs(timeout_seconds),
-        TcpStream::connect(format!("{}:{}", host, port)),
+        TcpStream::connect(&connect_addr),
     )
     .await
     .map_err(|_| anyhow!("TCP connect timeout"))?
@@ -239,9 +243,19 @@ async fn handshake(
 }
 
 fn parse_target(target: &str) -> Result<(String, u16)> {
-    let (host, port) = target
-        .rsplit_once(':')
-        .ok_or_else(|| anyhow!("target must be host:port, got {}", target))?;
+    let (host, port) = if let Some(rest) = target.strip_prefix('[') {
+        let (h, p) = rest
+            .split_once("]:")
+            .ok_or_else(|| anyhow!("target must be host:port, got {}", target))?;
+        (h, p)
+    } else {
+        target
+            .rsplit_once(':')
+            .ok_or_else(|| anyhow!("target must be host:port, got {}", target))?
+    };
+    if host.is_empty() {
+        return Err(anyhow!("target must be host:port, got {}", target));
+    }
     let port: u16 = port
         .parse()
         .with_context(|| format!("invalid port in target {}", target))?;
@@ -342,17 +356,37 @@ fn approximate_key_bits<'a>(
     use x509_parser::public_key::PublicKey;
     match cert.public_key().parsed().ok()? {
         PublicKey::RSA(rsa) => Some(rsa.key_size() as u64),
-        PublicKey::EC(ec) => Some(((ec.data().len().saturating_sub(1)) * 8 / 2) as u64),
+        PublicKey::EC(ec) => {
+            let curve_bits = cert
+                .public_key()
+                .algorithm
+                .parameters
+                .as_ref()
+                .and_then(|p| p.as_oid().ok())
+                .and_then(|oid| match oid.to_id_string().as_str() {
+                    "1.2.840.10045.3.1.7" | "1.3.132.0.10" => Some(256),
+                    "1.3.132.0.34" => Some(384),
+                    "1.3.132.0.35" => Some(521),
+                    "1.2.840.10045.3.1.1" => Some(192),
+                    "1.3.132.0.33" => Some(224),
+                    _ => None,
+                });
+            curve_bits.or_else(|| Some(((ec.data().len().saturating_sub(1)) * 8 / 2) as u64))
+        }
         _ => None,
     }
 }
 
 fn friendly_sig_oid(oid: &str) -> String {
     match oid {
+        "1.2.840.113549.1.1.4" => "md5WithRSAEncryption",
         "1.2.840.113549.1.1.5" => "sha1WithRSAEncryption",
+        "1.2.840.113549.1.1.10" => "rsassa-pss",
         "1.2.840.113549.1.1.11" => "sha256WithRSAEncryption",
         "1.2.840.113549.1.1.12" => "sha384WithRSAEncryption",
         "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
+        "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
+        "1.2.840.10040.4.3" => "dsa-with-SHA1",
         "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
         "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
         "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
@@ -366,6 +400,7 @@ fn friendly_sig_oid(oid: &str) -> String {
 fn friendly_pk_oid(oid: &str) -> String {
     match oid {
         "1.2.840.113549.1.1.1" => "RSA",
+        "1.2.840.10040.4.1" => "DSA",
         "1.2.840.10045.2.1" => "EC",
         "1.3.101.112" => "Ed25519",
         "1.3.101.113" => "Ed448",
@@ -376,18 +411,23 @@ fn friendly_pk_oid(oid: &str) -> String {
 
 fn pqc_status_for_sig_alg(name: &str) -> PqcStatus {
     let lower = name.to_ascii_lowercase();
-    if lower.contains("sha1") {
+    if lower.contains("sha1") || lower.contains("md5") {
         return PqcStatus::Vulnerable;
     }
+    if lower.contains("mldsa")
+        || lower.contains("ml-dsa")
+        || lower.contains("slhdsa")
+        || lower.contains("slh-dsa")
+    {
+        return PqcStatus::Resistant;
+    }
     if lower.contains("rsa")
+        || lower.contains("dsa")
         || lower.contains("ecdsa")
         || lower.contains("ed25519")
         || lower.contains("ed448")
     {
         return PqcStatus::Vulnerable;
-    }
-    if lower.contains("mldsa") || lower.contains("ml-dsa") || lower.contains("slhdsa") {
-        return PqcStatus::Resistant;
     }
     PqcStatus::Unknown
 }

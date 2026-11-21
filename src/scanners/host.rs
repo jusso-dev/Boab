@@ -146,14 +146,21 @@ impl RootFs {
         }
     }
 
-    /// Path on the scanned host for a logical path, with `/` separators.
+    /// Path on the scanned host for a logical path, with `/` separators and
+    /// `.` / `..` segments normalised inside the root.
     fn host_path(&self, path: &Path) -> String {
         match path.strip_prefix(&self.root) {
             Ok(rel) => {
-                let parts: Vec<String> = rel
-                    .components()
-                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                    .collect();
+                let mut parts: Vec<String> = Vec::new();
+                for c in rel.components() {
+                    match c {
+                        Component::Normal(s) => parts.push(s.to_string_lossy().into_owned()),
+                        Component::ParentDir => {
+                            parts.pop();
+                        }
+                        _ => {}
+                    }
+                }
                 format!("/{}", parts.join("/"))
             }
             Err(_) => path.display().to_string(),
@@ -198,26 +205,42 @@ impl RootFs {
 
     fn note(&self, logical: &Path, err: &io::Error) {
         if err.kind() != io::ErrorKind::NotFound {
-            self.errors
-                .borrow_mut()
-                .push(format!("{}: {}", self.host_path(logical), err));
+            let msg = format!("{}: {}", self.host_path(logical), err);
+            let mut errors = self.errors.borrow_mut();
+            if !errors.contains(&msg) {
+                errors.push(msg);
+            }
         }
     }
 
     fn exists(&self, logical: &Path) -> bool {
-        self.resolve(logical).is_ok()
+        match self.resolve(logical) {
+            Ok(_) => true,
+            Err(e) => {
+                self.note(logical, &e);
+                false
+            }
+        }
     }
 
     fn is_file(&self, logical: &Path) -> bool {
-        self.resolve(logical)
-            .and_then(fs::metadata)
-            .is_ok_and(|m| m.is_file())
+        match self.resolve(logical).and_then(fs::metadata) {
+            Ok(m) => m.is_file(),
+            Err(e) => {
+                self.note(logical, &e);
+                false
+            }
+        }
     }
 
     fn is_dir(&self, logical: &Path) -> bool {
-        self.resolve(logical)
-            .and_then(fs::metadata)
-            .is_ok_and(|m| m.is_dir())
+        match self.resolve(logical).and_then(fs::metadata) {
+            Ok(m) => m.is_dir(),
+            Err(e) => {
+                self.note(logical, &e);
+                false
+            }
+        }
     }
 
     /// Read a text file. A missing file is `None` without a diagnostic; any
@@ -312,7 +335,8 @@ impl Ctx<'_> {
             let public = PathBuf::from(format!("{}.pub", private.display()));
             if self.fs.is_file(&public) {
                 public_files.insert(public);
-            } else if self.fs.exists(&private) {
+            }
+            if self.fs.exists(&private) {
                 private_names.insert(private);
             }
         }
@@ -548,7 +572,8 @@ impl Ctx<'_> {
             }
             let mut conf = OpenSslConf::default();
             let mut files = Vec::new();
-            self.read_openssl_file(&path, &mut conf, &mut files, 0);
+            let mut visited = BTreeSet::new();
+            self.read_openssl_file(&path, &mut conf, &mut files, &mut visited, 0);
             let (settings, ssl_section) = conf.system_default();
             let location = self.host_path(&path);
             let mut extra = Map::new();
@@ -589,15 +614,17 @@ impl Ctx<'_> {
         path: &Path,
         conf: &mut OpenSslConf,
         files: &mut Vec<String>,
+        visited: &mut BTreeSet<PathBuf>,
         depth: usize,
     ) {
         if depth > 8 {
             return;
         }
-        let host_path = self.host_path(path);
-        if files.contains(&host_path) {
+        let real = self.fs.resolve(path).unwrap_or_else(|_| path.to_path_buf());
+        if !visited.insert(real) {
             return;
         }
+        let host_path = self.host_path(path);
         let Some(raw) = self.fs.read_text(path) else {
             return;
         };
@@ -617,11 +644,11 @@ impl Ctx<'_> {
                 if self.fs.is_dir(&p) {
                     for (name, e) in self.fs.list_dir(&p) {
                         if name.ends_with(".cnf") || name.ends_with(".conf") {
-                            self.read_openssl_file(&e, conf, files, depth + 1);
+                            self.read_openssl_file(&e, conf, files, visited, depth + 1);
                         }
                     }
                 } else {
-                    self.read_openssl_file(&p, conf, files, depth + 1);
+                    self.read_openssl_file(&p, conf, files, visited, depth + 1);
                 }
                 continue;
             }
@@ -745,18 +772,31 @@ fn expand_include(ctx: &Ctx<'_>, pattern: &str) -> Vec<PathBuf> {
 }
 
 fn wildcard_match(pattern: &str, text: &str) -> bool {
-    fn go(p: &[char], t: &[char]) -> bool {
-        match (p.first(), t.first()) {
-            (None, None) => true,
-            (Some('*'), _) => go(&p[1..], t) || (!t.is_empty() && go(p, &t[1..])),
-            (Some('?'), Some(_)) => go(&p[1..], &t[1..]),
-            (Some(a), Some(b)) if a == b => go(&p[1..], &t[1..]),
-            _ => false,
-        }
-    }
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();
-    go(&p, &t)
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let mut star_pi: Option<usize> = None;
+    let mut star_ti = 0usize;
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_pi = Some(pi);
+            pi += 1;
+            star_ti = ti;
+        } else if let Some(sp) = star_pi {
+            pi = sp + 1;
+            star_ti += 1;
+            ti = star_ti;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 /// Parse `opensshserver.config`: either sshd_config lines (RHEL 9 and later)
@@ -819,7 +859,7 @@ pub fn parse_ssh_public_key(text: &str) -> Option<SshPublicKey> {
             (Some(mpint_bits(r.string()?)), None)
         }
         "ssh-dss" => (Some(mpint_bits(r.string()?)), None),
-        "ssh-ed25519" | "sk-ssh-ed25519@openssh.com" => (Some(256), None),
+        "ssh-ed25519" | "sk-ssh-ed25519" | "sk-ssh-ed25519@openssh.com" => (Some(256), None),
         "ssh-ed448" => (Some(456), None),
         t if t.starts_with("ecdsa-sha2-") || t.starts_with("sk-ecdsa-sha2-") => {
             let curve = String::from_utf8(r.string()?.to_vec()).ok()?;
@@ -878,7 +918,7 @@ fn ssh_key_algorithm(key_type: &str, curve: Option<&str>) -> (&'static str, PqcS
     let name = match base {
         "ssh-rsa" => "RSA",
         "ssh-dss" => "DSA",
-        "ssh-ed25519" | "sk-ssh-ed25519@openssh.com" => "Ed25519",
+        "ssh-ed25519" | "sk-ssh-ed25519" | "sk-ssh-ed25519@openssh.com" => "Ed25519",
         "ssh-ed448" => "Ed448",
         _ if base.contains("ecdsa-sha2") => match curve.or_else(|| base.rsplit('-').next()) {
             Some(c) if c.starts_with("nistp256") => "ECDSA-P256",
@@ -1149,6 +1189,7 @@ impl OpenSslConf {
         let mut settings = OpenSslSettings::default();
         let section = self
             .get("", "openssl_conf")
+            .or_else(|| self.get("default", "openssl_conf"))
             .and_then(|init| self.get(init, "ssl_conf"))
             .and_then(|ssl| self.get(ssl, "system_default"));
         let Some(section) = section else {

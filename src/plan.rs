@@ -97,10 +97,20 @@ pub fn regenerate(ws: &Workspace, plan_id: Uuid) -> Result<Plan> {
 
     for item in regenerated.items.iter_mut() {
         if let Some(prev) = user_edits.get(&item.crypto_asset_id) {
-            if prev.target_action != item.target_action {
+            let tier_changed = prev.triage_tier != item.triage_tier;
+            let prev_default_date = front_loaded_target_date(existing.milestone, prev.triage_tier)
+                .with_hms(0, 0, 0)
+                .ok()
+                .map(|d| d.assume_utc());
+            if prev.target_action != item.target_action
+                && (!tier_changed || !is_default_action(prev.triage_tier, &prev.target_action))
+            {
                 item.target_action = prev.target_action.clone();
             }
-            if prev.target_date != item.target_date && prev.target_date.is_some() {
+            if prev.target_date != item.target_date
+                && prev.target_date.is_some()
+                && (!tier_changed || prev.target_date != prev_default_date)
+            {
                 item.target_date = prev.target_date;
             }
             if prev.assignee.is_some() {
@@ -116,6 +126,22 @@ pub fn regenerate(ws: &Workspace, plan_id: Uuid) -> Result<Plan> {
     }
 
     Ok(regenerated)
+}
+
+fn is_default_action(tier: u8, action: &str) -> bool {
+    use crate::model::asset::AssetType;
+    [
+        AssetType::Algorithm,
+        AssetType::Certificate,
+        AssetType::Key,
+        AssetType::ProtocolEndpoint,
+        AssetType::LibraryDependency,
+    ]
+    .into_iter()
+    .any(|at| {
+        scoring::recommended_action(tier, at) == action
+            || scoring::broken_algorithm_action(at) == action
+    })
 }
 
 pub fn save(ws: &Workspace, plan: &Plan) -> Result<()> {

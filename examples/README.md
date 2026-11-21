@@ -55,7 +55,7 @@ Eighteen inventory items, twelve flagged `vulnerable`, three
 the assets by LATICE priority — MD5/SHA-1 from the sample code, the
 weak certs, then the badssl.com server-leaf certificates. Top of the
 list is the RSA-1024 + SHA-1 cert which the rubric flags as priority
-5.4, triage tier 3.
+5.7, triage tier 1 (classically broken).
 
 See `demo/reports/readiness.html` (or `readiness.md`) for the full
 board-pack output and `demo/inventory.txt` for the inventory table

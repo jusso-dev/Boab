@@ -105,15 +105,180 @@ function Get-BoabNistQuantumSecurityLevel {
     if ($Asset.pqc_status -ceq 'vulnerable' -or $Asset.pqc_status -ceq 'unknown') { return [long]0 }
     $algo = ConvertTo-BoabAsciiLower $Asset.algorithm_name
     $has = { param($s) $algo.Contains($s) }
-    if ((& $has 'ml-kem-512') -or (& $has 'mlkem-512') -or (& $has 'kyber512')) { return [long]1 }
-    if ((& $has 'ml-kem-768') -or (& $has 'mlkem-768') -or (& $has 'kyber768')) { return [long]3 }
-    if ((& $has 'ml-kem-1024') -or (& $has 'mlkem-1024') -or (& $has 'kyber1024')) { return [long]5 }
+    if ((& $has 'ml-kem-512') -or (& $has 'mlkem-512') -or (& $has 'mlkem512') -or (& $has 'kyber512')) { return [long]1 }
+    if ((& $has 'ml-kem-768') -or (& $has 'mlkem-768') -or (& $has 'mlkem768') -or (& $has 'kyber768')) { return [long]3 }
+    if ((& $has 'ml-kem-1024') -or (& $has 'mlkem-1024') -or (& $has 'mlkem1024') -or (& $has 'kyber1024')) { return [long]5 }
     if ((& $has 'ml-dsa-44') -or (& $has 'dilithium2')) { return [long]2 }
     if ((& $has 'ml-dsa-65') -or (& $has 'dilithium3')) { return [long]3 }
     if ((& $has 'ml-dsa-87') -or (& $has 'dilithium5')) { return [long]5 }
     if ($Asset.pqc_status -ceq 'symmetric_ok') { return [long]1 }
     if ($Asset.pqc_status -ceq 'resistant') { return [long]1 }
     [long]0
+}
+
+$script:BoabHostCryptoPropertyFields = @(
+    'provider', 'key_id', 'key_ref', 'key_spec', 'key_usage', 'key_state',
+    'protection_level', 'key_manager', 'alias', 'store_type', 'entry_type',
+    'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
+    'policy', 'min_protocol', 'max_protocol', 'cipher_string'
+)
+
+function Get-BoabCbomParamStr {
+    param([System.Collections.IDictionary]$Asset, [string]$Key)
+    $v = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set $Key)
+    if ($null -ne $v -and $v.Length -gt 0) { return $v }
+    $null
+}
+
+function Get-BoabCbomMaterialType {
+    param([System.Collections.IDictionary]$Asset, [string]$Kind)
+    switch -CaseSensitive ($Kind) {
+        'ssh_host_key' { return 'public-key' }
+        'keystore_entry' {
+            switch -CaseSensitive (Get-BoabCbomParamStr $Asset 'entry_type') {
+                'private_key' { return 'private-key' }
+                'secret_key' { return 'secret-key' }
+                default { return 'public-key' }
+            }
+        }
+        'kms_key' {
+            $sym = Get-BoabJsonField $Asset.parameter_set 'symmetric'
+            if ($sym -is [bool] -and $sym) { return 'secret-key' }
+            return 'private-key'
+        }
+        default { return 'key' }
+    }
+}
+
+function Get-BoabCbomMaterialState {
+    param([System.Collections.IDictionary]$Asset)
+    $st = Get-BoabCbomParamStr $Asset 'key_state'
+    if ($null -eq $st) { return $null }
+    switch -CaseSensitive (ConvertTo-BoabAsciiLower $st) {
+        'enabled' { return 'active' }
+        'disabled' { return 'suspended' }
+        'pendingimport' { return 'pre-activation' }
+        'pending_import' { return 'pre-activation' }
+        'pending_generation' { return 'pre-activation' }
+        'creating' { return 'pre-activation' }
+        'pendingdeletion' { return 'deactivated' }
+        'pendingreplicadeletion' { return 'deactivated' }
+        'destroy_scheduled' { return 'deactivated' }
+        'unavailable' { return 'deactivated' }
+        'destroyed' { return 'destroyed' }
+    }
+    $null
+}
+
+function Get-BoabHostCryptoCbomComponent {
+    param([System.Collections.IDictionary]$Asset, [string]$Kind, [scriptblock]$AlgorithmProperties)
+    $ps = $Asset.parameter_set
+    $crypto = [ordered]@{}
+    switch -CaseSensitive ($Asset.asset_type) {
+        'key' {
+            $crypto['assetType'] = 'related-crypto-material'
+            $m = [ordered]@{ type = (Get-BoabCbomMaterialType -Asset $Asset -Kind $Kind) }
+            $id = switch -CaseSensitive ($Kind) {
+                'kms_key' { Get-BoabCbomParamStr $Asset 'key_ref' }
+                'ssh_host_key' { Get-BoabCbomParamStr $Asset 'fingerprint_sha256' }
+                default { Get-BoabCbomParamStr $Asset 'certificate_sha256' }
+            }
+            if ($null -ne $id) { $m['id'] = $id }
+            $state = Get-BoabCbomMaterialState $Asset
+            if ($null -ne $state) { $m['state'] = $state }
+            $created = $null; $expires = $null
+            if ($Kind -ceq 'kms_key') {
+                $cs = Get-BoabCbomParamStr $Asset 'created'
+                if ($null -ne $cs) { try { $created = ConvertTo-BoabCanonicalRfc3339 -Text $cs } catch {} }
+                $es = Get-BoabCbomParamStr $Asset 'expires'
+                if ($null -ne $es) { try { $expires = ConvertTo-BoabCanonicalRfc3339 -Text $es } catch {} }
+            }
+            else {
+                $t = Get-BoabJsonI64 (Get-BoabJsonField $ps 'not_before_unix')
+                if ($null -ne $t) { $created = Format-BoabUnixRfc3339 -Seconds $t }
+                $t = Get-BoabJsonI64 (Get-BoabJsonField $ps 'not_after_unix')
+                if ($null -ne $t) { $expires = Format-BoabUnixRfc3339 -Seconds $t }
+            }
+            if ($null -ne $created) { $m['creationDate'] = $created }
+            if ($null -ne $expires) { $m['expirationDate'] = $expires }
+            $size = Get-BoabJsonU64 (Get-BoabJsonField $ps 'key_size_bits')
+            if ($null -ne $size) { $m['size'] = $size }
+            $fmt = switch -CaseSensitive ($Kind) {
+                'ssh_host_key' { 'OpenSSH' }
+                'keystore_entry' { Get-BoabCbomParamStr $Asset 'store_type' }
+                default { $null }
+            }
+            if ($null -ne $fmt) { $m['format'] = $fmt }
+            $crypto['relatedCryptoMaterialProperties'] = $m
+        }
+        'protocol_endpoint' {
+            $crypto['assetType'] = 'protocol'
+            $suites = New-BoabList
+            $csList = Get-BoabJsonField $ps 'ciphersuites'
+            if ($null -ne $csList -and $csList -isnot [string] -and $csList -is [System.Collections.IEnumerable]) {
+                foreach ($item in $csList) {
+                    if ($item -is [string]) { $suites.Add([ordered]@{ name = $item }) }
+                }
+            }
+            $csStr = Get-BoabCbomParamStr $Asset 'cipher_string'
+            if ($null -ne $csStr) { $suites.Add([ordered]@{ name = $csStr }) }
+            $ver = Get-BoabCbomParamStr $Asset 'min_protocol'
+            if ($null -eq $ver) { $ver = 'unknown' }
+            $crypto['protocolProperties'] = [ordered]@{
+                type         = $(if ($Kind -ceq 'openssl_config') { 'tls' } else { 'other' })
+                version      = $ver
+                cipherSuites = $suites
+            }
+        }
+        default {
+            $crypto['assetType'] = 'algorithm'
+            $crypto['algorithmProperties'] = & $AlgorithmProperties
+        }
+    }
+    $oid = if ($null -ne $Asset.algorithm_oid) { $Asset.algorithm_oid } else { Get-BoabCbomParamStr $Asset 'public_key_algorithm_oid' }
+    if ($null -ne $oid) { $crypto['oid'] = $oid }
+
+    $location = Get-BoabCbomParamStr $Asset 'location'
+    if ($null -eq $location) { $location = '' }
+    $hostStr = Get-BoabCbomParamStr $Asset 'host'
+    if ($null -eq $hostStr) { $hostStr = '' }
+
+    $propsList = New-BoabList
+    $pushProp = { param([string]$n, [string]$v) $propsList.Add([ordered]@{ name = ('boab:' + $n); value = $v }) }
+    & $pushProp 'asset_type' ([string]$Asset.asset_type)
+    & $pushProp 'kind' $Kind
+    & $pushProp 'host' $hostStr
+    & $pushProp 'location' $location
+    & $pushProp 'algorithm' ([string]$Asset.algorithm_name)
+    & $pushProp 'pqc_status' ([string]$Asset.pqc_status)
+    & $pushProp 'quantum_vulnerable' $(if ($Asset.quantum_vulnerable) { 'true' } else { 'false' })
+    $bits = Get-BoabJsonU64 (Get-BoabJsonField $ps 'key_size_bits')
+    if ($null -ne $bits) { & $pushProp 'key_size_bits' ($bits.ToString([System.Globalization.CultureInfo]::InvariantCulture)) }
+    $ak = Get-BoabCbomParamStr $Asset 'asset_key'
+    if ($null -ne $ak) { & $pushProp 'asset_key' $ak }
+    foreach ($f in $script:BoabHostCryptoPropertyFields) {
+        $fv = Get-BoabCbomParamStr $Asset $f
+        if ($null -ne $fv) { & $pushProp $f $fv }
+    }
+    foreach ($listName in @('allowed_protocols', 'groups', 'ciphersuites', 'subpolicies')) {
+        $arr = Get-BoabJsonField $ps $listName
+        if ($null -ne $arr -and $arr -isnot [string] -and $arr -is [System.Collections.IEnumerable]) {
+            $strs = New-BoabList
+            foreach ($x in $arr) { if ($x -is [string]) { $strs.Add($x) } }
+            if ($strs.Count -gt 0) { & $pushProp $listName ($strs -join ',') }
+        }
+    }
+
+    $c = [ordered]@{
+        'type'    = 'cryptographic-asset'
+        'bom-ref' = 'boab:' + $Asset.id
+        'name'    = $Asset.name
+    }
+    if ($null -ne $Asset.description) { $c['description'] = $Asset.description }
+    $c['cryptoProperties'] = $crypto
+    $c['evidence'] = [ordered]@{ occurrences = (New-BoabList @([ordered]@{ location = $location })) }
+    $c['properties'] = $propsList
+    $c
 }
 
 function Get-BoabCbomComponent {
@@ -134,6 +299,10 @@ function Get-BoabCbomComponent {
             cryptoFunctions          = (New-BoabList @('generate', 'verify'))
             nistQuantumSecurityLevel = Get-BoabNistQuantumSecurityLevel $Asset
         }
+    }
+    $hcKind = Get-BoabCbomParamStr $Asset 'kind'
+    if ($null -ne $hcKind -and $script:BoabHostCryptoKinds -ccontains $hcKind) {
+        return Get-BoabHostCryptoCbomComponent -Asset $Asset -Kind $hcKind -AlgorithmProperties $algorithmProperties
     }
     switch -CaseSensitive ($Asset.asset_type) {
         'algorithm' {
@@ -187,13 +356,14 @@ function Get-BoabCbomComponent {
         }
     }
     $props['oid'] = if ($null -ne $Asset.algorithm_oid) { $Asset.algorithm_oid } else { '' }
-    [ordered]@{
-        'type'             = 'cryptographic-asset'
-        'bom-ref'          = 'boab:' + $Asset.id
-        'name'             = $Asset.name
-        'description'      = $Asset.description
-        'cryptoProperties' = $props
+    $comp = [ordered]@{
+        'type'    = 'cryptographic-asset'
+        'bom-ref' = 'boab:' + $Asset.id
+        'name'    = $Asset.name
     }
+    if ($null -ne $Asset.description) { $comp['description'] = $Asset.description }
+    $comp['cryptoProperties'] = $props
+    $comp
 }
 
 function New-BoabCbom {
@@ -297,7 +467,7 @@ function New-BoabMarkdownReport {
     & $add "## ASD LATICE phase status`n`n"
     & $add "| Milestone | Year | Status |`n"
     & $add "|-----------|------|--------|`n"
-    & $add ("| Refined transition plan | 2026 | {0} |`n" -f (& $hasPlan 2026))
+    & $add ("| Refined transition plan | 2026 | {0} |`n" -f $(if ($plans.Count -gt 0) { 'plan drafted' } else { 'plan outstanding' }))
     & $add ("| Implementation begins | 2028 | {0} |`n" -f (& $hasPlan 2028))
     & $add ("| Implementation complete | 2030 | {0} |`n`n" -f (& $hasPlan 2030))
 

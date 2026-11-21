@@ -246,6 +246,8 @@ Commands:
   codebase  Scan a codebase directory or git repository
   tls       Scan one or more TLS endpoints
   certs     Scan a directory of certificate files
+  host      Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root
+  kms       Import exported AWS, Azure or Google Cloud KMS key listings (metadata only)
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -333,10 +335,57 @@ Options:
                                        [default: .]
       --name <NAME>                    Name for the scan record
       --verbose                        Increase log verbosity to DEBUG
+      --host <HOST>                    Host label recorded on keystore entries (default: this
+                                       machine's host name)
       --quiet                          Reduce log verbosity to ERROR
       --no-progress                    Disable progress bars and spinners
   -h, --help                           Print help
   -V, --version                        Print version
+'@
+    }
+    'scan host' = @{
+        Usage = 'boab scan host [OPTIONS] [ROOT]'
+        Help  = @'
+Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root
+
+Usage: boab scan host [OPTIONS] [ROOT]
+
+Arguments:
+  [ROOT]  Filesystem root to read (/ for this machine, or a mounted image or copied /etc tree)
+          [default: /]
+
+Options:
+      --host <HOST>            Host label recorded on every asset (default: <root>/etc/hostname)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --name <NAME>            Name for the scan record
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'scan kms' = @{
+        Usage = 'boab scan kms [OPTIONS] <FILES>...'
+        Help  = @'
+Import exported AWS, Azure or Google Cloud KMS key listings (metadata only)
+
+Usage: boab scan kms [OPTIONS] <FILES>...
+
+Arguments:
+  <FILES>...  Exported listing files (aws kms list-keys/describe-key, az keyvault key list/show,
+              gcloud kms keys list --format=json)
+
+Options:
+      --provider <PROVIDER>    Provider of the listings: aws, azure, or gcp (default: detect from
+                               each file)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --name <NAME>            Name for the scan record
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
 '@
     }
     'plan' = @{

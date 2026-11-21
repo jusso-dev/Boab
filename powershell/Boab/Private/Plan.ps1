@@ -69,6 +69,15 @@ function New-BoabTransitionPlan {
     $plan
 }
 
+function Test-BoabDefaultPlanAction {
+    param([int]$Tier, [string]$Action)
+    foreach ($at in $script:BoabEnums.AssetType) {
+        if ((Get-BoabRecommendedAction -Tier $Tier -AssetType $at) -ceq $Action) { return $true }
+        if ((Get-BoabBrokenAlgorithmAction -AssetType $at) -ceq $Action) { return $true }
+    }
+    $false
+}
+
 function Update-BoabTransitionPlan {
     # plan::regenerate: regenerate preserving user edits for unchanged assets.
     [CmdletBinding()]
@@ -81,10 +90,15 @@ function Update-BoabTransitionPlan {
     foreach ($item in $regenerated.items) {
         if (-not $edits.ContainsKey($item.crypto_asset_id)) { continue }
         $prev = $edits[$item.crypto_asset_id]
-        if ($prev.target_action -cne $item.target_action) { $item.target_action = $prev.target_action }
+        $tierChanged = ([int]$prev.triage_tier) -ne ([int]$item.triage_tier)
+        if ($prev.target_action -cne $item.target_action -and (-not $tierChanged -or -not (Test-BoabDefaultPlanAction -Tier ([int]$prev.triage_tier) -Action $prev.target_action))) {
+            $item.target_action = $prev.target_action
+        }
         if ($null -ne $prev.target_date) {
-            $same = $null -ne $item.target_date -and (Get-BoabIso8601Key $prev.target_date) -eq (Get-BoabIso8601Key $item.target_date)
-            if (-not $same) { $item.target_date = $prev.target_date }
+            $prevDefaultDate = Get-BoabFrontLoadedTargetDate -Milestone $existing.milestone -Tier ([int]$prev.triage_tier)
+            $sameAsNew = $null -ne $item.target_date -and (Get-BoabIso8601Key $prev.target_date) -eq (Get-BoabIso8601Key $item.target_date)
+            $sameAsOldDefault = (Get-BoabIso8601Key $prev.target_date) -eq (Get-BoabIso8601Key $prevDefaultDate)
+            if (-not $sameAsNew -and (-not $tierChanged -or -not $sameAsOldDefault)) { $item.target_date = $prev.target_date }
         }
         if ($null -ne $prev.assignee) { $item.assignee = $prev.assignee }
         if ($null -ne $prev.notes) { $item.notes = $prev.notes }

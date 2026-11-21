@@ -56,7 +56,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM'))
     }
     'inventory show'  = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
-    'scan'            = @{ Subcommands = @('codebase', 'tls', 'certs'); Args = @() }
+    'scan'            = @{ Subcommands = @('codebase', 'tls', 'certs', 'host', 'kms'); Args = @() }
     'scan codebase'   = @{ Args = @(
             (New-BoabArgSpec -Name 'path' -Kind pos -ValueName 'PATH' -Type path)
             (New-BoabArgSpec -Name 'git' -Kind option -Long 'git' -ValueName 'GIT')
@@ -76,6 +76,17 @@ $script:BoabCommandSpec = @{
     'scan certs'      = @{ Args = @(
             (New-BoabArgSpec -Name 'path' -Kind pos -ValueName 'PATH' -Type path -Required)
             (New-BoabArgSpec -Name 'password_file' -Kind option -Long 'password-file' -ValueName 'PASSWORD_FILE' -Type path)
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
+            (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST'))
+    }
+    'scan host'       = @{ Args = @(
+            (New-BoabArgSpec -Name 'root' -Kind pos -ValueName 'ROOT' -Type path -Default '/')
+            (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST')
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
+    }
+    'scan kms'        = @{ Args = @(
+            (New-BoabArgSpec -Name 'files' -Kind posmulti -ValueName 'FILES' -Type path -Required)
+            (New-BoabArgSpec -Name 'provider' -Kind option -Long 'provider' -ValueName 'PROVIDER')
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
     }
     'plan'            = @{ Subcommands = @('generate', 'list', 'show', 'regenerate'); Args = @() }

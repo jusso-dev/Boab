@@ -34,6 +34,19 @@ function Get-BoabAssetKeySizeBits {
     [long]([ulong]$u % [ulong]4294967296)
 }
 
+function Test-BoabContainsSha1 {
+    param([string]$Algo)
+    if ($Algo.Contains('sha-1')) { return $true }
+    $idx = 0
+    while ($true) {
+        $pos = $Algo.IndexOf('sha1', $idx, [StringComparison]::Ordinal)
+        if ($pos -lt 0) { return $false }
+        $end = $pos + 4
+        if ($end -eq $Algo.Length -or -not ($Algo[$end] -ge '0' -and $Algo[$end] -le '9')) { return $true }
+        $idx = $end
+    }
+}
+
 function Get-BoabAlgorithmVulnerabilityScore {
     # scoring::algo_vuln_score
     [CmdletBinding()]
@@ -50,10 +63,10 @@ function Get-BoabAlgorithmVulnerabilityScore {
     $starts = { param($s) $algo.StartsWith($s, [StringComparison]::Ordinal) }
 
     if ((& $has 'md5') -or (& $has 'md4') -or (& $has 'md2') -or (& $has 'sha-0') -or (& $has 'sha0') -or
-        $algo -ceq 'sha1' -or (& $has 'sha-1') -or
+        (Test-BoabContainsSha1 $algo) -or
         ((& $has 'rsa') -and $bits -eq 1024) -or
         ((& $has 'dsa') -and -not (& $has 'ecdsa') -and -not (& $has 'eddsa') -and $bits -eq 1024) -or
-        (& $has 'rc4') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des') {
+        (& $has 'rc4') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -ceq 'none') {
         return 10
     }
 
@@ -78,6 +91,13 @@ function Get-BoabAlgorithmVulnerabilityScore {
         return 1
     }
 
+    if ((& $has 'rsa') -or (& $has 'ecdsa') -or (& $has 'ecdh') -or (& $has 'dh') -or (& $has 'dsa') -or
+        (& $has 'ed25519') -or (& $has 'ed448') -or (& $has 'x25519') -or (& $has 'x448')) {
+        if ((& $has 'ed25519') -or (& $has 'x25519')) { return 8 }
+        if ((& $has 'ed448') -or (& $has 'x448')) { return 8 }
+        return 9
+    }
+
     if ((& $has 'aes-256') -or $algo -ceq 'aes256' -or
         ((& $has 'aes') -and ((& $has 'gcm') -or (& $has 'ccm')) -and ($null -ne $bits -and $bits -ge 256)) -or
         (& $has 'sha-256') -or (& $has 'sha256') -or (& $has 'sha-384') -or (& $has 'sha384') -or
@@ -85,13 +105,6 @@ function Get-BoabAlgorithmVulnerabilityScore {
         (& $has 'chacha20') -or (& $has 'poly1305') -or (& $has 'hmac-sha256') -or (& $has 'hmac-sha384') -or
         (& $has 'hmac-sha512')) {
         return 0
-    }
-
-    if ((& $has 'rsa') -or (& $has 'ecdsa') -or (& $has 'ecdh') -or (& $has 'dh') -or (& $has 'dsa') -or
-        (& $has 'ed25519') -or (& $has 'ed448') -or (& $has 'x25519') -or (& $has 'x448')) {
-        if ((& $has 'ed25519') -or (& $has 'x25519')) { return 8 }
-        if ((& $has 'ed448') -or (& $has 'x448')) { return 8 }
-        return 9
     }
     7
 }
@@ -185,7 +198,8 @@ function Get-BoabTriageTier {
     [CmdletBinding()]
     [OutputType([int])]
     param([double]$Priority, [int]$MigDiff, [int]$AlgoVuln)
-    if ($Priority -ge 7.0 -and $MigDiff -le 6) { return 1 }
+    # Classically broken algorithms (algorithm vulnerability 10) are Tier 1 whenever migration is practical.
+    if (($Priority -ge 7.0 -or $AlgoVuln -ge 10) -and $MigDiff -le 6) { return 1 }
     if ($Priority -ge 6.0 -or ($MigDiff -ge 7 -and $AlgoVuln -ge 8)) { return 2 }
     if ($AlgoVuln -ge 7) { return 3 }
     4
@@ -222,6 +236,21 @@ function Get-BoabRecommendedAction {
     $table["$t|$AssetType"]
 }
 
+function Get-BoabBrokenAlgorithmAction {
+    # scoring::broken_algorithm_action
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([string]$AssetType)
+    switch -CaseSensitive ($AssetType) {
+        'certificate' { return 'Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim' }
+        'key' { return 'Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65' }
+        'algorithm' { return 'Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm' }
+        'protocol_endpoint' { return 'Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM' }
+        'library_dependency' { return 'Stop using the broken primitive now; upgrade to a PQC-capable build' }
+    }
+    $null
+}
+
 function Get-BoabRiskScore {
     # scoring::score_asset. Returns an [ordered] RiskScore record.
     [CmdletBinding()]
@@ -245,7 +274,7 @@ function Get-BoabRiskScore {
         migration_difficulty      = $mig
         priority                  = $priority
         triage_tier               = $tier
-        recommended_action        = Get-BoabRecommendedAction -Tier $tier -AssetType $Asset.asset_type
+        recommended_action        = $(if ($algo -ge 10) { Get-BoabBrokenAlgorithmAction -AssetType $Asset.asset_type } else { Get-BoabRecommendedAction -Tier $tier -AssetType $Asset.asset_type })
     }
 }
 

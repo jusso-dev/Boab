@@ -14,7 +14,7 @@ $script:BoabEnums = @{
     SourceType          = @('file', 'url', 'cert_subject', 'host')
     Confidence          = @('low', 'medium', 'high')
     FindingStatus       = @('new', 'confirmed', 'false_positive', 'ignored')
-    ScanType            = @('codebase', 'tls_endpoint', 'certificate_store')
+    ScanType            = @('codebase', 'tls_endpoint', 'certificate_store', 'host_crypto', 'kms_listing')
     ScanStatus          = @('queued', 'running', 'completed', 'failed', 'cancelled')
     PlanItemStatus      = @('pending', 'in_progress', 'complete', 'deferred', 'not_applicable')
 }

@@ -16,6 +16,24 @@ fn normalise_algorithm(name: &str) -> String {
         .replace("--", "-")
 }
 
+/// True when a normalised algorithm name references SHA-1 (including compound
+/// names such as `sha1WithRSAEncryption` or `HMAC-SHA1`).
+fn contains_sha1(algo: &str) -> bool {
+    if algo.contains("sha-1") {
+        return true;
+    }
+    let bytes = algo.as_bytes();
+    let mut i = 0;
+    while let Some(pos) = algo[i..].find("sha1") {
+        let end = i + pos + 4;
+        if end == bytes.len() || !bytes[end].is_ascii_digit() {
+            return true;
+        }
+        i = end;
+    }
+    false
+}
+
 /// Returns the algorithm vulnerability score, 0 (PQC ready) to 10 (broken).
 pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
     if matches!(asset.pqc_status, PqcStatus::Hybrid) {
@@ -37,8 +55,7 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("md2")
         || algo.contains("sha-0")
         || algo.contains("sha0")
-        || algo == "sha1"
-        || algo.contains("sha-1")
+        || contains_sha1(&algo)
         || (algo.contains("rsa") && key_bits == Some(1024))
         || (algo.contains("dsa")
             && !algo.contains("ecdsa")
@@ -48,6 +65,7 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("3des")
         || algo.contains("des-")
         || algo == "des"
+        || algo == "none"
     {
         return 10;
     }
@@ -92,6 +110,29 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         return 1;
     }
 
+    // Asymmetric primitives with no explicit size or fallback ECC names.
+    // Checked before symmetric hashes so compound names like
+    // `sha256WithRSAEncryption` or `ecdsa-with-SHA512` score as asymmetric.
+    if algo.contains("rsa")
+        || algo.contains("ecdsa")
+        || algo.contains("ecdh")
+        || algo.contains("dh")
+        || algo.contains("dsa")
+        || algo.contains("ed25519")
+        || algo.contains("ed448")
+        || algo.contains("x25519")
+        || algo.contains("x448")
+    {
+        // Modern Edwards curves are not quantum-safe but mid-strength classical.
+        if algo.contains("ed25519") || algo.contains("x25519") {
+            return 8;
+        }
+        if algo.contains("ed448") || algo.contains("x448") {
+            return 8;
+        }
+        return 9;
+    }
+
     // Symmetric primitives that remain safe.
     if algo.contains("aes-256")
         || algo == "aes256"
@@ -113,27 +154,6 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("hmac-sha512")
     {
         return 0;
-    }
-
-    // Asymmetric primitives with no explicit size or fallback ECC names.
-    if algo.contains("rsa")
-        || algo.contains("ecdsa")
-        || algo.contains("ecdh")
-        || algo.contains("dh")
-        || algo.contains("dsa")
-        || algo.contains("ed25519")
-        || algo.contains("ed448")
-        || algo.contains("x25519")
-        || algo.contains("x448")
-    {
-        // Modern Edwards curves are not quantum-safe but mid-strength classical.
-        if algo.contains("ed25519") || algo.contains("x25519") {
-            return 8;
-        }
-        if algo.contains("ed448") || algo.contains("x448") {
-            return 8;
-        }
-        return 9;
     }
 
     ALGO_UNKNOWN_DEFAULT
@@ -210,8 +230,15 @@ pub fn priority(algo_vuln: u8, hndl: u8, data_sens: u8, sys_crit: u8, mig_diff: 
     (raw * 10.0).round() / 10.0
 }
 
+/// Algorithm vulnerability score of a primitive that is already broken by
+/// classical (non-quantum) attacks: MD5, SHA-1, RSA-1024, DSA-1024, 3DES, RC4.
+pub const CLASSICALLY_BROKEN: u8 = 10;
+
+/// Assign a triage tier. Classically broken algorithms are exploitable today,
+/// so they land in Tier 1 whenever migration is practical (and in Tier 2 via
+/// the hardware-locked rule otherwise), whatever their weighted priority.
 pub fn triage_tier(priority: f32, mig_diff: u8, algo_vuln: u8) -> u8 {
-    if priority >= 7.0 && mig_diff <= 6 {
+    if (priority >= 7.0 || algo_vuln >= CLASSICALLY_BROKEN) && mig_diff <= 6 {
         1
     } else if priority >= 6.0 || (mig_diff >= 7 && algo_vuln >= 8) {
         2
@@ -281,6 +308,28 @@ pub fn recommended_action(tier: u8, asset_type: AssetType) -> String {
     }
 }
 
+/// Recommended action for an asset whose algorithm is classically broken.
+/// These replace the tier-based actions: the fix is due now, not at a milestone.
+pub fn broken_algorithm_action(asset_type: AssetType) -> String {
+    match asset_type {
+        AssetType::Certificate => {
+            "Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim".to_string()
+        }
+        AssetType::Key => {
+            "Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65".to_string()
+        }
+        AssetType::Algorithm => {
+            "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm".to_string()
+        }
+        AssetType::ProtocolEndpoint => {
+            "Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM".to_string()
+        }
+        AssetType::LibraryDependency => {
+            "Stop using the broken primitive now; upgrade to a PQC-capable build".to_string()
+        }
+    }
+}
+
 pub fn score_asset(
     asset: &CryptoAsset,
     system: Option<&System>,
@@ -293,7 +342,11 @@ pub fn score_asset(
     let mig_diff = mig_diff_score(asset);
     let priority_value = priority(algo_vuln, hndl, data_sens, sys_crit, mig_diff);
     let tier = triage_tier(priority_value, mig_diff, algo_vuln);
-    let action = recommended_action(tier, asset.asset_type);
+    let action = if algo_vuln >= CLASSICALLY_BROKEN {
+        broken_algorithm_action(asset.asset_type)
+    } else {
+        recommended_action(tier, asset.asset_type)
+    };
 
     RiskScore {
         algorithm_vulnerability: algo_vuln,
@@ -337,6 +390,31 @@ mod tests {
     fn algo_sha1_is_broken() {
         assert_eq!(algo_vuln_score(&algo_asset("SHA-1", json!({}))), 10);
         assert_eq!(algo_vuln_score(&algo_asset("sha1", json!({}))), 10);
+        assert_eq!(
+            algo_vuln_score(&algo_asset("sha1WithRSAEncryption", json!({}))),
+            10
+        );
+        assert_eq!(algo_vuln_score(&algo_asset("HMAC-SHA1", json!({}))), 10);
+    }
+
+    #[test]
+    fn compound_asymmetric_signatures_do_not_score_as_safe_hashes() {
+        assert_eq!(
+            algo_vuln_score(&algo_asset("sha256WithRSAEncryption", json!({}))),
+            9
+        );
+        assert_eq!(
+            algo_vuln_score(&algo_asset("sha384WithRSAEncryption", json!({}))),
+            9
+        );
+        assert_eq!(
+            algo_vuln_score(&algo_asset("sha512WithRSAEncryption", json!({}))),
+            9
+        );
+        assert_eq!(
+            algo_vuln_score(&algo_asset("ecdsa-with-SHA512", json!({}))),
+            9
+        );
     }
 
     #[test]
@@ -616,6 +694,50 @@ mod tests {
         let p = priority(10, 10, 10, 0, 1);
         assert!(p >= 7.0, "p = {}", p);
         assert_eq!(triage_tier(p, 1, 10), 1);
+    }
+
+    #[test]
+    fn classically_broken_is_tier_1_when_migratable() {
+        // MD5 in an unlinked codebase: weighted priority is well under 7.
+        let p = priority(10, 5, 2, 4, 3);
+        assert!(p < 6.0, "p = {}", p);
+        assert_eq!(triage_tier(p, 3, 10), 1);
+        assert_eq!(triage_tier(p, 6, 10), 1);
+        // Hard to migrate: Tier 2 via the hardware-locked rule.
+        assert_eq!(triage_tier(p, 7, 10), 2);
+        assert_eq!(triage_tier(p, 10, 10), 2);
+        // One step below broken keeps the old behaviour.
+        assert_eq!(triage_tier(p, 3, 9), 3);
+    }
+
+    #[test]
+    fn broken_algorithms_get_an_immediate_action() {
+        use crate::model::asset::{MigrationDifficulty, PqcStatus};
+        let a = CryptoAsset::new(
+            AssetType::Algorithm,
+            "MD5".into(),
+            "MD5".into(),
+            PqcStatus::Vulnerable,
+            true,
+            MigrationDifficulty::Low,
+        );
+        let s = score_asset(&a, None, OffsetDateTime::now_utc());
+        assert_eq!(s.algorithm_vulnerability, 10);
+        assert_eq!(s.triage_tier, 1);
+        assert!(
+            s.recommended_action.starts_with("Replace now"),
+            "{}",
+            s.recommended_action
+        );
+        for at in [
+            AssetType::Algorithm,
+            AssetType::Certificate,
+            AssetType::Key,
+            AssetType::ProtocolEndpoint,
+            AssetType::LibraryDependency,
+        ] {
+            assert!(broken_algorithm_action(at).contains("now"));
+        }
     }
 
     #[test]

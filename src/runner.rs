@@ -180,7 +180,11 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 .filter(|a| {
                     args.pqc_status
                         .as_deref()
-                        .map(|v| format!("{:?}", a.pqc_status).eq_ignore_ascii_case(v))
+                        .map(|v| {
+                            format!("{:?}", a.pqc_status).eq_ignore_ascii_case(v)
+                                || crate::scanners::pqc_status_str(a.pqc_status)
+                                    .eq_ignore_ascii_case(v)
+                        })
                         .unwrap_or(true)
                 })
                 .filter(|a| args.system.map(|s| a.system_id == Some(s)).unwrap_or(true))
@@ -603,8 +607,10 @@ fn cmd_push(workspace_root: &std::path::Path, args: &crate::cli::PushArgs) -> Re
 fn push_request(opts: &crate::cli::PushOptions) -> Result<crate::push::PushRequest> {
     let url = opts
         .url
-        .clone()
-        .filter(|u| !u.trim().is_empty())
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_string)
         .ok_or_else(|| anyhow!("no push URL configured; pass --url or set BOAB_PUSH_URL"))?;
     let endpoint = crate::push::Endpoint::parse(&url)?;
     if !endpoint.https && !opts.insecure {

@@ -318,12 +318,11 @@ function Add-BoabHtmlAssetTable {
         $broken = [int]$score.algorithm_vulnerability -ge 10
         $brokenTag = if ($broken) { ' <span class="tag tag-broken">Broken today</span>' } else { '' }
         $subject = if ($null -ne $display.Subject) { ' &middot; ' + (ConvertTo-BoabHtmlEscaped $display.Subject) } else { '' }
-        $action = if ($broken) { 'Replace now: already weak against conventional (non-quantum) attacks' } else { ConvertTo-BoabHtmlEscaped $score.recommended_action }
         [void]$Sb.Append('<tr><td class="num">' + $n + '</td><td><span class="an" title="' + (ConvertTo-BoabHtmlEscaped $asset.name) + '">' + (ConvertTo-BoabHtmlEscaped $display.Short) + $brokenTag +
             '</span><span class="aa">' + (Get-BoabHtmlAssetTypeLabel $asset.asset_type) + ' &middot; <code>' + (ConvertTo-BoabHtmlEscaped $asset.algorithm_name) +
             '</code>' + $subject + '</span></td><td>' + $sysName + '</td><td>' + (Get-BoabHtmlStatusBadge $asset.pqc_status) +
             '</td><td><span class="score"><span class="meter"><span class="mf t-' + $score.triage_tier + '" style="width:' + [int]::Parse($p.Replace('.', ''), [System.Globalization.CultureInfo]::InvariantCulture) +
-            '%"></span></span>' + $p + '</span></td><td>' + (Get-BoabHtmlTierBadge $score.triage_tier) + '</td><td>' + $action + "</td></tr>`n")
+            '%"></span></span>' + $p + '</span></td><td>' + (Get-BoabHtmlTierBadge $score.triage_tier) + '</td><td>' + (ConvertTo-BoabHtmlEscaped $score.recommended_action) + "</td></tr>`n")
     }
     if ($n -eq 0) {
         [void]$Sb.Append('<tr><td colspan="7" class="empty">' + $Empty + "</td></tr>`n")
@@ -448,16 +447,25 @@ function New-BoabHtmlReport {
     & $add "<span class=`"brand-name`">Boab</span><span class=`"brand-tag`">Transitioning to post-quantum security</span></div>`n"
     & $add "<h1>Post-Quantum Cryptography Readiness Report</h1>`n"
     & $add ("<p class=`"meta`">Prepared {0} &middot; Boab {1} &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>`n" -f (Format-BoabHtmlDate -Year $utc.Year -Month $utc.Month -Day $utc.Day), $version)
-    $scanCounts = @(0, 0, 0)
+    $scanCounts = @(0, 0, 0, 0, 0)
     foreach ($s in $scans) {
         switch -CaseSensitive ($s.scan_type) {
             'codebase' { $scanCounts[0]++ }
             'tls_endpoint' { $scanCounts[1]++ }
             'certificate_store' { $scanCounts[2]++ }
+            'host_crypto' { $scanCounts[3]++ }
+            'kms_listing' { $scanCounts[4]++ }
         }
     }
-    & $add ("<p class=`"meta`">Assessment scope: {0} &middot; {1} &middot; {2}</p>`n" -f (Format-BoabHtmlPlural $scanCounts[0] 'codebase scan' 'codebase scans'),
-        (Format-BoabHtmlPlural $scanCounts[1] 'TLS endpoint scan' 'TLS endpoint scans'), (Format-BoabHtmlPlural $scanCounts[2] 'certificate store scan' 'certificate store scans'))
+    $extraScope = ''
+    if ($scanCounts[3] -gt 0) {
+        $extraScope += ' &middot; ' + (Format-BoabHtmlPlural $scanCounts[3] 'host crypto scan' 'host crypto scans')
+    }
+    if ($scanCounts[4] -gt 0) {
+        $extraScope += ' &middot; ' + (Format-BoabHtmlPlural $scanCounts[4] 'KMS listing import' 'KMS listing imports')
+    }
+    & $add ("<p class=`"meta`">Assessment scope: {0} &middot; {1} &middot; {2}{3}</p>`n" -f (Format-BoabHtmlPlural $scanCounts[0] 'codebase scan' 'codebase scans'),
+        (Format-BoabHtmlPlural $scanCounts[1] 'TLS endpoint scan' 'TLS endpoint scans'), (Format-BoabHtmlPlural $scanCounts[2] 'certificate store scan' 'certificate store scans'), $extraScope)
     & $add "</div>`n</header>`n<main class=`"wrap`">`n"
 
     # Overall posture
@@ -504,10 +512,10 @@ function New-BoabHtmlReport {
     # Key actions
     $actions = New-BoabList
     if ($t1 -gt 0) {
-        $actions.Add(('<strong>Migrate {0} now.</strong> {1} high quantum exposure with a practical migration path and should be completed before the 2028 milestone.' -f (Format-BoabHtmlPlural $t1 'Tier 1 asset' 'Tier 1 assets'), $(if ($t1 -eq 1) { 'It combines' } else { 'They combine' })))
+        $actions.Add(('<strong>Migrate {0} now.</strong> {1} high exposure with a practical migration path and should be completed before the 2028 milestone.' -f (Format-BoabHtmlPlural $t1 'Tier 1 asset' 'Tier 1 assets'), $(if ($t1 -eq 1) { 'It combines' } else { 'They combine' })))
     }
     if ($broken -gt 0) {
-        $actions.Add(('<strong>Replace {0} using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, whatever their quantum triage tier, and are marked <em>Broken today</em> below.' -f (Format-BoabHtmlPlural $broken 'asset' 'assets')))
+        $actions.Add(('<strong>Replace {0} using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, so they are triaged as Tier 1 (Tier 2 where migration is hard) and marked <em>Broken today</em> below.' -f (Format-BoabHtmlPlural $broken 'asset' 'assets')))
     }
     if ($t2 -gt 0) {
         $actions.Add(('<strong>Schedule {0} inside the 2028 window</strong>, starting with hardware-locked and long-lived systems that take longest to change.' -f (Format-BoabHtmlPlural $t2 'Tier 2 asset' 'Tier 2 assets')))
@@ -705,7 +713,7 @@ function New-BoabHtmlReport {
     & $add "<dt>Data sensitivity and system criticality</dt><dd>Taken from the protective marking and criticality of the linked business system; SOCI-regulated systems score as mission critical.</dd>`n"
     & $add "<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>`n"
     & $add "</dl>`n"
-    & $add "<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7 with a practical migration path, migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Assets using classically broken algorithms are marked <em>Broken today</em> and should be replaced now, whatever their tier.</p>`n"
+    & $add "<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>`n"
     & $add "<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>`n"
     & $add "<p>Refer to the ASD Information Security Manual for control mappings. Boab does not map findings to specific ISM control IDs in this version.</p>`n"
     & $add "</section>`n</main>`n"
