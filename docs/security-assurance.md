@@ -1,0 +1,189 @@
+# Security assurance and verification guide
+
+This document gives security architects, IRAP/ISM assessors, and platform teams
+concrete evidence of what Boab touches, what it never touches, and how to
+independently verify those guarantees before running Boab in a sensitive or
+air-gapped environment.
+
+## Trust boundaries and data flow
+
+```mermaid
+flowchart LR
+  subgraph Targets["Read-only Scan Inputs"]
+    Code["Source code"]
+    Certs["Certs & keystores"]
+    Host["Host /etc or image"]
+    Kms["Exported KMS JSON"]
+    Tls["User-supplied TLS host:port"]
+  end
+
+  subgraph Boab["Boab Process (Offline by default)"]
+    Scanners["Scanners"]
+    Dedup["Dedup & Scoring"]
+    Store["Atomic Workspace Writer"]
+    Snap["SHA-256 Snapshots & Diff"]
+    Report["Reports (JSON / CBOM / MD / HTML)"]
+  end
+
+  subgraph Local["Local Workspace (.boab/)"]
+    Inv["inventory.json / systems.json"]
+    Scans["scans/*.json"]
+    Snaps["snapshots/*.json"]
+    Out["reports/*"]
+  end
+
+  subgraph OptIn["Opt-in Network (Disabled unless configured)"]
+    Collector["HTTPS Collector (boab push)"]
+  end
+
+  Code --> Scanners
+  Certs --> Scanners
+  Host --> Scanners
+  Kms --> Scanners
+  Tls -. "Only when `scan tls` is invoked" .-> Scanners
+
+  Scanners --> Dedup --> Store --> Local
+  Local --> Snap
+  Local --> Report --> Out
+  Out -. "Only when `boab push` or `--push` + URL" .-> Collector
+```
+
+## Exact network surface
+
+Boab has **no** embedded HTTP client library, no telemetry SDK, no crash
+reporter, no automatic update check, and no cloud provider SDKs.
+
+Only two modules in the entire codebase open a TCP socket:
+
+| Module | Triggered by | Destination | Notes |
+| --- | --- | --- | --- |
+| [`src/scanners/tls.rs`](https://github.com/jusso-dev/Boab/blob/main/src/scanners/tls.rs) | `boab scan tls` (or a `kind = "tls"` entry in `boab.toml`) | Only the exact `host:port` endpoints you supply | Standard TLS handshake using `rustls` + `webpki-roots`. `--probe-hsts` is rejected while `scanner.air_gapped = true` (default). |
+| [`src/push.rs`](https://github.com/jusso-dev/Boab/blob/main/src/push.rs) | `boab push` or `boab report --format cbom --push` | Only the exact URL in `--url` / `BOAB_PUSH_URL` | Requires `https://` unless `--insecure` is explicitly passed. Validates that the payload is CycloneDX JSON before connecting. |
+
+Every other command (`init`, `status`, `system`, `target`, `inventory`,
+`scan codebase`, `scan certs`, `scan host`, `scan kms`, `scan import`,
+`snapshot`, `diff`, `plan`, `vendor`, `report`, `config`) performs **zero
+network I/O**.
+
+### Verify offline operation yourself
+
+On Linux you can run Boab inside a network-isolated namespace (zero network
+interfaces) to prove it needs no connectivity:
+
+```sh
+unshare --net --map-root-user boab scan run --report --snapshot verified-offline
+```
+
+On macOS you can verify with `sandbox-exec` (denying all network access):
+
+```sh
+sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+  boab scan codebase ./src
+```
+
+Or inspect system calls directly on Linux:
+
+```sh
+strace -f -e trace=network boab scan codebase ./src
+# Expected: zero connect() / socket() calls to external addresses.
+```
+
+## What Boab reads vs. never reads
+
+| Scanner | Files / sources read | Never read / never recorded |
+| --- | --- | --- |
+| `scan codebase` | UTF-8 source/config files <= 4 MiB respecting `.gitignore` and default excludes (`node_modules`, `vendor`, `.venv`, `target`, `dist`, `build`, `.git`); SHA-256 of cert/keystore files <= 32 MiB | Files outside target directory; binary blobs > 4 MiB |
+| `scan certs` | PEM/DER X.509 certificates; PKCS#12/JKS/JCEKS aliases and certificate chains (files <= 32 MiB); optional `--password-file` | Private key bytes are never recorded or logged. JKS/JCEKS private key blobs and sealed secret keys are skipped unread by byte length. Passwords are wiped from memory via `zeroize` and never written to `.boab/`. |
+| `scan host` | `/etc/hostname`, `/etc/ssh/ssh_host_*_key.pub`, `*-cert.pub`, `/etc/ssh/sshd_config` (+ `Include`), `/etc/crypto-policies/*`, `/etc/ssl/openssl.cnf` (+ `.include`) | **SSH private keys (`ssh_host_*_key`) are never opened** (detected by directory entry name only). SSH `.pub` comments (`user@host`) are dropped. Symlinks cannot escape `<root>`. |
+| `scan kms` | User-exported AWS/Azure/GCP JSON files (<= 64 MiB) | No live cloud API calls or IAM credentials. Descriptions, tags, labels, policies, and Azure public key coordinates (`n`, `e`, `x`, `y`) are dropped after reading key length. |
+| `scan tls` | TLS server handshake metadata and presented X.509 certificate chain | Application payloads (no HTTP request is sent in air-gapped mode). |
+
+### Honest operational caveats
+
+Assessor teams should note three explicit design trade-offs so you can apply
+local controls where needed:
+
+1. **Source snippets in `.boab/scans/*.json`:** `scan codebase` records a
+   3-line source snippet around each algorithm/import match in
+   `.boab/scans/<id>.json` for triage context. Treat `.boab/scans/` at the same
+   sensitivity level as the scanned source code; do not publish raw scan files
+   publicly if your source repo is private. (`boab report --format cbom` and
+   `boab report --format html` do **not** include raw source snippets.)
+2. **PKCS#12 in-memory decryption:** The third-party `p12-keystore` parser
+   decrypts shrouded key bags in memory when opening a `.p12`/`.pfx` file
+   before Boab discards them unread. If your policy forbids even transient
+   in-memory decryption of private key archives on the scanning host, scan
+   certificate-only truststores or JKS stores instead.
+3. **PowerShell vs. Rust:** Both the Rust binary and PowerShell module read and
+   write the same `.boab/` workspace. In high-assurance environments, prefer
+   the compiled Rust binary with `cargo audit` and pinned dependencies, or
+   audit the plain-text PowerShell scripts under `powershell/Boab/`.
+
+## Storage, secret hygiene, and report safety
+
+- **Atomic writes:** `.boab/inventory.json`, `.boab/systems.json`,
+  `.boab/config.toml`, `.boab/targets.toml`, scans, plans, and snapshots are
+  written to a unique sibling temporary file, synced to disk (`fsync`), and
+  atomically renamed into place. A crash or `Ctrl-C` cannot leave a truncated
+  or corrupt JSON/TOML file.
+- **Password file permission check:** On Unix, `boab scan certs --password-file`
+  logs a warning if the password file is readable by group or other users
+  (recommend `chmod 600`).
+- **Token handling in `boab push`:** Pass push tokens via `BOAB_PUSH_TOKEN`
+  rather than `--token` so secrets stay out of shell history and process
+  listings (`ps`). Boab strips trailing newlines, rejects control characters
+  (preventing HTTP header injection), redacts tokens from debug output and
+  echoed server errors, and wipes the assembled HTTP header buffer via
+  `zeroize`.
+- **Snapshot integrity:** Every snapshot created with `boab snapshot save`
+  includes a canonical `content_sha256` digest over the summary, systems, and
+  sorted asset list. Verify stored snapshots before audit or CI comparison with:
+  ```sh
+  boab snapshot verify baseline
+  ```
+- **Offline HTML report CSP:** `boab report --format html` embeds:
+  `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-...'; img-src data:; base-uri 'none'; form-action 'none'`
+  so opening the report in a browser cannot load remote resources or execute
+  injected scripts. All untrusted text (subjects, vendor names, paths) is HTML
+  escaped, and only `http://` / `https://` vendor URLs become clickable links.
+
+## Air-gapped / enclave relay pattern
+
+To inventory external TLS endpoints or internet-side repositories while keeping
+your authoritative `.boab/` workspace inside an air-gapped enclave:
+
+1. **On the internet-facing relay** (empty temporary workspace):
+   ```sh
+   boab init
+   boab scan tls api.example.com:443 auth.example.com:443
+   ```
+2. **Inspect and transfer** `.boab/scans/*.json` across your data diode or
+   approved media transfer gate (plain UTF-8 JSON, easy to inspect/scan).
+3. **Inside the offline enclave:**
+   ```sh
+   boab scan import ./transferred-scans/*.json --system "External API"
+   boab status
+   boab snapshot save monthly-2026-11
+   boab report --format html --output readiness.html
+   ```
+
+## Two-minute assessor verification checklist
+
+```sh
+# 1. Confirm zero known dependency advisories
+cargo audit
+
+# 2. Build from source with locked dependencies
+cargo build --release --locked
+
+# 3. Run the full test suite (including private-key non-read & symlink tests)
+cargo test --all-features --locked
+
+# 4. Verify workspace defaults are air-gapped
+boab init
+boab config get scanner.air_gapped   # prints: true
+
+# 5. Verify snapshot integrity check catches tampering
+boab snapshot save check
+boab snapshot verify check           # prints: snapshot 'check' integrity OK
+```

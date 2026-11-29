@@ -73,7 +73,7 @@ function Get-BoabHostCryptoDedupKey {
 function Get-BoabFindingKey {
     # dedup::finding_dedup_key. Returns a hashtable describing the asset to create.
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Finding)
+    param([Parameter(Mandatory)]$Finding, [string]$ScanTarget = '')
     $ev = $Finding.evidence
     $kind = Get-BoabJsonStr (Get-BoabJsonField $ev 'kind')
     if ($null -eq $kind) { $kind = '' }
@@ -105,7 +105,17 @@ function Get-BoabFindingKey {
     }
     switch -CaseSensitive ($kind) {
         'cert_or_keystore_file' {
-            $path = Resolve-BoabFullPath -Path $Finding.source_location
+            $rawPath = [string]$Finding.source_location
+            if (-not [System.IO.Path]::IsPathRooted($rawPath) -and -not [string]::IsNullOrEmpty($ScanTarget)) {
+                $candidate = Join-Path $ScanTarget $rawPath
+                if ([System.IO.File]::Exists($candidate)) {
+                    $path = $candidate
+                } else {
+                    $path = Resolve-BoabFullPath -Path $rawPath
+                }
+            } else {
+                $path = Resolve-BoabFullPath -Path $rawPath
+            }
             $bytes = [byte[]]@()
             try { $bytes = [System.IO.File]::ReadAllBytes($path) } catch { $bytes = [byte[]]@() }
             $digest = Get-BoabSha256Hex -Bytes $bytes
@@ -299,8 +309,9 @@ function Merge-BoabFindingIntoInventory {
     # Case-sensitive, like Rust's BTreeMap<String, usize>.
     $index = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
     for ($i = 0; $i -lt $inv.Count; $i++) { $index[(Get-BoabAssetDedupKey -Asset $inv[$i])] = $i }
+    $scanTarget = if ($null -ne $Scan.target) { [string]$Scan.target } else { '' }
     foreach ($finding in $Scan.findings) {
-        $keyData = Get-BoabFindingKey -Finding $finding
+        $keyData = Get-BoabFindingKey -Finding $finding -ScanTarget $scanTarget
         $k = $keyData.DedupKey
         if ($index.ContainsKey($k)) {
             $existing = $inv[$index[$k]]

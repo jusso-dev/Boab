@@ -91,18 +91,53 @@ air-gapped mode (the default).
 boab scan certs ./certs/production
 ```
 
-Walks for X.509 in PEM/DER, plus PKCS#12 (with `--password-file` if
-required). JKS files are flagged as present but not parsed: convert
-them to PKCS12 with `keytool` first.
+Walks for X.509 in PEM/DER, plus PKCS#12, JKS, and JCEKS keystores (with
+`--password-file` if required). Private key bytes are never recorded or logged.
 
-## 4. Inspect the inventory
+### Declarative targets, batch runs, and air-gapped imports
+
+Save scan targets in `.boab/targets.toml` (or commit a `boab.toml` manifest at
+your repo root) so you can re-scan everything with a single command:
 
 ```sh
+boab target add --name app --kind codebase --value ./src --system "Payments"
+boab target list
+boab scan run --snapshot baseline --report
+```
+
+Every `boab scan` subcommand also accepts `--system <name-or-uuid>` to link
+newly discovered assets straight to a registered business system.
+
+For air-gapped relays, import exported scan records into an offline workspace:
+
+```sh
+boab scan import ./relay-scans/*.json --system "Perimeter"
+```
+
+## 4. Inspect, triage, snapshot, and diff
+
+```sh
+boab status
 boab inventory list
 boab inventory list --tier 1
 boab inventory list --pqc-status vulnerable
 boab inventory show <asset-id>
+boab inventory edit <asset-id> --system "Payments" --status in_progress --notes "Migrating to ML-DSA-65"
 ```
+
+Store tamper-evident baselines (SHA-256 checksummed) and compare progress over
+time:
+
+```sh
+boab snapshot save baseline
+boab snapshot list
+boab snapshot verify baseline
+boab diff baseline
+boab diff baseline --fail-on-regression
+```
+
+See [workflows.md](./workflows.md) for CI gating and Git storage patterns, and
+[security-assurance.md](./security-assurance.md) for security verification.
 
 `inventory list` renders a Unicode table with priority, tier, PQC status,
 and the system the asset is attached to. Filter by `--tier`, `--system`,
@@ -147,7 +182,12 @@ boab report --format json --output board-pack.json
 boab report --format cbom --output bom.cdx.json
 boab report --format md --output readiness.md
 boab report --format html --output readiness.html
+boab report --format html --theme kimberley --output readiness-kimberley.html
 ```
+
+HTML reports support six built-in themes via `--theme`: `auto` (default,
+follows OS light/dark), `light`, `dark`, `kimberley`, `ocean`, and
+`high-contrast`. See [Reports & HTML Themes](reports.md) for previews.
 
 The four formats:
 

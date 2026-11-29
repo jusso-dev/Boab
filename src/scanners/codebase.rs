@@ -77,15 +77,22 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
         .chain(options.exclude.iter().cloned())
         .collect();
     for ex in &all_excludes {
-        let _ = overrides.add(&format!("!{}/", ex));
-        let _ = overrides.add(&format!("!**/{}/**", ex));
+        overrides
+            .add(&format!("!{}/", ex))
+            .with_context(|| format!("invalid exclude pattern '{}'", ex))?;
+        overrides
+            .add(&format!("!**/{}/**", ex))
+            .with_context(|| format!("invalid exclude pattern '{}'", ex))?;
     }
     for inc in &options.include {
-        let _ = overrides.add(inc);
+        overrides
+            .add(inc)
+            .with_context(|| format!("invalid include pattern '{}'", inc))?;
     }
-    if let Ok(ov) = overrides.build() {
-        builder.overrides(ov);
-    }
+    let ov = overrides
+        .build()
+        .context("build codebase include/exclude glob overrides")?;
+    builder.overrides(ov);
 
     let walker = builder.build();
     let scan_id = scan.id;

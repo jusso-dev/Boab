@@ -1,0 +1,235 @@
+/* Boab Docs Brand Styling — inspired by Kimberley ochre/terracotta + deep cyber navy */
+
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #13233a;
+  --md-primary-fg-color--light: #1d3a5f;
+  --md-primary-fg-color--dark: #0c1728;
+  --md-accent-fg-color: #d9622b;
+  --md-accent-fg-color--transparent: rgba(217, 98, 43, 0.12);
+  --md-typeset-a-color: #1b56a8;
+  --boab-hero-bg: linear-gradient(145deg, #0f1e33 0%, #1a3558 62%, #4a2618 100%);
+  --boab-card-bg: #ffffff;
+  --boab-card-border: #e2e8f0;
+  --boab-shot-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #0d1726;
+  --md-primary-fg-color--light: #172b47;
+  --md-primary-fg-color--dark: #080f1a;
+  --md-accent-fg-color: #f0883e;
+  --md-accent-fg-color--transparent: rgba(240, 136, 62, 0.14);
+  --md-default-bg-color: #0e131a;
+  --md-typeset-a-color: #6cb4ff;
+  --boab-hero-bg: linear-gradient(145deg, #0b1422 0%, #152b47 60%, #3d1d11 100%);
+  --boab-card-bg: #151c27;
+  --boab-card-border: #263244;
+  --boab-shot-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+[data-md-color-scheme="slate"] .md-nav__link--active,
+[data-md-color-scheme="slate"] .md-nav__item--active > .md-nav__link {
+  color: #f0883e;
+  font-weight: 600;
+}
+
+[data-md-color-scheme="slate"] .md-nav__link:hover {
+  color: #f6a667;
+}
+
+.md-header__button.md-logo img {
+  height: 1.8rem;
+  width: auto;
+}
+
+.md-header {
+  border-bottom: 2px solid var(--md-accent-fg-color);
+}
+
+/* Landing Hero */
+.boab-hero {
+  background: var(--boab-hero-bg);
+  color: #f8fafc;
+  border-radius: 16px;
+  padding: 2.6rem 2.4rem;
+  margin: 0 0 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 46px rgba(10, 20, 35, 0.25);
+  text-align: center;
+}
+
+.boab-hero-logo {
+  display: inline-block;
+  background: #ffffff;
+  padding: 10px 18px;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  margin-bottom: 1.25rem;
+}
+
+.boab-hero-logo img {
+  display: block;
+  max-width: 400px;
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.boab-hero h1 {
+  color: #ffffff !important;
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.75rem !important;
+}
+
+.boab-hero p {
+  color: #d6e2f0;
+  font-size: 1.05rem;
+  max-width: 680px;
+  margin: 0 auto 1.5rem;
+  line-height: 1.6;
+}
+
+.boab-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.boab-hero-actions .md-button {
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.boab-hero-actions .md-button--primary {
+  background-color: #d9622b;
+  border-color: #d9622b;
+  color: #ffffff;
+}
+
+.boab-hero-actions .md-button--primary:hover {
+  background-color: #c2521f;
+  border-color: #c2521f;
+}
+
+.boab-hero-actions .md-button:not(.md-button--primary) {
+  color: #f8fafc;
+  border-color: rgba(248, 250, 252, 0.45);
+}
+
+.boab-hero-actions .md-button:not(.md-button--primary):hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: #ffffff;
+}
+
+/* Badges strip */
+.boab-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-top: 1.4rem;
+}
+
+.boab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e2ecf8;
+}
+
+/* Feature grid */
+.boab-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0 2rem;
+}
+
+@media (max-width: 820px) {
+  .boab-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.boab-card {
+  background: var(--boab-card-bg);
+  border: 1px solid var(--boab-card-border);
+  border-radius: 12px;
+  padding: 1.15rem 1.25rem;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.boab-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--md-accent-fg-color);
+}
+
+.boab-card h3 {
+  margin-top: 0 !important;
+  margin-bottom: 0.4rem !important;
+  font-size: 1rem;
+}
+
+.boab-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  opacity: 0.88;
+}
+
+/* Screenshot framing */
+.boab-shot {
+  border-radius: 12px;
+  border: 1px solid var(--boab-card-border);
+  box-shadow: var(--boab-shot-shadow);
+  margin: 1rem 0 1.4rem;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.boab-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+  margin: 1.25rem 0 2rem;
+}
+
+.boab-theme-card {
+  background: var(--boab-card-bg);
+  border: 1px solid var(--boab-card-border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.boab-theme-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--boab-card-border);
+}
+
+.boab-theme-card-body {
+  padding: 0.9rem 1.1rem 1.1rem;
+}
+
+.boab-theme-card-body h4 {
+  margin: 0 0 0.3rem;
+}
+
+.boab-theme-card-body p {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  opacity: 0.88;
+}

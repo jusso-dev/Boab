@@ -1,4 +1,5 @@
 /target
+/site
 **/*.rs.bk
 Cargo.lock.bak
 .boab/

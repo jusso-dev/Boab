@@ -1,0 +1,28 @@
+# Example GitLab CI job: run declarative boab.toml targets, verify & diff
+# against a committed baseline snapshot, and publish CBOM + HTML reports.
+
+pqc-readiness:
+  stage: test
+  image: rust:1.89-slim
+  script:
+    - cargo install --git https://github.com/jusso-dev/Boab --locked
+    - boab init
+    - boab scan run --report
+    - boab status
+    - |
+      if [ -f .boab/snapshots/baseline.json ]; then
+        boab snapshot verify baseline
+        boab diff baseline --fail-on-regression
+      fi
+    - |
+      if [ -n "${BOAB_PUSH_URL:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH:-main}" ]; then
+        boab push --run-id "${CI_PROJECT_PATH}#${CI_PIPELINE_IID}"
+      fi
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - .boab/reports/bom.cdx.json
+      - .boab/reports/readiness.html
+      - .boab/reports/readiness.md
+      - .boab/reports/report.json

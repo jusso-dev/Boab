@@ -330,8 +330,15 @@ function Get-BoabReportDefaultName {
 function Export-BoabReportFile {
     # Shared by `boab report` and Export-BoabReport. Returns the display path.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][string]$Format, [AllowNull()][string]$OutputPath)
+    param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][string]$Format, [AllowNull()][string]$OutputPath, [string]$Theme = 'auto')
     $fmt = ConvertTo-BoabAsciiLower $Format
+    if ($fmt -eq 'html') {
+        $resolvedTheme = Resolve-BoabHtmlTheme -Theme $Theme
+    } elseif ($Theme -and (ConvertTo-BoabAsciiLower $Theme) -ne 'auto') {
+        throw (New-BoabException '--theme is only supported with --format html')
+    } else {
+        $resolvedTheme = 'auto'
+    }
     $defaultName = Get-BoabReportDefaultName -Format $fmt
     $display = if ($OutputPath) { $OutputPath } else { Join-BoabPath (Get-BoabWorkspacePath -Workspace $Workspace -Kind Reports) $defaultName }
     $target = Resolve-BoabFullPath -Path $display
@@ -339,7 +346,7 @@ function Export-BoabReportFile {
         'json' { Export-BoabJsonReport -Workspace $Workspace -Path $target }
         'cbom' { Export-BoabCbomReport -Workspace $Workspace -Path $target }
         'md' { Export-BoabMarkdownReport -Workspace $Workspace -Path $target }
-        'html' { Export-BoabHtmlReport -Workspace $Workspace -Path $target }
+        'html' { Export-BoabHtmlReport -Workspace $Workspace -Path $target -Theme $resolvedTheme }
     }
     @{ Format = $fmt; Display = $display; FullPath = $target }
 }
@@ -348,7 +355,8 @@ function Invoke-BoabRunReport {
     param([hashtable]$Context, [hashtable]$Parsed)
     if ($Parsed.Values.push) { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
-    $r = Export-BoabReportFile -Workspace $ws -Format $Parsed.Values.format -OutputPath $Parsed.Values.output
+    $theme = if ($Parsed.Values.theme) { $Parsed.Values.theme } else { 'auto' }
+    $r = Export-BoabReportFile -Workspace $ws -Format $Parsed.Values.format -OutputPath $Parsed.Values.output -Theme $theme
     Write-BoabStdout $Context ("wrote {0} report to {1}" -f $r.Format, $r.Display)
     0
 }

@@ -22,12 +22,13 @@ function Export-BoabReport {
     param(
         [Parameter(Mandatory, Position = 0)][ValidateSet('json', 'cbom', 'md', 'html')][string]$Format,
         [Alias('Output')][string]$OutputPath,
+        [string]$Theme = 'auto',
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
     $display = if ($OutputPath) { $OutputPath } else { 'reports/' + (Get-BoabReportDefaultName -Format (ConvertTo-BoabAsciiLower $Format)) }
     if ($PSCmdlet.ShouldProcess($display, "Write $Format report")) {
-        $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath
+        $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath -Theme $Theme
         Get-Item -LiteralPath $r.FullPath
     }
 }

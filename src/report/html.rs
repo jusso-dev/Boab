@@ -8,9 +8,74 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
+
+/// Visual themes supported by `boab report --format html --theme <THEME>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HtmlTheme {
+    /// Adaptive light/dark theme following the viewer's OS preference (default).
+    #[default]
+    Auto,
+    /// Crisp daylight executive theme (always light on screen).
+    Light,
+    /// Deep midnight command-center slate (always dark on screen, white on print).
+    Dark,
+    /// Warm Kimberley ochre, terracotta, and eucalyptus teal inspired by the Boab brand.
+    Kimberley,
+    /// Deep Pacific navy and crisp cobalt briefing theme.
+    Ocean,
+    /// WCAG AAA high-contrast theme for maximum legibility and accessibility.
+    HighContrast,
+}
+
+impl HtmlTheme {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value.trim().to_ascii_lowercase().replace('_', "-").as_str() {
+            "auto" | "default" => Ok(Self::Auto),
+            "light" => Ok(Self::Light),
+            "dark" => Ok(Self::Dark),
+            "kimberley" | "warm" | "sunset" => Ok(Self::Kimberley),
+            "ocean" | "navy" | "gov" => Ok(Self::Ocean),
+            "high-contrast" | "highcontrast" | "accessible" => Ok(Self::HighContrast),
+            other => Err(anyhow!(
+                "unknown HTML theme: {} (expected auto, light, dark, kimberley, ocean, or high-contrast)",
+                other
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::Kimberley => "kimberley",
+            Self::Ocean => "ocean",
+            Self::HighContrast => "high-contrast",
+        }
+    }
+
+    fn color_scheme_meta(self) -> &'static str {
+        match self {
+            Self::Auto => "light dark",
+            Self::Dark => "dark",
+            Self::Light | Self::Kimberley | Self::Ocean | Self::HighContrast => "light",
+        }
+    }
+
+    fn extra_css(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Light => Some(THEME_LIGHT_CSS),
+            Self::Dark => Some(THEME_DARK_CSS),
+            Self::Kimberley => Some(THEME_KIMBERLEY_CSS),
+            Self::Ocean => Some(THEME_OCEAN_CSS),
+            Self::HighContrast => Some(THEME_HIGH_CONTRAST_CSS),
+        }
+    }
+}
 
 use crate::model::asset::{AssetType, CryptoAsset, PqcStatus};
 use crate::model::plan::PlanItemStatus;
@@ -56,7 +121,11 @@ const STATUS_ORDER: [PqcStatus; 5] = [
 ];
 
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
-    let html = render(ws)?;
+    write_with_theme(ws, out, HtmlTheme::Auto)
+}
+
+pub fn write_with_theme(ws: &Workspace, out: &Path, theme: HtmlTheme) -> Result<()> {
+    let html = render_with_theme(ws, theme)?;
     if let Some(parent) = out.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -64,8 +133,13 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Render the report for `ws` as a complete HTML document.
+/// Render the report for `ws` as a complete HTML document using the default theme.
 pub fn render(ws: &Workspace) -> Result<String> {
+    render_with_theme(ws, HtmlTheme::Auto)
+}
+
+/// Render the report for `ws` as a complete HTML document with the chosen theme.
+pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let plans = storage::list_plans(ws)?;
@@ -126,7 +200,10 @@ pub fn render(ws: &Workspace) -> Result<String> {
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src '{}'; base-uri 'none'; form-action 'none'\">\n",
         PRINT_SCRIPT_HASH
     ));
-    h.push_str("<meta name=\"color-scheme\" content=\"light dark\">\n");
+    h.push_str(&format!(
+        "<meta name=\"color-scheme\" content=\"{}\">\n",
+        theme.color_scheme_meta()
+    ));
     h.push_str(&format!(
         "<meta name=\"generator\" content=\"Boab {}\">\n",
         env!("CARGO_PKG_VERSION")
@@ -134,6 +211,9 @@ pub fn render(ws: &Workspace) -> Result<String> {
     h.push_str("<title>Post-Quantum Cryptography Readiness Report</title>\n");
     h.push_str("<style>\n");
     h.push_str(CSS);
+    if let Some(extra) = theme.extra_css() {
+        h.push_str(extra);
+    }
     h.push_str("</style>\n");
     // Protective marking: the highest classification of the systems in scope,
     // shown on screen and in every printed page's header and footer.
@@ -1089,9 +1169,80 @@ footer{color:var(--muted);font-size:12.5px;padding-top:4px;padding-bottom:36px}
 @media print{:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#101b2b;--ink-2:#46505e;--muted:#5d6672;--line:#d9dde2;--track:#edf0f3;--hybrid:#2a78d6;--symmetric:#1c5cab}@page{size:A4;margin:16mm 14mm;@top-center{font:700 10px sans-serif;color:#101b2b}@bottom-center{font:700 10px sans-serif;color:#101b2b}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px sans-serif;color:#5d6672}}body{font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{max-width:none;padding:0}.masthead{padding:18px 20px}main{padding-top:16px}.hero,.kpi,.grid2 .card,.milestones li,tr{break-inside:avoid}h2,.sub{break-after:avoid}.hero{flex-direction:row;align-items:center}.hero-figure{text-align:right;max-width:200px}.hero-figure .big{font-size:44px}.kv{font-size:24px}table{font-size:11px}th{font-size:9.5px}.badge{font-size:10px;white-space:normal}.assets{table-layout:fixed}.assets .an{overflow-wrap:break-word}.c-n{width:4%}.c-a{width:28%}.c-s{width:11%}.c-st{width:14%}.c-p{width:12%}.c-t{width:10%}.c-r{width:21%}.assets .meter{width:28px}.assets .score{gap:5px}.b-t1,.b-t2,.b-t3,.b-t4{white-space:nowrap}.kpis{grid-template-columns:repeat(5,minmax(0,1fr))}.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.milestones{grid-template-columns:repeat(3,minmax(0,1fr))}summary{display:none}.tw{overflow:visible}}
 "#;
 
+const THEME_LIGHT_CSS: &str = r#":root{color-scheme:light;--page:#f4f6f9;--surface:#ffffff;--ink:#0f172a;--ink-2:#334155;--muted:#64748b;--line:#e2e8f0;--track:#eef2f6;--brand:#10233d;--brand-2:#1d3b66;--accent:#d9622b;--hybrid:#2563eb;--symmetric:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{color-scheme:light;--page:#f4f6f9;--surface:#ffffff;--ink:#0f172a;--ink-2:#334155;--muted:#64748b;--line:#e2e8f0;--track:#eef2f6;--hybrid:#2563eb;--symmetric:#1d4ed8}}
+.card,.hero,.kpi{box-shadow:0 1px 2px rgba(15,23,42,.04),0 6px 18px rgba(15,23,42,.04)}
+.kpi{border-top:3px solid var(--line)}
+.hero{box-shadow:0 4px 20px rgba(15,23,42,.06)}
+tbody tr:hover{background:#f8fafc}
+@media print{.card,.hero,.kpi{box-shadow:none}}
+"#;
+
+const THEME_DARK_CSS: &str = r#":root{color-scheme:dark;--page:#0b1017;--surface:#131b26;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9ab0;--line:#243144;--track:#1c2738;--brand:#0c1729;--brand-2:#162d4d;--accent:#f97316;--critical:#f87171;--serious:#fb923c;--warning:#fbbf24;--good:#34d399;--neutral:#94a3b8;--hybrid:#60a5fa;--symmetric:#38bdf8}
+.masthead{background:radial-gradient(circle at 85% 15%,rgba(249,115,22,.22),transparent 42%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%)}
+.card,.hero,.kpi{box-shadow:0 8px 24px rgba(0,0,0,.32)}
+.kpi{border-top:2px solid #2c3d55}
+.hero{background:linear-gradient(90deg,rgba(248,113,113,.07) 0%,var(--surface) 38%)}
+.tone-good.hero{background:linear-gradient(90deg,rgba(52,211,153,.08) 0%,var(--surface) 38%)}
+.tone-warning.hero{background:linear-gradient(90deg,rgba(251,191,36,.08) 0%,var(--surface) 38%)}
+.tag{color:#0b1017}
+.tag-broken{background:#ef4444;color:#ffffff}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+@media print{:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#101b2b;--ink-2:#46505e;--muted:#5d6672;--line:#d9dde2;--track:#edf0f3;--hybrid:#2a78d6;--symmetric:#1c5cab}.card,.hero,.kpi{box-shadow:none}.hero{background:#ffffff}}
+"#;
+
+const THEME_KIMBERLEY_CSS: &str = r#":root{color-scheme:light;--page:#faf5ee;--surface:#fffdf9;--ink:#231812;--ink-2:#544035;--muted:#7e6759;--line:#e7dacb;--track:#f2e7d9;--brand:#3d1b10;--brand-2:#8c3817;--accent:#e88d2a;--critical:#c9332b;--serious:#dd6b20;--warning:#d69e2e;--good:#1a7f5a;--neutral:#8d7b70;--hybrid:#147a74;--symmetric:#1e6091}
+@media (prefers-color-scheme:dark){:root{color-scheme:light;--page:#faf5ee;--surface:#fffdf9;--ink:#231812;--ink-2:#544035;--muted:#7e6759;--line:#e7dacb;--track:#f2e7d9;--hybrid:#147a74;--symmetric:#1e6091}}
+.masthead{background:radial-gradient(circle at 82% 20%,rgba(232,141,42,.32),transparent 46%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);border-bottom:4px solid var(--accent)}
+.brand-tag,.masthead .meta{color:#f3dfd0;border-color:rgba(243,223,208,.35)}
+.card,.hero,.kpi{box-shadow:0 2px 10px rgba(61,27,16,.06)}
+.kpi{border-top:3px solid var(--accent)}
+.milestones li{border-top-color:var(--hybrid)}
+.marking{background:#f4e9dc;color:#3d1b10}
+tbody tr:hover{background:#fbf4ea}
+@media print{.card,.hero,.kpi{box-shadow:none}}
+"#;
+
+const THEME_OCEAN_CSS: &str = r#":root{color-scheme:light;--page:#f0f6fb;--surface:#ffffff;--ink:#0b1f33;--ink-2:#334e68;--muted:#627d98;--line:#d6e4f0;--track:#e6f0f8;--brand:#08203e;--brand-2:#144675;--accent:#0ea5e9;--critical:#dc2626;--serious:#ea580c;--warning:#d97706;--good:#059669;--neutral:#64748b;--hybrid:#0284c7;--symmetric:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{color-scheme:light;--page:#f0f6fb;--surface:#ffffff;--ink:#0b1f33;--ink-2:#334e68;--muted:#627d98;--line:#d6e4f0;--track:#e6f0f8;--hybrid:#0284c7;--symmetric:#1d4ed8}}
+.masthead{background:radial-gradient(circle at 86% 18%,rgba(14,165,233,.28),transparent 44%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);border-bottom:4px solid var(--accent)}
+.brand-tag,.masthead .meta{color:#cfe3f7;border-color:rgba(207,227,247,.32)}
+.card,.hero,.kpi{box-shadow:0 2px 12px rgba(8,32,62,.06)}
+.kpi{border-top:3px solid var(--brand-2)}
+.marking{background:#e6f0f8;color:#08203e}
+tbody tr:hover{background:#f5f9fd}
+@media print{.card,.hero,.kpi{box-shadow:none}}
+"#;
+
+const THEME_HIGH_CONTRAST_CSS: &str = r#":root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#000000;--ink-2:#111111;--muted:#222222;--line:#000000;--track:#e5e5e5;--brand:#000000;--brand-2:#111111;--accent:#ffbf00;--critical:#b00020;--serious:#b84300;--warning:#8a5a00;--good:#006400;--neutral:#404040;--hybrid:#0044cc;--symmetric:#003380}
+@media (prefers-color-scheme:dark){:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#000000;--ink-2:#111111;--muted:#222222;--line:#000000;--track:#e5e5e5;--hybrid:#0044cc;--symmetric:#003380}}
+.masthead{background:#000000;border-bottom:6px solid var(--accent)}
+.brand-tag,.masthead .meta{color:#ffffff;border-color:#ffffff}
+.card,.hero,.kpi,.badge,.chips li,.milestones li{border:2px solid #000000}
+.hero{border-left:10px solid var(--tone)}
+.marking{background:#000000;color:#ffffff;border-bottom:2px solid var(--accent)}
+a{text-decoration:underline;font-weight:700}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_themes_parse_and_render() {
+        for name in [
+            "auto",
+            "light",
+            "dark",
+            "kimberley",
+            "ocean",
+            "high-contrast",
+        ] {
+            let parsed = HtmlTheme::parse(name).unwrap();
+            assert_eq!(parsed.as_str(), name);
+        }
+        assert!(HtmlTheme::parse("neon-rainbow").is_err());
+    }
 
     #[test]
     fn protective_marking_is_highest_classification_in_any_order() {

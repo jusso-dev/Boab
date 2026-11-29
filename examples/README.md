@@ -1,5 +1,28 @@
 # Boab examples
 
+Runnable examples and copy-paste templates for getting started with Boab,
+defining declarative scan targets, gating regressions in CI, and reviewing
+complete board-pack outputs.
+
+## What is in this folder
+
+| Path | What it shows | Requirements |
+| --- | --- | --- |
+| [`quickstart/`](./quickstart/) | 30-second offline quickstart using `boab.toml`, `boab scan run`, `boab status`, `boab snapshot verify`, and `boab diff` | Only a built `boab` binary (no internet, no OpenSSL) |
+| [`targets/boab.toml`](./targets/boab.toml) | Annotated starter `boab.toml` manifest covering all 5 scanner kinds (`codebase`, `certs`, `tls`, `host`, `kms`) | Copy into your repo root |
+| [`ci/github-actions.yml`](./ci/github-actions.yml) | GitHub Actions workflow with `boab scan run`, `boab diff --fail-on-regression`, artefact uploads, and opt-in `boab push` | GitHub Actions |
+| [`ci/gitlab-ci.yml`](./ci/gitlab-ci.yml) | GitLab CI equivalent | GitLab CI |
+| [`demo/`](./demo/) | Full worked example against intentionally-weak local certs, a Python + Go app, and public `badssl.com` TLS endpoints (with pre-generated reports) | OpenSSL 3.x + outbound 443 for the TLS step |
+
+### 30-second offline quickstart
+
+```sh
+cargo build --release
+./examples/quickstart/run-quickstart.sh ./target/release/boab
+```
+
+## Full demo (`examples/demo/`)
+
 Self-contained worked example showing a Boab run against intentionally
 weak cryptographic material. Use it to preview the kind of inventory,
 risk-scored findings, plan, and reports Boab produces before pointing it

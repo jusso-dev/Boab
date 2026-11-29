@@ -1,0 +1,60 @@
+# Starter Boab scan target manifest (`boab.toml`).
+#
+# Copy this file to your repository root (or `.boab/targets.toml`), trim to
+# the scanners you use, and run everything with:
+#
+#   boab scan run --snapshot baseline --report
+#
+# Relative paths resolve from the directory containing this file (or the
+# workspace root when stored at `.boab/targets.toml`).
+
+schema_version = 1
+
+# 1. Source code repository
+[[target]]
+name = "app-codebase"
+kind = "codebase"
+path = "./src"
+system = "Payments"
+exclude = ["testdata", "fixtures"]
+# include = []
+
+# 2. Local certificates and keystores (PEM, DER, PKCS#12, JKS, JCEKS)
+[[target]]
+name = "service-certs"
+kind = "certs"
+path = "./certs"
+system = "Payments"
+host = "payments-prod-01"
+# Optional password file for PKCS#12 / JKS integrity verification (`chmod 600`):
+# password_file = "/run/secrets/keystore.pass"
+
+# 3. Live TLS endpoints (the ONLY target kind that opens network connections)
+[[target]]
+name = "public-tls"
+kind = "tls"
+endpoints = ["api.example.com:443", "auth.example.com:443"]
+# Optional newline-separated endpoint list:
+# targets_file = "./endpoints.txt"
+# exclude = ["staging.example.com:443"]
+system = "Payments"
+rate_limit = "2/second"
+timeout_seconds = 10
+
+# 4. Host cryptography (SSH host keys, sshd_config, crypto-policies, openssl.cnf)
+#    Point `root` at `/` on the host itself or a mounted image / copied `/etc`.
+[[target]]
+name = "bastion-host"
+kind = "host"
+root = "/mnt/bastion-etc"
+host = "bastion-01"
+system = "Payments"
+
+# 5. Offline cloud KMS listings exported via aws / az / gcloud CLIs
+[[target]]
+name = "cloud-kms"
+kind = "kms"
+files = ["./exports/aws-describe.json", "./exports/azure-keys.json"]
+# Optional provider override: "aws", "azure", or "gcp" (default: auto-detect)
+# provider = "aws"
+system = "Payments"

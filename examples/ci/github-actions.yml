@@ -1,0 +1,68 @@
+# Example GitHub Actions workflow: scan via boab.toml, gate regressions against
+# a committed baseline snapshot, upload reports, and optionally push the CBOM.
+#
+# Prerequisites:
+#   1. Commit `boab.toml` at the repo root.
+#   2. Commit `.boab/snapshots/baseline.json` (generated with `boab snapshot save baseline`)
+#      or remove the `boab diff` step on your very first run.
+#   3. (Optional) Configure repository variable `CBOM_PUSH_URL` and secret
+#      `CBOM_PUSH_TOKEN` if you want to push CBOMs to a central collector.
+
+name: PQC Readiness (Boab)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 18 * * 1" # Weekly Monday refresh
+
+permissions:
+  contents: read
+
+jobs:
+  pqc-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install Boab
+        run: cargo install --git https://github.com/jusso-dev/Boab --locked
+
+      - name: Initialise workspace (idempotent)
+        run: boab init
+
+      - name: Run targets and generate reports
+        run: boab scan run --report
+
+      - name: Show posture summary
+        run: boab status
+
+      - name: Gate against regressions (if baseline exists)
+        run: |
+          if [ -f .boab/snapshots/baseline.json ]; then
+            boab snapshot verify baseline
+            boab diff baseline --fail-on-regression
+          else
+            echo "No .boab/snapshots/baseline.json yet; skipping regression diff."
+          fi
+
+      - name: Upload CBOM and executive reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: boab-reports
+          path: |
+            .boab/reports/bom.cdx.json
+            .boab/reports/readiness.html
+            .boab/reports/readiness.md
+            .boab/reports/report.json
+
+      - name: Push CBOM to collector (opt-in)
+        if: ${{ github.ref == 'refs/heads/main' && vars.CBOM_PUSH_URL != '' }}
+        env:
+          BOAB_PUSH_URL: ${{ vars.CBOM_PUSH_URL }}
+          BOAB_PUSH_TOKEN: ${{ secrets.CBOM_PUSH_TOKEN }}
+          BOAB_PUSH_RUN_ID: ${{ github.repository }}#${{ github.run_number }}
+        run: boab push

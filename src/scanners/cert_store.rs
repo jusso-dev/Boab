@@ -18,11 +18,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
+use zeroize::Zeroizing;
+
+/// Maximum certificate or keystore file size read into memory (32 MiB).
+const MAX_CERT_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
@@ -79,7 +83,13 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
         if !SUPPORTED_EXTS.contains(&ext.as_str()) {
             return;
         }
-        match parse_cert_file(scan_id, file, ext.as_str(), password.as_deref(), &host) {
+        match parse_cert_file(
+            scan_id,
+            file,
+            ext.as_str(),
+            password.as_deref().map(String::as_str),
+            &host,
+        ) {
             Ok(mut fs) => scan.findings.append(&mut fs),
             Err(e) => tracing::debug!("skip {}: {}", file.display(), e),
         }
@@ -90,9 +100,29 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
     Ok(scan)
 }
 
-fn load_password(path: &Path) -> Result<String> {
-    let raw = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    Ok(raw.trim().to_string())
+fn load_password(path: &Path) -> Result<Zeroizing<String>> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(path) {
+            let mode = meta.permissions().mode();
+            if mode & 0o077 != 0 {
+                tracing::warn!(
+                    "password file {} has permissive mode {:04o}; recommend `chmod 600`",
+                    path.display(),
+                    mode & 0o777
+                );
+            }
+        }
+    }
+    let meta = fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
+    if meta.len() > 64 * 1024 {
+        bail!("password file {} is unexpectedly large", path.display());
+    }
+    let raw = Zeroizing::new(
+        fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?,
+    );
+    Ok(Zeroizing::new(raw.trim().to_string()))
 }
 
 fn walk_files<F: FnMut(&Path)>(root: &Path, mut f: F) {
@@ -116,6 +146,15 @@ fn parse_cert_file(
     _password: Option<&str>,
     _host: &str,
 ) -> Result<Vec<Finding>> {
+    let meta = fs::metadata(file).with_context(|| format!("stat {}", file.display()))?;
+    if meta.len() > MAX_CERT_FILE_BYTES {
+        bail!(
+            "skipping {}: file size {} exceeds {} byte limit",
+            file.display(),
+            meta.len(),
+            MAX_CERT_FILE_BYTES
+        );
+    }
     let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
     match ext {
         "pem" | "crt" | "cer" | "p7b" => parse_pem_blocks(scan_id, file, &bytes),

@@ -1,0 +1,17 @@
+# Declarative Boab target manifest for the offline quickstart.
+# Run with: boab scan run --snapshot baseline --report
+
+schema_version = 1
+
+[[target]]
+name = "quickstart-app"
+kind = "codebase"
+path = "./app"
+system = "Quickstart API"
+
+[[target]]
+name = "quickstart-certs"
+kind = "certs"
+path = "./certs"
+system = "Quickstart API"
+host = "quickstart-01"

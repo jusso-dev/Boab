@@ -37,15 +37,25 @@ pub struct Cli {
 pub enum Command {
     /// Initialise a Boab workspace in the current directory.
     Init(InitArgs),
+    /// Show a quick summary of workspace posture and next steps.
+    Status(StatusArgs),
     /// Manage business systems.
     #[command(subcommand)]
     System(SystemCommand),
+    /// Manage saved scan targets in boab.toml or .boab/targets.toml.
+    #[command(subcommand)]
+    Target(TargetCommand),
     /// Manage the deduplicated cryptographic inventory.
     #[command(subcommand)]
     Inventory(InventoryCommand),
     /// Scan codebases, TLS endpoints, or certificate stores.
     #[command(subcommand)]
     Scan(ScanCommand),
+    /// Save, list, and verify tamper-evident inventory snapshots.
+    #[command(subcommand)]
+    Snapshot(SnapshotCommand),
+    /// Compare two snapshots, JSON reports, or a baseline against the current workspace.
+    Diff(DiffArgs),
     /// Generate and inspect transition plans.
     #[command(subcommand)]
     Plan(PlanCommand),
@@ -59,6 +69,124 @@ pub enum Command {
     /// Get or set workspace configuration values.
     #[command(subcommand)]
     Config(ConfigCommand),
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Output format: text or json.
+    #[arg(long, default_value = "text")]
+    pub format: String,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TargetCommand {
+    /// Add or update a saved scan target.
+    Add(Box<TargetAddArgs>),
+    /// List saved scan targets.
+    List(TargetListArgs),
+    /// Remove a saved scan target by name.
+    Remove(TargetRemoveArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TargetAddArgs {
+    /// Unique name for the scan target.
+    #[arg(long)]
+    pub name: String,
+    /// Scanner kind: codebase, tls, certs, host, or kms.
+    #[arg(long)]
+    pub kind: String,
+    /// Target path, root, host:port endpoint, or KMS export file. Repeatable for tls and kms.
+    #[arg(long = "value", value_name = "VALUE")]
+    pub values: Vec<String>,
+    /// Business system name or UUID to link discovered assets to.
+    #[arg(long)]
+    pub system: Option<String>,
+    /// Host label (for certs and host targets).
+    #[arg(long)]
+    pub host: Option<String>,
+    /// KMS provider override: aws, azure, or gcp.
+    #[arg(long)]
+    pub provider: Option<String>,
+    /// Password file path (for certs targets with PKCS#12/JKS stores).
+    #[arg(long)]
+    pub password_file: Option<PathBuf>,
+    /// File containing TLS host:port lines (for tls targets).
+    #[arg(long)]
+    pub targets_file: Option<PathBuf>,
+    /// Additional include globs (for codebase targets).
+    #[arg(long)]
+    pub include: Vec<String>,
+    /// Additional exclude globs or TLS endpoints.
+    #[arg(long)]
+    pub exclude: Vec<String>,
+    /// TLS rate limit, e.g. "1/second".
+    #[arg(long)]
+    pub rate_limit: Option<String>,
+    /// TLS connection timeout in seconds.
+    #[arg(long)]
+    pub timeout_seconds: Option<u64>,
+    /// Probe HSTS on TLS targets (requires scanner.air_gapped = false).
+    #[arg(long)]
+    pub probe_hsts: bool,
+    /// Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present).
+    #[arg(long, short = 'f')]
+    pub file: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct TargetListArgs {
+    /// Manifest file to read (defaults to boab.toml, then .boab/targets.toml).
+    #[arg(long, short = 'f')]
+    pub file: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct TargetRemoveArgs {
+    /// Name of the target to remove.
+    pub name: String,
+    /// Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present).
+    #[arg(long, short = 'f')]
+    pub file: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SnapshotCommand {
+    /// Save a tamper-evident snapshot of the current inventory.
+    Save(SnapshotSaveArgs),
+    /// List saved snapshots in .boab/snapshots/.
+    List,
+    /// Verify the SHA-256 content digest of a snapshot.
+    Verify(SnapshotVerifyArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct SnapshotSaveArgs {
+    /// Optional label for the snapshot (default: UTC timestamp).
+    pub label: Option<String>,
+    /// Optional extra path to also write the snapshot JSON to.
+    #[arg(long, short = 'o')]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct SnapshotVerifyArgs {
+    /// Snapshot label in .boab/snapshots/ or path to a snapshot JSON file.
+    pub target: String,
+}
+
+#[derive(Debug, Args)]
+pub struct DiffArgs {
+    /// Baseline snapshot label, snapshot JSON file, or native Boab JSON report.
+    pub from: String,
+    /// Target snapshot label, file, or report. Omit to compare against the live workspace.
+    pub to: Option<String>,
+    /// Output format: text or json.
+    #[arg(long, default_value = "text")]
+    pub format: String,
+    /// Exit with code 1 if any new exposed/broken assets or tier regressions are found.
+    #[arg(long)]
+    pub fail_on_regression: bool,
 }
 
 #[derive(Debug, Args)]
@@ -136,6 +264,41 @@ pub enum InventoryCommand {
     List(InventoryListArgs),
     /// Show a single inventory entry by id.
     Show(InventoryShowArgs),
+    /// Annotate or triage an inventory entry (preserved across rescans).
+    Edit(InventoryEditArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct InventoryEditArgs {
+    /// Inventory asset id to edit.
+    pub id: uuid::Uuid,
+    /// Link asset to a business system by UUID or name.
+    #[arg(long)]
+    pub system: Option<String>,
+    /// Unlink asset from its current business system.
+    #[arg(long, conflicts_with = "system")]
+    pub clear_system: bool,
+    /// Migration status: not_started, planned, in_progress, migrated, not_applicable.
+    #[arg(long)]
+    pub status: Option<String>,
+    /// Migration difficulty: trivial, low, medium, high, hardware_locked.
+    #[arg(long)]
+    pub difficulty: Option<String>,
+    /// Data classification: unofficial, official, official_sensitive, protected, secret, top_secret.
+    #[arg(long)]
+    pub classification: Option<String>,
+    /// Target ASD milestone: 2026, 2028, or 2030.
+    #[arg(long)]
+    pub milestone: Option<String>,
+    /// Data retention horizon year (e.g. 2040) for HNDL scoring.
+    #[arg(long)]
+    pub retention_year: Option<u16>,
+    /// Free-text triage notes.
+    #[arg(long)]
+    pub notes: Option<String>,
+    /// Add a tag to the asset. Repeatable.
+    #[arg(long = "tag")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -167,6 +330,39 @@ pub enum ScanCommand {
     Host(ScanHostArgs),
     /// Import exported AWS, Azure or Google Cloud KMS key listings (metadata only).
     Kms(ScanKmsArgs),
+    /// Run all saved targets from boab.toml or .boab/targets.toml.
+    Run(ScanRunArgs),
+    /// Import one or more saved scan JSON files (e.g. from an air-gapped relay).
+    Import(ScanImportArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ScanRunArgs {
+    /// Manifest file to run (defaults to boab.toml, then .boab/targets.toml).
+    #[arg(long, short = 'f')]
+    pub file: Option<PathBuf>,
+    /// Run only the named target from the manifest.
+    #[arg(long)]
+    pub target: Option<String>,
+    /// Write json, cbom, md and html reports to .boab/reports/ after scanning.
+    #[arg(long)]
+    pub report: bool,
+    /// Theme for the HTML report when --report is set: auto, light, dark, kimberley, ocean, or high-contrast.
+    #[arg(long, default_value = "auto")]
+    pub theme: String,
+    /// Save an inventory snapshot with this label after scanning.
+    #[arg(long)]
+    pub snapshot: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ScanImportArgs {
+    /// Scan JSON files to import into the workspace inventory.
+    #[arg(required = true)]
+    pub files: Vec<PathBuf>,
+    /// Link newly discovered assets to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -185,6 +381,9 @@ pub struct ScanCodebaseArgs {
     /// Name for the scan record.
     #[arg(long)]
     pub name: Option<String>,
+    /// Link unassigned assets found by this scan to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -209,6 +408,9 @@ pub struct ScanTlsArgs {
     /// Name for the scan record.
     #[arg(long)]
     pub name: Option<String>,
+    /// Link unassigned assets found by this scan to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -224,6 +426,9 @@ pub struct ScanCertsArgs {
     /// Host label recorded on keystore entries (default: this machine's host name).
     #[arg(long)]
     pub host: Option<String>,
+    /// Link unassigned assets found by this scan to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -237,6 +442,9 @@ pub struct ScanHostArgs {
     /// Name for the scan record.
     #[arg(long)]
     pub name: Option<String>,
+    /// Link unassigned assets found by this scan to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -250,6 +458,9 @@ pub struct ScanKmsArgs {
     /// Name for the scan record.
     #[arg(long)]
     pub name: Option<String>,
+    /// Link unassigned assets found by this scan to a business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -323,6 +534,9 @@ pub struct ReportArgs {
     /// Output path. Defaults to .boab/reports/.
     #[arg(long, short = 'o')]
     pub output: Option<PathBuf>,
+    /// Visual theme for HTML reports: auto, light, dark, kimberley, ocean, or high-contrast.
+    #[arg(long, default_value = "auto")]
+    pub theme: String,
     /// After writing a CBOM, push it to --url (requires --format cbom).
     #[arg(long)]
     pub push: bool,

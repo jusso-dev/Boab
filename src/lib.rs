@@ -15,7 +15,9 @@ pub mod push;
 pub mod report;
 pub mod scanners;
 pub mod scoring;
+pub mod snapshot;
 pub mod storage;
+pub mod targets;
 pub mod vendor;
 pub mod workspace;
 

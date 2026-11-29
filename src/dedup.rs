@@ -29,8 +29,9 @@ pub fn promote_findings(
         .map(|(i, a)| (asset_dedup_key(a, None), i))
         .collect();
 
+    let scan_target = scan.target.clone();
     for finding in scan.findings.iter_mut() {
-        let key_data = finding_dedup_key(finding)?;
+        let key_data = finding_dedup_key(finding, &scan_target)?;
         let key = key_data.dedup_key.clone();
 
         if let Some(&existing_idx) = index.get(&key) {
@@ -126,7 +127,10 @@ fn source_root_of(source_location: &str) -> String {
     comp
 }
 
-fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
+/// Maximum bytes read when hashing a `cert_or_keystore_file` during dedup (32 MiB).
+const MAX_CERT_HASH_BYTES: u64 = 32 * 1024 * 1024;
+
+fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey> {
     let kind = finding
         .evidence
         .get("kind")
@@ -141,9 +145,23 @@ fn finding_dedup_key(finding: &Finding) -> Result<FindingKey> {
 
     match kind {
         "cert_or_keystore_file" => {
-            // Cert/keystore files: fingerprint the bytes.
-            let path = std::path::PathBuf::from(&finding.source_location);
-            let bytes = fs::read(&path).unwrap_or_default();
+            // Cert/keystore files: fingerprint the bytes. Codebase findings store
+            // paths relative to `scan.target`, so resolve against it when needed.
+            let raw_path = std::path::PathBuf::from(&finding.source_location);
+            let resolved = if raw_path.is_relative() && !scan_target.is_empty() {
+                let candidate = Path::new(scan_target).join(&raw_path);
+                if candidate.is_file() {
+                    candidate
+                } else {
+                    raw_path
+                }
+            } else {
+                raw_path
+            };
+            let bytes = match fs::metadata(&resolved) {
+                Ok(m) if m.len() <= MAX_CERT_HASH_BYTES => fs::read(&resolved).unwrap_or_default(),
+                _ => Vec::new(),
+            };
             let mut hasher = Sha256::new();
             hasher.update(&bytes);
             let digest = hex::encode(hasher.finalize());
@@ -347,7 +365,7 @@ fn host_crypto_finding_key(finding: &Finding, kind: &str, asset_type: AssetType)
     }
 }
 
-fn asset_dedup_key(asset: &CryptoAsset, source_root_override: Option<&str>) -> String {
+pub(crate) fn asset_dedup_key(asset: &CryptoAsset, source_root_override: Option<&str>) -> String {
     if let Some(key) = asset
         .parameter_set
         .get("kind")
@@ -533,8 +551,30 @@ pub fn promote_into_workspace(
     scan: &mut Scan,
     ws: &crate::workspace::Workspace,
 ) -> Result<Vec<CryptoAsset>> {
+    promote_into_workspace_for_system(scan, ws, None)
+}
+
+/// Run dedup against the workspace inventory, optionally linking unassigned
+/// assets touched by `scan` to `system_id`, and persist atomically.
+pub fn promote_into_workspace_for_system(
+    scan: &mut Scan,
+    ws: &crate::workspace::Workspace,
+    system_id: Option<uuid::Uuid>,
+) -> Result<Vec<CryptoAsset>> {
     let inventory = crate::storage::load_inventory(ws)?;
-    let updated = promote_findings(scan, inventory)?;
+    let mut updated = promote_findings(scan, inventory)?;
+    if let Some(sid) = system_id {
+        let touched: std::collections::BTreeSet<uuid::Uuid> = scan
+            .findings
+            .iter()
+            .filter_map(|f| f.crypto_asset_id)
+            .collect();
+        for asset in &mut updated {
+            if touched.contains(&asset.id) && asset.system_id.is_none() {
+                asset.system_id = Some(sid);
+            }
+        }
+    }
     crate::storage::save_inventory(ws, &updated)?;
     Ok(updated)
 }

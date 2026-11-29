@@ -67,7 +67,7 @@ pub fn load(ws: &Workspace) -> Result<Config> {
 
 pub fn save(ws: &Workspace, cfg: &Config) -> Result<()> {
     let text = toml::to_string_pretty(cfg).context("serialise config")?;
-    fs::write(ws.config_path(), text)?;
+    crate::storage::write_bytes_atomic(&ws.config_path(), text.as_bytes())?;
     Ok(())
 }
 

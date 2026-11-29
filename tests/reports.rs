@@ -250,3 +250,74 @@ fn html_report_renders_an_empty_workspace() {
     assert!(!html.contains("<div class=\"marking\">"));
     assert!(!html.contains("@top-center{content:"));
 }
+
+#[test]
+fn html_report_themes_render_and_validate() {
+    let tmp = init_scan_plan();
+    let ws = tmp.path().to_str().unwrap();
+
+    for (theme, expected_token) in [
+        ("auto", "content=\"light dark\""),
+        ("light", "--page:#f4f6f9"),
+        ("dark", "--page:#0b1017"),
+        ("kimberley", "--page:#faf5ee"),
+        ("ocean", "--page:#f0f6fb"),
+        ("high-contrast", "border:2px solid #000000"),
+    ] {
+        let out = tmp.path().join(format!("report-{}.html", theme));
+        bin()
+            .args([
+                "--workspace",
+                ws,
+                "report",
+                "--format",
+                "html",
+                "--theme",
+                theme,
+                "-o",
+                out.to_str().unwrap(),
+            ])
+            .assert()
+            .success();
+        let html = std::fs::read_to_string(&out).unwrap();
+        assert!(
+            html.contains(expected_token),
+            "theme {} missing expected CSS token {}",
+            theme,
+            expected_token
+        );
+        assert!(html.contains("Content-Security-Policy"));
+    }
+
+    // Invalid theme name errors cleanly.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "report",
+            "--format",
+            "html",
+            "--theme",
+            "bogus",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("unknown HTML theme: bogus"));
+
+    // Non-default theme with non-HTML format errors cleanly.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "report",
+            "--format",
+            "json",
+            "--theme",
+            "kimberley",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "--theme is only supported with --format html",
+        ));
+}

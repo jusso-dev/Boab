@@ -27,9 +27,12 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 /// CycloneDX JSON media type. The spec version is appended as a parameter.
 pub const CYCLONEDX_MEDIA_TYPE: &str = "application/vnd.cyclonedx+json";
+/// Maximum CBOM payload accepted for upload (64 MiB).
+const MAX_CBOM_BYTES: u64 = 64 * 1024 * 1024;
 /// Response bodies are read up to this size; anything larger is truncated.
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 /// Response bodies are shown in error messages up to this many characters.
@@ -219,10 +222,27 @@ pub fn load_cbom(source: &Path) -> Result<(Vec<u8>, String)> {
     let bytes = if source == Path::new("-") {
         let mut buf = Vec::new();
         std::io::stdin()
+            .take(MAX_CBOM_BYTES + 1)
             .read_to_end(&mut buf)
             .context("read CBOM from stdin")?;
+        if buf.len() as u64 > MAX_CBOM_BYTES {
+            bail!("CBOM from stdin exceeds {} byte limit", MAX_CBOM_BYTES);
+        }
         buf
     } else {
+        let meta = std::fs::metadata(source).with_context(|| {
+            format!(
+                "read CBOM {} (run `boab report --format cbom` first, or pass --file)",
+                source.display()
+            )
+        })?;
+        if meta.len() > MAX_CBOM_BYTES {
+            bail!(
+                "CBOM {} exceeds {} byte limit",
+                source.display(),
+                MAX_CBOM_BYTES
+            );
+        }
         std::fs::read(source).with_context(|| {
             format!(
                 "read CBOM {} (run `boab report --format cbom` first, or pass --file)",
@@ -332,7 +352,7 @@ fn request_head(
     content_length: usize,
     spec_version: &str,
     idempotency_key: &str,
-) -> Vec<u8> {
+) -> Zeroizing<Vec<u8>> {
     let mut head = format!(
         "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: boab/{}\r\nAccept: application/json\r\nContent-Type: {}; version={}\r\nContent-Length: {}\r\nIdempotency-Key: {}\r\nConnection: close\r\n",
         endpoint.path,
@@ -355,7 +375,7 @@ fn request_head(
         head.push_str(&format!("{}: {}\r\n", name, value));
     }
     head.push_str("\r\n");
-    head.into_bytes()
+    Zeroizing::new(head.into_bytes())
 }
 
 async fn send_once(

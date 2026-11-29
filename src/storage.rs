@@ -1,6 +1,7 @@
 //! JSON file-backed storage for workspace artefacts.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -15,6 +16,45 @@ use crate::model::system::System;
 use crate::model::vendor::VendorRegistry;
 use crate::workspace::Workspace;
 
+/// Atomically write bytes to `path` by writing to a unique sibling temporary
+/// file in the same directory, flushing it to disk, and renaming it into place.
+/// Prevents partial/corrupted state files on interruption.
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+    let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("boab");
+    let tmp_path = parent.join(format!(".{}.{}.tmp", file_name, Uuid::new_v4()));
+    let write_res: Result<()> = (|| {
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .with_context(|| format!("create temp file {}", tmp_path.display()))?;
+        f.write_all(bytes)
+            .with_context(|| format!("write temp file {}", tmp_path.display()))?;
+        f.sync_all()
+            .with_context(|| format!("sync temp file {}", tmp_path.display()))?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        // On Windows, `fs::rename` fails if the destination already exists.
+        // Fall back to removing the destination first only when rename fails.
+        let replaced = cfg!(windows)
+            && path.exists()
+            && fs::remove_file(path).is_ok()
+            && fs::rename(&tmp_path, path).is_ok();
+        if !replaced {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e).with_context(|| format!("replace {}", path.display()));
+        }
+    }
+    Ok(())
+}
+
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
     serde_json::from_slice(&bytes).with_context(|| format!("parse JSON from {}", path.display()))
@@ -23,10 +63,7 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let s = serde_json::to_string_pretty(value)
         .with_context(|| format!("serialise JSON for {}", path.display()))?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).ok();
-    }
-    fs::write(path, s).with_context(|| format!("write {}", path.display()))?;
+    write_bytes_atomic(path, s.as_bytes()).with_context(|| format!("write {}", path.display()))?;
     Ok(())
 }
 

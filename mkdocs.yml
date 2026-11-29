@@ -1,0 +1,97 @@
+site_name: Boab
+site_description: Air-gapped Post-Quantum Cryptography (PQC) readiness CLI for Australian organisations aligned to ASD 2026, 2028, and 2030 transition milestones.
+site_url: https://jusso-dev.github.io/Boab/
+repo_url: https://github.com/jusso-dev/Boab
+repo_name: jusso-dev/Boab
+edit_uri: edit/main/docs/
+copyright: Dual-licensed under MIT or Apache-2.0 &middot; Built for ASD-aligned PQC transitions
+
+theme:
+  name: material
+  language: en
+  logo: assets/favicon.png
+  favicon: assets/favicon.png
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/jusso-dev/Boab
+      name: Boab on GitHub
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - Home: index.md
+  - Get Started:
+      - 5-Minute Quickstart: getting-started.md
+      - Examples & CI Templates: examples.md
+      - PowerShell Module: powershell.md
+  - Guides:
+      - Workflows & Iteration: workflows.md
+      - Reports & HTML Themes: reports.md
+      - LATICE Scoring Rubric: scoring.md
+      - CLI Usage Reference: usage.md
+  - Reference:
+      - Scanners: scanners.md
+      - CycloneDX 1.6 CBOM: cbom.md
+      - Pushing CBOMs: push.md
+      - Vendor Registry: vendor-registry.md
+      - v1.1 Roadmap: backlog-v1.1.md
+  - Security:
+      - Security Assurance & Verification: security-assurance.md
+      - Security Policy: security-policy.md

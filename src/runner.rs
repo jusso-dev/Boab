@@ -6,10 +6,11 @@ use anyhow::{anyhow, Context, Result};
 use comfy_table::{presets, Cell, Table};
 
 use crate::cli::{
-    Cli, Command, ConfigCommand, InventoryCommand, PlanCommand, ScanCommand, SystemCommand,
-    VendorCommand,
+    Cli, Command, ConfigCommand, DiffArgs, InventoryCommand, PlanCommand, ScanCommand,
+    SnapshotCommand, StatusArgs, SystemCommand, TargetCommand, VendorCommand,
 };
 use crate::config;
+use crate::model::asset::{MigrationDifficulty, MigrationStatus, TargetMilestone};
 use crate::model::system::{Classification, Criticality, System};
 use crate::storage;
 use crate::workspace::Workspace;
@@ -21,9 +22,13 @@ pub fn run(cli: Cli) -> i32 {
 
     let result: Result<i32> = match cli.command {
         Command::Init(ref args) => cmd_init(&cli.workspace, args),
+        Command::Status(ref args) => cmd_status(&cli.workspace, args),
         Command::System(ref sub) => cmd_system(&cli.workspace, sub),
+        Command::Target(ref sub) => cmd_target(&cli.workspace, sub),
         Command::Inventory(ref sub) => cmd_inventory(&cli.workspace, sub),
         Command::Scan(ref sub) => cmd_scan(&cli.workspace, sub),
+        Command::Snapshot(ref sub) => cmd_snapshot(&cli.workspace, sub),
+        Command::Diff(ref args) => cmd_diff(&cli.workspace, args),
         Command::Plan(ref sub) => cmd_plan(&cli.workspace, sub),
         Command::Vendor(ref sub) => cmd_vendor(&cli.workspace, sub),
         Command::Report(ref args) => cmd_report(&cli.workspace, args),
@@ -269,6 +274,127 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
             );
             Ok(0)
         }
+        InventoryCommand::Edit(args) => {
+            let mut inventory = inventory;
+            let resolved_system = match args.system.as_deref() {
+                Some(spec) => Some(resolve_system_id(&systems, spec)?),
+                None => None,
+            };
+            let asset = inventory
+                .iter_mut()
+                .find(|a| a.id == args.id)
+                .ok_or_else(|| anyhow!("no inventory entry with id {}", args.id))?;
+
+            if args.clear_system {
+                asset.system_id = None;
+            } else if let Some(sid) = resolved_system {
+                asset.system_id = Some(sid);
+            }
+            if let Some(status) = args.status.as_deref() {
+                asset.migration_status = parse_migration_status(status)?;
+            }
+            if let Some(diff) = args.difficulty.as_deref() {
+                asset.migration_difficulty = parse_migration_difficulty(diff)?;
+            }
+            if let Some(class) = args.classification.as_deref() {
+                asset.data_classification = Some(
+                    Classification::parse(class)
+                        .with_context(|| format!("unknown classification: {}", class))?,
+                );
+            }
+            if let Some(ms) = args.milestone.as_deref() {
+                asset.target_milestone = Some(
+                    TargetMilestone::parse(ms)
+                        .ok_or_else(|| anyhow!("milestone must be one of 2026, 2028, 2030"))?,
+                );
+            }
+            if let Some(year) = args.retention_year {
+                asset.data_retention_horizon_year = Some(year);
+            }
+            if let Some(notes) = &args.notes {
+                asset.notes = Some(notes.clone());
+            }
+            for tag in &args.tags {
+                let t = tag.trim();
+                if !t.is_empty() && !asset.tags.iter().any(|existing| existing == t) {
+                    asset.tags.push(t.to_string());
+                }
+            }
+            let sys = asset
+                .system_id
+                .and_then(|id| systems.iter().find(|s| s.id == id));
+            let score = scoring::score_asset(asset, sys, today);
+            let id = asset.id;
+            storage::save_inventory(&ws, &inventory)?;
+            println!(
+                "updated asset {} (priority {:.1}, tier {})",
+                id, score.priority, score.triage_tier
+            );
+            Ok(0)
+        }
+    }
+}
+
+fn resolve_system_id(systems: &[System], spec: &str) -> Result<uuid::Uuid> {
+    let trimmed = spec.trim();
+    if let Ok(id) = uuid::Uuid::parse_str(trimmed) {
+        if systems.iter().any(|s| s.id == id) {
+            return Ok(id);
+        }
+        return Err(anyhow!("no system with id {}", id));
+    }
+    let matches: Vec<&System> = systems
+        .iter()
+        .filter(|s| s.name.eq_ignore_ascii_case(trimmed))
+        .collect();
+    match matches.len() {
+        0 => Err(anyhow!(
+            "no system named '{}' (run `boab system list` to view registered systems)",
+            trimmed
+        )),
+        1 => Ok(matches[0].id),
+        _ => Err(anyhow!(
+            "multiple systems match '{}'; pass the system UUID instead",
+            trimmed
+        )),
+    }
+}
+
+fn resolve_optional_system(ws: &Workspace, spec: Option<&str>) -> Result<Option<uuid::Uuid>> {
+    match spec {
+        None => Ok(None),
+        Some(s) => {
+            let systems = storage::load_systems(ws)?;
+            Ok(Some(resolve_system_id(&systems, s)?))
+        }
+    }
+}
+
+fn parse_migration_status(value: &str) -> Result<MigrationStatus> {
+    match value.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+        "not_started" => Ok(MigrationStatus::NotStarted),
+        "planned" => Ok(MigrationStatus::Planned),
+        "in_progress" => Ok(MigrationStatus::InProgress),
+        "migrated" => Ok(MigrationStatus::Migrated),
+        "not_applicable" => Ok(MigrationStatus::NotApplicable),
+        other => Err(anyhow!(
+            "unknown migration status: {} (expected not_started|planned|in_progress|migrated|not_applicable)",
+            other
+        )),
+    }
+}
+
+fn parse_migration_difficulty(value: &str) -> Result<MigrationDifficulty> {
+    match value.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+        "trivial" => Ok(MigrationDifficulty::Trivial),
+        "low" => Ok(MigrationDifficulty::Low),
+        "medium" => Ok(MigrationDifficulty::Medium),
+        "high" => Ok(MigrationDifficulty::High),
+        "hardware_locked" => Ok(MigrationDifficulty::HardwareLocked),
+        other => Err(anyhow!(
+            "unknown migration difficulty: {} (expected trivial|low|medium|high|hardware_locked)",
+            other
+        )),
     }
 }
 
@@ -278,6 +404,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
     match sub {
         ScanCommand::Codebase(args) => {
             let ws = Workspace::open(workspace_root)?;
+            let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let path = match (args.path.as_ref(), args.git.as_ref()) {
                 (Some(p), _) => p.clone(),
                 (None, Some(_url)) => {
@@ -292,7 +419,8 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 name: args.name.clone(),
             };
             let mut scan = codebase::scan_path(&path, &opts)?;
-            let inventory_count = crate::dedup::promote_into_workspace(&mut scan, &ws)?.len();
+            let inventory_count =
+                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
             crate::storage::save_scan(&ws, &scan)?;
             println!(
                 "scan {} complete: {} findings, inventory {} entries",
@@ -306,6 +434,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             use crate::scanners::tls::{self, TlsOptions};
             let ws = Workspace::open(workspace_root)?;
             let cfg = crate::config::load(&ws)?;
+            let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let mut targets = args.targets.clone();
             if let Some(file) = &args.targets_file {
                 let raw = std::fs::read_to_string(file)?;
@@ -322,7 +451,10 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 ));
             }
             let opts = TlsOptions {
-                rate_limit: args.rate_limit.clone(),
+                rate_limit: args
+                    .rate_limit
+                    .clone()
+                    .or_else(|| Some(cfg.scanner.default_rate_limit.clone())),
                 timeout_seconds: args.timeout_seconds,
                 probe_hsts: args.probe_hsts,
                 exclude: args.exclude.clone(),
@@ -333,7 +465,9 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             let scans = rt.block_on(tls::scan_targets(&targets, &opts))?;
             let mut inventory_count = 0usize;
             for mut scan in scans {
-                inventory_count = crate::dedup::promote_into_workspace(&mut scan, &ws)?.len();
+                inventory_count =
+                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?
+                        .len();
                 crate::storage::save_scan(&ws, &scan)?;
                 println!(
                     "tls scan {} target={} status={:?} findings={}",
@@ -349,13 +483,15 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
         ScanCommand::Certs(args) => {
             use crate::scanners::cert_store::{self, CertStoreOptions};
             let ws = Workspace::open(workspace_root)?;
+            let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let opts = CertStoreOptions {
                 password_file: args.password_file.clone(),
                 name: args.name.clone(),
                 host: args.host.clone(),
             };
             let mut scan = cert_store::scan_path(&args.path, &opts)?;
-            let inventory_count = crate::dedup::promote_into_workspace(&mut scan, &ws)?.len();
+            let inventory_count =
+                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
             crate::storage::save_scan(&ws, &scan)?;
             println!(
                 "cert scan {} complete: {} findings, inventory {} entries",
@@ -368,12 +504,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
         ScanCommand::Host(args) => {
             use crate::scanners::host::{self, HostScanOptions};
             let ws = Workspace::open(workspace_root)?;
+            let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let opts = HostScanOptions {
                 host: args.host.clone(),
                 name: args.name.clone(),
             };
             let mut scan = host::scan_root(&args.root, &opts)?;
-            let inventory_count = crate::dedup::promote_into_workspace(&mut scan, &ws)?.len();
+            let inventory_count =
+                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
             crate::storage::save_scan(&ws, &scan)?;
             println!(
                 "host scan {} complete: {} findings, inventory {} entries",
@@ -386,6 +524,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
         ScanCommand::Kms(args) => {
             use crate::scanners::kms::{self, KmsOptions, Provider};
             let ws = Workspace::open(workspace_root)?;
+            let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let provider = match args.provider.as_deref() {
                 Some(p) => Some(Provider::parse(p).ok_or_else(|| {
                     anyhow!("unknown provider: {} (expected aws, azure or gcp)", p)
@@ -397,7 +536,8 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 name: args.name.clone(),
             };
             let mut scan = kms::scan_files(&args.files, &opts)?;
-            let inventory_count = crate::dedup::promote_into_workspace(&mut scan, &ws)?.len();
+            let inventory_count =
+                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
             crate::storage::save_scan(&ws, &scan)?;
             println!(
                 "kms scan {} complete: {} keys, inventory {} entries",
@@ -407,6 +547,266 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             );
             Ok(0)
         }
+        ScanCommand::Run(args) => cmd_scan_run(workspace_root, args),
+        ScanCommand::Import(args) => cmd_scan_import(workspace_root, args),
+    }
+}
+
+fn cmd_scan_import(
+    workspace_root: &std::path::Path,
+    args: &crate::cli::ScanImportArgs,
+) -> Result<i32> {
+    let ws = Workspace::open(workspace_root)?;
+    let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
+    let mut imported = 0usize;
+    let mut total_findings = 0usize;
+    let mut inventory_count = storage::load_inventory(&ws)?.len();
+
+    for path in &args.files {
+        let mut scan: crate::model::scan::Scan = storage::read_json(path)
+            .with_context(|| format!("import scan record from {}", path.display()))?;
+        total_findings += scan.findings.len();
+        inventory_count =
+            crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
+        storage::save_scan(&ws, &scan)?;
+        imported += 1;
+    }
+    println!(
+        "imported {} scan(s): {} findings, inventory {} entries",
+        imported, total_findings, inventory_count
+    );
+    Ok(0)
+}
+
+fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs) -> Result<i32> {
+    use crate::targets::{self, TargetKind};
+
+    let ws = Workspace::open(workspace_root)?;
+    let cfg = config::load(&ws)?;
+    let manifest_path = targets::resolve_read_path(&ws, args.file.as_deref()).ok_or_else(|| {
+        anyhow!(
+            "no target manifest found; add targets with `boab target add ...` or create boab.toml"
+        )
+    })?;
+    let manifest = targets::load(&manifest_path)?;
+    let base_dir = targets::base_dir_for(&ws, &manifest_path);
+
+    let selected: Vec<&targets::ScanTarget> = match args.target.as_deref() {
+        Some(name) => {
+            let found: Vec<_> = manifest
+                .targets
+                .iter()
+                .filter(|t| t.name.eq_ignore_ascii_case(name))
+                .collect();
+            if found.is_empty() {
+                return Err(anyhow!(
+                    "no target named '{}' in {}",
+                    name,
+                    manifest_path.display()
+                ));
+            }
+            found
+        }
+        None => manifest.targets.iter().collect(),
+    };
+
+    if selected.is_empty() {
+        println!(
+            "no targets configured in {} (add one with `boab target add`)",
+            manifest_path.display()
+        );
+        return Ok(0);
+    }
+
+    let before_count = storage::load_inventory(&ws)?.len();
+    let mut failed_targets = 0usize;
+    let mut succeeded_targets = 0usize;
+
+    for target in selected {
+        let system_id = match resolve_optional_system(&ws, target.system.as_deref()) {
+            Ok(id) => id,
+            Err(e) => {
+                eprintln!("target '{}' failed: {:#}", target.name, e);
+                failed_targets += 1;
+                continue;
+            }
+        };
+
+        let outcome: Result<usize> = match target.kind {
+            TargetKind::Codebase => {
+                let raw = target
+                    .path
+                    .as_deref()
+                    .ok_or_else(|| anyhow!("missing path"))?;
+                let path = targets::resolve_relative(&base_dir, raw);
+                let opts = crate::scanners::codebase::CodebaseOptions {
+                    include: target.include.clone(),
+                    exclude: target.exclude.clone(),
+                    name: Some(target.name.clone()),
+                };
+                crate::scanners::codebase::scan_path(&path, &opts).and_then(|mut scan| {
+                    let findings = scan.findings.len();
+                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
+                    storage::save_scan(&ws, &scan)?;
+                    Ok(findings)
+                })
+            }
+            TargetKind::Certs => {
+                let raw = target
+                    .path
+                    .as_deref()
+                    .ok_or_else(|| anyhow!("missing path"))?;
+                let path = targets::resolve_relative(&base_dir, raw);
+                let password_file = target
+                    .password_file
+                    .as_deref()
+                    .map(|p| targets::resolve_relative(&base_dir, p));
+                let opts = crate::scanners::cert_store::CertStoreOptions {
+                    password_file,
+                    name: Some(target.name.clone()),
+                    host: target.host.clone(),
+                };
+                crate::scanners::cert_store::scan_path(&path, &opts).and_then(|mut scan| {
+                    let findings = scan.findings.len();
+                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
+                    storage::save_scan(&ws, &scan)?;
+                    Ok(findings)
+                })
+            }
+            TargetKind::Host => {
+                let raw = target
+                    .root
+                    .as_deref()
+                    .or(target.path.as_deref())
+                    .unwrap_or_else(|| std::path::Path::new("/"));
+                let root = targets::resolve_relative(&base_dir, raw);
+                let opts = crate::scanners::host::HostScanOptions {
+                    host: target.host.clone(),
+                    name: Some(target.name.clone()),
+                };
+                crate::scanners::host::scan_root(&root, &opts).and_then(|mut scan| {
+                    let findings = scan.findings.len();
+                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
+                    storage::save_scan(&ws, &scan)?;
+                    Ok(findings)
+                })
+            }
+            TargetKind::Kms => {
+                let provider = match target.provider.as_deref() {
+                    Some(p) => Some(crate::scanners::kms::Provider::parse(p).ok_or_else(|| {
+                        anyhow!("unknown provider: {} (expected aws, azure or gcp)", p)
+                    })?),
+                    None => None,
+                };
+                let files: Vec<std::path::PathBuf> = target
+                    .files
+                    .iter()
+                    .map(|f| targets::resolve_relative(&base_dir, f))
+                    .collect();
+                let opts = crate::scanners::kms::KmsOptions {
+                    provider,
+                    name: Some(target.name.clone()),
+                };
+                crate::scanners::kms::scan_files(&files, &opts).and_then(|mut scan| {
+                    let findings = scan.findings.len();
+                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
+                    storage::save_scan(&ws, &scan)?;
+                    Ok(findings)
+                })
+            }
+            TargetKind::Tls => {
+                let mut endpoints = target.endpoints.clone();
+                if let Some(tf) = target.targets_file.as_deref() {
+                    let resolved = targets::resolve_relative(&base_dir, tf);
+                    let raw = std::fs::read_to_string(&resolved)
+                        .with_context(|| format!("read {}", resolved.display()))?;
+                    endpoints.extend(
+                        raw.lines()
+                            .map(str::trim)
+                            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                            .map(str::to_string),
+                    );
+                }
+                let opts = crate::scanners::tls::TlsOptions {
+                    rate_limit: target
+                        .rate_limit
+                        .clone()
+                        .or_else(|| Some(cfg.scanner.default_rate_limit.clone())),
+                    timeout_seconds: target
+                        .timeout_seconds
+                        .unwrap_or(cfg.scanner.tls_timeout_seconds),
+                    probe_hsts: target.probe_hsts,
+                    exclude: target.exclude.clone(),
+                    name: Some(target.name.clone()),
+                    air_gapped: cfg.scanner.air_gapped,
+                };
+                let rt = tokio::runtime::Runtime::new()?;
+                rt.block_on(crate::scanners::tls::scan_targets(&endpoints, &opts))
+                    .and_then(|scans| {
+                        let mut findings = 0usize;
+                        for mut scan in scans {
+                            findings += scan.findings.len();
+                            crate::dedup::promote_into_workspace_for_system(
+                                &mut scan, &ws, system_id,
+                            )?;
+                            storage::save_scan(&ws, &scan)?;
+                        }
+                        Ok(findings)
+                    })
+            }
+        };
+
+        match outcome {
+            Ok(findings) => {
+                succeeded_targets += 1;
+                println!(
+                    "[ok] {} ({}): {} finding(s)",
+                    target.name,
+                    target.kind.as_str(),
+                    findings
+                );
+            }
+            Err(e) => {
+                failed_targets += 1;
+                eprintln!("[fail] {} ({}): {:#}", target.name, target.kind.as_str(), e);
+            }
+        }
+    }
+
+    let after_count = storage::load_inventory(&ws)?.len();
+    let added = after_count.saturating_sub(before_count);
+    println!(
+        "run complete: {} succeeded, {} failed; inventory {} entries (+{} new)",
+        succeeded_targets, failed_targets, after_count, added
+    );
+
+    if let Some(label) = args.snapshot.as_deref() {
+        let (snap, path) = crate::snapshot::save(&ws, Some(label), None)?;
+        println!(
+            "saved snapshot '{}' to {} (sha256: {})",
+            snap.label,
+            path.display(),
+            &snap.content_sha256[..12]
+        );
+    }
+
+    if args.report {
+        let theme = crate::report::html::HtmlTheme::parse(&args.theme)?;
+        let reports_dir = ws.reports_dir();
+        crate::report::json::write(&ws, &reports_dir.join("report.json"))?;
+        crate::report::cbom::write(&ws, &reports_dir.join("bom.cdx.json"))?;
+        crate::report::markdown::write(&ws, &reports_dir.join("readiness.md"))?;
+        crate::report::html::write_with_theme(&ws, &reports_dir.join("readiness.html"), theme)?;
+        println!(
+            "wrote json, cbom, md and html reports to {}",
+            reports_dir.display()
+        );
+    }
+
+    if failed_targets > 0 {
+        Ok(1)
+    } else {
+        Ok(0)
     }
 }
 
@@ -564,6 +964,13 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
     } else {
         None
     };
+    let html_theme = if format == "html" {
+        crate::report::html::HtmlTheme::parse(&args.theme)?
+    } else if !args.theme.eq_ignore_ascii_case("auto") {
+        return Err(anyhow!("--theme is only supported with --format html"));
+    } else {
+        crate::report::html::HtmlTheme::Auto
+    };
     let default_name = match format.as_str() {
         "json" => "report.json",
         "cbom" => "bom.cdx.json",
@@ -580,7 +987,7 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
         "json" => crate::report::json::write(&ws, &out_path)?,
         "cbom" => crate::report::cbom::write(&ws, &out_path)?,
         "md" => crate::report::markdown::write(&ws, &out_path)?,
-        "html" => crate::report::html::write(&ws, &out_path)?,
+        "html" => crate::report::html::write_with_theme(&ws, &out_path, html_theme)?,
         _ => unreachable!(),
     }
     println!("wrote {} report to {}", format, out_path.display());
@@ -693,4 +1100,421 @@ fn cmd_config(workspace_root: &std::path::Path, sub: &ConfigCommand) -> Result<i
             Ok(0)
         }
     }
+}
+
+fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32> {
+    let ws = Workspace::open(workspace_root)?;
+    let cfg = config::load(&ws)?;
+    let systems = storage::load_systems(&ws)?;
+    let inventory = storage::load_inventory(&ws)?;
+    let scans = storage::list_scans(&ws)?;
+    let plans = storage::list_plans(&ws)?;
+    let snapshots = crate::snapshot::list(&ws)?;
+    let target_count = match crate::targets::resolve_read_path(&ws, None) {
+        Some(p) => crate::targets::load(&p)
+            .map(|m| m.targets.len())
+            .unwrap_or(0),
+        None => 0,
+    };
+    let today = time::OffsetDateTime::now_utc();
+    let scored: Vec<_> = inventory
+        .into_iter()
+        .map(|a| {
+            let sys = a
+                .system_id
+                .and_then(|id| systems.iter().find(|s| s.id == id));
+            let s = crate::scoring::score_asset(&a, sys, today);
+            (a, s)
+        })
+        .collect();
+    let summary = crate::snapshot::summarize_scored(&scored, &systems);
+    let soci_count = systems.iter().filter(|s| s.is_soci).count();
+
+    let mut next_steps: Vec<String> = Vec::new();
+    if systems.is_empty() {
+        next_steps.push(
+            "Register a business system: boab system add --name \"Payments\" --classification protected --criticality mission_critical"
+                .into(),
+        );
+    }
+    if summary.total_assets == 0 {
+        if target_count > 0 {
+            next_steps.push("Run saved scan targets: boab scan run".into());
+        } else {
+            next_steps.push(
+                "Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`"
+                    .into(),
+            );
+        }
+    } else {
+        if summary.unassigned_assets > 0 && !systems.is_empty() {
+            next_steps.push(format!(
+                "Link {} unassigned asset(s) to a system with `boab inventory edit <id> --system <name>` or re-scan with `--system`",
+                summary.unassigned_assets
+            ));
+        }
+        if !plans.iter().any(|p| p.milestone.year() == 2028)
+            && (summary.tier_1 + summary.tier_2) > 0
+        {
+            next_steps.push(
+                "Generate a 2028 transition plan: boab plan generate --milestone 2028".into(),
+            );
+        }
+        if snapshots.is_empty() {
+            next_steps.push(
+                "Save a baseline snapshot for tracking progress: boab snapshot save baseline"
+                    .into(),
+            );
+        }
+        next_steps.push("Generate executive report: boab report --format html".into());
+    }
+
+    match args.format.to_ascii_lowercase().as_str() {
+        "json" => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "workspace": ws.root().display().to_string(),
+                    "air_gapped": cfg.scanner.air_gapped,
+                    "systems": systems.len(),
+                    "soci_systems": soci_count,
+                    "saved_targets": target_count,
+                    "scans": scans.len(),
+                    "plans": plans.len(),
+                    "snapshots": snapshots.len(),
+                    "summary": summary,
+                    "next_steps": next_steps,
+                }))?
+            );
+            Ok(0)
+        }
+        "text" => {
+            println!("Workspace:  {}", ws.root().display());
+            println!(
+                "Security:   air_gapped = {}",
+                if cfg.scanner.air_gapped {
+                    "true (offline default)"
+                } else {
+                    "false"
+                }
+            );
+            println!("Posture:    {}", summary.posture.to_ascii_uppercase());
+            println!("Systems:    {} ({} SOCI)", systems.len(), soci_count);
+            println!(
+                "Assets:     {} total | {} vulnerable | {} unknown | {} hybrid | {} resistant | {} symmetric_ok",
+                summary.total_assets,
+                summary.vulnerable,
+                summary.unknown,
+                summary.hybrid,
+                summary.resistant,
+                summary.symmetric_ok
+            );
+            println!(
+                "Triage:     Tier 1: {} | Tier 2: {} | Tier 3: {} | Tier 4: {} | Broken today: {}",
+                summary.tier_1,
+                summary.tier_2,
+                summary.tier_3,
+                summary.tier_4,
+                summary.classically_broken
+            );
+            println!(
+                "Progress:   {} migrated | {} in_progress | {} planned | {} not_started ({} unassigned)",
+                summary.migrated,
+                summary.in_progress,
+                summary.planned,
+                summary.not_started,
+                summary.unassigned_assets
+            );
+            println!(
+                "Artefacts:  {} target(s) | {} scan(s) | {} plan(s) | {} snapshot(s)",
+                target_count,
+                scans.len(),
+                plans.len(),
+                snapshots.len()
+            );
+            if !next_steps.is_empty() {
+                println!("\nNext steps:");
+                for step in &next_steps {
+                    println!("  - {}", step);
+                }
+            }
+            Ok(0)
+        }
+        other => Err(anyhow!(
+            "unknown status format: {} (expected text or json)",
+            other
+        )),
+    }
+}
+
+fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i32> {
+    use crate::targets::{self, ScanTarget, TargetKind};
+    let ws = Workspace::open(workspace_root)?;
+    match sub {
+        TargetCommand::Add(args) => {
+            let kind = TargetKind::parse(&args.kind)?;
+            let manifest_path = targets::resolve_write_path(&ws, args.file.as_deref());
+            let mut manifest = targets::load_or_empty(&manifest_path)?;
+
+            let mut target = ScanTarget {
+                name: args.name.clone(),
+                kind,
+                system: args.system.clone(),
+                path: None,
+                root: None,
+                endpoints: Vec::new(),
+                targets_file: args.targets_file.clone(),
+                files: Vec::new(),
+                include: args.include.clone(),
+                exclude: args.exclude.clone(),
+                host: args.host.clone(),
+                password_file: args.password_file.clone(),
+                provider: args.provider.clone(),
+                rate_limit: args.rate_limit.clone(),
+                timeout_seconds: args.timeout_seconds,
+                probe_hsts: args.probe_hsts,
+            };
+
+            match kind {
+                TargetKind::Codebase | TargetKind::Certs => {
+                    if args.values.len() != 1 {
+                        return Err(anyhow!(
+                            "{} target requires exactly one --value <path>",
+                            kind.as_str()
+                        ));
+                    }
+                    target.path = Some(std::path::PathBuf::from(&args.values[0]));
+                }
+                TargetKind::Host => {
+                    if args.values.len() > 1 {
+                        return Err(anyhow!("host target accepts at most one --value <root>"));
+                    }
+                    target.root = Some(std::path::PathBuf::from(
+                        args.values.first().map(String::as_str).unwrap_or("/"),
+                    ));
+                }
+                TargetKind::Tls => {
+                    target.endpoints = args.values.clone();
+                }
+                TargetKind::Kms => {
+                    target.files = args.values.iter().map(std::path::PathBuf::from).collect();
+                }
+            }
+
+            let replaced = targets::upsert(&mut manifest, target)?;
+            targets::save(&manifest_path, &manifest)?;
+            println!(
+                "{} target '{}' in {}",
+                if replaced { "updated" } else { "added" },
+                args.name,
+                manifest_path.display()
+            );
+            Ok(0)
+        }
+        TargetCommand::List(args) => {
+            let Some(manifest_path) = targets::resolve_read_path(&ws, args.file.as_deref()) else {
+                println!("(no scan targets configured)");
+                return Ok(0);
+            };
+            let manifest = targets::load(&manifest_path)?;
+            if manifest.targets.is_empty() {
+                println!("(no scan targets configured)");
+                return Ok(0);
+            }
+            let mut table = Table::new();
+            table.load_preset(presets::UTF8_FULL);
+            table.set_header(vec!["NAME", "KIND", "TARGET", "SYSTEM"]);
+            for t in &manifest.targets {
+                table.add_row(vec![
+                    Cell::new(&t.name),
+                    Cell::new(t.kind.as_str()),
+                    Cell::new(t.target_summary()),
+                    Cell::new(t.system.as_deref().unwrap_or("-")),
+                ]);
+            }
+            println!("{}", table);
+            Ok(0)
+        }
+        TargetCommand::Remove(args) => {
+            let manifest_path = targets::resolve_write_path(&ws, args.file.as_deref());
+            let mut manifest = targets::load(&manifest_path)?;
+            targets::remove(&mut manifest, &args.name)?;
+            targets::save(&manifest_path, &manifest)?;
+            println!(
+                "removed target '{}' from {}",
+                args.name,
+                manifest_path.display()
+            );
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Result<i32> {
+    let ws = Workspace::open(workspace_root)?;
+    match sub {
+        SnapshotCommand::Save(args) => {
+            let (snap, path) =
+                crate::snapshot::save(&ws, args.label.as_deref(), args.output.as_deref())?;
+            println!(
+                "saved snapshot '{}' to {} ({} assets, posture {}, sha256 {})",
+                snap.label,
+                path.display(),
+                snap.summary.total_assets,
+                snap.summary.posture,
+                &snap.content_sha256[..12]
+            );
+            Ok(0)
+        }
+        SnapshotCommand::List => {
+            let snaps = crate::snapshot::list(&ws)?;
+            if snaps.is_empty() {
+                println!("(no snapshots)");
+                return Ok(0);
+            }
+            let mut table = Table::new();
+            table.load_preset(presets::UTF8_FULL);
+            table.set_header(vec![
+                "LABEL",
+                "CREATED",
+                "ASSETS",
+                "VULN",
+                "TIER1",
+                "BROKEN",
+                "POSTURE",
+                "INTEGRITY",
+            ]);
+            for (_, s) in &snaps {
+                let ok = crate::snapshot::verify(s).unwrap_or(false);
+                table.add_row(vec![
+                    Cell::new(&s.label),
+                    Cell::new(
+                        s.created_at
+                            .format(&time::format_description::well_known::Rfc3339)
+                            .unwrap_or_default(),
+                    ),
+                    Cell::new(s.summary.total_assets),
+                    Cell::new(s.summary.vulnerable),
+                    Cell::new(s.summary.tier_1),
+                    Cell::new(s.summary.classically_broken),
+                    Cell::new(&s.summary.posture),
+                    Cell::new(if ok { "ok" } else { "TAMPERED" }),
+                ]);
+            }
+            println!("{}", table);
+            Ok(0)
+        }
+        SnapshotCommand::Verify(args) => {
+            let snap = crate::snapshot::load_for_diff(&ws, &args.target)?;
+            if crate::snapshot::verify(&snap)? {
+                println!(
+                    "snapshot '{}' integrity OK (sha256: {})",
+                    snap.label, snap.content_sha256
+                );
+                Ok(0)
+            } else {
+                eprintln!(
+                    "error: snapshot '{}' integrity check FAILED (content does not match sha256)",
+                    snap.label
+                );
+                Ok(1)
+            }
+        }
+    }
+}
+
+fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
+    let ws = Workspace::open(workspace_root)?;
+    let from = crate::snapshot::load_for_diff(&ws, &args.from)?;
+    let to = match args.to.as_deref() {
+        Some(spec) => crate::snapshot::load_for_diff(&ws, spec)?,
+        None => crate::snapshot::build_live(&ws, "workspace (live)".to_string())?,
+    };
+    let diff = crate::snapshot::diff(&from, &to);
+
+    match args.format.to_ascii_lowercase().as_str() {
+        "json" => {
+            println!("{}", serde_json::to_string_pretty(&diff)?);
+        }
+        "text" => {
+            let fmt_delta = |n: isize| {
+                if n > 0 {
+                    format!("+{}", n)
+                } else {
+                    n.to_string()
+                }
+            };
+            println!("Diff: {} -> {}", diff.from_label, diff.to_label);
+            println!(
+                "Posture: {} -> {}",
+                diff.from_posture.to_ascii_uppercase(),
+                diff.to_posture.to_ascii_uppercase()
+            );
+            println!(
+                "Delta:   assets {} | vulnerable {} | tier1 {} | broken {} | migrated {}",
+                fmt_delta(diff.summary_delta.total_assets),
+                fmt_delta(diff.summary_delta.vulnerable),
+                fmt_delta(diff.summary_delta.tier_1),
+                fmt_delta(diff.summary_delta.classically_broken),
+                fmt_delta(diff.summary_delta.migrated),
+            );
+            println!(
+                "Changes: +{} added, -{} removed, ~{} changed ({} regression(s))",
+                diff.added.len(),
+                diff.removed.len(),
+                diff.changed.len(),
+                diff.regression_count
+            );
+            if !diff.added.is_empty() {
+                println!("\nAdded:");
+                for a in &diff.added {
+                    println!(
+                        "  + {} ({}, pqc={:?}, tier={}, priority={:.1})",
+                        a.name, a.algorithm_name, a.pqc_status, a.triage_tier, a.priority
+                    );
+                }
+            }
+            if !diff.removed.is_empty() {
+                println!("\nRemoved:");
+                for a in &diff.removed {
+                    println!(
+                        "  - {} ({}, pqc={:?}, tier={})",
+                        a.name, a.algorithm_name, a.pqc_status, a.triage_tier
+                    );
+                }
+            }
+            if !diff.changed.is_empty() {
+                println!("\nChanged:");
+                for c in &diff.changed {
+                    println!(
+                        "  ~ {} ({}): tier {}->{}, pqc {:?}->{:?}, migration {:?}->{:?}{}",
+                        c.name,
+                        c.algorithm_name,
+                        c.from_tier,
+                        c.to_tier,
+                        c.from_pqc_status,
+                        c.to_pqc_status,
+                        c.from_migration_status,
+                        c.to_migration_status,
+                        if c.regression { " [REGRESSION]" } else { "" }
+                    );
+                }
+            }
+        }
+        other => {
+            return Err(anyhow!(
+                "unknown diff format: {} (expected text or json)",
+                other
+            ));
+        }
+    }
+
+    if args.fail_on_regression && diff.regression_count > 0 {
+        eprintln!(
+            "error: {} regression(s) detected between '{}' and '{}'",
+            diff.regression_count, diff.from_label, diff.to_label
+        );
+        return Ok(1);
+    }
+    Ok(0)
 }

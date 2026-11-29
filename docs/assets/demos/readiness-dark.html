@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-8U7RJlWgu7WepxDnJbVVXadHk7k8MSogCSxej3/N0oo='; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="generator" content="Boab 0.1.0">
+<title>Post-Quantum Cryptography Readiness Report</title>
+<style>
+:root{color-scheme:light;--page:#f3f4f6;--surface:#ffffff;--ink:#101b2b;--ink-2:#46505e;--muted:#6b7482;--line:#e2e5e9;--track:#edf0f3;--brand:#13233a;--brand-2:#1d3a5f;--accent:#d9622b;--critical:#d03b3b;--serious:#ec835a;--warning:#fab219;--good:#0ca30c;--neutral:#8a94a6;--hybrid:#2a78d6;--symmetric:#1c5cab}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0e1319;--surface:#161d26;--ink:#edf1f5;--ink-2:#b9c1cc;--muted:#8d96a3;--line:#2a333e;--track:#232c37;--hybrid:#3987e5;--symmetric:#5598e7}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+code{font:0.88em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+a{color:var(--hybrid)}
+.masthead{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);color:#ffffff;padding:28px 0 30px;border-bottom:4px solid var(--accent)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.logo{flex:none}
+.brand-name{font-weight:700;font-size:20px;letter-spacing:0.02em}
+.brand-tag{font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:#c8d3e1;border-left:1px solid #4a6283;padding-left:10px}
+.masthead h1{margin:0 0 8px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-0.01em}
+.masthead .meta{margin:2px 0 0;color:#c8d3e1;font-size:14px}
+main{padding:28px 0 8px}
+.card,.hero,.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.card{padding:22px 24px;margin:0 0 20px}
+.card h2{margin:0 0 4px;font-size:18px;line-height:1.3}
+.sub{margin:0 0 16px;color:var(--muted);font-size:13px}
+.empty{color:var(--muted);font-style:italic;margin:4px 0}
+.hero{display:flex;gap:28px;align-items:center;justify-content:space-between;padding:26px 28px;margin:0 0 20px;border-left:8px solid var(--tone)}
+.tone-critical{--tone:var(--critical)}
+.tone-serious{--tone:var(--serious)}
+.tone-warning{--tone:var(--warning)}
+.tone-good{--tone:var(--good)}
+.tone-neutral{--tone:var(--neutral)}
+.eyebrow{margin:0;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.1em;font-weight:600}
+.posture{margin:4px 0 8px;font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px}
+.posture .pip{width:14px;height:14px;border-radius:50%;background:var(--tone);flex:none}
+.headline{margin:0;color:var(--ink-2);max-width:660px}
+.hero-figure{flex:none;text-align:right;max-width:230px}
+.hero-figure .big{display:block;font-size:56px;line-height:1;font-weight:700}
+.hero-figure .cap{display:block;margin-top:8px;color:var(--muted);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:0 0 20px}
+.kpi{padding:16px 18px;display:flex;flex-direction:column;gap:4px}
+.kl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:0.06em;font-weight:600}
+.kv{font-size:30px;font-weight:700;line-height:1.1}
+.ks{color:var(--ink-2);font-size:13px}
+.actions{margin:8px 0 0;padding-left:22px}
+.actions li{margin:0 0 8px;padding-left:4px}
+.actions li::marker{color:var(--accent);font-weight:700}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.stack{display:flex;gap:2px;height:22px;border-radius:6px;overflow:hidden;margin:0 0 16px;background:var(--track)}
+.seg{display:block;min-width:4px}
+.s-vulnerable{background:var(--critical)}
+.s-unknown{background:var(--warning)}
+.s-hybrid{background:var(--hybrid)}
+.s-resistant{background:var(--good)}
+.s-symmetric{background:var(--symmetric)}
+.legend,.bars,.chips,.milestones{list-style:none;margin:0;padding:0}
+.legend li{display:grid;grid-template-columns:14px 1fr auto;column-gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.legend li:first-child{border-top:0}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px}
+.lk{font-weight:600}
+.lv{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.ld{grid-column:2 / 4;color:var(--muted);font-size:12px}
+.bars li{display:grid;grid-template-columns:150px 1fr 44px;gap:12px;align-items:center;padding:8px 0}
+.bl{display:flex;flex-direction:column;line-height:1.25}
+.bl span{color:var(--muted);font-size:12px}
+.track{display:block;height:18px;background:var(--track);border-radius:4px}
+.fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.mf{display:block;height:100%;background:var(--good)}
+.t-1{background:var(--critical)}
+.t-2{background:var(--serious)}
+.t-3{background:var(--warning)}
+.t-4{background:var(--neutral)}
+.bv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.milestones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.milestones li{border:1px solid var(--line);border-top:4px solid var(--brand-2);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.year{font-size:26px;font-weight:700;line-height:1}
+.mt{font-weight:600}
+.md{color:var(--ink-2);font-size:13px;flex:1}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--surface)}
+.badge .pip{width:8px;height:8px;border-radius:50%;flex:none}
+.b-vulnerable .pip,.b-t1 .pip{background:var(--critical)}
+.b-unknown .pip,.b-warning .pip,.b-t3 .pip{background:var(--warning)}
+.b-hybrid .pip{background:var(--hybrid)}
+.b-resistant .pip,.b-good .pip{background:var(--good)}
+.b-symmetric .pip{background:var(--symmetric)}
+.b-t2 .pip{background:var(--serious)}
+.b-t4 .pip,.b-neutral .pip{background:var(--neutral)}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--brand-2);color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.04em;vertical-align:1px}
+.tag-broken{background:var(--critical)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.an{display:block;font-weight:600;overflow-wrap:anywhere}
+.aa{display:block;color:var(--muted);font-size:12px}
+.score{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
+.meter{display:inline-block;width:56px;height:6px;background:var(--track);border-radius:3px;overflow:hidden;vertical-align:middle}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.chips li{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:8px}
+details{margin-top:4px}
+summary{cursor:pointer;font-weight:600;color:var(--hybrid);padding:4px 0;margin-bottom:8px}
+.method p,.method dd{color:var(--ink-2)}
+.method dl{margin:0 0 12px}
+.method dt{font-weight:600;margin-top:8px}
+.method dd{margin:2px 0 0}
+.formula{background:var(--track);border-radius:8px;padding:10px 14px}
+footer{color:var(--muted);font-size:12.5px;padding-top:4px;padding-bottom:36px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.milestones{grid-template-columns:1fr}.hero{flex-direction:column;align-items:flex-start}.hero-figure{text-align:left;max-width:none}}
+.marking{text-align:center;font-weight:700;font-size:13px;letter-spacing:.08em;padding:6px 12px;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line)}.marking:last-of-type{border-bottom:0;border-top:1px solid var(--line)}
+@media print{:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#101b2b;--ink-2:#46505e;--muted:#5d6672;--line:#d9dde2;--track:#edf0f3;--hybrid:#2a78d6;--symmetric:#1c5cab}@page{size:A4;margin:16mm 14mm;@top-center{font:700 10px sans-serif;color:#101b2b}@bottom-center{font:700 10px sans-serif;color:#101b2b}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px sans-serif;color:#5d6672}}body{font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{max-width:none;padding:0}.masthead{padding:18px 20px}main{padding-top:16px}.hero,.kpi,.grid2 .card,.milestones li,tr{break-inside:avoid}h2,.sub{break-after:avoid}.hero{flex-direction:row;align-items:center}.hero-figure{text-align:right;max-width:200px}.hero-figure .big{font-size:44px}.kv{font-size:24px}table{font-size:11px}th{font-size:9.5px}.badge{font-size:10px;white-space:normal}.assets{table-layout:fixed}.assets .an{overflow-wrap:break-word}.c-n{width:4%}.c-a{width:28%}.c-s{width:11%}.c-st{width:14%}.c-p{width:12%}.c-t{width:10%}.c-r{width:21%}.assets .meter{width:28px}.assets .score{gap:5px}.b-t1,.b-t2,.b-t3,.b-t4{white-space:nowrap}.kpis{grid-template-columns:repeat(5,minmax(0,1fr))}.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.milestones{grid-template-columns:repeat(3,minmax(0,1fr))}summary{display:none}.tw{overflow:visible}}
+:root{color-scheme:dark;--page:#0b1017;--surface:#131b26;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9ab0;--line:#243144;--track:#1c2738;--brand:#0c1729;--brand-2:#162d4d;--accent:#f97316;--critical:#f87171;--serious:#fb923c;--warning:#fbbf24;--good:#34d399;--neutral:#94a3b8;--hybrid:#60a5fa;--symmetric:#38bdf8}
+.masthead{background:radial-gradient(circle at 85% 15%,rgba(249,115,22,.22),transparent 42%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%)}
+.card,.hero,.kpi{box-shadow:0 8px 24px rgba(0,0,0,.32)}
+.kpi{border-top:2px solid #2c3d55}
+.hero{background:linear-gradient(90deg,rgba(248,113,113,.07) 0%,var(--surface) 38%)}
+.tone-good.hero{background:linear-gradient(90deg,rgba(52,211,153,.08) 0%,var(--surface) 38%)}
+.tone-warning.hero{background:linear-gradient(90deg,rgba(251,191,36,.08) 0%,var(--surface) 38%)}
+.tag{color:#0b1017}
+.tag-broken{background:#ef4444;color:#ffffff}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+@media print{:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#101b2b;--ink-2:#46505e;--muted:#5d6672;--line:#d9dde2;--track:#edf0f3;--hybrid:#2a78d6;--symmetric:#1c5cab}.card,.hero,.kpi{box-shadow:none}.hero{background:#ffffff}}
+</style>
+<style>@media print{@page{@top-center{content:"PROTECTED"}@bottom-center{content:"PROTECTED"}}}</style>
+</head>
+<body>
+<div class="marking">PROTECTED</div>
+<header class="masthead">
+<div class="wrap">
+<div class="brand"><svg class="logo" viewBox="0 0 32 36" width="30" height="34" aria-hidden="true"><path d="M16 1L30 6V17C30 26 24 32 16 35C8 32 2 26 2 17V6Z" fill="#2a78d6"/><path d="M16 1L30 6V17C30 26 24 32 16 35Z" fill="#d9622b"/><path d="M14.4 29C14 24 13.6 20.5 12.2 17.6C10.2 16.8 8.4 15.4 7.6 13.4C9.8 13.8 11.8 14.8 13.3 15.8C13.3 13.4 12.4 11.4 11 9.8C13.4 10.8 15 12.8 16 15.2C17 12.8 18.6 10.8 21 9.8C19.6 11.4 18.7 13.4 18.7 15.8C20.2 14.8 22.2 13.8 24.4 13.4C23.6 15.4 21.8 16.8 19.8 17.6C18.4 20.5 18 24 17.6 29Z" fill="#ffffff"/></svg><span class="brand-name">Boab</span><span class="brand-tag">Transitioning to post-quantum security</span></div>
+<h1>Post-Quantum Cryptography Readiness Report</h1>
+<p class="meta">Prepared 29 November 2026 &middot; Boab 0.1.0 &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>
+<p class="meta">Assessment scope: 1 codebase scan &middot; 0 TLS endpoint scans &middot; 1 certificate store scan &middot; 1 host crypto scan</p>
+</div>
+</header>
+<main class="wrap">
+<section class="hero tone-critical" aria-label="Overall posture">
+<div class="hero-text">
+<p class="eyebrow">Overall posture</p>
+<p class="posture"><span class="pip" aria-hidden="true"></span>Critical exposure</p>
+<p class="headline">26 of 32 inventoried cryptographic assets (81.2%) rely on cryptography that a future quantum computer could break, or are not yet classified. 28 assets need migration inside the 2028 implementation window.</p>
+</div>
+<div class="hero-figure">
+<span class="big">81.2%</span>
+<span class="cap">of inventoried assets are quantum-vulnerable or unclassified</span>
+</div>
+</section>
+<section class="kpis" aria-label="Key figures">
+<div class="kpi"><span class="kl">Assets inventoried</span><span class="kv">32</span><span class="ks">across 3 systems</span></div>
+<div class="kpi"><span class="kl">Quantum-vulnerable</span><span class="kv">26</span><span class="ks">81.2% of inventory</span></div>
+<div class="kpi"><span class="kl">Migrate by 2028</span><span class="kv">28</span><span class="ks">Tier 1: 22 &middot; Tier 2: 6</span></div>
+<div class="kpi"><span class="kl">Classically broken</span><span class="kv">9</span><span class="ks">weak even without a quantum computer</span></div>
+<div class="kpi"><span class="kl">Plans on file</span><span class="kv">2</span><span class="ks">covering 3 of 3 ASD milestones</span></div>
+</section>
+<section class="card">
+<h2>Recommended actions</h2>
+<ol class="actions">
+<li><strong>Migrate 22 Tier 1 assets now.</strong> They combine high exposure with a practical migration path and should be completed before the 2028 milestone.</li>
+<li><strong>Replace 9 assets using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, so they are triaged as Tier 1 (Tier 2 where migration is hard) and marked <em>Broken today</em> below.</li>
+<li><strong>Schedule 6 Tier 2 assets inside the 2028 window</strong>, starting with hardware-locked and long-lived systems that take longest to change.</li>
+<li><strong>Classify 3 assets with unknown quantum status.</strong> Unknowns are scored conservatively until they are reviewed.</li>
+</ol>
+</section>
+<div class="grid2">
+<section class="card">
+<h2>Quantum exposure</h2>
+<p class="sub">Inventoried assets by post-quantum status</p>
+<div class="stack" role="img" aria-label="Vulnerable 23, Unknown 3, Hybrid PQ/T 2, Quantum-resistant 0, Symmetric OK 4"><span class="seg s-vulnerable" style="flex-grow:23" title="Vulnerable: 23"></span><span class="seg s-unknown" style="flex-grow:3" title="Unknown: 3"></span><span class="seg s-hybrid" style="flex-grow:2" title="Hybrid PQ/T: 2"></span><span class="seg s-symmetric" style="flex-grow:4" title="Symmetric OK: 4"></span></div>
+<ul class="legend">
+<li><span class="key s-vulnerable" aria-hidden="true"></span><span class="lk">Vulnerable</span><span class="lv">23</span><span class="ld">Breakable by a quantum computer</span></li>
+<li><span class="key s-unknown" aria-hidden="true"></span><span class="lk">Unknown</span><span class="lv">3</span><span class="ld">Not yet classified</span></li>
+<li><span class="key s-hybrid" aria-hidden="true"></span><span class="lk">Hybrid PQ/T</span><span class="lv">2</span><span class="ld">Classical plus post-quantum</span></li>
+<li><span class="key s-resistant" aria-hidden="true"></span><span class="lk">Quantum-resistant</span><span class="lv">0</span><span class="ld">NIST post-quantum standard</span></li>
+<li><span class="key s-symmetric" aria-hidden="true"></span><span class="lk">Symmetric OK</span><span class="lv">4</span><span class="ld">Strong symmetric or hash</span></li>
+</ul>
+</section>
+<section class="card">
+<h2>Migration priority</h2>
+<p class="sub">Inventoried assets by triage tier</p>
+<ul class="bars">
+<li><span class="bl"><strong>Tier 1</strong><span>Migrate before 2028</span></span><span class="track"><span class="fill t-1" style="width:100.0%" title="Tier 1: 22"></span></span><span class="bv">22</span></li>
+<li><span class="bl"><strong>Tier 2</strong><span>Inside the 2028 window</span></span><span class="track"><span class="fill t-2" style="width:27.2%" title="Tier 2: 6"></span></span><span class="bv">6</span></li>
+<li><span class="bl"><strong>Tier 3</strong><span>Replace 2029&ndash;2030</span></span><span class="track"><span class="fill t-3" style="width:0.0%" title="Tier 3: 0"></span></span><span class="bv">0</span></li>
+<li><span class="bl"><strong>Tier 4</strong><span>Monitor</span></span><span class="track"><span class="fill t-4" style="width:18.1%" title="Tier 4: 4"></span></span><span class="bv">4</span></li>
+</ul>
+</section>
+</div>
+<section class="card">
+<h2>ASD transition milestones</h2>
+<p class="sub">Australian Signals Directorate (ASD) guidance for post-quantum migration</p>
+<ol class="milestones">
+<li><span class="year">2026</span><span class="mt">Refined transition plan</span><span class="md">Cryptographic inventory complete and a prioritised, funded transition plan agreed.</span><span class="badge b-neutral"><span class="pip" aria-hidden="true"></span>Plan on file</span></li>
+<li><span class="year">2028</span><span class="mt">Implementation begins</span><span class="md">Tier 1 and Tier 2 assets migrated or actively in flight.</span><span class="badge b-neutral"><span class="pip" aria-hidden="true"></span>Plan on file &middot; 0% complete</span></li>
+<li><span class="year">2030</span><span class="mt">Implementation complete</span><span class="md">Classical public-key cryptography retired from in-scope systems.</span><span class="badge b-neutral"><span class="pip" aria-hidden="true"></span>Plan on file &middot; 0% complete</span></li>
+</ol>
+</section>
+<section class="card">
+<h2>Highest-priority assets</h2>
+<p class="sub">Top 10 by priority score (0&ndash;10)</p>
+<div class="tw"><table class="assets">
+<colgroup><col class="c-n"><col class="c-a"><col class="c-s"><col class="c-st"><col class="c-p"><col class="c-t"><col class="c-r"></colgroup>
+<thead><tr><th class="num">#</th><th>Asset</th><th>System</th><th>Status</th><th>Priority</th><th>Tier</th><th>Recommended action</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td><span class="an" title="MD5">MD5 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>MD5</code></span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">2</td><td><span class="an" title="SHA-1">SHA-1 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>SHA-1</code></span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">3</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa1024.crt|CN=weak-rsa1024.example, O=Boab Demo, C=AU">rsa1024.crt <span class="tag tag-broken">Broken today</span></span><span class="aa">Certificate &middot; <code>sha1WithRSAEncryption</code> &middot; CN=weak-rsa1024.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim</td></tr>
+<tr><td class="num">4</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/ecdsa-p256.crt|CN=ecdsa-p256.example, O=Boab Demo, C=AU">ecdsa-p256.crt</span><span class="aa">Certificate &middot; <code>ecdsa-with-SHA256</code> &middot; CN=ecdsa-p256.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">5</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa2048.crt|CN=rsa2048.example, O=Boab Demo, C=AU">rsa2048.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=rsa2048.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">6</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/expired.crt|CN=expired.example, O=Boab Demo, C=AU">expired.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=expired.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">7</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa4096.crt|CN=long-lived-rsa4096.example, O=Boab Demo, C=AU">rsa4096.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=long-lived-rsa4096.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">8</td><td><span class="an" title="id-bastion-01:/etc/ssh/ssh_host_dsa_key">id-bastion-01:/etc/ssh/ssh_host_dsa_key <span class="tag tag-broken">Broken today</span></span><span class="aa">Key &middot; <code>DSA</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65</td></tr>
+<tr><td class="num">9</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: ssh-rsa">id-bastion-01 sshd HostKeyAlgorithms: ssh-rsa <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>RSA-SHA-1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">10</td><td><span class="an" title="id-bastion-01 sshd KexAlgorithms: diffie-hellman-group14-sha1">id-bastion-01 sshd KexAlgorithms: diffie-hellman-group14-sha1 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>DH-SHA-1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2>Exposure by business system</h2>
+<p class="sub">3 systems in scope, 1 SOCI-regulated</p>
+<div class="tw"><table>
+<thead><tr><th>System</th><th>Classification</th><th>Criticality</th><th class="num">Assets</th><th class="num">Vulnerable</th><th class="num">Tier 1&ndash;2</th><th class="num">Peak priority</th></tr></thead>
+<tbody>
+<tr><td>Payments Gateway <span class="tag">SOCI</span></td><td>PROTECTED</td><td>Mission critical</td><td class="num">11</td><td class="num">11</td><td class="num">11</td><td class="num">8.1</td></tr>
+<tr><td>Identity &amp; Auth</td><td>OFFICIAL: Sensitive</td><td>Essential</td><td class="num">21</td><td class="num">15</td><td class="num">17</td><td class="num">7.7</td></tr>
+<tr><td>Internal Telemetry</td><td>OFFICIAL</td><td>Standard</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">&ndash;</td></tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2>Transition plans</h2>
+<div class="tw"><table>
+<thead><tr><th>Plan</th><th>Milestone</th><th class="num">Items</th><th class="num">In progress</th><th class="num">Complete</th><th>Progress</th><th>Generated</th></tr></thead>
+<tbody>
+<tr><td>2028 Critical PQC Rollout</td><td>2028</td><td class="num">28</td><td class="num">0</td><td class="num">0</td><td><span class="meter"><span class="mf" style="width:0%"></span></span> 0%</td><td><time datetime="2026-11-29T22:28:31.220637Z">29 November 2026</time></td></tr>
+<tr><td>2030 Full Estate Transition</td><td>2030</td><td class="num">32</td><td class="num">0</td><td class="num">0</td><td><span class="meter"><span class="mf" style="width:0%"></span></span> 0%</td><td><time datetime="2026-11-29T22:28:31.227687Z">29 November 2026</time></td></tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2>Vendor PQC dependencies</h2>
+<p class="sub">Post-quantum readiness of 26 tracked products in the vendor registry</p>
+<ul class="chips">
+<li><span class="key s-resistant" aria-hidden="true"></span>Quantum-resistant <strong>1</strong></li>
+<li><span class="key s-hybrid" aria-hidden="true"></span>Hybrid PQ/T <strong>7</strong></li>
+<li><span class="key s-vulnerable" aria-hidden="true"></span>Vulnerable <strong>0</strong></li>
+<li><span class="key s-unknown" aria-hidden="true"></span>Unknown <strong>18</strong></li>
+</ul>
+<details open data-collapse>
+<summary>View all 26 vendor products</summary>
+<div class="tw"><table>
+<thead><tr><th>Vendor</th><th>Product</th><th>Status</th><th>Target</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Apache</td><td>httpd</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>Inherits PQC support from the linked TLS library (e.g. OpenSSL).</td></tr>
+<tr><td>Apache</td><td>Tomcat</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>Inherits PQC support from the linked TLS library and JVM.</td></tr>
+<tr><td>AWS</td><td>ACM</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No commitment to issuing PQC certificates published.</td></tr>
+<tr><td>AWS</td><td>KMS</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>2024 (hybrid TLS in s2n)</td><td><a href="https://docs.aws.amazon.com/kms/latest/developerguide/pqtls.html" rel="noopener noreferrer">Hybrid post-quantum TLS available for KMS API calls via the AWS SDKs.</a></td></tr>
+<tr><td>AWS</td><td>TLS</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>2024 (s2n-tls)</td><td><a href="https://github.com/aws/s2n-tls" rel="noopener noreferrer">s2n-tls supports hybrid key exchange.</a></td></tr>
+<tr><td>BoringSSL</td><td>BoringSSL</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>2024</td><td><a href="https://boringssl.googlesource.com/boringssl/" rel="noopener noreferrer">X25519MLKEM768 hybrid group implemented.</a></td></tr>
+<tr><td>BouncyCastle</td><td>Java</td><td><span class="badge b-resistant"><span class="pip" aria-hidden="true"></span>Quantum-resistant</span></td><td>1.78+</td><td><a href="https://www.bouncycastle.org/latest_releases.html" rel="noopener noreferrer">ML-KEM/ML-DSA/SLH-DSA implementations available.</a></td></tr>
+<tr><td>Cisco</td><td>ASA</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td><a href="https://www.cisco.com/c/en/us/about/trust-center/post-quantum-cryptography.html" rel="noopener noreferrer">No product-specific PQC commitment.</a></td></tr>
+<tr><td>Cisco</td><td>Firepower</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td><a href="https://www.cisco.com/c/en/us/about/trust-center/post-quantum-cryptography.html" rel="noopener noreferrer">No product-specific PQC commitment.</a></td></tr>
+<tr><td>Cisco</td><td>IOS XE</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td><a href="https://www.cisco.com/c/en/us/about/trust-center/post-quantum-cryptography.html" rel="noopener noreferrer">Cisco has published intent to support PQC; product-by-product dates not announced.</a></td></tr>
+<tr><td>Citrix</td><td>NetScaler</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap.</td></tr>
+<tr><td>CyberArk</td><td>PAM</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap.</td></tr>
+<tr><td>Entrust</td><td>nShield</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>Firmware roadmap</td><td><a href="https://www.entrust.com/products/hsm/nshield" rel="noopener noreferrer">PQC firmware updates announced; product-specific availability varies.</a></td></tr>
+<tr><td>F5</td><td>BIG-IP</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>Limited public PQC information.</td></tr>
+<tr><td>Fortinet</td><td>FortiOS</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap.</td></tr>
+<tr><td>Google</td><td>Cloud</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>2024 (BoringSSL)</td><td><a href="https://cloud.google.com/blog/products/identity-security/google-cloud-roadmap-for-post-quantum-cryptography" rel="noopener noreferrer">X25519MLKEM768 enabled in Google services TLS.</a></td></tr>
+<tr><td>HashiCorp</td><td>Vault</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No public PQC roadmap committed.</td></tr>
+<tr><td>Microsoft</td><td>Azure</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>2026 onwards</td><td><a href="https://learn.microsoft.com/en-us/azure/security/fundamentals/post-quantum-cryptography" rel="noopener noreferrer">PQC TLS support in private preview at time of writing.</a></td></tr>
+<tr><td>Microsoft</td><td>M365</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No public commitment to PQC migration timeline for M365 services.</td></tr>
+<tr><td>Microsoft</td><td>Windows</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>2026 onwards</td><td><a href="https://www.microsoft.com/en-us/security/blog/topic/pqc/" rel="noopener noreferrer">Symcrypt PQC primitives in preview; production rollout dates not committed.</a></td></tr>
+<tr><td>nginx</td><td>nginx</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>Inherits PQC support from the linked TLS library.</td></tr>
+<tr><td>OpenSSL</td><td>OpenSSL</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>3.5 (planned)</td><td><a href="https://github.com/openssl/openssl" rel="noopener noreferrer">OpenSSL has shipped ML-KEM/ML-DSA in 3.5 series; hybrid groups available via providers.</a></td></tr>
+<tr><td>Oracle</td><td>Database</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap for Oracle Database.</td></tr>
+<tr><td>Oracle</td><td>WebLogic</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap.</td></tr>
+<tr><td>Palo Alto Networks</td><td>PAN-OS</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td>&ndash;</td><td>No published PQC roadmap.</td></tr>
+<tr><td>Thales</td><td>Luna HSM</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td>Firmware roadmap</td><td><a href="https://cpl.thalesgroup.com/encryption/hardware-security-modules/luna-hsms" rel="noopener noreferrer">Luna firmware roadmap includes PQC; specific FIPS-validated dates are vendor-confidential.</a></td></tr>
+</tbody>
+</table></div>
+</details>
+</section>
+<section class="card">
+<h2>Appendix A &middot; Full cryptographic inventory</h2>
+<p class="sub">32 assets, ranked by priority</p>
+<details open data-collapse>
+<summary>View all 32 assets</summary>
+<div class="tw"><table class="assets">
+<colgroup><col class="c-n"><col class="c-a"><col class="c-s"><col class="c-st"><col class="c-p"><col class="c-t"><col class="c-r"></colgroup>
+<thead><tr><th class="num">#</th><th>Asset</th><th>System</th><th>Status</th><th>Priority</th><th>Tier</th><th>Recommended action</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td><span class="an" title="MD5">MD5 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>MD5</code></span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">2</td><td><span class="an" title="SHA-1">SHA-1 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>SHA-1</code></span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">3</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa1024.crt|CN=weak-rsa1024.example, O=Boab Demo, C=AU">rsa1024.crt <span class="tag tag-broken">Broken today</span></span><span class="aa">Certificate &middot; <code>sha1WithRSAEncryption</code> &middot; CN=weak-rsa1024.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:81%"></span></span>8.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim</td></tr>
+<tr><td class="num">4</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/ecdsa-p256.crt|CN=ecdsa-p256.example, O=Boab Demo, C=AU">ecdsa-p256.crt</span><span class="aa">Certificate &middot; <code>ecdsa-with-SHA256</code> &middot; CN=ecdsa-p256.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">5</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa2048.crt|CN=rsa2048.example, O=Boab Demo, C=AU">rsa2048.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=rsa2048.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">6</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/expired.crt|CN=expired.example, O=Boab Demo, C=AU">expired.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=expired.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">7</td><td><span class="an" title="/Volumes/MacMini/code-projects/Boab/examples/demo/certs/rsa4096.crt|CN=long-lived-rsa4096.example, O=Boab Demo, C=AU">rsa4096.crt</span><span class="aa">Certificate &middot; <code>sha256WithRSAEncryption</code> &middot; CN=long-lived-rsa4096.example, O=Boab Demo, C=AU</span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:78%"></span></span>7.8</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Reissue with ML-DSA-65 before end of 2028</td></tr>
+<tr><td class="num">8</td><td><span class="an" title="id-bastion-01:/etc/ssh/ssh_host_dsa_key">id-bastion-01:/etc/ssh/ssh_host_dsa_key <span class="tag tag-broken">Broken today</span></span><span class="aa">Key &middot; <code>DSA</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65</td></tr>
+<tr><td class="num">9</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: ssh-rsa">id-bastion-01 sshd HostKeyAlgorithms: ssh-rsa <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>RSA-SHA-1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">10</td><td><span class="an" title="id-bastion-01 sshd KexAlgorithms: diffie-hellman-group14-sha1">id-bastion-01 sshd KexAlgorithms: diffie-hellman-group14-sha1 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>DH-SHA-1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">11</td><td><span class="an" title="id-bastion-01 sshd Ciphers: 3des-cbc">id-bastion-01 sshd Ciphers: 3des-cbc <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>3DES</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">12</td><td><span class="an" title="id-bastion-01 sshd MACs: hmac-sha1">id-bastion-01 sshd MACs: hmac-sha1 <span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; <code>HMAC-SHA1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm</td></tr>
+<tr><td class="num">13</td><td><span class="an" title="id-bastion-01 crypto-policies DEFAULT:SHA1">id-bastion-01 crypto-policies DEFAULT:SHA1 <span class="tag tag-broken">Broken today</span></span><span class="aa">TLS endpoint &middot; <code>crypto-policies:DEFAULT:SHA1</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:77%"></span></span>7.7</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM</td></tr>
+<tr><td class="num">14</td><td><span class="an" title="X25519">X25519</span><span class="aa">Algorithm &middot; <code>X25519</code></span></td><td>Payments Gateway</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:75%"></span></span>7.5</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">15</td><td><span class="an" title="id-bastion-01:/etc/ssh/ssh_host_ecdsa_key.pub">id-bastion-01:/etc/ssh/ssh_host_ecdsa_key.pub</span><span class="aa">Key &middot; <code>ECDSA-P256</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:74%"></span></span>7.4</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Rotate to ML-KEM-768 or ML-DSA-65 key material before end of 2028</td></tr>
+<tr><td class="num">16</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: ecdsa-sha2-nistp256">id-bastion-01 sshd HostKeyAlgorithms: ecdsa-sha2-nistp256</span><span class="aa">Algorithm &middot; <code>ECDSA-P256</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:74%"></span></span>7.4</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">17</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: rsa-sha2-256">id-bastion-01 sshd HostKeyAlgorithms: rsa-sha2-256</span><span class="aa">Algorithm &middot; <code>RSA</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:74%"></span></span>7.4</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">18</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: rsa-sha2-512">id-bastion-01 sshd HostKeyAlgorithms: rsa-sha2-512</span><span class="aa">Algorithm &middot; <code>RSA</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:74%"></span></span>7.4</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">19</td><td><span class="an" title="id-bastion-01:/etc/ssh/ssh_host_ed25519_key.pub">id-bastion-01:/etc/ssh/ssh_host_ed25519_key.pub</span><span class="aa">Key &middot; <code>Ed25519</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:71%"></span></span>7.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Rotate to ML-KEM-768 or ML-DSA-65 key material before end of 2028</td></tr>
+<tr><td class="num">20</td><td><span class="an" title="id-bastion-01:/etc/ssh/ssh_host_rsa_key.pub">id-bastion-01:/etc/ssh/ssh_host_rsa_key.pub</span><span class="aa">Key &middot; <code>RSA</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:71%"></span></span>7.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Rotate to ML-KEM-768 or ML-DSA-65 key material before end of 2028</td></tr>
+<tr><td class="num">21</td><td><span class="an" title="id-bastion-01 sshd HostKeyAlgorithms: ssh-ed25519">id-bastion-01 sshd HostKeyAlgorithms: ssh-ed25519</span><span class="aa">Algorithm &middot; <code>Ed25519</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:71%"></span></span>7.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">22</td><td><span class="an" title="id-bastion-01 sshd KexAlgorithms: curve25519-sha256">id-bastion-01 sshd KexAlgorithms: curve25519-sha256</span><span class="aa">Algorithm &middot; <code>X25519</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-1" style="width:71%"></span></span>7.1</span></td><td><span class="badge b-t1"><span class="pip" aria-hidden="true"></span>Tier 1</span></td><td>Replace algorithm with NIST FIPS 203/204/205 equivalent before end of 2028</td></tr>
+<tr><td class="num">23</td><td><span class="an" title="stdlib crypto">stdlib crypto</span><span class="aa">Library &middot; <code>stdlib crypto</code></span></td><td>Payments Gateway</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:69%"></span></span>6.9</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Upgrade to vendor PQC build when GA; verify roadmap</td></tr>
+<tr><td class="num">24</td><td><span class="an" title="pycryptodome">pycryptodome</span><span class="aa">Library &middot; <code>pycryptodome</code></span></td><td>Payments Gateway</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:69%"></span></span>6.9</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Upgrade to vendor PQC build when GA; verify roadmap</td></tr>
+<tr><td class="num">25</td><td><span class="an" title="hashlib">hashlib</span><span class="aa">Library &middot; <code>hashlib</code></span></td><td>Payments Gateway</td><td><span class="badge b-unknown"><span class="pip" aria-hidden="true"></span>Unknown</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:69%"></span></span>6.9</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Upgrade to vendor PQC build when GA; verify roadmap</td></tr>
+<tr><td class="num">26</td><td><span class="an" title="id-bastion-01:/etc/pki/tls/openssl.cnf">id-bastion-01:/etc/pki/tls/openssl.cnf</span><span class="aa">TLS endpoint &middot; <code>OpenSSL MinProtocol TLSv1.2</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-vulnerable"><span class="pip" aria-hidden="true"></span>Vulnerable</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:68%"></span></span>6.8</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Plan TLS 1.3 hybrid KEM rollout inside the 2028 milestone window</td></tr>
+<tr><td class="num">27</td><td><span class="an" title="id-bastion-01 sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com">id-bastion-01 sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com</span><span class="aa">Algorithm &middot; <code>sntrup761x25519</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:62%"></span></span>6.2</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Schedule algorithm replacement inside the 2028 milestone window</td></tr>
+<tr><td class="num">28</td><td><span class="an" title="id-bastion-01 sshd KexAlgorithms: mlkem768x25519-sha256">id-bastion-01 sshd KexAlgorithms: mlkem768x25519-sha256</span><span class="aa">Algorithm &middot; <code>X25519MLKEM768</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-hybrid"><span class="pip" aria-hidden="true"></span>Hybrid PQ/T</span></td><td><span class="score"><span class="meter"><span class="mf t-2" style="width:62%"></span></span>6.2</span></td><td><span class="badge b-t2"><span class="pip" aria-hidden="true"></span>Tier 2</span></td><td>Schedule algorithm replacement inside the 2028 milestone window</td></tr>
+<tr><td class="num">29</td><td><span class="an" title="id-bastion-01 sshd Ciphers: aes256-gcm@openssh.com">id-bastion-01 sshd Ciphers: aes256-gcm@openssh.com</span><span class="aa">Algorithm &middot; <code>AES-256-GCM</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-symmetric"><span class="pip" aria-hidden="true"></span>Symmetric OK</span></td><td><span class="score"><span class="meter"><span class="mf t-4" style="width:42%"></span></span>4.2</span></td><td><span class="badge b-t4"><span class="pip" aria-hidden="true"></span>Tier 4</span></td><td>Monitor; no immediate action required</td></tr>
+<tr><td class="num">30</td><td><span class="an" title="id-bastion-01 sshd Ciphers: chacha20-poly1305@openssh.com">id-bastion-01 sshd Ciphers: chacha20-poly1305@openssh.com</span><span class="aa">Algorithm &middot; <code>ChaCha20-Poly1305</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-symmetric"><span class="pip" aria-hidden="true"></span>Symmetric OK</span></td><td><span class="score"><span class="meter"><span class="mf t-4" style="width:42%"></span></span>4.2</span></td><td><span class="badge b-t4"><span class="pip" aria-hidden="true"></span>Tier 4</span></td><td>Monitor; no immediate action required</td></tr>
+<tr><td class="num">31</td><td><span class="an" title="id-bastion-01 sshd Ciphers: aes128-ctr">id-bastion-01 sshd Ciphers: aes128-ctr</span><span class="aa">Algorithm &middot; <code>AES-128-CTR</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-symmetric"><span class="pip" aria-hidden="true"></span>Symmetric OK</span></td><td><span class="score"><span class="meter"><span class="mf t-4" style="width:42%"></span></span>4.2</span></td><td><span class="badge b-t4"><span class="pip" aria-hidden="true"></span>Tier 4</span></td><td>Monitor; no immediate action required</td></tr>
+<tr><td class="num">32</td><td><span class="an" title="id-bastion-01 sshd MACs: hmac-sha2-256-etm@openssh.com">id-bastion-01 sshd MACs: hmac-sha2-256-etm@openssh.com</span><span class="aa">Algorithm &middot; <code>HMAC-SHA256</code></span></td><td>Identity &amp; Auth</td><td><span class="badge b-symmetric"><span class="pip" aria-hidden="true"></span>Symmetric OK</span></td><td><span class="score"><span class="meter"><span class="mf t-4" style="width:42%"></span></span>4.2</span></td><td><span class="badge b-t4"><span class="pip" aria-hidden="true"></span>Tier 4</span></td><td>Monitor; no immediate action required</td></tr>
+</tbody>
+</table></div>
+</details>
+</section>
+<section class="card method">
+<h2>Appendix B &middot; Methodology</h2>
+<p>Each asset is scored with Boab&rsquo;s LATICE risk rubric, aligned to ASD guidance, on five axes, each from 0 to 10, and combined into a priority score:</p>
+<p class="formula"><code>priority = algo_vuln &times; 0.30 + hndl &times; 0.30 + data_sens &times; 0.15 + sys_crit &times; 0.15 + mig_diff &times; 0.10</code></p>
+<dl>
+<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>
+<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>
+<dt>Data sensitivity and system criticality</dt><dd>Taken from the protective marking and criticality of the linked business system; SOCI-regulated systems score as mission critical.</dd>
+<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>
+</dl>
+<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>
+<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>
+<p>Refer to the ASD Information Security Manual for control mappings. Boab does not map findings to specific ISM control IDs in this version.</p>
+</section>
+</main>
+<footer class="wrap">Generated by Boab 0.1.0 at <time datetime="2026-11-29T22:28:32.152757Z">2026-11-29T22:28:32.152757Z</time>. This report is self-contained and loads nothing from the network. The protective marking is the highest classification of the systems in scope; confirm it before release.</footer>
+<div class="marking">PROTECTED</div>
+<script>document.querySelectorAll('details[data-collapse]').forEach(function(d){d.open=false;});window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true;});});</script>
+</body>
+</html>

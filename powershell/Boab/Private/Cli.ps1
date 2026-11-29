@@ -23,10 +23,13 @@ $script:BoabGlobalArgs = @(
 )
 
 $script:BoabCommandSpec = @{
-    ''                = @{ Subcommands = @('init', 'system', 'inventory', 'scan', 'plan', 'vendor', 'report', 'push', 'config'); Args = @() }
+    ''                = @{ Subcommands = @('init', 'status', 'system', 'target', 'inventory', 'scan', 'snapshot', 'diff', 'plan', 'vendor', 'report', 'push', 'config'); Args = @() }
     'init'            = @{ Args = @(
             (New-BoabArgSpec -Name 'force' -Kind flag -Long 'force')
             (New-BoabArgSpec -Name 'yes' -Kind flag -Long 'yes'))
+    }
+    'status'          = @{ Args = @(
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text'))
     }
     'system'          = @{ Subcommands = @('add', 'list', 'edit', 'delete'); Args = @() }
     'system add'      = @{ Args = @(
@@ -48,7 +51,31 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'lifetime_years' -Kind option -Long 'lifetime-years' -ValueName 'LIFETIME_YEARS' -Type u16))
     }
     'system delete'   = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
-    'inventory'       = @{ Subcommands = @('list', 'show'); Args = @() }
+    'target'          = @{ Subcommands = @('add', 'list', 'remove'); Args = @() }
+    'target add'      = @{ Args = @(
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME' -Required)
+            (New-BoabArgSpec -Name 'kind' -Kind option -Long 'kind' -ValueName 'KIND' -Required)
+            (New-BoabArgSpec -Name 'values' -Kind multi -Long 'value' -ValueName 'VALUE')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
+            (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST')
+            (New-BoabArgSpec -Name 'provider' -Kind option -Long 'provider' -ValueName 'PROVIDER')
+            (New-BoabArgSpec -Name 'password_file' -Kind option -Long 'password-file' -ValueName 'PASSWORD_FILE' -Type path)
+            (New-BoabArgSpec -Name 'targets_file' -Kind option -Long 'targets-file' -ValueName 'TARGETS_FILE' -Type path)
+            (New-BoabArgSpec -Name 'include' -Kind multi -Long 'include' -ValueName 'INCLUDE')
+            (New-BoabArgSpec -Name 'exclude' -Kind multi -Long 'exclude' -ValueName 'EXCLUDE')
+            (New-BoabArgSpec -Name 'rate_limit' -Kind option -Long 'rate-limit' -ValueName 'RATE_LIMIT')
+            (New-BoabArgSpec -Name 'timeout_seconds' -Kind option -Long 'timeout-seconds' -ValueName 'TIMEOUT_SECONDS' -Type u64)
+            (New-BoabArgSpec -Name 'probe_hsts' -Kind flag -Long 'probe-hsts')
+            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
+    }
+    'target list'     = @{ Args = @(
+            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
+    }
+    'target remove'   = @{ Args = @(
+            (New-BoabArgSpec -Name 'name' -Kind pos -ValueName 'NAME' -Required)
+            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
+    }
+    'inventory'       = @{ Subcommands = @('list', 'show', 'edit'); Args = @() }
     'inventory list'  = @{ Args = @(
             (New-BoabArgSpec -Name 'pqc_status' -Kind option -Long 'pqc-status' -ValueName 'PQC_STATUS')
             (New-BoabArgSpec -Name 'tier' -Kind option -Long 'tier' -ValueName 'TIER' -Type u8)
@@ -56,13 +83,26 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM'))
     }
     'inventory show'  = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
-    'scan'            = @{ Subcommands = @('codebase', 'tls', 'certs', 'host', 'kms'); Args = @() }
+    'inventory edit'  = @{ Args = @(
+            (New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
+            (New-BoabArgSpec -Name 'clear_system' -Kind flag -Long 'clear-system')
+            (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
+            (New-BoabArgSpec -Name 'difficulty' -Kind option -Long 'difficulty' -ValueName 'DIFFICULTY')
+            (New-BoabArgSpec -Name 'classification' -Kind option -Long 'classification' -ValueName 'CLASSIFICATION')
+            (New-BoabArgSpec -Name 'milestone' -Kind option -Long 'milestone' -ValueName 'MILESTONE')
+            (New-BoabArgSpec -Name 'retention_year' -Kind option -Long 'retention-year' -ValueName 'RETENTION_YEAR' -Type u16)
+            (New-BoabArgSpec -Name 'notes' -Kind option -Long 'notes' -ValueName 'NOTES')
+            (New-BoabArgSpec -Name 'tags' -Kind multi -Long 'tag' -ValueName 'TAGS'))
+    }
+    'scan'            = @{ Subcommands = @('codebase', 'tls', 'certs', 'host', 'kms', 'run', 'import'); Args = @() }
     'scan codebase'   = @{ Args = @(
             (New-BoabArgSpec -Name 'path' -Kind pos -ValueName 'PATH' -Type path)
             (New-BoabArgSpec -Name 'git' -Kind option -Long 'git' -ValueName 'GIT')
             (New-BoabArgSpec -Name 'include' -Kind multi -Long 'include' -ValueName 'INCLUDE')
             (New-BoabArgSpec -Name 'exclude' -Kind multi -Long 'exclude' -ValueName 'EXCLUDE')
-            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
     }
     'scan tls'        = @{ Args = @(
             (New-BoabArgSpec -Name 'targets' -Kind posmulti -ValueName 'TARGETS')
@@ -71,23 +111,51 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'timeout_seconds' -Kind option -Long 'timeout-seconds' -ValueName 'TIMEOUT_SECONDS' -Type u64 -Default ([long]10))
             (New-BoabArgSpec -Name 'probe_hsts' -Kind flag -Long 'probe-hsts')
             (New-BoabArgSpec -Name 'exclude' -Kind multi -Long 'exclude' -ValueName 'EXCLUDE')
-            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
     }
     'scan certs'      = @{ Args = @(
             (New-BoabArgSpec -Name 'path' -Kind pos -ValueName 'PATH' -Type path -Required)
             (New-BoabArgSpec -Name 'password_file' -Kind option -Long 'password-file' -ValueName 'PASSWORD_FILE' -Type path)
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
-            (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST'))
+            (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
     }
     'scan host'       = @{ Args = @(
             (New-BoabArgSpec -Name 'root' -Kind pos -ValueName 'ROOT' -Type path -Default '/')
             (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST')
-            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
     }
     'scan kms'        = @{ Args = @(
             (New-BoabArgSpec -Name 'files' -Kind posmulti -ValueName 'FILES' -Type path -Required)
             (New-BoabArgSpec -Name 'provider' -Kind option -Long 'provider' -ValueName 'PROVIDER')
-            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
+            (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
+    }
+    'scan run'        = @{ Args = @(
+            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path)
+            (New-BoabArgSpec -Name 'target' -Kind option -Long 'target' -ValueName 'TARGET')
+            (New-BoabArgSpec -Name 'report' -Kind flag -Long 'report')
+            (New-BoabArgSpec -Name 'theme' -Kind option -Long 'theme' -ValueName 'THEME' -Default 'auto')
+            (New-BoabArgSpec -Name 'snapshot' -Kind option -Long 'snapshot' -ValueName 'SNAPSHOT'))
+    }
+    'scan import'     = @{ Args = @(
+            (New-BoabArgSpec -Name 'files' -Kind posmulti -ValueName 'FILES' -Type path -Required)
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
+    }
+    'snapshot'        = @{ Subcommands = @('save', 'list', 'verify'); Args = @() }
+    'snapshot save'   = @{ Args = @(
+            (New-BoabArgSpec -Name 'label' -Kind pos -ValueName 'LABEL')
+            (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path))
+    }
+    'snapshot list'   = @{ Args = @() }
+    'snapshot verify' = @{ Args = @((New-BoabArgSpec -Name 'target' -Kind pos -ValueName 'TARGET' -Required)) }
+    'diff'            = @{ Args = @(
+            (New-BoabArgSpec -Name 'from' -Kind pos -ValueName 'FROM' -Required)
+            (New-BoabArgSpec -Name 'to' -Kind pos -ValueName 'TO')
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
+            (New-BoabArgSpec -Name 'fail_on_regression' -Kind flag -Long 'fail-on-regression'))
     }
     'plan'            = @{ Subcommands = @('generate', 'list', 'show', 'regenerate'); Args = @() }
     'plan generate'   = @{ Args = @(
@@ -111,6 +179,7 @@ $script:BoabCommandSpec = @{
     'report'          = @{ Args = @(
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Required)
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path)
+            (New-BoabArgSpec -Name 'theme' -Kind option -Long 'theme' -ValueName 'THEME' -Default 'auto')
             (New-BoabArgSpec -Name 'push' -Kind flag -Long 'push')
             (New-BoabArgSpec -Name 'url' -Kind option -Long 'url' -ValueName 'URL')
             (New-BoabArgSpec -Name 'token' -Kind option -Long 'token' -ValueName 'TOKEN')

@@ -17,6 +17,16 @@ Boab is air-gapped by default. The only outbound network connections
 it makes are TLS handshakes against targets you supply, and, only if
 you configure a URL, an opt-in `boab push` of the CBOM to that URL.
 
+**Documentation site:** [**https://jusso-dev.github.io/Boab/**](https://jusso-dev.github.io/Boab/)
+
+**Quick links:**
+[5-minute Getting Started](docs/getting-started.md) |
+[Reports &amp; HTML Themes](docs/reports.md) |
+[Workflows &amp; Iteration](docs/workflows.md) |
+[Examples](examples/README.md) |
+[Security Policy](SECURITY.md) &amp; [Security Assurance](docs/security-assurance.md) |
+[Scanner Reference](docs/scanners.md)
+
 ## Why this exists
 
 ### The harvest-now-decrypt-later (HNDL) threat is already live
@@ -198,7 +208,7 @@ including a diff against the Rust binary, on Linux, macOS and Windows.
 ## Quickstart
 
 ```sh
-# 1. Initialise a workspace inside your repo.
+# 1. Initialise a workspace inside your repo (air-gapped by default).
 boab init
 
 # 2. Describe the business systems in scope. Repeat per system.
@@ -209,31 +219,38 @@ boab system add \
   --soci \
   --lifetime-years 25
 
-# 3. Scan a codebase.
-boab scan codebase .
-
-# 4. Scan a TLS endpoint or two.
-boab scan tls api.example.com:443
-
-# 5. Scan a directory of certificate files.
-boab scan certs ./certs
+# 3. Scan directly (linking findings to a system) OR save targets in boab.toml.
+boab scan codebase . --system "Payments"
+boab scan certs ./certs --system "Payments"
+boab scan tls api.example.com:443 --system "Payments"
 boab scan host /                       # SSH host keys, sshd_config, crypto policy, openssl.cnf
 boab scan kms aws-describe.json        # exported KMS listings (AWS, Azure, GCP), metadata only
 
-# 6. Inspect the deduplicated inventory.
-boab inventory list
-boab inventory list --tier 1
-boab inventory list --pqc-status vulnerable
+# Or define repeatable scan targets once and run everything in one command:
+boab target add --name payments-code --kind codebase --value . --system "Payments"
+boab scan run --snapshot baseline --report
 
-# 7. Generate a transition plan for the 2028 milestone.
+# 4. Inspect posture, triage assets, and diff progress as you iterate.
+boab status
+boab inventory list --tier 1
+boab inventory edit <asset-id> --status in_progress --notes "Migrating to ML-DSA-65"
+boab snapshot verify baseline
+boab diff baseline --fail-on-regression
+
+# 5. Generate a transition plan for the 2028 milestone.
 boab plan generate --milestone 2028
 
-# 8. Produce the outputs: machine-readable, supply chain, and board pack.
+# 6. Produce individual reports on demand.
 boab report --format json   --output board-pack.json
 boab report --format cbom   --output bom.cdx.json
 boab report --format md     --output readiness.md
 boab report --format html   --output readiness.html
 ```
+
+See [docs/getting-started.md](docs/getting-started.md) for a guided 5-minute
+walkthrough, [docs/workflows.md](docs/workflows.md) for CI gating and air-gapped
+relay imports (`boab scan import`), and [docs/security-assurance.md](docs/security-assurance.md)
+for security verification steps.
 
 ## Example output
 
@@ -295,8 +312,11 @@ you configure and nothing else; without a URL it sends nothing. See
 [`docs/push.md`](./docs/push.md).
 
 For fully offline use, run TLS scans on an internet-facing relay and
-ship the resulting `.boab/scans/<id>.json` files into your offline
-workspace.
+import the resulting `.boab/scans/<id>.json` files into your offline
+workspace with `boab scan import ./scans/*.json`. See
+[`SECURITY.md`](./SECURITY.md) and
+[`docs/security-assurance.md`](./docs/security-assurance.md) for the full
+security model and assessor verification commands.
 
 ## Outputs
 
@@ -324,7 +344,10 @@ summary, plans on file, methodology appendix, generated-at footer.
 ### HTML executive report
 
 `boab report --format html` writes `readiness.html`, a single
-self-contained page for executives, boards and SteerCo packs. It has
+self-contained page for executives, boards and SteerCo packs. Choose from six
+built-in themes with `--theme`: `auto` (default, follows OS light/dark),
+`light`, `dark`, `kimberley`, `ocean`, and `high-contrast` (see the
+[theme gallery](docs/reports.md)). It has
 inline CSS and SVG, no external fonts, scripts or images, and a
 Content-Security-Policy that stops it loading anything from the
 network, so it can be emailed, attached to a board paper, or opened on

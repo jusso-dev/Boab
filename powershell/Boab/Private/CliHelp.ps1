@@ -9,9 +9,13 @@ Usage: boab [OPTIONS] <COMMAND>
 
 Commands:
   init       Initialise a Boab workspace in the current directory
+  status     Show a quick summary of workspace posture and next steps
   system     Manage business systems
+  target     Manage saved scan targets in boab.toml or .boab/targets.toml
   inventory  Manage the deduplicated cryptographic inventory
   scan       Scan codebases, TLS endpoints, or certificate stores
+  snapshot   Save, list, and verify tamper-evident inventory snapshots
+  diff       Compare two snapshots, JSON reports, or a baseline against the current workspace
   plan       Generate and inspect transition plans
   vendor     Inspect the bundled vendor PQC registry and customer overrides
   report     Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML
@@ -40,6 +44,23 @@ Options:
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --yes                    Confirm destructive operations
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'status' = @{
+        Usage = 'boab status [OPTIONS]'
+        Help  = @'
+Show a quick summary of workspace posture and next steps
+
+Usage: boab status [OPTIONS]
+
+Options:
+      --format <FORMAT>        Output format: text or json [default: text]
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
@@ -175,6 +196,117 @@ Options:
   -V, --version                Print version
 '@
     }
+    'target' = @{
+        Usage = 'boab target [OPTIONS] <COMMAND>'
+        Help  = @'
+Manage saved scan targets in boab.toml or .boab/targets.toml
+
+Usage: boab target [OPTIONS] <COMMAND>
+
+Commands:
+  add     Add or update a saved scan target
+  list    List saved scan targets
+  remove  Remove a saved scan target by name
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'target add' = @{
+        Usage = 'boab target add [OPTIONS] --name <NAME> --kind <KIND>'
+        Help  = @'
+Add or update a saved scan target
+
+Usage: boab target add [OPTIONS] --name <NAME> --kind <KIND>
+
+Options:
+      --name <NAME>
+          Unique name for the scan target
+      --workspace <WORKSPACE>
+          Workspace root directory (default: current directory) [default: .]
+      --kind <KIND>
+          Scanner kind: codebase, tls, certs, host, or kms
+      --verbose
+          Increase log verbosity to DEBUG
+      --quiet
+          Reduce log verbosity to ERROR
+      --value <VALUE>
+          Target path, root, host:port endpoint, or KMS export file. Repeatable for tls and kms
+      --no-progress
+          Disable progress bars and spinners
+      --system <SYSTEM>
+          Business system name or UUID to link discovered assets to
+      --host <HOST>
+          Host label (for certs and host targets)
+      --provider <PROVIDER>
+          KMS provider override: aws, azure, or gcp
+      --password-file <PASSWORD_FILE>
+          Password file path (for certs targets with PKCS#12/JKS stores)
+      --targets-file <TARGETS_FILE>
+          File containing TLS host:port lines (for tls targets)
+      --include <INCLUDE>
+          Additional include globs (for codebase targets)
+      --exclude <EXCLUDE>
+          Additional exclude globs or TLS endpoints
+      --rate-limit <RATE_LIMIT>
+          TLS rate limit, e.g. "1/second"
+      --timeout-seconds <TIMEOUT_SECONDS>
+          TLS connection timeout in seconds
+      --probe-hsts
+          Probe HSTS on TLS targets (requires scanner.air_gapped = false)
+  -f, --file <FILE>
+          Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present)
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+'@
+    }
+    'target list' = @{
+        Usage = 'boab target list [OPTIONS]'
+        Help  = @'
+List saved scan targets
+
+Usage: boab target list [OPTIONS]
+
+Options:
+  -f, --file <FILE>            Manifest file to read (defaults to boab.toml, then
+                               .boab/targets.toml)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'target remove' = @{
+        Usage = 'boab target remove [OPTIONS] <NAME>'
+        Help  = @'
+Remove a saved scan target by name
+
+Usage: boab target remove [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  Name of the target to remove
+
+Options:
+  -f, --file <FILE>            Manifest file to edit (defaults to .boab/targets.toml, or boab.toml
+                               if present)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
     'inventory' = @{
         Usage = 'boab inventory [OPTIONS] <COMMAND>'
         Help  = @'
@@ -185,6 +317,7 @@ Usage: boab inventory [OPTIONS] <COMMAND>
 Commands:
   list  List inventory entries with optional filters
   show  Show a single inventory entry by id
+  edit  Annotate or triage an inventory entry (preserved across rescans)
   help  Print this message or the help of the given subcommand(s)
 
 Options:
@@ -235,6 +368,50 @@ Options:
   -V, --version                Print version
 '@
     }
+    'inventory edit' = @{
+        Usage = 'boab inventory edit [OPTIONS] <ID>'
+        Help  = @'
+Annotate or triage an inventory entry (preserved across rescans)
+
+Usage: boab inventory edit [OPTIONS] <ID>
+
+Arguments:
+  <ID>  Inventory asset id to edit
+
+Options:
+      --system <SYSTEM>
+          Link asset to a business system by UUID or name
+      --workspace <WORKSPACE>
+          Workspace root directory (default: current directory) [default: .]
+      --clear-system
+          Unlink asset from its current business system
+      --verbose
+          Increase log verbosity to DEBUG
+      --quiet
+          Reduce log verbosity to ERROR
+      --status <STATUS>
+          Migration status: not_started, planned, in_progress, migrated, not_applicable
+      --difficulty <DIFFICULTY>
+          Migration difficulty: trivial, low, medium, high, hardware_locked
+      --no-progress
+          Disable progress bars and spinners
+      --classification <CLASSIFICATION>
+          Data classification: unofficial, official, official_sensitive, protected, secret,
+          top_secret
+      --milestone <MILESTONE>
+          Target ASD milestone: 2026, 2028, or 2030
+      --retention-year <RETENTION_YEAR>
+          Data retention horizon year (e.g. 2040) for HNDL scoring
+      --notes <NOTES>
+          Free-text triage notes
+      --tag <TAGS>
+          Add a tag to the asset. Repeatable
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+'@
+    }
     'scan' = @{
         Usage = 'boab scan [OPTIONS] <COMMAND>'
         Help  = @'
@@ -248,6 +425,8 @@ Commands:
   certs     Scan a directory of certificate files
   host      Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root
   kms       Import exported AWS, Azure or Google Cloud KMS key listings (metadata only)
+  run       Run all saved targets from boab.toml or .boab/targets.toml
+  import    Import one or more saved scan JSON files (e.g. from an air-gapped relay)
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -278,6 +457,8 @@ Options:
       --quiet                  Reduce log verbosity to ERROR
       --name <NAME>            Name for the scan record
       --no-progress            Disable progress bars and spinners
+      --system <SYSTEM>        Link unassigned assets found by this scan to a business system (UUID
+                               or name)
   -h, --help                   Print help
   -V, --version                Print version
 '@
@@ -313,6 +494,8 @@ Options:
           Targets to exclude (host:port)
       --name <NAME>
           Name for the scan record
+      --system <SYSTEM>
+          Link unassigned assets found by this scan to a business system (UUID or name)
   -h, --help
           Print help
   -V, --version
@@ -339,6 +522,8 @@ Options:
                                        machine's host name)
       --quiet                          Reduce log verbosity to ERROR
       --no-progress                    Disable progress bars and spinners
+      --system <SYSTEM>                Link unassigned assets found by this scan to a business
+                                       system (UUID or name)
   -h, --help                           Print help
   -V, --version                        Print version
 '@
@@ -360,6 +545,8 @@ Options:
       --name <NAME>            Name for the scan record
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
+      --system <SYSTEM>        Link unassigned assets found by this scan to a business system (UUID
+                               or name)
       --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
   -V, --version                Print version
@@ -381,6 +568,151 @@ Options:
                                each file)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --name <NAME>            Name for the scan record
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --system <SYSTEM>        Link unassigned assets found by this scan to a business system (UUID
+                               or name)
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'scan run' = @{
+        Usage = 'boab scan run [OPTIONS]'
+        Help  = @'
+Run all saved targets from boab.toml or .boab/targets.toml
+
+Usage: boab scan run [OPTIONS]
+
+Options:
+  -f, --file <FILE>            Manifest file to run (defaults to boab.toml, then .boab/targets.toml)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --target <TARGET>        Run only the named target from the manifest
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --report                 Write json, cbom, md and html reports to .boab/reports/ after
+                               scanning
+      --no-progress            Disable progress bars and spinners
+      --theme <THEME>          Theme for the HTML report when --report is set: auto, light, dark,
+                               kimberley, ocean, or high-contrast [default: auto]
+      --snapshot <SNAPSHOT>    Save an inventory snapshot with this label after scanning
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'scan import' = @{
+        Usage = 'boab scan import [OPTIONS] <FILES>...'
+        Help  = @'
+Import one or more saved scan JSON files (e.g. from an air-gapped relay)
+
+Usage: boab scan import [OPTIONS] <FILES>...
+
+Arguments:
+  <FILES>...  Scan JSON files to import into the workspace inventory
+
+Options:
+      --system <SYSTEM>        Link newly discovered assets to a business system (UUID or name)
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'snapshot' = @{
+        Usage = 'boab snapshot [OPTIONS] <COMMAND>'
+        Help  = @'
+Save, list, and verify tamper-evident inventory snapshots
+
+Usage: boab snapshot [OPTIONS] <COMMAND>
+
+Commands:
+  save    Save a tamper-evident snapshot of the current inventory
+  list    List saved snapshots in .boab/snapshots/
+  verify  Verify the SHA-256 content digest of a snapshot
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'snapshot save' = @{
+        Usage = 'boab snapshot save [OPTIONS] [LABEL]'
+        Help  = @'
+Save a tamper-evident snapshot of the current inventory
+
+Usage: boab snapshot save [OPTIONS] [LABEL]
+
+Arguments:
+  [LABEL]  Optional label for the snapshot (default: UTC timestamp)
+
+Options:
+  -o, --output <OUTPUT>        Optional extra path to also write the snapshot JSON to
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'snapshot list' = @{
+        Usage = 'boab snapshot list [OPTIONS]'
+        Help  = @'
+List saved snapshots in .boab/snapshots/
+
+Usage: boab snapshot list [OPTIONS]
+
+Options:
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'snapshot verify' = @{
+        Usage = 'boab snapshot verify [OPTIONS] <TARGET>'
+        Help  = @'
+Verify the SHA-256 content digest of a snapshot
+
+Usage: boab snapshot verify [OPTIONS] <TARGET>
+
+Arguments:
+  <TARGET>  Snapshot label in .boab/snapshots/ or path to a snapshot JSON file
+
+Options:
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'diff' = @{
+        Usage = 'boab diff [OPTIONS] <FROM> [TO]'
+        Help  = @'
+Compare two snapshots, JSON reports, or a baseline against the current workspace
+
+Usage: boab diff [OPTIONS] <FROM> [TO]
+
+Arguments:
+  <FROM>  Baseline snapshot label, snapshot JSON file, or native Boab JSON report
+  [TO]    Target snapshot label, file, or report. Omit to compare against the live workspace
+
+Options:
+      --format <FORMAT>        Output format: text or json [default: text]
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --fail-on-regression     Exit with code 1 if any new exposed/broken assets or tier regressions
+                               are found
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
@@ -579,12 +911,15 @@ Options:
           Output path. Defaults to .boab/reports/
       --verbose
           Increase log verbosity to DEBUG
-      --push
-          After writing a CBOM, push it to --url (requires --format cbom)
       --quiet
           Reduce log verbosity to ERROR
+      --theme <THEME>
+          Visual theme for HTML reports: auto, light, dark, kimberley, ocean, or high-contrast
+          [default: auto]
       --no-progress
           Disable progress bars and spinners
+      --push
+          After writing a CBOM, push it to --url (requires --format cbom)
       --url <URL>
           Endpoint to POST the CBOM to. Nothing is sent unless a URL is set [env: BOAB_PUSH_URL]
       --token <TOKEN>
@@ -714,14 +1049,9 @@ Options:
 '@
     }
     'help' = @{
-        Usage = 'boab help [COMMAND]...'
+        Usage = ''
         Help  = @'
-Print this message or the help of the given subcommand(s)
 
-Usage: boab help [COMMAND]...
-
-Arguments:
-  [COMMAND]...  Print help for the subcommand(s)
 '@
     }
 }

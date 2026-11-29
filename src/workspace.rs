@@ -12,6 +12,9 @@ pub const INVENTORY_FILE: &str = "inventory.json";
 pub const SCANS_DIR: &str = "scans";
 pub const PLANS_DIR: &str = "plans";
 pub const REPORTS_DIR: &str = "reports";
+pub const SNAPSHOTS_DIR: &str = "snapshots";
+pub const TARGETS_FILE: &str = "targets.toml";
+pub const MANIFEST_FILE: &str = "boab.toml";
 pub const VENDOR_OVERRIDES_FILE: &str = "vendor-overrides.json";
 
 pub const DEFAULT_CONFIG: &str = "# Boab configuration\n\nschema_version = 1\n\n[scanner]\ndefault_rate_limit = \"1/second\"\ntls_timeout_seconds = 10\nair_gapped = true\n\n[reporting]\ndefault_format = \"md\"\n";
@@ -123,6 +126,18 @@ impl Workspace {
 
     pub fn reports_dir(&self) -> PathBuf {
         self.dir().join(REPORTS_DIR)
+    }
+
+    pub fn snapshots_dir(&self) -> PathBuf {
+        self.dir().join(SNAPSHOTS_DIR)
+    }
+
+    pub fn targets_path(&self) -> PathBuf {
+        self.dir().join(TARGETS_FILE)
+    }
+
+    pub fn manifest_path(&self) -> PathBuf {
+        self.root.join(MANIFEST_FILE)
     }
 
     pub fn vendor_overrides_path(&self) -> PathBuf {
