@@ -104,6 +104,7 @@ pub fn scan_root(root: &Path, options: &HostScanOptions) -> Result<Scan> {
             cfg.insert("collection_errors".into(), json!(errors));
         }
     }
+    scan.config["coverage_complete"] = json!(scan.error_message.is_none());
     scan.status = ScanStatus::Completed;
     scan.completed_at = Some(OffsetDateTime::now_utc());
     Ok(scan)

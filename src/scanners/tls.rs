@@ -152,6 +152,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
         }
     }
 
+    scan.config = json!({"coverage_complete": scan.status==ScanStatus::Completed});
     scan.completed_at = Some(OffsetDateTime::now_utc());
     scan
 }
@@ -159,6 +160,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
 struct HandshakeResult {
     negotiated_version: &'static str,
     cipher_suite: String,
+    group: Option<u16>,
     cert_chain: Vec<Vec<u8>>,
     alpn: Option<String>,
 }
@@ -237,6 +239,9 @@ async fn handshake(
     Ok(HandshakeResult {
         negotiated_version: version_name,
         cipher_suite: cipher_name,
+        group: session
+            .negotiated_key_exchange_group()
+            .map(|g| u16::from(g.name())),
         cert_chain,
         alpn,
     })
@@ -264,21 +269,18 @@ fn parse_target(target: &str) -> Result<(String, u16)> {
 
 fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
     let scan_id = scan.id;
-    let endpoint_pqc_status = if result.cipher_suite.to_ascii_lowercase().contains("aes")
-        || result
-            .cipher_suite
-            .to_ascii_lowercase()
-            .contains("chacha20")
-    {
-        PqcStatus::SymmetricOk
-    } else {
-        PqcStatus::Unknown
+    let endpoint_pqc_status = match result.group {
+        Some(group) if is_hybrid_group(group) => PqcStatus::Hybrid,
+        Some(group) if group_name(group) != "unknown" => PqcStatus::Vulnerable,
+        _ => PqcStatus::Unknown,
     };
     let endpoint_ev = json!({
         "kind": "tls_endpoint",
         "target": target,
         "tls_version": result.negotiated_version,
         "cipher_suite": result.cipher_suite,
+        "negotiated_group": result.group.map(group_name),
+        "negotiated_group_codepoint": result.group,
         "alpn": result.alpn,
         "pqc_status": pqc_status_str(endpoint_pqc_status),
     });

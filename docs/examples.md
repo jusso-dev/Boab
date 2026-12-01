@@ -107,10 +107,8 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
 
           - name: Gate against regressions
             run: |
-              if [ -f .boab/snapshots/baseline.json ]; then
-                boab snapshot verify baseline
-                boab diff baseline --fail-on-regression
-              fi
+              boab snapshot verify .boab-baselines/baseline.json
+              boab diff .boab-baselines/baseline.json --fail-on-regression
 
           - name: Upload reports
             uses: actions/upload-artifact@v4
@@ -141,10 +139,8 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
         - boab scan run --report --theme ocean
         - boab status
         - |
-          if [ -f .boab/snapshots/baseline.json ]; then
-            boab snapshot verify baseline
-            boab diff baseline --fail-on-regression
-          fi
+          boab snapshot verify .boab-baselines/baseline.json
+          boab diff .boab-baselines/baseline.json --fail-on-regression
       artifacts:
         when: always
         expire_in: 30 days

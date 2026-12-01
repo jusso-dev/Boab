@@ -251,7 +251,7 @@ function ConvertFrom-BoabJsonElement {
     param([System.Text.Json.JsonElement]$Element)
     switch ($Element.ValueKind) {
         'Object' {
-            $h = [ordered]@{}
+            $h = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
             foreach ($p in $Element.EnumerateObject()) {
                 # serde_json Map: a later duplicate key overwrites the earlier value in place.
                 $h[$p.Name] = ConvertFrom-BoabJsonElement -Element $p.Value
@@ -371,12 +371,31 @@ function Test-BoabJsonHasField {
     $false
 }
 
+# Compare decoded evidence independently of JSON object property order.
+function Test-BoabJsonEqual($Left, $Right) {
+    if ($Left -is [Collections.IDictionary]) {
+        if ($Right -isnot [Collections.IDictionary] -or $Left.Count -ne $Right.Count) { return $false }
+        foreach ($key in $Left.Keys) {
+            if (!$Right.Contains($key) -or !(Test-BoabJsonEqual $Left[$key] $Right[$key])) { return $false }
+        }
+        return $true
+    }
+    if ($Left -is [Collections.IList]) {
+        if ($Right -isnot [Collections.IList] -or $Left.Count -ne $Right.Count) { return $false }
+        for ($i=0; $i -lt $Left.Count; $i++) {
+            if (!(Test-BoabJsonEqual $Left[$i] $Right[$i])) { return $false }
+        }
+        return $true
+    }
+    return (ConvertTo-BoabJson $Left -Compress) -ceq (ConvertTo-BoabJson $Right -Compress)
+}
+
 function Copy-BoabJsonValue {
     # Deep clone of a parsed JSON value.
     param($Value)
     if ($null -eq $Value) { return $null }
     if (Test-BoabJsonObjectLike $Value) {
-        $h = [ordered]@{}
+        $h = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
         foreach ($e in @(Get-BoabJsonEntries $Value)) { $h[$e[0]] = Copy-BoabJsonValue $e[1] }
         return , $h
     }

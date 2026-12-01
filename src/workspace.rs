@@ -23,6 +23,7 @@ pub const DEFAULT_CONFIG: &str = "# Boab configuration\n\nschema_version = 1\n\n
 #[derive(Debug, Clone)]
 pub struct Workspace {
     root: PathBuf,
+    guard: Option<std::sync::Arc<fs::File>>,
 }
 
 impl Workspace {
@@ -52,7 +53,23 @@ impl Workspace {
                 CONFIG_FILE
             ));
         }
-        Ok(Self { root })
+        Ok(Self { root, guard: None })
+    }
+
+    pub fn locked(&self) -> Result<Self> {
+        if self.guard.is_some() {
+            return Ok(self.clone());
+        }
+        let guard = crate::storage::lock_workspace(&self.root)?;
+        crate::storage::recover(self)?;
+        Ok(Self {
+            root: self.root.clone(),
+            guard: Some(std::sync::Arc::new(guard)),
+        })
+    }
+
+    pub fn open_locked(root: impl AsRef<Path>) -> Result<Self> {
+        Self::open(root)?.locked()
     }
 
     /// Create a new workspace at the given root.
@@ -66,6 +83,7 @@ impl Workspace {
         })?;
         let dir = root.join(WORKSPACE_DIR);
 
+        let _guard = crate::storage::lock_workspace(&root)?;
         if dir.exists() {
             if force {
                 fs::remove_dir_all(&dir)
@@ -73,7 +91,7 @@ impl Workspace {
             } else {
                 let cfg = dir.join(CONFIG_FILE);
                 if cfg.exists() {
-                    let ws = Self { root };
+                    let ws = Self { root, guard: None };
                     return Ok((ws, true));
                 }
                 return Err(anyhow!(
@@ -88,12 +106,15 @@ impl Workspace {
         fs::create_dir_all(dir.join(SCANS_DIR))?;
         fs::create_dir_all(dir.join(PLANS_DIR))?;
         fs::create_dir_all(dir.join(REPORTS_DIR))?;
-        fs::write(dir.join(CONFIG_FILE), DEFAULT_CONFIG)?;
-        fs::write(dir.join(SYSTEMS_FILE), "[]\n")?;
-        fs::write(dir.join(INVENTORY_FILE), "[]\n")?;
-        fs::write(dir.join(VENDOR_OVERRIDES_FILE), "{\"entries\":[]}\n")?;
+        crate::storage::write_bytes_atomic(&dir.join(CONFIG_FILE), DEFAULT_CONFIG.as_bytes())?;
+        crate::storage::write_bytes_atomic(&dir.join(SYSTEMS_FILE), "[]\n".as_bytes())?;
+        crate::storage::write_bytes_atomic(&dir.join(INVENTORY_FILE), "[]\n".as_bytes())?;
+        crate::storage::write_bytes_atomic(
+            &dir.join(VENDOR_OVERRIDES_FILE),
+            "{\"entries\":[]}\n".as_bytes(),
+        )?;
 
-        Ok((Self { root }, false))
+        Ok((Self { root, guard: None }, false))
     }
 
     pub fn root(&self) -> &Path {

@@ -5,10 +5,9 @@
 //! same bytes, so keep the two in step. Output is ASCII apart from user data:
 //! typographic characters are written as HTML entities.
 
-use std::fs;
 use std::path::Path;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 
@@ -126,11 +125,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
 
 pub fn write_with_theme(ws: &Workspace, out: &Path, theme: HtmlTheme) -> Result<()> {
     let html = render_with_theme(ws, theme)?;
-    if let Some(parent) = out.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(out, html).with_context(|| format!("write {}", out.display()))?;
-    Ok(())
+    storage::write_bytes_atomic(out, html.as_bytes())
 }
 
 /// Render the report for `ws` as a complete HTML document using the default theme.
@@ -143,7 +138,7 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let plans = storage::list_plans(ws)?;
-    let scans = storage::list_scans(ws)?;
+    let scans = storage::list_scan_summaries(ws)?;
     let registry = crate::vendor::load_merged(ws)?;
     let today = OffsetDateTime::now_utc();
 
@@ -278,7 +273,10 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     h.push_str("</div>\n</header>\n<main class=\"wrap\">\n");
 
     // Overall posture ----------------------------------------------------------
-    let (tone, posture) = if total == 0 {
+    let coverage = storage::coverage(ws, &scans)?;
+    let (tone, posture) = if coverage.incomplete > 0 {
+        ("warning", coverage.label())
+    } else if total == 0 {
         ("neutral", "Not yet assessed")
     } else if t1 > 0 {
         ("critical", "Critical exposure")
@@ -289,7 +287,9 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     } else {
         ("good", "Low exposure")
     };
-    let headline = if total == 0 {
+    let headline = if coverage.incomplete > 0 {
+        "Collection was incomplete. Findings below cover observed assets only.".to_string()
+    } else if total == 0 {
         "No cryptographic assets have been inventoried yet. Run the Boab codebase, TLS and certificate scanners to establish a baseline before the end-of-2026 planning milestone.".to_string()
     } else {
         let mut s = format!(

@@ -49,17 +49,20 @@ function Get-BoabConfig {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $cfg = Read-BoabConfig -Workspace $ws
-    if (-not $Key) {
-        return [pscustomobject]@{
-            schema_version = $cfg.schema_version
-            scanner        = [pscustomobject]$cfg.scanner
-            reporting      = [pscustomobject]$cfg.reporting
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $cfg = Read-BoabConfig -Workspace $ws
+        if (-not $Key) {
+            return [pscustomobject]@{
+                schema_version = $cfg.schema_version
+                scanner        = [pscustomobject]$cfg.scanner
+                reporting      = [pscustomobject]$cfg.reporting
+            }
         }
-    }
-    $value = Get-BoabConfigValue -Config $cfg -Key $Key
-    if ($null -eq $value) { throw (New-BoabException ("unknown config key: {0}" -f $Key)) }
-    $value
+        $value = Get-BoabConfigValue -Config $cfg -Key $Key
+        if ($null -eq $value) { throw (New-BoabException ("unknown config key: {0}" -f $Key)) }
+        $value
+    } finally { $guard.Dispose() }
 }
 
 function Set-BoabConfig {
@@ -77,9 +80,12 @@ function Set-BoabConfig {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $cfg = Read-BoabConfig -Workspace $ws
-    Set-BoabConfigValue -Config $cfg -Key $Key -Value $Value
-    if ($PSCmdlet.ShouldProcess($Key, "Set to '$Value'")) {
-        Save-BoabConfig -Workspace $ws -Config $cfg
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $cfg = Read-BoabConfig -Workspace $ws
+        Set-BoabConfigValue -Config $cfg -Key $Key -Value $Value
+        if ($PSCmdlet.ShouldProcess($Key, "Set to '$Value'")) {
+            Save-BoabConfig -Workspace $ws -Config $cfg
+        }
+    } finally { $guard.Dispose() }
 }

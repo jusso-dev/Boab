@@ -486,5 +486,55 @@ function Write-BoabTextFile {
     # fs::write: exact bytes, UTF-8 without BOM, no newline translation.
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Content)
-    [System.IO.File]::WriteAllBytes($Path, [System.Text.UTF8Encoding]::new($false).GetBytes($Content))
+    $dir = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
+    $temp = [IO.Path]::Combine($dir, ".boab.$([guid]::NewGuid()).tmp")
+    $stream = $null
+    try {
+        if ($IsWindows) {
+            $security=[Security.AccessControl.FileSecurity]::new()
+            $security.SetAccessRuleProtection($true,$false)
+            $owner=[Security.Principal.WindowsIdentity]::GetCurrent().User
+            $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($owner,'FullControl','Allow'))
+            $stream=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($temp),'CreateNew','Write','None',4096,'None',$security)
+        } else {
+            # mkstemp creates mode 0600 even on PowerShell 7.2 (.NET 6).
+            if (-not ('BoabPrivateFile' -as [type])) {
+                Add-Type 'using System.Runtime.InteropServices; using System.Text; public static class BoabPrivateFile { [DllImport("libc",SetLastError=true)] public static extern int mkstemp(StringBuilder path); [DllImport("libc",SetLastError=true)] public static extern int fchmod(int fd,uint mode); [DllImport("libc",SetLastError=true)] public static extern int open(string path,int flags); [DllImport("libc",SetLastError=true)] public static extern int fsync(int fd); [DllImport("libc")] public static extern int close(int fd); }'
+            }
+            $template=[Text.StringBuilder]::new($temp + '.XXXXXX')
+            $fd=[BoabPrivateFile]::mkstemp($template)
+            if ($fd -lt 0) { throw [IO.IOException]::new("Cannot create private temporary file in $dir") }
+            $temp=$template.ToString()
+            $handle=[Microsoft.Win32.SafeHandles.SafeFileHandle]::new([IntPtr]$fd,$true)
+            $stream=[IO.FileStream]::new($handle,[IO.FileAccess]::Write)
+        }
+        $bytes=[Text.UTF8Encoding]::new($false).GetBytes($Content)
+        $stream.Write($bytes,0,$bytes.Length)
+        if (!$IsWindows -and [IO.File]::Exists($Path)) {
+            if ([IO.File].GetMethod('GetUnixFileMode',[type[]]@([string]))) {
+                $mode = [int][IO.File]::GetUnixFileMode($Path)
+            } else {
+                $bits = if ($IsMacOS) { & /usr/bin/stat -f '%Lp' $Path } else { & /usr/bin/stat -c '%a' -- $Path }
+                if ($LASTEXITCODE -ne 0) { throw "Cannot read permissions of $Path" }
+                $mode = [Convert]::ToInt32([string]$bits,8)
+            }
+            if ([BoabPrivateFile]::fchmod($fd,($mode -band 384)) -ne 0) { throw "Cannot preserve permissions of $Path" }
+        }
+        $stream.Flush($true)
+        $stream.Dispose()
+        if ($IsWindows -and [IO.File]::Exists($Path)) {
+            [IO.File]::Replace($temp,$Path,[NullString]::Value)
+        } else {
+            [IO.File]::Move($temp,$Path,$true)
+        }
+        if (!$IsWindows) {
+            $dirFd=[BoabPrivateFile]::open($dir,0)
+            if ($dirFd -lt 0) { throw "Cannot open directory $dir" }
+            try { if ([BoabPrivateFile]::fsync($dirFd) -ne 0) { throw "Cannot sync directory $dir" } }
+            finally { [void][BoabPrivateFile]::close($dirFd) }
+        }
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        [IO.File]::Delete($temp)
+    }
 }

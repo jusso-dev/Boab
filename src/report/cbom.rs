@@ -4,7 +4,6 @@
 //! `metadata`, `components[].type = "cryptographic-asset"` with the
 //! `cryptoProperties` sub-object populated for each asset type.
 
-use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -19,13 +18,11 @@ use crate::workspace::Workspace;
 
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     let inventory = storage::load_inventory(ws)?;
-    let bom = build_bom(&inventory)?;
+    let mut bom = build_bom(&inventory)?;
+    let coverage = storage::coverage(ws, &storage::list_scan_summaries(ws)?)?;
+    bom["metadata"]["properties"] = json!([{"name":"boab:coverage","value":coverage.label()}]);
     let s = serde_json::to_string_pretty(&bom).context("serialise CBOM")?;
-    if let Some(parent) = out.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(out, s).with_context(|| format!("write {}", out.display()))?;
-    Ok(())
+    storage::write_bytes_atomic(out, s.as_bytes())
 }
 
 pub fn build_bom(inventory: &[CryptoAsset]) -> Result<Value> {

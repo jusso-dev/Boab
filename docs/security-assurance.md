@@ -121,11 +121,11 @@ local controls where needed:
 
 ## Storage, secret hygiene, and report safety
 
-- **Atomic writes:** `.boab/inventory.json`, `.boab/systems.json`,
-  `.boab/config.toml`, `.boab/targets.toml`, scans, plans, and snapshots are
-  written to a unique sibling temporary file, synced to disk (`fsync`), and
-  atomically renamed into place. A crash or `Ctrl-C` cannot leave a truncated
-  or corrupt JSON/TOML file.
+- Both runtimes lock the workspace during state changes. A scan commit stages
+  its scan, inventory and observation changes in a journal. The next reader or
+  writer holding the lock finishes any interrupted commit. New files are
+  private during staging. On Unix, replacement files keep any stricter owner
+  permission bits. On Windows, replacement preserves the destination DACL.
 - **Password file permission check:** On Unix, `boab scan certs --password-file`
   logs a warning if the password file is readable by group or other users
   (recommend `chmod 600`).

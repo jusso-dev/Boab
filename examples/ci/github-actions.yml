@@ -3,8 +3,8 @@
 #
 # Prerequisites:
 #   1. Commit `boab.toml` at the repo root.
-#   2. Commit `.boab/snapshots/baseline.json` (generated with `boab snapshot save baseline`)
-#      or remove the `boab diff` step on your very first run.
+#   2. Commit `.boab-baselines/baseline.json` (generated with `boab snapshot save baseline --output .boab-baselines/baseline.json`)
+#      after reviewing the first successful scan.
 #   3. (Optional) Configure repository variable `CBOM_PUSH_URL` and secret
 #      `CBOM_PUSH_TOKEN` if you want to push CBOMs to a central collector.
 
@@ -40,16 +40,13 @@ jobs:
       - name: Show posture summary
         run: boab status
 
-      - name: Gate against regressions (if baseline exists)
+      - name: Gate against regressions
         run: |
-          if [ -f .boab/snapshots/baseline.json ]; then
-            boab snapshot verify baseline
-            boab diff baseline --fail-on-regression
-          else
-            echo "No .boab/snapshots/baseline.json yet; skipping regression diff."
-          fi
+          boab snapshot verify .boab-baselines/baseline.json
+          boab diff .boab-baselines/baseline.json --fail-on-regression
 
       - name: Upload CBOM and executive reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: boab-reports

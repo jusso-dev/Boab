@@ -26,9 +26,12 @@ function Export-BoabReport {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $display = if ($OutputPath) { $OutputPath } else { 'reports/' + (Get-BoabReportDefaultName -Format (ConvertTo-BoabAsciiLower $Format)) }
-    if ($PSCmdlet.ShouldProcess($display, "Write $Format report")) {
-        $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath -Theme $Theme
-        Get-Item -LiteralPath $r.FullPath
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $display = if ($OutputPath) { $OutputPath } else { 'reports/' + (Get-BoabReportDefaultName -Format (ConvertTo-BoabAsciiLower $Format)) }
+        if ($PSCmdlet.ShouldProcess($display, "Write $Format report")) {
+            $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath -Theme $Theme
+            Get-Item -LiteralPath $r.FullPath
+        }
+    } finally { $guard.Dispose() }
 }

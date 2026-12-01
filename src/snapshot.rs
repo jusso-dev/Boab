@@ -46,6 +46,8 @@ pub struct SnapshotSummary {
     pub planned: usize,
     pub not_started: usize,
     pub posture: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<storage::Coverage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -250,7 +252,15 @@ pub fn summarize_scored(
         planned,
         not_started,
         posture,
+        coverage: None,
     }
+}
+
+pub(crate) fn apply_coverage(summary: &mut SnapshotSummary, coverage: storage::Coverage) {
+    if coverage.label() != "assessed" {
+        summary.posture = coverage.label().into();
+    }
+    summary.coverage = Some(coverage);
 }
 
 fn compute_digest(
@@ -263,6 +273,40 @@ fn compute_digest(
     let mut hasher = Sha256::new();
     hasher.update(&bytes);
     Ok(hex::encode(hasher.finalize()))
+}
+
+pub(crate) fn local_collector(ws: &Workspace) -> Result<Option<Uuid>> {
+    let path = ws.dir().join("collector-id.json");
+    if path.try_exists()? {
+        Ok(Some(storage::read_json(&path)?))
+    } else {
+        Ok(None)
+    }
+}
+
+pub(crate) fn snapshot_key(asset: &CryptoAsset, ws: &Workspace, collector: Option<Uuid>) -> String {
+    if let (Some(target), Some(local)) = (
+        asset.parameter_set["scan_target"].as_str(),
+        asset.parameter_set["local_key"].as_str(),
+    ) {
+        let stored = asset.parameter_set["occurrence_key"].as_str();
+        let legacy = dedup::occurrence_key(target, local);
+        let owned = stored == Some(&legacy)
+            || collector.is_some_and(|id| {
+                stored == Some(&dedup::occurrence_key(&format!("{id}/{target}"), local))
+            });
+        if let Some(relative) = Path::new(target)
+            .strip_prefix(ws.root())
+            .ok()
+            .filter(|_| owned)
+        {
+            return dedup::occurrence_key(
+                &format!("./{}", relative.display()).replace('\\', "/"),
+                local,
+            );
+        }
+    }
+    dedup::asset_dedup_key(asset, None)
 }
 
 /// Build an in-memory snapshot of the current workspace without writing to disk.
@@ -282,7 +326,12 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
         })
         .collect();
 
-    let summary = summarize_scored(&scored, &systems);
+    let mut summary = summarize_scored(&scored, &systems);
+    apply_coverage(
+        &mut summary,
+        storage::coverage(ws, &storage::list_scan_summaries(ws)?)?,
+    );
+    let collector = local_collector(ws)?;
     let mut assets: Vec<SnapshotAsset> = scored
         .into_iter()
         .map(|(a, s)| {
@@ -290,7 +339,7 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
                 .system_id
                 .and_then(|id| systems.iter().find(|sys| sys.id == id))
                 .map(|sys| sys.name.clone());
-            let dedup_key = dedup::asset_dedup_key(&a, None);
+            let dedup_key = snapshot_key(&a, ws, collector);
             SnapshotAsset {
                 dedup_key,
                 id: a.id,
@@ -310,7 +359,7 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
 
     let content_sha256 = compute_digest(&summary, &systems, &assets)?;
     Ok(Snapshot {
-        schema_version: 1,
+        schema_version: 2,
         label,
         created_at: now,
         tool_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -347,12 +396,14 @@ pub fn save(
 
 /// Verify the embedded SHA-256 content digest of a snapshot.
 pub fn verify(snap: &Snapshot) -> Result<bool> {
+    if !matches!(snap.schema_version, 1 | 2) {
+        bail!("unsupported snapshot schema {}", snap.schema_version);
+    }
     let expected = compute_digest(&snap.summary, &snap.systems, &snap.assets)?;
     Ok(expected.eq_ignore_ascii_case(&snap.content_sha256))
 }
 
-/// List all snapshots saved in `.boab/snapshots/`, oldest first.
-pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
+pub(crate) fn paths(ws: &Workspace) -> Result<Vec<PathBuf>> {
     let dir = ws.snapshots_dir();
     if !dir.exists() {
         return Ok(Vec::new());
@@ -362,9 +413,18 @@ pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
         let entry = entry?;
         let path = entry.path();
         if path.extension().and_then(|s| s.to_str()) == Some("json") {
-            let snap = load_snapshot_file(&path)?;
-            out.push((path, snap));
+            out.push(path);
         }
+    }
+    Ok(out)
+}
+
+/// List all saved snapshots, oldest first.
+pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
+    let mut out = Vec::new();
+    for path in paths(ws)? {
+        let snap = load_snapshot_file(&path)?;
+        out.push((path, snap));
     }
     out.sort_by_key(|(_, s)| s.created_at);
     Ok(out)
@@ -390,7 +450,7 @@ pub fn load_snapshot_file(path: &Path) -> Result<Snapshot> {
 
 /// Resolve a snapshot label or file path (supporting both Boab snapshots and
 /// native Boab JSON reports) into a `Snapshot`.
-pub fn load_for_diff(ws: &Workspace, spec: &str) -> Result<Snapshot> {
+pub fn resolve_path(ws: &Workspace, spec: &str) -> Result<PathBuf> {
     let as_path = Path::new(spec);
     let path = if as_path.is_file() {
         as_path.to_path_buf()
@@ -412,6 +472,11 @@ pub fn load_for_diff(ws: &Workspace, spec: &str) -> Result<Snapshot> {
         candidate
     };
 
+    Ok(path)
+}
+
+pub fn load_for_diff(ws: &Workspace, spec: &str) -> Result<Snapshot> {
+    let path = resolve_path(ws, spec)?;
     let bytes = read_bounded(&path)?;
     let raw: Value = serde_json::from_slice(&bytes)
         .with_context(|| format!("parse JSON from {}", path.display()))?;
@@ -419,6 +484,9 @@ pub fn load_for_diff(ws: &Workspace, spec: &str) -> Result<Snapshot> {
     if raw.get("schema_version").is_some() && raw.get("content_sha256").is_some() {
         let snap: Snapshot = serde_json::from_value(raw)
             .with_context(|| format!("parse snapshot from {}", path.display()))?;
+        if !verify(&snap)? {
+            bail!("snapshot integrity check FAILED for {}", path.display());
+        }
         return Ok(snap);
     }
 
@@ -438,6 +506,7 @@ struct NativeReportAsset {
     #[serde(flatten)]
     asset: CryptoAsset,
     risk_score: RiskScore,
+    snapshot_key: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -450,6 +519,7 @@ struct NativeReportMeta {
 #[derive(Deserialize)]
 struct NativeReportShape {
     metadata: NativeReportMeta,
+    coverage: Option<storage::Coverage>,
     #[serde(default)]
     systems: Vec<System>,
     #[serde(default)]
@@ -459,12 +529,21 @@ struct NativeReportShape {
 fn snapshot_from_native_report(path: &Path, raw: Value) -> Result<Snapshot> {
     let rep: NativeReportShape = serde_json::from_value(raw)
         .with_context(|| format!("parse native JSON report from {}", path.display()))?;
+    let keys: BTreeMap<_, _> = rep
+        .inventory
+        .iter()
+        .filter_map(|e| Some((e.asset.id, e.snapshot_key.clone()?)))
+        .collect();
     let scored: Vec<(CryptoAsset, RiskScore)> = rep
         .inventory
         .into_iter()
         .map(|entry| (entry.asset, entry.risk_score))
         .collect();
-    let summary = summarize_scored(&scored, &rep.systems);
+    let mut summary = summarize_scored(&scored, &rep.systems);
+    let schema_version = if rep.coverage.is_some() { 2 } else { 1 };
+    if let Some(coverage) = rep.coverage {
+        apply_coverage(&mut summary, coverage);
+    }
     let mut assets: Vec<SnapshotAsset> = scored
         .into_iter()
         .map(|(a, s)| {
@@ -473,7 +552,10 @@ fn snapshot_from_native_report(path: &Path, raw: Value) -> Result<Snapshot> {
                 .and_then(|id| rep.systems.iter().find(|sys| sys.id == id))
                 .map(|sys| sys.name.clone());
             SnapshotAsset {
-                dedup_key: dedup::asset_dedup_key(&a, None),
+                dedup_key: keys
+                    .get(&a.id)
+                    .cloned()
+                    .unwrap_or_else(|| dedup::asset_dedup_key(&a, None)),
                 id: a.id,
                 name: a.name,
                 asset_type: a.asset_type,
@@ -495,7 +577,7 @@ fn snapshot_from_native_report(path: &Path, raw: Value) -> Result<Snapshot> {
         .unwrap_or("report")
         .to_string();
     Ok(Snapshot {
-        schema_version: 1,
+        schema_version,
         label,
         created_at: rep.metadata.generated_at,
         tool_version: rep.metadata.version,

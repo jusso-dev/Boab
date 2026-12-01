@@ -14,9 +14,12 @@ function Get-BoabVendor {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $merged = Get-BoabMergedVendorRegistry -Workspace $ws
-    $entries = if ($PSBoundParameters.ContainsKey('Search')) { Find-BoabVendorEntry -Registry $merged -Term $Search } else { $merged.entries }
-    foreach ($e in $entries) { ConvertTo-BoabOutputObject $e }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $merged = Get-BoabMergedVendorRegistry -Workspace $ws
+        $entries = if ($PSBoundParameters.ContainsKey('Search')) { Find-BoabVendorEntry -Registry $merged -Term $Search } else { $merged.entries }
+        foreach ($e in $entries) { ConvertTo-BoabOutputObject $e }
+    } finally { $guard.Dispose() }
 }
 
 function Add-BoabVendor {
@@ -40,12 +43,15 @@ function Add-BoabVendor {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $null = ConvertFrom-BoabPqcStatusArgument -Value $PqcStatus
-    $splat = @{ Workspace = $ws; Vendor = $Vendor; Product = $Product; PqcStatus = $PqcStatus }
-    foreach ($k in 'TargetDate', 'SourceUrl', 'SourceNote') {
-        if ($PSBoundParameters.ContainsKey($k)) { $splat[$k] = $PSBoundParameters[$k] }
-    }
-    if ($PSCmdlet.ShouldProcess("$Vendor $Product", 'Save vendor override')) {
-        ConvertTo-BoabOutputObject (Add-BoabVendorOverrideEntry @splat)
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $null = ConvertFrom-BoabPqcStatusArgument -Value $PqcStatus
+        $splat = @{ Workspace = $ws; Vendor = $Vendor; Product = $Product; PqcStatus = $PqcStatus }
+        foreach ($k in 'TargetDate', 'SourceUrl', 'SourceNote') {
+            if ($PSBoundParameters.ContainsKey($k)) { $splat[$k] = $PSBoundParameters[$k] }
+        }
+        if ($PSCmdlet.ShouldProcess("$Vendor $Product", 'Save vendor override')) {
+            ConvertTo-BoabOutputObject (Add-BoabVendorOverrideEntry @splat)
+        }
+    } finally { $guard.Dispose() }
 }

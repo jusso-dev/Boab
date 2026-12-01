@@ -2,7 +2,7 @@
   "metadata": {
     "tool": "boab",
     "version": "0.1.0",
-    "generated_at": "2026-11-21T21:21:14.468674Z"
+    "generated_at": "2026-12-01T09:56:23.574883Z"
   },
   "systems": [
     {
@@ -27,8 +27,8 @@
         "source_root": "rsa2048.badssl.com",
         "target": "rsa2048.badssl.com:443"
       },
-      "pqc_status": "symmetric_ok",
-      "quantum_vulnerable": false,
+      "pqc_status": "unknown",
+      "quantum_vulnerable": true,
       "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256@rsa2048.badssl.com",
       "description": null,
       "system_id": null,
@@ -42,15 +42,16 @@
       "last_seen_at": "2026-05-19T01:41:28.260183Z",
       "notes": null,
       "risk_score": {
-        "algorithm_vulnerability": 0,
+        "algorithm_vulnerability": 7,
         "data_sensitivity": 0,
         "harvest_now_decrypt_later": 5,
         "system_criticality": 4,
         "migration_difficulty": 6,
-        "priority": 2.7,
-        "triage_tier": 4,
-        "recommended_action": "Monitor; no immediate action required"
-      }
+        "priority": 4.8,
+        "triage_tier": 3,
+        "recommended_action": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "snapshot_key": "tls_endpoint:rsa2048.badssl.com:443:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
     },
     {
       "id": "14258af7-e5b0-4404-a775-04cdcf3420dc",
@@ -88,7 +89,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:ee520fe205333b8de45a97992826533c2ef74eeb66544a6ff770e8373e4d2983"
     },
     {
       "id": "8c019362-1460-4fe1-a588-aafbb8a573fa",
@@ -126,7 +128,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:d3b128216a843f8ef1321501f5df52a5df52939ee2c19297712cd3de4d419354"
     },
     {
       "id": "690538f9-a740-4638-9041-c83e1a2a4f2b",
@@ -138,8 +141,8 @@
         "source_root": "rsa4096.badssl.com",
         "target": "rsa4096.badssl.com:443"
       },
-      "pqc_status": "symmetric_ok",
-      "quantum_vulnerable": false,
+      "pqc_status": "unknown",
+      "quantum_vulnerable": true,
       "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256@rsa4096.badssl.com",
       "description": null,
       "system_id": null,
@@ -153,15 +156,16 @@
       "last_seen_at": "2026-05-19T01:41:28.261926Z",
       "notes": null,
       "risk_score": {
-        "algorithm_vulnerability": 0,
+        "algorithm_vulnerability": 7,
         "data_sensitivity": 0,
         "harvest_now_decrypt_later": 5,
         "system_criticality": 4,
         "migration_difficulty": 6,
-        "priority": 2.7,
-        "triage_tier": 4,
-        "recommended_action": "Monitor; no immediate action required"
-      }
+        "priority": 4.8,
+        "triage_tier": 3,
+        "recommended_action": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "snapshot_key": "tls_endpoint:rsa4096.badssl.com:443:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
     },
     {
       "id": "b81e9fab-24da-4526-948c-fc85946a3119",
@@ -199,7 +203,8 @@
         "priority": 5.1,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:fd647934e91187aba1171e063b0aed3161edf29faa6c152a25fa4787ddcbf67e"
     },
     {
       "id": "510d0302-53b1-4e13-92a4-0d3c70456409",
@@ -237,7 +242,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:131fce7784016899a5a00203a9efc80f18ebbd75580717edc1553580930836ec"
     },
     {
       "id": "fd6f0613-28a0-4c9f-a1b6-b9168ac1bb1c",
@@ -249,8 +255,8 @@
         "source_root": "badssl.com",
         "target": "badssl.com:443"
       },
-      "pqc_status": "symmetric_ok",
-      "quantum_vulnerable": false,
+      "pqc_status": "unknown",
+      "quantum_vulnerable": true,
       "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256@badssl.com",
       "description": null,
       "system_id": null,
@@ -264,15 +270,16 @@
       "last_seen_at": "2026-05-19T01:41:28.267621Z",
       "notes": null,
       "risk_score": {
-        "algorithm_vulnerability": 0,
+        "algorithm_vulnerability": 7,
         "data_sensitivity": 0,
         "harvest_now_decrypt_later": 5,
         "system_criticality": 4,
         "migration_difficulty": 6,
-        "priority": 2.7,
-        "triage_tier": 4,
-        "recommended_action": "Monitor; no immediate action required"
-      }
+        "priority": 4.8,
+        "triage_tier": 3,
+        "recommended_action": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "snapshot_key": "tls_endpoint:badssl.com:443:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
     },
     {
       "id": "637167c7-11b6-4f41-b96c-eb111788c0c6",
@@ -309,7 +316,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340"
     },
     {
       "id": "d3df9050-cad2-474b-a7b4-6c931fce91f5",
@@ -346,7 +354,8 @@
         "priority": 5.7,
         "triage_tier": 1,
         "recommended_action": "Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim"
-      }
+      },
+      "snapshot_key": "cert:51a7143127e25ec628a634364083d4beac86cda2c08e23681e7dad7880b9b0b6"
     },
     {
       "id": "75a4d4ed-e46f-4563-a646-3c48e1b60188",
@@ -383,7 +392,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:4b9aaeda695de97bc1734caf27c53f39a5c08397692284892894cdd4705d97e2"
     },
     {
       "id": "948a6c4a-efbc-4d5b-a005-550ee6702669",
@@ -420,7 +430,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:e6cd82b78dc009b04e7eb0f816dba0a6b5969780b910d7c7b3fac2ce924f57a9"
     },
     {
       "id": "1f7e8b0c-6581-4f94-bb48-3decffe28c5d",
@@ -457,7 +468,8 @@
         "priority": 5.4,
         "triage_tier": 3,
         "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "cert:2315e518344eecdd494735e1bab3474daa67e7a7440a60f16db7e2091d58bee6"
     },
     {
       "id": "6c50950a-7368-4f2f-8f23-22899870bcde",
@@ -493,7 +505,8 @@
         "priority": 5.1,
         "triage_tier": 3,
         "recommended_action": "Plan replacement during the 2029 to 2030 rollout window"
-      }
+      },
+      "snapshot_key": "algo:x25519:255:handshake.go"
     },
     {
       "id": "93fcbd30-99bc-40ff-967d-a691a6180139",
@@ -527,7 +540,8 @@
         "priority": 4.5,
         "triage_tier": 3,
         "recommended_action": "Track vendor PQC roadmap; upgrade before 2030"
-      }
+      },
+      "snapshot_key": "lib:stdlib crypto:handshake.go"
     },
     {
       "id": "78913079-2047-46bf-a8c8-5534c926640a",
@@ -562,7 +576,8 @@
         "priority": 5.7,
         "triage_tier": 1,
         "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
-      }
+      },
+      "snapshot_key": "algo:md5:_:crypto.py"
     },
     {
       "id": "e04e1a1e-1b0f-47b7-b02b-9353e6df8055",
@@ -597,7 +612,8 @@
         "priority": 5.7,
         "triage_tier": 1,
         "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
-      }
+      },
+      "snapshot_key": "algo:sha-1:_:crypto.py"
     },
     {
       "id": "13776188-f156-48bf-a390-1fe5a6d09911",
@@ -631,7 +647,8 @@
         "priority": 4.5,
         "triage_tier": 3,
         "recommended_action": "Track vendor PQC roadmap; upgrade before 2030"
-      }
+      },
+      "snapshot_key": "lib:pycryptodome:crypto.py"
     },
     {
       "id": "e1522188-a343-4a89-9c50-bd236ce11399",
@@ -665,7 +682,8 @@
         "priority": 4.5,
         "triage_tier": 3,
         "recommended_action": "Track vendor PQC roadmap; upgrade before 2030"
-      }
+      },
+      "snapshot_key": "lib:hashlib:crypto.py"
     }
   ],
   "scans": [
@@ -676,7 +694,9 @@
       "status": "failed",
       "target": "expired.badssl.com:443",
       "started_at": "2026-05-19T01:41:14.398695Z",
-      "finding_count": 0
+      "finding_count": 0,
+      "scope": "tls_endpoint:0::expired.badssl.com:443",
+      "complete": false
     },
     {
       "id": "31369b2f-9fdc-4ce1-9933-60d452d13719",
@@ -685,7 +705,9 @@
       "status": "failed",
       "target": "self-signed.badssl.com:443",
       "started_at": "2026-05-19T01:41:16.203822Z",
-      "finding_count": 0
+      "finding_count": 0,
+      "scope": "tls_endpoint:0::self-signed.badssl.com:443",
+      "complete": false
     },
     {
       "id": "b9dbd1ef-0bee-4ed7-bcb0-d019dcdb4da9",
@@ -694,7 +716,9 @@
       "status": "completed",
       "target": "rsa2048.badssl.com:443",
       "started_at": "2026-05-19T01:41:18.008145Z",
-      "finding_count": 3
+      "finding_count": 3,
+      "scope": "tls_endpoint:0::rsa2048.badssl.com:443",
+      "complete": true
     },
     {
       "id": "92a41533-e467-4d65-bef0-f940efbec12d",
@@ -703,7 +727,9 @@
       "status": "completed",
       "target": "rsa4096.badssl.com:443",
       "started_at": "2026-05-19T01:41:19.620483Z",
-      "finding_count": 3
+      "finding_count": 3,
+      "scope": "tls_endpoint:0::rsa4096.badssl.com:443",
+      "complete": true
     },
     {
       "id": "5fd3355d-447a-4fcc-81ce-af9f19cdcc02",
@@ -712,7 +738,9 @@
       "status": "failed",
       "target": "sha1-intermediate.badssl.com:443",
       "started_at": "2026-05-19T01:41:21.263834Z",
-      "finding_count": 0
+      "finding_count": 0,
+      "scope": "tls_endpoint:0::sha1-intermediate.badssl.com:443",
+      "complete": false
     },
     {
       "id": "72da99b1-f079-4d62-ae62-de8866230b44",
@@ -721,7 +749,9 @@
       "status": "failed",
       "target": "tls-v1-0.badssl.com:1010",
       "started_at": "2026-05-19T01:41:23.057686Z",
-      "finding_count": 0
+      "finding_count": 0,
+      "scope": "tls_endpoint:0::tls-v1-0.badssl.com:1010",
+      "complete": false
     },
     {
       "id": "5e786d17-5de6-498b-905b-3c42a7ccfefc",
@@ -730,7 +760,9 @@
       "status": "failed",
       "target": "tls-v1-1.badssl.com:1011",
       "started_at": "2026-05-19T01:41:24.855507Z",
-      "finding_count": 0
+      "finding_count": 0,
+      "scope": "tls_endpoint:0::tls-v1-1.badssl.com:1011",
+      "complete": false
     },
     {
       "id": "ad89a470-cdeb-4b11-94c2-57e9976bb9aa",
@@ -739,7 +771,9 @@
       "status": "completed",
       "target": "badssl.com:443",
       "started_at": "2026-05-19T01:41:26.656211Z",
-      "finding_count": 3
+      "finding_count": 3,
+      "scope": "tls_endpoint:0::badssl.com:443",
+      "complete": true
     },
     {
       "id": "7ff197b2-bfc0-450a-8649-8787b0e56de6",
@@ -748,7 +782,9 @@
       "status": "completed",
       "target": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs",
       "started_at": "2026-05-19T01:41:35.37413Z",
-      "finding_count": 5
+      "finding_count": 5,
+      "scope": "certificate_store:0::/Users/justinmiddler/code-projects/Boab/examples/demo/certs",
+      "complete": true
     },
     {
       "id": "639103d6-afd1-47f5-b55d-8f9a8dd3013e",
@@ -757,9 +793,15 @@
       "status": "completed",
       "target": "/Users/justinmiddler/code-projects/Boab/examples/demo/app",
       "started_at": "2026-05-19T01:41:50.275913Z",
-      "finding_count": 12
+      "finding_count": 12,
+      "scope": "codebase:0::/Users/justinmiddler/code-projects/Boab/examples/demo/app",
+      "complete": true
     }
   ],
+  "coverage": {
+    "assessed": 5,
+    "incomplete": 5
+  },
   "plans": [
     {
       "id": "12212481-03fa-4c45-8535-f96ff078d710",

@@ -972,20 +972,23 @@ function Invoke-BoabCertStoreScan {
         Overrides  = $null
     }
     $supported = @('pem', 'crt', 'cer', 'der', 'p7b', 'p12', 'pfx', 'jks')
-    foreach ($file in (Get-BoabWalkFiles -Root $root -Options $options)) {
+    Invoke-BoabFileWalk -Root $root -Options $options -Visit {
+        param($file)
         $ext = Get-BoabScanPathExtension -Path $file
-        if ($null -eq $ext) { continue }
+        if ($null -eq $ext) { return }
         $ext = $ext.ToLowerInvariant()
-        if ($supported -cnotcontains $ext) { continue }
+        if ($supported -cnotcontains $ext) { return }
         try {
             $found = Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension $ext -Password $password
             $scan.findings.AddRange($found)
         }
         catch {
+            $scan.error_message="incomplete certificate collection"
             Write-Debug "skip ${file}: $($_.Exception.Message)"
         }
     }
 
+    if ($options["walk_failed"]) { $scan.error_message="incomplete certificate collection" }
     $scan.status = 'completed'
     $scan.completed_at = Get-BoabUtcNow
     return $scan

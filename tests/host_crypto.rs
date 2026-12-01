@@ -613,10 +613,12 @@ fn host_scan_resolves_symlinks_inside_the_root() {
         root.join("etc/ssh/sshd_config"),
     )
     .unwrap();
-    boab(
-        tmp.path(),
-        &["scan", "host", root.to_str().unwrap(), "--host", "img"],
-    );
+    bin()
+        .arg("--workspace")
+        .arg(tmp.path())
+        .args(["scan", "host", root.to_str().unwrap(), "--host", "img"])
+        .assert()
+        .code(1);
     let inv = inventory(tmp.path());
     let openssl = of_kind(&inv, "openssl_config");
     assert_eq!(openssl.len(), 1, "one file behind two names");
@@ -639,7 +641,12 @@ fn host_scan_reports_unreadable_paths() {
     copy_tree(&fixture("host/rhel9"), &root);
     let cfg = root.join("etc/ssh/sshd_config");
     fs::set_permissions(&cfg, fs::Permissions::from_mode(0o000)).unwrap();
-    boab(tmp.path(), &["scan", "host", root.to_str().unwrap()]);
+    bin()
+        .arg("--workspace")
+        .arg(tmp.path())
+        .args(["scan", "host", root.to_str().unwrap()])
+        .assert()
+        .code(1);
     fs::set_permissions(&cfg, fs::Permissions::from_mode(0o644)).unwrap();
     let scan = scan_record(tmp.path());
     assert_eq!(scan["scan_type"], "host_crypto");

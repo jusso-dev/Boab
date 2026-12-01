@@ -10,10 +10,8 @@ pqc-readiness:
     - boab scan run --report
     - boab status
     - |
-      if [ -f .boab/snapshots/baseline.json ]; then
-        boab snapshot verify baseline
-        boab diff baseline --fail-on-regression
-      fi
+      boab snapshot verify .boab-baselines/baseline.json
+      boab diff .boab-baselines/baseline.json --fail-on-regression
     - |
       if [ -n "${BOAB_PUSH_URL:-}" ] && [ "${CI_COMMIT_BRANCH:-}" = "${CI_DEFAULT_BRANCH:-main}" ]; then
         boab push --run-id "${CI_PROJECT_PATH}#${CI_PIPELINE_IID}"

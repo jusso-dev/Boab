@@ -67,7 +67,15 @@ raw source snippets private:
 
 ```gitignore
 .boab/scans/
+.boab/pending.json
+.boab.lock
 ```
+
+Upgrade both the Rust CLI and PowerShell module before sharing a workspace. Both
+take the same lock and recover interrupted scan commits from `.boab/pending.json`.
+Keep the journal, observations, collector ID and scan records together in private
+workspace backups. The journal can contain raw source snippets. On Unix,
+replacement files have owner-only permissions and retain stricter owner bits.
 
 ## 3. Iterating with `status`, `inventory edit`, `snapshot`, and `diff`
 
@@ -96,6 +104,12 @@ Re-running `boab scan run` updates `last_seen_at` and refreshes scanner-owned
 fields on host/keystore/KMS assets while preserving every field set by
 `boab inventory edit`.
 
+A successful, unfiltered codebase rescan removes missing occurrences from the
+active inventory. Boab keeps their UUIDs and annotations for reappearance.
+Filtered, partial and legacy scans supply positive evidence only. A source scan
+can collect up to 16,384 findings. Reaching that limit marks coverage incomplete.
+A codebase occurrence belongs to its collector and target directory.
+
 ### Save, verify, and compare snapshots
 
 ```sh
@@ -121,17 +135,25 @@ boab diff ./old/report.json ./new/report.json --format json
 
 ## 4. CI regression gate
 
+For a fresh checkout, commit a reviewed schema-2 snapshot outside the working
+state. Capture it once with `boab snapshot save baseline --output .boab-baselines/baseline.json`.
+The hidden directory keeps this report out of default codebase scans. When
+upgrading a schema-1 codebase baseline, review the inventory after rescanning,
+then capture its replacement. Both versions support checksum verification.
+
 Prevent new classically broken or quantum-vulnerable algorithms from creeping
 back into a repository:
 
 ```sh
 boab scan run
-boab diff baseline --fail-on-regression
+boab snapshot verify .boab-baselines/baseline.json
+boab diff .boab-baselines/baseline.json --fail-on-regression
 ```
 
 `--fail-on-regression` exits with code `1` if any of the following occurred
 since the baseline:
 
+- current assessment coverage is missing or incomplete,
 - a new `vulnerable`, `unknown`, or classically broken asset was added,
 - an existing asset moved to a more urgent triage tier (e.g. Tier 3 -> Tier 1),
 - an asset regressed from `resistant` / `hybrid` / `symmetric_ok` to
@@ -145,6 +167,12 @@ and [`examples/ci/gitlab-ci.yml`](https://github.com/jusso-dev/Boab/blob/main/ex
 ![Boab Snapshot Verification and CI Regression Gate](assets/screenshots/cli-diff-regression.png){ .boab-shot }
 
 ## 5. Air-gapped relay import workflow
+
+Collection time orders observations from the same source. Keep relay clocks
+synchronized and retain the collector ID across runs. Reimporting an older
+record preserves its history. A retry with the same scan ID must carry the same
+evidence. Legacy codebase certificate records without a digest use a
+target-and-path identity until collected again.
 
 When your authoritative workspace lives in an offline network:
 

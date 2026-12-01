@@ -8,7 +8,10 @@
     "parameter_set": {
       "key_size_bits": 256,
       "primitive": "signature",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ecdsa-p-256:256:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ecdsa-p-256:256:go"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -21,8 +24,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672764Z",
-    "last_seen_at": "2026-11-21T21:20:43.672764Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -34,7 +37,10 @@
     "parameter_set": {
       "key_size_bits": 255,
       "primitive": "signature",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ed25519:255:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ed25519:255:go"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -47,8 +53,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672794Z",
-    "last_seen_at": "2026-11-21T21:20:43.672794Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -60,7 +66,10 @@
     "parameter_set": {
       "key_size_bits": 255,
       "primitive": "keyagreement",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:x25519:255:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:x25519:255:go"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -73,8 +82,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672803Z",
-    "last_seen_at": "2026-11-21T21:20:43.672803Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -86,7 +95,10 @@
     "parameter_set": {
       "key_size_bits": 256,
       "primitive": "blockcipher",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:aes-256:256:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:aes-256:256:go"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -99,8 +111,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672811Z",
-    "last_seen_at": "2026-11-21T21:20:43.672811Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -112,7 +124,10 @@
     "parameter_set": {
       "key_size_bits": 256,
       "primitive": "streamcipher",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:chacha20-poly1305:256:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:chacha20-poly1305:256:go"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -125,8 +140,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67282Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -137,7 +152,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-256:_:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:sha-256:_:go"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -150,8 +168,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672831Z",
-    "last_seen_at": "2026-11-21T21:20:43.672831Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -162,7 +180,10 @@
     "primitive": "kem",
     "parameter_set": {
       "primitive": "kem",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:kyber:_:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:kyber:_:go"
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -175,8 +196,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672838Z",
-    "last_seen_at": "2026-11-21T21:20:43.672838Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": "Owned by | payments"
   },
   {
@@ -187,7 +208,10 @@
     "primitive": "stream_cipher",
     "parameter_set": {
       "primitive": "streamcipher",
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rc4:_:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:rc4:_:go"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -200,8 +224,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672845Z",
-    "last_seen_at": "2026-11-21T21:20:43.672845Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -211,7 +235,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:stdlib crypto:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:stdlib crypto:go"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -224,8 +251,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672851Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -235,7 +262,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "go"
+      "source_root": "go",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:x/crypto:go",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:x/crypto:go"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -248,8 +278,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672858Z",
-    "last_seen_at": "2026-11-21T21:20:43.672858Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -260,7 +290,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-1:_:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:sha-1:_:python"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -273,8 +306,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672864Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -286,7 +319,10 @@
     "parameter_set": {
       "key_size_bits": 1024,
       "primitive": "signature",
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rsa:1024:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:rsa:1024:python"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -299,8 +335,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672873Z",
-    "last_seen_at": "2026-11-21T21:20:43.672873Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -312,7 +348,10 @@
     "parameter_set": {
       "key_size_bits": 128,
       "primitive": "blockcipher",
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:aes-128:128:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:aes-128:128:python"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -325,8 +364,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672883Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -337,7 +376,10 @@
     "primitive": "signature",
     "parameter_set": {
       "primitive": "signature",
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ml-dsa:_:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ml-dsa:_:python"
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -350,8 +392,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672893Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -361,7 +403,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:cryptography:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:cryptography:python"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -374,8 +419,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672901Z",
-    "last_seen_at": "2026-11-21T21:20:43.672901Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -385,7 +430,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:hashlib:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:hashlib:python"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -398,8 +446,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672906Z",
-    "last_seen_at": "2026-11-21T21:20:43.672906Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -409,7 +457,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "python"
+      "source_root": "python",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:ssl:python",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:ssl:python"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -422,8 +473,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672911Z",
-    "last_seen_at": "2026-11-21T21:20:43.672911Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -435,7 +486,10 @@
     "parameter_set": {
       "key_size_bits": 168,
       "primitive": "blockcipher",
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:3des:168:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:3des:168:js"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -448,8 +502,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67292Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -461,7 +515,10 @@
     "parameter_set": {
       "key_size_bits": 2048,
       "primitive": "signature",
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rsa:2048:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:rsa:2048:js"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -474,8 +531,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672932Z",
-    "last_seen_at": "2026-11-21T21:20:43.672932Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -487,7 +544,10 @@
     "parameter_set": {
       "key_size_bits": 256,
       "primitive": "signature",
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ecdsa-p-256:256:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ecdsa-p-256:256:js"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -500,8 +560,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672941Z",
-    "last_seen_at": "2026-11-21T21:20:43.672941Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -512,7 +572,10 @@
     "primitive": "mac",
     "parameter_set": {
       "primitive": "mac",
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:hmac-sha256:_:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:hmac-sha256:_:js"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -525,8 +588,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672949Z",
-    "last_seen_at": "2026-11-21T21:20:43.672949Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -536,7 +599,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:node:crypto:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:node:crypto:js"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -549,8 +615,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672956Z",
-    "last_seen_at": "2026-11-21T21:20:43.672956Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -560,7 +626,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:node-forge:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:node-forge:js"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -573,8 +642,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672961Z",
-    "last_seen_at": "2026-11-21T21:20:43.672961Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -584,7 +653,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "js"
+      "source_root": "js",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:jsonwebtoken:js",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:jsonwebtoken:js"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -597,8 +669,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672966Z",
-    "last_seen_at": "2026-11-21T21:20:43.672966Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -609,7 +681,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:md5:_:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:md5:_:rust"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -622,8 +697,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672972Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -635,7 +710,10 @@
     "parameter_set": {
       "key_size_bits": 2048,
       "primitive": "signature",
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rsa:2048:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:rsa:2048:rust"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -648,8 +726,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672981Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -660,7 +738,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-256:_:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:sha-256:_:rust"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -673,8 +754,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.672991Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -685,7 +766,10 @@
     "primitive": "kem",
     "parameter_set": {
       "primitive": "kem",
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ml-kem:_:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ml-kem:_:rust"
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -698,8 +782,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673002Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -709,7 +793,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:ring:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:ring:rust"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -722,8 +809,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67301Z",
-    "last_seen_at": "2026-11-21T21:20:43.67301Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -733,7 +820,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:rustls:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:rustls:rust"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -746,8 +836,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673016Z",
-    "last_seen_at": "2026-11-21T21:20:43.673016Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -757,7 +847,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "rust"
+      "source_root": "rust",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:sha2:rust",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:sha2:rust"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -770,8 +863,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67302Z",
-    "last_seen_at": "2026-11-21T21:20:43.67302Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -783,7 +876,10 @@
     "parameter_set": {
       "key_size_bits": 4096,
       "primitive": "signature",
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rsa:4096:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:rsa:4096:java"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -796,8 +892,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673027Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -808,7 +904,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-512:_:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:sha-512:_:java"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -821,8 +920,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673036Z",
-    "last_seen_at": "2026-11-21T21:20:43.673036Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -833,7 +932,10 @@
     "primitive": "signature",
     "parameter_set": {
       "primitive": "signature",
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:slh-dsa:_:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:slh-dsa:_:java"
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -846,8 +948,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673045Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -857,7 +959,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:javax.crypto:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:javax.crypto:java"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -870,8 +975,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673053Z",
-    "last_seen_at": "2026-11-21T21:20:43.673053Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -881,7 +986,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:java.security:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:java.security:java"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -894,8 +1002,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673058Z",
-    "last_seen_at": "2026-11-21T21:20:43.673058Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -905,7 +1013,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "java"
+      "source_root": "java",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:bouncycastle:java",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:bouncycastle:java"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -918,8 +1029,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673063Z",
-    "last_seen_at": "2026-11-21T21:20:43.673063Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -931,7 +1042,10 @@
     "parameter_set": {
       "key_size_bits": 384,
       "primitive": "signature",
-      "source_root": "dotnet"
+      "source_root": "dotnet",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:ecdsa-p-384:384:dotnet",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:ecdsa-p-384:384:dotnet"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -944,8 +1058,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67307Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -956,7 +1070,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "dotnet"
+      "source_root": "dotnet",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-384:_:dotnet",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "algo:sha-384:_:dotnet"
     },
     "pqc_status": "symmetric_ok",
     "quantum_vulnerable": false,
@@ -969,8 +1086,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.67308Z",
-    "last_seen_at": "2026-11-21T21:20:43.672736Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -980,7 +1097,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "dotnet"
+      "source_root": "dotnet",
+      "occurrence_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:lib:system.security.cryptography:dotnet",
+      "scan_target": "/fixtures/boab/tests/fixtures/codebase",
+      "local_key": "lib:system.security.cryptography:dotnet"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -993,8 +1113,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.673088Z",
-    "last_seen_at": "2026-11-21T21:20:43.673088Z",
+    "first_seen_at": "2026-10-20T08:42:37.94295Z",
+    "last_seen_at": "2026-10-20T08:42:37.94295Z",
     "notes": null
   },
   {
@@ -1024,8 +1144,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.675376Z",
-    "last_seen_at": "2026-11-21T21:20:43.675376Z",
+    "first_seen_at": "2026-10-20T08:42:37.947337Z",
+    "last_seen_at": "2026-10-20T08:42:37.947337Z",
     "notes": null
   },
   {
@@ -1037,7 +1157,10 @@
     "parameter_set": {
       "key_size_bits": 255,
       "primitive": "keyagreement",
-      "source_root": "handshake.go"
+      "source_root": "handshake.go",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:x25519:255:handshake.go",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "algo:x25519:255:handshake.go"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -1050,8 +1173,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676885Z",
-    "last_seen_at": "2026-11-21T21:20:43.676885Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1061,7 +1184,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "handshake.go"
+      "source_root": "handshake.go",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:lib:stdlib crypto:handshake.go",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "lib:stdlib crypto:handshake.go"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -1074,8 +1200,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676895Z",
-    "last_seen_at": "2026-11-21T21:20:43.676845Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1086,7 +1212,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "crypto.py"
+      "source_root": "crypto.py",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:md5:_:crypto.py",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "algo:md5:_:crypto.py"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -1099,8 +1228,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676906Z",
-    "last_seen_at": "2026-11-21T21:20:43.676845Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1111,7 +1240,10 @@
     "primitive": "hash",
     "parameter_set": {
       "primitive": "hash",
-      "source_root": "crypto.py"
+      "source_root": "crypto.py",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:sha-1:_:crypto.py",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "algo:sha-1:_:crypto.py"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -1124,8 +1256,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676915Z",
-    "last_seen_at": "2026-11-21T21:20:43.676915Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1135,7 +1267,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "crypto.py"
+      "source_root": "crypto.py",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:lib:pycryptodome:crypto.py",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "lib:pycryptodome:crypto.py"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -1148,8 +1283,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676922Z",
-    "last_seen_at": "2026-11-21T21:20:43.676845Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1159,7 +1294,10 @@
     "algorithm_oid": null,
     "primitive": null,
     "parameter_set": {
-      "source_root": "crypto.py"
+      "source_root": "crypto.py",
+      "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:lib:hashlib:crypto.py",
+      "scan_target": "/fixtures/boab/examples/demo/app",
+      "local_key": "lib:hashlib:crypto.py"
     },
     "pqc_status": "unknown",
     "quantum_vulnerable": true,
@@ -1172,8 +1310,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.676928Z",
-    "last_seen_at": "2026-11-21T21:20:43.676928Z",
+    "first_seen_at": "2026-10-20T08:42:37.956061Z",
+    "last_seen_at": "2026-10-20T08:42:37.956061Z",
     "notes": null
   },
   {
@@ -1203,8 +1341,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.678644Z",
-    "last_seen_at": "2026-11-21T21:20:43.678644Z",
+    "first_seen_at": "2026-10-20T08:42:37.96052Z",
+    "last_seen_at": "2026-10-20T08:42:37.96052Z",
     "notes": null
   },
   {
@@ -1234,8 +1372,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.678657Z",
-    "last_seen_at": "2026-11-21T21:20:43.678657Z",
+    "first_seen_at": "2026-10-20T08:42:37.96052Z",
+    "last_seen_at": "2026-10-20T08:42:37.96052Z",
     "notes": null
   },
   {
@@ -1265,8 +1403,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.678667Z",
-    "last_seen_at": "2026-11-21T21:20:43.678667Z",
+    "first_seen_at": "2026-10-20T08:42:37.96052Z",
+    "last_seen_at": "2026-10-20T08:42:37.96052Z",
     "notes": null
   },
   {
@@ -1296,8 +1434,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.678677Z",
-    "last_seen_at": "2026-11-21T21:20:43.678677Z",
+    "first_seen_at": "2026-10-20T08:42:37.96052Z",
+    "last_seen_at": "2026-10-20T08:42:37.96052Z",
     "notes": null
   },
   {
@@ -1327,8 +1465,8 @@
     "migration_status": "not_started",
     "target_milestone": null,
     "tags": [],
-    "first_seen_at": "2026-11-21T21:20:43.678687Z",
-    "last_seen_at": "2026-11-21T21:20:43.678687Z",
+    "first_seen_at": "2026-10-20T08:42:37.96052Z",
+    "last_seen_at": "2026-10-20T08:42:37.96052Z",
     "notes": null
   }
 ]

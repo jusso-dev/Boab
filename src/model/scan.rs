@@ -27,7 +27,7 @@ pub enum ScanStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Scan {
+pub struct Scan<F = Vec<Finding>> {
     pub id: Uuid,
     pub name: String,
     pub scan_type: ScanType,
@@ -38,7 +38,7 @@ pub struct Scan {
     pub started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub completed_at: Option<OffsetDateTime>,
-    pub findings: Vec<Finding>,
+    pub findings: F,
     pub error_message: Option<String>,
 }
 

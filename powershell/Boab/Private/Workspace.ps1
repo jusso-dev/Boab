@@ -66,46 +66,49 @@ function Initialize-BoabWorkspaceLayout {
     $canonical = Resolve-BoabWorkspaceRoot -Root $Root
     $ws = @{ Root = $canonical }
     $dir = Get-BoabWorkspacePath -Workspace $ws -Kind Dir
-    if (Test-BoabPathExists $dir) {
-        if ($Force) {
-            try {
-                if ([System.IO.Directory]::Exists($dir) -and -not ([System.IO.DirectoryInfo]::new($dir).LinkTarget)) {
-                    [System.IO.Directory]::Delete($dir, $true)
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        if (Test-BoabPathExists $dir) {
+            if ($Force) {
+                try {
+                    if ([System.IO.Directory]::Exists($dir) -and -not ([System.IO.DirectoryInfo]::new($dir).LinkTarget)) {
+                        [System.IO.Directory]::Delete($dir, $true)
+                    }
+                    else {
+                        throw [System.IO.IOException]::new('Not a directory (os error 20)')
+                    }
                 }
-                else {
-                    throw [System.IO.IOException]::new('Not a directory (os error 20)')
+                catch {
+                    throw (New-BoabException ("could not remove existing {0}: {1}" -f $dir, (Get-BoabIoErrorText -Exception $_ -Path $dir)))
                 }
             }
-            catch {
-                throw (New-BoabException ("could not remove existing {0}: {1}" -f $dir, (Get-BoabIoErrorText -Exception $_ -Path $dir)))
+            else {
+                if (Test-BoabPathExists (Get-BoabWorkspacePath -Workspace $ws -Kind Config)) {
+                    return @{ Workspace = $ws; Existed = $true }
+                }
+                throw (New-BoabException ("{0} exists but is malformed (no config.toml). Use ``boab init --force --yes`` to recreate." -f $dir))
             }
         }
-        else {
-            if (Test-BoabPathExists (Get-BoabWorkspacePath -Workspace $ws -Kind Config)) {
-                return @{ Workspace = $ws; Existed = $true }
-            }
-            throw (New-BoabException ("{0} exists but is malformed (no config.toml). Use ``boab init --force --yes`` to recreate." -f $dir))
+        try {
+            [void][System.IO.Directory]::CreateDirectory($dir)
         }
-    }
-    try {
-        [void][System.IO.Directory]::CreateDirectory($dir)
-    }
-    catch {
-        throw (New-BoabException ("create {0}: {1}" -f $dir, (Get-BoabIoErrorText -Exception $_ -Path $dir)))
-    }
-    try {
-        [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Scans))
-        [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Plans))
-        [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Reports))
-        Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Config) -Content $script:BoabDefaultConfigText
-        Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Systems) -Content "[]`n"
-        Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Inventory) -Content "[]`n"
-        Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind VendorOverrides) -Content "{`"entries`":[]}`n"
-    }
-    catch {
-        throw (New-BoabException (Get-BoabIoErrorText -Exception $_))
-    }
-    @{ Workspace = $ws; Existed = $false }
+        catch {
+            throw (New-BoabException ("create {0}: {1}" -f $dir, (Get-BoabIoErrorText -Exception $_ -Path $dir)))
+        }
+        try {
+            [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Scans))
+            [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Plans))
+            [void][System.IO.Directory]::CreateDirectory((Get-BoabWorkspacePath -Workspace $ws -Kind Reports))
+            Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Config) -Content $script:BoabDefaultConfigText
+            Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Systems) -Content "[]`n"
+            Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind Inventory) -Content "[]`n"
+            Write-BoabTextFile -Path (Get-BoabWorkspacePath -Workspace $ws -Kind VendorOverrides) -Content "{`"entries`":[]}`n"
+        }
+        catch {
+            throw (New-BoabException (Get-BoabIoErrorText -Exception $_))
+        }
+        @{ Workspace = $ws; Existed = $false }
+    } finally { $guard.Dispose() }
 }
 
 # --- storage ---------------------------------------------------------------------
@@ -176,7 +179,14 @@ function Get-BoabStoredInventory {
     param([Parameter(Mandatory)][hashtable]$Workspace)
     $path = Get-BoabWorkspacePath -Workspace $Workspace -Kind Inventory
     if (-not (Test-BoabPathExists $path)) { return , (New-BoabList) }
-    , (Read-BoabJsonFile -Path $path -Converter 'ConvertTo-BoabInventoryList')
+    $inventory = Read-BoabJsonFile -Path $path -Converter 'ConvertTo-BoabInventoryList'
+    foreach ($asset in $inventory) {
+        if ($asset.pqc_status -ceq 'symmetric_ok' -and (Test-BoabTlsEndpoint $asset)) {
+            $asset.pqc_status = 'unknown'
+            $asset.quantum_vulnerable = $true
+        }
+    }
+    , $inventory
 }
 
 function Save-BoabStoredInventory {
@@ -265,4 +275,38 @@ function Save-BoabStoredVendorOverride {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][System.Collections.IDictionary]$Registry)
     Write-BoabJsonFile -Path (Get-BoabWorkspacePath -Workspace $Workspace -Kind VendorOverrides) -Value $Registry
+}
+
+function Get-BoabScanSummaries($Workspace) {
+    $dir=Get-BoabWorkspacePath $Workspace Scans
+    $summaries=New-BoabList
+    foreach ($path in (Get-BoabJsonFilesInDirectory $dir)) {
+        $cached=Join-Path $Workspace.Root '.boab/scan-summaries' ([IO.Path]::GetFileName($path))
+        if ([IO.File]::Exists($cached)) { $summary=Read-BoabJsonFile $cached }
+        else {
+            $summary=New-BoabScanSummary (Read-BoabJsonFile $path)
+            Write-BoabJsonFile $cached $summary
+        }
+        $summaries.Add($summary)
+    }
+    , (New-BoabList @($summaries | Sort-Object @{Expression={Get-BoabRfc3339Key $_.started_at}}, @{Expression={$_.id}}))
+}
+
+function Get-BoabCoverage($Workspace,$Summaries) {
+    $latest=[Collections.Generic.Dictionary[string,bool]]::new([StringComparer]::Ordinal)
+    foreach ($s in $Summaries) { $latest[$s.scope]=$s.complete }
+    $failed=@($latest.Values | Where-Object { !$_ }).Count
+    $assessed=$latest.Count-$failed
+    $path=Join-Path $Workspace.Root '.boab/run-failures.json'
+    if ([IO.File]::Exists($path)) {
+        $outcomes = Read-BoabJsonFile $path
+        foreach ($outcome in $outcomes.Values) { if ($outcome.failed) { $failed++ } }
+    }
+    [ordered]@{assessed=$assessed;incomplete=$failed}
+}
+
+function Get-BoabCoverageLabel($Coverage) {
+    if (!$Coverage.assessed) { return 'unassessed' }
+    if ($Coverage.incomplete) { return 'incomplete' }
+    'assessed'
 }

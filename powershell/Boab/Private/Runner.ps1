@@ -175,10 +175,9 @@ function Invoke-BoabRunScan {
             if ($v.exclude.Count -gt 0) { $splat.Exclude = [string[]]$v.exclude }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             $scan = & $scanner @splat
-            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan).Count
-            Save-BoabStoredScan -Workspace $ws -Scan $scan
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
             Write-BoabStdout $Context ("scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
-            return 0
+            return [int]($null -ne $scan.error_message)
         }
         'tls' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
@@ -207,13 +206,14 @@ function Invoke-BoabRunScan {
             # Invoke-BoabTlsScan emits its Scan[] as a single (non-unrolled) object; flatten it.
             $scans = @(foreach ($s in (& $scanner @splat)) { $s })
             $count = 0
+            $failed=($scans.Count -eq 0)
             foreach ($scan in $scans) {
-                $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan).Count
-                Save-BoabStoredScan -Workspace $ws -Scan $scan
+                if ($scan.status -ne "completed") { $failed=$true }
+                $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
                 Write-BoabStdout $Context ("tls scan {0} target={1} status={2} findings={3}" -f $scan.id, $scan.target, (Get-BoabDebugName $scan.status), @($scan.findings).Count)
             }
             Write-BoabStdout $Context ("inventory now has {0} entries" -f $count)
-            return 0
+            return [int]$failed
         }
         'certs' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
@@ -222,10 +222,9 @@ function Invoke-BoabRunScan {
             if ($null -ne $v.password_file) { $splat.PasswordFile = $v.password_file }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             $scan = & $scanner @splat
-            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan).Count
-            Save-BoabStoredScan -Workspace $ws -Scan $scan
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
             Write-BoabStdout $Context ("cert scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
-            return 0
+            return [int]($null -ne $scan.error_message)
         }
         'host' {
             Write-BoabStderr $Context 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary'
@@ -392,18 +391,25 @@ function Invoke-BoabRunner {
     $parts = $Parsed.Path.Split(' ')
     $top = $parts[0]
     $sub = if ($parts.Count -gt 1) { $parts[1] } else { '' }
-    switch ($top) {
-        'init' { return (Invoke-BoabRunInit -Context $Context -Parsed $Parsed) }
-        'system' { return (Invoke-BoabRunSystem -Context $Context -Parsed $Parsed -Sub $sub) }
-        'inventory' { return (Invoke-BoabRunInventory -Context $Context -Parsed $Parsed -Sub $sub) }
-        'scan' { return (Invoke-BoabRunScan -Context $Context -Parsed $Parsed -Sub $sub) }
-        'plan' { return (Invoke-BoabRunPlan -Context $Context -Parsed $Parsed -Sub $sub) }
-        'vendor' { return (Invoke-BoabRunVendor -Context $Context -Parsed $Parsed -Sub $sub) }
-        'report' { return (Invoke-BoabRunReport -Context $Context -Parsed $Parsed) }
-        'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
-        'config' { return (Invoke-BoabRunConfig -Context $Context -Parsed $Parsed -Sub $sub) }
+    $guard=$null
+    if ($top -notin @('scan','init','push')) {
+        $ws=Open-BoabWorkspace -Root $Parsed.Globals.workspace
+        $guard=Enter-BoabWorkspaceLock $ws
     }
-    throw (New-BoabException ("unknown command: {0}" -f $Parsed.Path))
+    try {
+        switch ($top) {
+            'init' { return (Invoke-BoabRunInit -Context $Context -Parsed $Parsed) }
+            'system' { return (Invoke-BoabRunSystem -Context $Context -Parsed $Parsed -Sub $sub) }
+            'inventory' { return (Invoke-BoabRunInventory -Context $Context -Parsed $Parsed -Sub $sub) }
+            'scan' { return (Invoke-BoabRunScan -Context $Context -Parsed $Parsed -Sub $sub) }
+            'plan' { return (Invoke-BoabRunPlan -Context $Context -Parsed $Parsed -Sub $sub) }
+            'vendor' { return (Invoke-BoabRunVendor -Context $Context -Parsed $Parsed -Sub $sub) }
+            'report' { return (Invoke-BoabRunReport -Context $Context -Parsed $Parsed) }
+            'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
+            'config' { return (Invoke-BoabRunConfig -Context $Context -Parsed $Parsed -Sub $sub) }
+        }
+        throw (New-BoabException ("unknown command: {0}" -f $Parsed.Path))
+    } finally { if ($guard) { $guard.Dispose() } }
 }
 
 function Invoke-BoabMain {

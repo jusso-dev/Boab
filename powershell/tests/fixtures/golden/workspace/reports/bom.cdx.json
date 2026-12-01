@@ -13,7 +13,13 @@
           "version": "0.1.0"
         }
       ]
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:coverage",
+        "value": "assessed"
+      }
+    ]
   },
   "components": [
     {

@@ -1,3 +1,8 @@
+function Test-BoabTlsEndpoint($Asset) {
+    $Asset.asset_type -ceq 'protocol_endpoint' -and ($Asset.parameter_set['tls_version'] -or
+        $Asset.algorithm_name.StartsWith('TLS_') -or $Asset.algorithm_name.StartsWith('TLS13_'))
+}
+
 # ASD LATICE scoring engine, port of src/scoring.rs. Pure functions, no I/O.
 # Priority arithmetic is performed in IEEE single precision exactly like Rust's
 # f32 maths (each operation rounded to f32) so scores and tiers are identical.
@@ -52,10 +57,14 @@ function Get-BoabAlgorithmVulnerabilityScore {
     [CmdletBinding()]
     [OutputType([int])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Asset)
+    if ((Test-BoabTlsEndpoint $Asset) -and $Asset.pqc_status -ceq "symmetric_ok") { return 7 }
     switch -CaseSensitive ($Asset.pqc_status) {
         'hybrid' { return 5 }
         'resistant' { return 1 }
         'symmetric_ok' { return 0 }
+    }
+    if ((Test-BoabTlsEndpoint $Asset)) {
+        if ($Asset.pqc_status -ceq 'vulnerable') { return 9 }; return 7
     }
     $algo = Get-BoabNormalisedAlgorithm -Name $Asset.algorithm_name
     $bits = Get-BoabAssetKeySizeBits -Asset $Asset

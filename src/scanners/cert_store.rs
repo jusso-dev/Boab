@@ -72,7 +72,7 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
         .clone()
         .unwrap_or_else(crate::scanners::local_host_label);
     let scan_id = scan.id;
-    walk_files(&root, |file| {
+    let walked = walk_files(&root, |file| {
         let ext = file
             .extension()
             .and_then(|s| s.to_str())
@@ -91,10 +91,22 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
             &host,
         ) {
             Ok(mut fs) => scan.findings.append(&mut fs),
-            Err(e) => tracing::debug!("skip {}: {}", file.display(), e),
+            Err(e) => {
+                scan.error_message = Some(format!(
+                    "incomplete certificate collection: {}: {e}",
+                    file.display()
+                ));
+            }
         }
     });
 
+    if !walked {
+        scan.error_message = Some("incomplete certificate collection".into());
+    }
+    if let Some(label) = options.host.as_deref() {
+        scan.config["host"] = json!(label);
+    }
+    // Legacy store formats may yield placeholders, so absence cannot retire a prior alias.
     scan.status = ScanStatus::Completed;
     scan.completed_at = Some(OffsetDateTime::now_utc());
     Ok(scan)
@@ -125,18 +137,24 @@ fn load_password(path: &Path) -> Result<Zeroizing<String>> {
     Ok(Zeroizing::new(raw.trim().to_string()))
 }
 
-fn walk_files<F: FnMut(&Path)>(root: &Path, mut f: F) {
+fn walk_files<F: FnMut(&Path)>(root: &Path, mut f: F) -> bool {
     use ignore::WalkBuilder;
     let walker = WalkBuilder::new(root)
         .hidden(true)
         .git_ignore(false)
         .require_git(false)
         .build();
-    for dent in walker.flatten() {
+    let mut complete = true;
+    for entry in walker {
+        let Ok(dent) = entry else {
+            complete = false;
+            continue;
+        };
         if dent.file_type().map(|t| t.is_file()).unwrap_or(false) {
             f(dent.path());
         }
     }
+    complete
 }
 
 fn parse_cert_file(

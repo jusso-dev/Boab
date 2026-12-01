@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:b7a915ae-60ce-4629-a533-6ce6d4e9f0ee",
+  "serialNumber": "urn:uuid:5a921c84-04ac-4a38-9150-ce491ecb9713",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-21T21:21:14.508492Z",
+    "timestamp": "2026-12-01T09:56:23.582525Z",
     "tools": {
       "components": [
         {
@@ -13,7 +13,13 @@
           "version": "0.1.0"
         }
       ]
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:coverage",
+        "value": "incomplete"
+      }
+    ]
   },
   "components": [
     {

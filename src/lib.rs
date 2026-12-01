@@ -33,3 +33,5 @@ pub const EXIT_NO_WORKSPACE: i32 = 3;
 pub const EXIT_SCANNER: i32 = 4;
 /// Exit code for a report failure.
 pub const EXIT_REPORT: i32 = 5;
+
+mod observations;

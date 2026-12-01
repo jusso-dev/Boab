@@ -234,7 +234,8 @@ Describe 'reports.rs' {
         $v.metadata.version | Should -BeExactly '0.1.0'
         @($v.inventory).Count | Should -BeGreaterThan 5
         @($v.vendor_registry.entries).Count | Should -BeGreaterOrEqual 20
-        @($v.inventory[0].PSObject.Properties.Name)[-1] | Should -BeExactly 'risk_score'
+        $v.inventory[0].risk_score | Should -Not -BeNullOrEmpty
+        $v.inventory[0].snapshot_key | Should -Not -BeNullOrEmpty
         $v.vendor_coverage.total | Should -Be @($v.vendor_registry.entries).Count
     }
 

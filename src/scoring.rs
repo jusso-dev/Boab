@@ -34,8 +34,18 @@ fn contains_sha1(algo: &str) -> bool {
     false
 }
 
+pub(crate) fn is_tls_endpoint(asset: &CryptoAsset) -> bool {
+    asset.asset_type == AssetType::ProtocolEndpoint
+        && (asset.parameter_set.get("tls_version").is_some()
+            || asset.algorithm_name.starts_with("TLS_")
+            || asset.algorithm_name.starts_with("TLS13_"))
+}
+
 /// Returns the algorithm vulnerability score, 0 (PQC ready) to 10 (broken).
 pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
+    if is_tls_endpoint(asset) && asset.pqc_status == PqcStatus::SymmetricOk {
+        return ALGO_UNKNOWN_DEFAULT;
+    }
     if matches!(asset.pqc_status, PqcStatus::Hybrid) {
         return 5;
     }
@@ -46,6 +56,13 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         return 0;
     }
 
+    if is_tls_endpoint(asset) {
+        return if asset.pqc_status == PqcStatus::Vulnerable {
+            9
+        } else {
+            ALGO_UNKNOWN_DEFAULT
+        };
+    }
     let algo = normalise_algorithm(&asset.algorithm_name);
     let key_bits = key_size_bits(asset);
 

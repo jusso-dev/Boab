@@ -445,7 +445,7 @@ function New-BoabHtmlReport {
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $plans = Get-BoabStoredPlan -Workspace $Workspace
-    $scans = Get-BoabStoredScan -Workspace $Workspace
+    $scans = Get-BoabScanSummaries $Workspace
     $registry = Get-BoabMergedVendorRegistry -Workspace $Workspace
     $now = Get-BoabNow
     $utc = $now.UtcDateTime
@@ -550,12 +550,15 @@ function New-BoabHtmlReport {
     & $add "</div>`n</header>`n<main class=`"wrap`">`n"
 
     # Overall posture
-    if ($total -eq 0) { $tone = 'neutral'; $posture = 'Not yet assessed' }
+    $coverage=Get-BoabCoverage $Workspace $scans
+    if ($coverage.incomplete) { $tone='warning'; $posture=Get-BoabCoverageLabel $coverage }
+    elseif ($total -eq 0) { $tone = 'neutral'; $posture = 'Not yet assessed' }
     elseif ($t1 -gt 0) { $tone = 'critical'; $posture = 'Critical exposure' }
     elseif ($t2 -gt 0 -or $exposed * 2 -ge $total) { $tone = 'serious'; $posture = 'High exposure' }
     elseif ($exposed -gt 0) { $tone = 'warning'; $posture = 'Moderate exposure' }
     else { $tone = 'good'; $posture = 'Low exposure' }
-    if ($total -eq 0) {
+    if ($coverage.incomplete) { $headline='Collection was incomplete. Findings below cover observed assets only.' }
+    elseif ($total -eq 0) {
         $headline = 'No cryptographic assets have been inventoried yet. Run the Boab codebase, TLS and certificate scanners to establish a baseline before the end-of-2026 planning milestone.'
     }
     else {

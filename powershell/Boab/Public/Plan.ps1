@@ -15,13 +15,16 @@ function New-BoabPlan {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $ms = ConvertFrom-BoabMilestone -Value $Milestone
-    $planName = if ($PSBoundParameters.ContainsKey('Name')) { $Name } else { $null }
-    $plan = New-BoabTransitionPlan -Workspace $ws -Milestone $ms -Name $planName
-    if ($PSCmdlet.ShouldProcess($plan.name, 'Save plan')) {
-        Save-BoabStoredPlan -Workspace $ws -Plan $plan
-        ConvertTo-BoabOutputObject $plan
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $ms = ConvertFrom-BoabMilestone -Value $Milestone
+        $planName = if ($PSBoundParameters.ContainsKey('Name')) { $Name } else { $null }
+        $plan = New-BoabTransitionPlan -Workspace $ws -Milestone $ms -Name $planName
+        if ($PSCmdlet.ShouldProcess($plan.name, 'Save plan')) {
+            Save-BoabStoredPlan -Workspace $ws -Plan $plan
+            ConvertTo-BoabOutputObject $plan
+        }
+    } finally { $guard.Dispose() }
 }
 
 function Get-BoabPlan {
@@ -39,11 +42,14 @@ function Get-BoabPlan {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    if ($Id) {
-        $uuid = ConvertFrom-BoabUuidText -Text $Id
-        return (ConvertTo-BoabOutputObject (Get-BoabStoredPlan -Workspace $ws -Id $uuid))
-    }
-    foreach ($p in (Get-BoabStoredPlan -Workspace $ws)) { ConvertTo-BoabOutputObject $p }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        if ($Id) {
+            $uuid = ConvertFrom-BoabUuidText -Text $Id
+            return (ConvertTo-BoabOutputObject (Get-BoabStoredPlan -Workspace $ws -Id $uuid))
+        }
+        foreach ($p in (Get-BoabStoredPlan -Workspace $ws)) { ConvertTo-BoabOutputObject $p }
+    } finally { $guard.Dispose() }
 }
 
 function Update-BoabPlan {
@@ -62,11 +68,14 @@ function Update-BoabPlan {
     )
     process {
         $ws = Open-BoabWorkspace -Root $Workspace
-        $uuid = ConvertFrom-BoabUuidText -Text $PlanId
-        $plan = Update-BoabTransitionPlan -Workspace $ws -Id $uuid
-        if ($PSCmdlet.ShouldProcess($uuid, 'Regenerate plan')) {
-            Save-BoabStoredPlan -Workspace $ws -Plan $plan
-            ConvertTo-BoabOutputObject $plan
-        }
+        $guard = Enter-BoabWorkspaceLock $ws
+        try {
+            $uuid = ConvertFrom-BoabUuidText -Text $PlanId
+            $plan = Update-BoabTransitionPlan -Workspace $ws -Id $uuid
+            if ($PSCmdlet.ShouldProcess($uuid, 'Regenerate plan')) {
+                Save-BoabStoredPlan -Workspace $ws -Plan $plan
+                ConvertTo-BoabOutputObject $plan
+            }
+        } finally { $guard.Dispose() }
     }
 }

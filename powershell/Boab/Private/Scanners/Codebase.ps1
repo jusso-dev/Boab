@@ -590,11 +590,11 @@ function Get-BoabEntryKind {
     return 'file'
 }
 
-function Get-BoabWalkFiles {
+function Invoke-BoabFileWalk {
     <#
     .SYNOPSIS
-    Walk -Root (an absolute, canonical path) and return the regular files that
-    survive Boab's ignore rules, depth-first, entries in ordinal name order.
+    Walk -Root (an absolute, canonical path) and visit regular files that
+    survive Boab's ignore rules, depth-first in directory order.
     .PARAMETER Options
     Hashtable: Hidden, DotIgnore, GitIgnore, GitExclude, GitGlobal, Parents
     (all bool) and Overrides (a matcher from New-BoabGitignoreMatcher, or $null).
@@ -602,15 +602,15 @@ function Get-BoabWalkFiles {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [string] $Root,
-        [Parameter(Mandatory)] [hashtable] $Options
+        [Parameter(Mandatory)] [hashtable] $Options,
+        [Parameter(Mandatory)] [scriptblock] $Visit
     )
-    $results = [System.Collections.Generic.List[string]]::new()
     if ([System.IO.File]::Exists($Root) -and -not [System.IO.Directory]::Exists($Root)) {
         # Depth-0 entries are never filtered.
-        $results.Add($Root)
-        return , $results
+        & $Visit $Root
+        return
     }
-    if (-not [System.IO.Directory]::Exists($Root)) { return , $results }
+    if (-not [System.IO.Directory]::Exists($Root)) { return }
 
     $globalMatcher = $null
     if ($Options.GitGlobal) { $globalMatcher = Get-BoabGlobalIgnoreMatcher }
@@ -633,31 +633,29 @@ function Get-BoabWalkFiles {
     $walkDir = {
         param([string] $Dir, [System.Collections.Generic.List[object]] $Chain)
         try {
-            $infos = [System.IO.DirectoryInfo]::new($Dir).GetFileSystemInfos()
-        }
-        catch {
-            return
-        }
-        # Raw readdir order, unsorted, like the Rust `ignore` walker.
-        foreach ($info in $infos) {
-            $kind = Get-BoabEntryKind -Info $info
-            $isDir = $kind -eq 'dir'
-            $hidden = Test-BoabHiddenEntry -Info $info
-            $skip = Get-BoabIgnoreDecision -Chain $Chain -Path $info.FullName -IsDir $isDir -IsHidden $hidden -Options $Options -GlobalMatcher $globalMatcher
-            if ($skip) { continue }
-            if ($isDir) {
-                $child = [System.Collections.Generic.List[object]]::new()
-                $child.Add((Get-BoabDirIgnoreLevel -Dir $info.FullName -Options $Options))
-                $child.AddRange($Chain)
-                & $walkDir $info.FullName $child
-            }
-            elseif ($kind -eq 'file') {
-                $results.Add($info.FullName)
+            foreach ($info in [IO.DirectoryInfo]::new($Dir).EnumerateFileSystemInfos()) {
+                if ($Options['stop']) { break }
+                $kind = Get-BoabEntryKind -Info $info
+                $isDir = $kind -eq 'dir'
+                $hidden = Test-BoabHiddenEntry -Info $info
+                $skip = Get-BoabIgnoreDecision -Chain $Chain -Path $info.FullName -IsDir $isDir -IsHidden $hidden -Options $Options -GlobalMatcher $globalMatcher
+                if ($skip) { continue }
+                if ($isDir) {
+                    $child = [System.Collections.Generic.List[object]]::new()
+                    $child.Add((Get-BoabDirIgnoreLevel -Dir $info.FullName -Options $Options))
+                    $child.AddRange($Chain)
+                    & $walkDir $info.FullName $child
+                }
+                elseif ($kind -eq 'file') {
+                    & $Visit $info.FullName
+                }
             }
         }
+        catch [IO.IOException] { $Options['walk_failed']=$true }
+        catch [UnauthorizedAccessException] { $Options['walk_failed']=$true }
     }
     & $walkDir $Root $rootChain
-    return , $results
+    return
 }
 
 # ----------------------------------------------------------------------------
@@ -719,7 +717,9 @@ function Get-BoabLineAndSnippet {
     param(
         [int[]] $NewlineOffsets,
         [System.Collections.Generic.List[string]] $Lines,
-        [int] $Start
+        [int] $Start,
+        [string] $Content,
+        [hashtable] $Budget
     )
     # Number of '\n' strictly before $Start.
     $idx = [Array]::BinarySearch($NewlineOffsets, $Start)
@@ -729,7 +729,25 @@ function Get-BoabLineAndSnippet {
     $lo = [Math]::Max($li - 1, 0)
     $hi = [Math]::Min($li + 2, $Lines.Count)
     $snippet = ''
-    if ($hi -gt $lo) {
+    if ($PSBoundParameters.ContainsKey('Content')) {
+        $left = if ($lo -eq 0) { 0 } else { $NewlineOffsets[$lo-1]+1 }
+        $right = if ($hi -gt 0 -and $hi -le $NewlineOffsets.Count) { $NewlineOffsets[$hi-1]+1 } else { $Content.Length }
+        # Encode only the bounded window, then trim at UTF-8 code-point boundaries.
+        $begin=[math]::Max($left,$Start-512)
+        $end=[math]::Min($right,$Start+1024)
+        if ($begin -gt 0 -and [char]::IsLowSurrogate($Content[$begin])) { $begin++ }
+        if ($end -lt $Content.Length -and [char]::IsLowSurrogate($Content[$end])) { $end-- }
+        $encoding=[Text.Encoding]::UTF8
+        $window=$encoding.GetBytes($Content.Substring($begin,$end-$begin))
+        $matchOffset=$encoding.GetByteCount($Content,$begin,$Start-$begin)
+        $loByte=[math]::Max(0,$matchOffset-512)
+        $hiByte=[math]::Min($window.Length,$loByte+1024)
+        while ($loByte -lt $window.Length -and ($window[$loByte] -band 192) -eq 128) { $loByte++ }
+        while ($hiByte -lt $window.Length -and ($window[$hiByte] -band 192) -eq 128) { $hiByte-- }
+        if ($begin -ne $left -or $end -ne $right -or $loByte -gt 0 -or $hiByte -lt $window.Length) { $Budget.clipped++ }
+        $snippet=$encoding.GetString($window,$loByte,$hiByte-$loByte).Replace("`r`n","`n")
+        if ($snippet.EndsWith("`n")) { $snippet=$snippet.Substring(0,$snippet.Length-1) }
+    } elseif ($hi -gt $lo) {
         $snippet = [string]::Join("`n", [string[]]$Lines.GetRange($lo, $hi - $lo).ToArray())
     }
     return @($lineNo, $snippet)
@@ -744,7 +762,9 @@ function Get-BoabCodebaseFileFindings {
     param(
         [Parameter(Mandatory)] [string] $ScanId,
         [Parameter(Mandatory)] [string] $File,
-        [Parameter(Mandatory)] [string] $Root
+        [Parameter(Mandatory)] [string] $Root,
+        [int] $Remaining=16384,
+        [hashtable] $Budget=@{clipped=0}
     )
     $out = [System.Collections.Generic.List[object]]::new()
     $rel = Get-BoabRelativePath -Root $Root -File $File
@@ -759,6 +779,23 @@ function Get-BoabCodebaseFileFindings {
                 kind       = 'cert_or_keystore_file'
                 extension  = $extLower
                 size_bytes = $size
+            }
+            if ($size -le 32MB) {
+                $stream=[IO.File]::OpenRead($File)
+                $hash=[Security.Cryptography.SHA256]::Create()
+                try {
+                    $buf=[byte[]]::new(65536)
+                    $total=0
+                    while (($n=$stream.Read($buf,0,$buf.Length)) -gt 0) {
+                        $total+=$n
+                        if ($total -gt 32MB) { break }
+                        [void]$hash.TransformBlock($buf,0,$n,$buf,0)
+                    }
+                    if ($total -le 32MB) {
+                        [void]$hash.TransformFinalBlock($buf,0,0)
+                        $evidence['fingerprint_sha256']=[Convert]::ToHexString($hash.Hash).ToLowerInvariant()
+                    }
+                } finally { $hash.Dispose();$stream.Dispose() }
             }
             $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'file' -SourceLocation $rel -Evidence $evidence -Confidence 'low'))
             return , $out
@@ -775,7 +812,7 @@ function Get-BoabCodebaseFileFindings {
         $content = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
     }
     catch {
-        return , $out # binary or non-UTF8
+        if ($_.Exception.GetBaseException() -is [Text.DecoderFallbackException]) {return ,$out}; throw
     }
 
     $language = Get-BoabLanguage -Path $File
@@ -791,7 +828,8 @@ function Get-BoabCodebaseFileFindings {
 
     foreach ($pat in (Get-BoabGenericPatterns)) {
         foreach ($m in $pat.Regex.Matches($content)) {
-            $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index
+            if ($out.Count -ge $Remaining) { return ,$out }
+            $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index -Content $content -Budget $Budget
             $params = [ordered]@{}
             if ($null -ne $pat.KeySizeBits) { $params['key_size_bits'] = [int]$pat.KeySizeBits }
             if ($null -ne $pat.Primitive) { $params['primitive'] = [string]$pat.Primitive }
@@ -812,7 +850,8 @@ function Get-BoabCodebaseFileFindings {
     foreach ($pat in (Get-BoabLibraryPatterns)) {
         if ($pat.Language -cne $language) { continue }
         foreach ($m in $pat.Regex.Matches($content)) {
-            $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index
+            if ($out.Count -ge $Remaining) { return ,$out }
+            $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index -Content $content -Budget $Budget
             $evidence = [ordered]@{
                 kind         = 'library_import'
                 library_name = $pat.LibraryName
@@ -909,17 +948,24 @@ function Invoke-BoabCodebaseScan {
         Parents    = $true
         Overrides  = (New-BoabCodebaseOverrides -Root $root -Include $Include -Exclude $Exclude)
     }
-    $files = Get-BoabWalkFiles -Root $root -Options $options
-    foreach ($file in $files) {
+    $budget=@{clipped=0}
+    Invoke-BoabFileWalk -Root $root -Options $options -Visit {
+        param($file)
         try {
-            $found = Get-BoabCodebaseFileFindings -ScanId $scan.id -File $file -Root $root
+            $found = Get-BoabCodebaseFileFindings -ScanId $scan.id -File $file -Root $root -Remaining (16384-$scan.findings.Count) -Budget $budget
             $scan.findings.AddRange($found)
+            $options['stop']=($scan.findings.Count -ge 16384)
         }
         catch {
+            $scan.error_message="incomplete collection: unreadable entry"
             Write-Debug "skip ${file}: $($_.Exception.Message)"
         }
     }
 
+    if ($scan.findings.Count -ge 16384) { $scan.error_message='incomplete collection: finding limit reached' }
+    if ($options["walk_failed"]) { $scan.error_message="incomplete collection: unreadable directory" }
+    if ($budget.clipped) { $scan.config['clipped_snippets']=$budget.clipped }
+    $scan.config['coverage_complete']=($null -eq $scan.error_message)
     $scan.status = 'completed'
     $scan.completed_at = Get-BoabUtcNow
     return $scan

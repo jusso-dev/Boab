@@ -1,7 +1,9 @@
 //! Codebase scanner: walks a directory, applies per-language pattern packs,
 //! and emits findings.
 
+use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -96,19 +98,43 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
 
     let walker = builder.build();
     let scan_id = scan.id;
-    for dent in walker.flatten() {
+    let mut skipped = 0;
+    let mut remaining = 16_384usize;
+    let mut clipped = 0usize;
+    for entry in walker {
+        let dent = match entry {
+            Ok(dent) => dent,
+            Err(_) => {
+                skipped += 1;
+                continue;
+            }
+        };
+        if remaining == 0 {
+            break;
+        }
         let path = dent.path();
         if !dent.file_type().map(|t| t.is_file()).unwrap_or(false) {
             continue;
         }
-        match scan_file(scan_id, path, &root) {
+        match scan_file(scan_id, path, &root, &mut remaining, &mut clipped) {
             Ok(mut new_findings) => scan.findings.append(&mut new_findings),
             Err(e) => {
+                skipped += 1;
                 tracing::debug!("skip {}: {}", path.display(), e);
             }
         }
     }
 
+    if remaining == 0 || skipped > 0 {
+        scan.error_message = Some(format!(
+            "incomplete collection: {skipped} unreadable entries, finding limit reached: {}",
+            remaining == 0
+        ));
+    }
+    if clipped > 0 {
+        scan.config["clipped_snippets"] = json!(clipped);
+    }
+    scan.config["coverage_complete"] = json!(scan.error_message.is_none());
     scan.status = ScanStatus::Completed;
     scan.completed_at = Some(OffsetDateTime::now_utc());
     Ok(scan)
@@ -120,7 +146,13 @@ fn relative(root: &Path, file: &Path) -> PathBuf {
         .unwrap_or_else(|_| file.to_path_buf())
 }
 
-fn scan_file(scan_id: Uuid, file: &Path, root: &Path) -> Result<Vec<Finding>> {
+fn scan_file(
+    scan_id: Uuid,
+    file: &Path,
+    root: &Path,
+    remaining: &mut usize,
+    clipped: &mut usize,
+) -> Result<Vec<Finding>> {
     let rel = relative(root, file).display().to_string();
     let mut out = Vec::new();
 
@@ -133,11 +165,19 @@ fn scan_file(scan_id: Uuid, file: &Path, root: &Path) -> Result<Vec<Finding>> {
         if CERT_KEY_EXTS.contains(&ext.as_str()) {
             let metadata = fs::metadata(file).ok();
             let size = metadata.map(|m| m.len()).unwrap_or(0);
-            let evidence = json!({
+            let mut evidence = json!({
                 "kind": "cert_or_keystore_file",
                 "extension": ext,
                 "size_bytes": size,
             });
+            if size <= 32 * 1024 * 1024 {
+                let mut reader = fs::File::open(file)?.take(32 * 1024 * 1024 + 1);
+                let mut hash = Sha256::new();
+                if std::io::copy(&mut reader, &mut hash)? <= 32 * 1024 * 1024 {
+                    evidence["fingerprint_sha256"] = json!(hex::encode(hash.finalize()));
+                }
+            }
+            *remaining -= 1;
             out.push(Finding::new(
                 scan_id,
                 SourceType::File,
@@ -157,15 +197,23 @@ fn scan_file(scan_id: Uuid, file: &Path, root: &Path) -> Result<Vec<Finding>> {
 
     let content = match fs::read_to_string(file) {
         Ok(c) => c,
-        Err(_) => return Ok(out), // binary or non-UTF8
+        Err(e) if e.kind() == ErrorKind::InvalidData => return Ok(out),
+        Err(e) => return Err(e.into()),
     };
 
     let language = Language::from_path(file).unwrap_or(Language::Generic);
 
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(content.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
     // Algorithm-name patterns (generic, language-agnostic).
     for pat in GENERIC.iter() {
         for m in pat.regex.find_iter(&content) {
-            let (line, snippet) = line_and_snippet(&content, m.start(), m.end());
+            if *remaining == 0 {
+                return Ok(out);
+            }
+            *remaining -= 1;
+            let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
             let mut params = serde_json::Map::new();
             if let Some(bits) = pat.key_size_bits {
                 params.insert("key_size_bits".to_string(), json!(bits));
@@ -199,7 +247,11 @@ fn scan_file(scan_id: Uuid, file: &Path, root: &Path) -> Result<Vec<Finding>> {
             continue;
         }
         for m in pat.regex.find_iter(&content) {
-            let (line, snippet) = line_and_snippet(&content, m.start(), m.end());
+            if *remaining == 0 {
+                return Ok(out);
+            }
+            *remaining -= 1;
+            let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
             let evidence = json!({
                 "kind": "library_import",
                 "library_name": pat.library_name,
@@ -221,27 +273,28 @@ fn scan_file(scan_id: Uuid, file: &Path, root: &Path) -> Result<Vec<Finding>> {
     Ok(out)
 }
 
-fn line_and_snippet(content: &str, start: usize, _end: usize) -> (u32, String) {
-    let mut line_no: u32 = 1;
-    let mut line_start: usize = 0;
-    for (i, b) in content.bytes().enumerate() {
-        if i == start {
-            break;
-        }
-        if b == b'\n' {
-            line_no += 1;
-            line_start = i + 1;
-        }
+fn line_and_snippet(
+    content: &str,
+    starts: &[usize],
+    start: usize,
+    clipped: &mut usize,
+) -> (u32, String) {
+    let line = starts.partition_point(|offset| *offset <= start);
+    let lo = starts[line.saturating_sub(2)];
+    let hi = starts.get(line + 1).copied().unwrap_or(content.len());
+    let mut left = lo.max(start.saturating_sub(512));
+    let mut right = hi.min(left + 1024);
+    while !content.is_char_boundary(left) {
+        left += 1;
     }
-    // 3 lines of context: previous, current, next.
-    let lines: Vec<&str> = content.lines().collect();
-    let idx = (line_no as usize).saturating_sub(1);
-    let lo = idx.saturating_sub(1);
-    let hi = (idx + 2).min(lines.len());
-    let snippet = lines[lo..hi].join("\n");
-    // line_start is unused except to anchor the future column calculation; suppress warning.
-    let _ = line_start;
-    (line_no, snippet)
+    while !content.is_char_boundary(right) {
+        right -= 1;
+    }
+    *clipped += usize::from(left != lo || right != hi);
+    (
+        line as u32,
+        content[left..right].lines().collect::<Vec<_>>().join("\n"),
+    )
 }
 
 #[cfg(test)]

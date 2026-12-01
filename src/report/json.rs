@@ -1,6 +1,5 @@
 //! Native JSON report. Full workspace state plus generation metadata.
 
-use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -9,31 +8,20 @@ use time::OffsetDateTime;
 
 use crate::model::asset::CryptoAsset;
 use crate::model::plan::Plan;
-use crate::model::scan::{ScanStatus, ScanType};
 use crate::model::score::RiskScore;
 use crate::model::system::System;
 use crate::model::vendor::VendorRegistry;
 use crate::scoring;
 use crate::storage;
+use crate::storage::{Coverage, ScanSummary};
 use crate::workspace::Workspace;
-
-#[derive(Debug, Serialize)]
-struct ScanSummary {
-    id: uuid::Uuid,
-    name: String,
-    scan_type: ScanType,
-    status: ScanStatus,
-    target: String,
-    #[serde(with = "time::serde::rfc3339")]
-    started_at: OffsetDateTime,
-    finding_count: usize,
-}
 
 #[derive(Debug, Serialize)]
 struct AssetWithScore<'a> {
     #[serde(flatten)]
     asset: &'a CryptoAsset,
     risk_score: RiskScore,
+    snapshot_key: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +44,7 @@ struct Report<'a> {
     systems: &'a [System],
     inventory: Vec<AssetWithScore<'a>>,
     scans: Vec<ScanSummary>,
+    coverage: Coverage,
     plans: &'a [Plan],
     vendor_coverage: VendorCoverageSummary,
     vendor_registry: &'a VendorRegistry,
@@ -64,11 +53,12 @@ struct Report<'a> {
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
-    let scans = storage::list_scans(ws)?;
+    let scans = storage::list_scan_summaries(ws)?;
     let plans = storage::list_plans(ws)?;
     let registry = crate::vendor::load_merged(ws)?;
     let today = OffsetDateTime::now_utc();
 
+    let collector = crate::snapshot::local_collector(ws)?;
     let scored: Vec<AssetWithScore<'_>> = inventory
         .iter()
         .map(|a| {
@@ -77,21 +67,9 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
                 .and_then(|id| systems.iter().find(|s| s.id == id));
             AssetWithScore {
                 asset: a,
+                snapshot_key: crate::snapshot::snapshot_key(a, ws, collector),
                 risk_score: scoring::score_asset(a, sys, today),
             }
-        })
-        .collect();
-
-    let scan_summaries: Vec<ScanSummary> = scans
-        .into_iter()
-        .map(|s| ScanSummary {
-            id: s.id,
-            name: s.name,
-            scan_type: s.scan_type,
-            status: s.status,
-            target: s.target,
-            started_at: s.started_at,
-            finding_count: s.findings.len(),
         })
         .collect();
 
@@ -118,16 +96,13 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
         },
         systems: &systems,
         inventory: scored,
-        scans: scan_summaries,
+        coverage: storage::coverage(ws, &scans)?,
+        scans,
         plans: &plans,
         vendor_coverage,
         vendor_registry: &registry,
     };
 
     let json = serde_json::to_string_pretty(&report).context("serialise JSON report")?;
-    if let Some(parent) = out.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(out, json).with_context(|| format!("write {}", out.display()))?;
-    Ok(())
+    storage::write_bytes_atomic(out, json.as_bytes())
 }

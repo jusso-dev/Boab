@@ -158,6 +158,7 @@ pub fn scan_files(files: &[PathBuf], options: &KmsOptions) -> Result<Scan> {
             },
         ));
     }
+    scan.config["coverage_complete"] = json!(scan.error_message.is_none());
     scan.status = ScanStatus::Completed;
     scan.completed_at = Some(OffsetDateTime::now_utc());
     Ok(scan)

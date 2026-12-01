@@ -27,18 +27,21 @@ function Add-BoabSystem {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $class = ConvertFrom-BoabClassification -Value $Classification
-    if ($null -eq $class) { throw (New-BoabException ("unknown classification: {0}" -f $Classification)) }
-    $crit = ConvertFrom-BoabCriticality -Value $Criticality
-    if ($null -eq $crit) { throw (New-BoabException ("unknown criticality: {0}" -f $Criticality)) }
-    $desc = if ($PSBoundParameters.ContainsKey('Description')) { $Description } else { $null }
-    $systems = Get-BoabStoredSystem -Workspace $ws
-    $sys = New-BoabSystemRecord -Name $Name -Description $desc -Classification $class -Criticality $crit -IsSoci ([bool]$Soci) -ExpectedDataLifetimeYears $LifetimeYears
-    if ($PSCmdlet.ShouldProcess($Name, 'Add system')) {
-        $systems.Add($sys)
-        Save-BoabStoredSystem -Workspace $ws -Systems $systems
-        ConvertTo-BoabOutputObject $sys
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $class = ConvertFrom-BoabClassification -Value $Classification
+        if ($null -eq $class) { throw (New-BoabException ("unknown classification: {0}" -f $Classification)) }
+        $crit = ConvertFrom-BoabCriticality -Value $Criticality
+        if ($null -eq $crit) { throw (New-BoabException ("unknown criticality: {0}" -f $Criticality)) }
+        $desc = if ($PSBoundParameters.ContainsKey('Description')) { $Description } else { $null }
+        $systems = Get-BoabStoredSystem -Workspace $ws
+        $sys = New-BoabSystemRecord -Name $Name -Description $desc -Classification $class -Criticality $crit -IsSoci ([bool]$Soci) -ExpectedDataLifetimeYears $LifetimeYears
+        if ($PSCmdlet.ShouldProcess($Name, 'Add system')) {
+            $systems.Add($sys)
+            Save-BoabStoredSystem -Workspace $ws -Systems $systems
+            ConvertTo-BoabOutputObject $sys
+        }
+    } finally { $guard.Dispose() }
 }
 
 function Get-BoabSystem {
@@ -56,11 +59,14 @@ function Get-BoabSystem {
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
-    $systems = Get-BoabStoredSystem -Workspace $ws
-    $wanted = if ($Id) { ConvertFrom-BoabUuidText -Text $Id } else { $null }
-    foreach ($s in $systems) {
-        if ($null -eq $wanted -or $s.id -ceq $wanted) { ConvertTo-BoabOutputObject $s }
-    }
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $systems = Get-BoabStoredSystem -Workspace $ws
+        $wanted = if ($Id) { ConvertFrom-BoabUuidText -Text $Id } else { $null }
+        foreach ($s in $systems) {
+            if ($null -eq $wanted -or $s.id -ceq $wanted) { ConvertTo-BoabOutputObject $s }
+        }
+    } finally { $guard.Dispose() }
 }
 
 function Set-BoabSystem {
@@ -85,28 +91,31 @@ function Set-BoabSystem {
     )
     process {
         $ws = Open-BoabWorkspace -Root $Workspace
-        $uuid = ConvertFrom-BoabUuidText -Text $SystemId
-        $systems = Get-BoabStoredSystem -Workspace $ws
-        $s = Find-BoabSystemById -Systems $systems -Id $uuid
-        if ($null -eq $s) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
-        if ($PSBoundParameters.ContainsKey('Name')) { $s.name = $Name }
-        if ($PSBoundParameters.ContainsKey('Description')) { $s.description = $Description }
-        if ($PSBoundParameters.ContainsKey('Classification')) {
-            $c = ConvertFrom-BoabClassification -Value $Classification
-            if ($null -eq $c) { throw (New-BoabException ("unknown classification: {0}" -f $Classification)) }
-            $s.classification = $c
-        }
-        if ($PSBoundParameters.ContainsKey('Criticality')) {
-            $c = ConvertFrom-BoabCriticality -Value $Criticality
-            if ($null -eq $c) { throw (New-BoabException ("unknown criticality: {0}" -f $Criticality)) }
-            $s.criticality = $c
-        }
-        if ($null -ne $Soci) { $s.is_soci = [bool]$Soci }
-        if ($null -ne $LifetimeYears) { $s.expected_data_lifetime_years = [long]$LifetimeYears }
-        if ($PSCmdlet.ShouldProcess($uuid, 'Update system')) {
-            Save-BoabStoredSystem -Workspace $ws -Systems $systems
-            ConvertTo-BoabOutputObject $s
-        }
+        $guard = Enter-BoabWorkspaceLock $ws
+        try {
+            $uuid = ConvertFrom-BoabUuidText -Text $SystemId
+            $systems = Get-BoabStoredSystem -Workspace $ws
+            $s = Find-BoabSystemById -Systems $systems -Id $uuid
+            if ($null -eq $s) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
+            if ($PSBoundParameters.ContainsKey('Name')) { $s.name = $Name }
+            if ($PSBoundParameters.ContainsKey('Description')) { $s.description = $Description }
+            if ($PSBoundParameters.ContainsKey('Classification')) {
+                $c = ConvertFrom-BoabClassification -Value $Classification
+                if ($null -eq $c) { throw (New-BoabException ("unknown classification: {0}" -f $Classification)) }
+                $s.classification = $c
+            }
+            if ($PSBoundParameters.ContainsKey('Criticality')) {
+                $c = ConvertFrom-BoabCriticality -Value $Criticality
+                if ($null -eq $c) { throw (New-BoabException ("unknown criticality: {0}" -f $Criticality)) }
+                $s.criticality = $c
+            }
+            if ($null -ne $Soci) { $s.is_soci = [bool]$Soci }
+            if ($null -ne $LifetimeYears) { $s.expected_data_lifetime_years = [long]$LifetimeYears }
+            if ($PSCmdlet.ShouldProcess($uuid, 'Update system')) {
+                Save-BoabStoredSystem -Workspace $ws -Systems $systems
+                ConvertTo-BoabOutputObject $s
+            }
+        } finally { $guard.Dispose() }
     }
 }
 
@@ -125,13 +134,16 @@ function Remove-BoabSystem {
     )
     process {
         $ws = Open-BoabWorkspace -Root $Workspace
-        $uuid = ConvertFrom-BoabUuidText -Text $SystemId
-        $systems = Get-BoabStoredSystem -Workspace $ws
-        $kept = New-BoabList
-        foreach ($s in $systems) { if ($s.id -cne $uuid) { $kept.Add($s) } }
-        if ($kept.Count -eq $systems.Count) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
-        if ($PSCmdlet.ShouldProcess($uuid, 'Delete system')) {
-            Save-BoabStoredSystem -Workspace $ws -Systems $kept
-        }
+        $guard = Enter-BoabWorkspaceLock $ws
+        try {
+            $uuid = ConvertFrom-BoabUuidText -Text $SystemId
+            $systems = Get-BoabStoredSystem -Workspace $ws
+            $kept = New-BoabList
+            foreach ($s in $systems) { if ($s.id -cne $uuid) { $kept.Add($s) } }
+            if ($kept.Count -eq $systems.Count) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
+            if ($PSCmdlet.ShouldProcess($uuid, 'Delete system')) {
+                Save-BoabStoredSystem -Workspace $ws -Systems $kept
+            }
+        } finally { $guard.Dispose() }
     }
 }

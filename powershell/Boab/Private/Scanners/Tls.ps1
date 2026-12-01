@@ -1071,13 +1071,17 @@ function Get-BoabTlsPopulatedFindings {
     <# Port of `populate_findings` + `cert_finding_from_der`. #>
     param([string] $ScanId, [string] $Target, $Result)
     $out = [System.Collections.Generic.List[object]]::new()
-    $lower = $Result.CipherSuite.ToLowerInvariant()
-    $endpointPqc = if ($lower.Contains('aes') -or $lower.Contains('chacha20')) { 'symmetric_ok' } else { 'unknown' }
+    $group = $Result.KeyExchangeGroup
+    $groupName = if ($null -ne $group) { Get-BoabTlsGroupName $group }
+    $endpointPqc = if ($null -eq $group -or $groupName -eq 'unknown') { 'unknown' }
+        elseif (Test-BoabTlsHybridGroup $group) { 'hybrid' } else { 'vulnerable' }
     $endpoint = [ordered]@{
         kind         = 'tls_endpoint'
         target       = $Target
         tls_version  = $Result.NegotiatedVersion
         cipher_suite = $Result.CipherSuite
+        negotiated_group = $groupName
+        negotiated_group_codepoint = $group
         alpn         = $Result.Alpn
         pqc_status   = $endpointPqc
     }
@@ -1173,6 +1177,7 @@ function Invoke-BoabTlsScan {
             $scan.findings.AddRange((Get-BoabTlsPopulatedFindings -ScanId $scan.id -Target $target -Result $result))
             $scan.status = 'completed'
         }
+        $scan.config=[ordered]@{coverage_complete=($scan.status -ceq "completed")}
         $scan.completed_at = Get-BoabUtcNow
         $scans.Add($scan)
 

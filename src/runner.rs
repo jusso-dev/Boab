@@ -80,7 +80,7 @@ fn cmd_init(workspace_root: &std::path::Path, args: &crate::cli::InitArgs) -> Re
 }
 
 fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         SystemCommand::Add(args) => {
             let classification = Classification::parse(&args.classification)
@@ -173,7 +173,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
 
 fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Result<i32> {
     use crate::scoring;
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     let inventory = storage::load_inventory(&ws)?;
     let systems = storage::load_systems(&ws)?;
     let today = time::OffsetDateTime::now_utc();
@@ -420,15 +420,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             };
             let mut scan = codebase::scan_path(&path, &opts)?;
             let inventory_count =
-                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
-            crate::storage::save_scan(&ws, &scan)?;
+                crate::observations::commit_local(&mut scan, &ws, system_id)?.len();
             println!(
                 "scan {} complete: {} findings, inventory {} entries",
                 scan.id,
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(0)
+            Ok(i32::from(scan.error_message.is_some()))
         }
         ScanCommand::Tls(args) => {
             use crate::scanners::tls::{self, TlsOptions};
@@ -463,12 +462,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             };
             let rt = tokio::runtime::Runtime::new()?;
             let scans = rt.block_on(tls::scan_targets(&targets, &opts))?;
+            let failed = scans.is_empty()
+                || scans
+                    .iter()
+                    .any(|s| s.status != crate::model::scan::ScanStatus::Completed);
             let mut inventory_count = 0usize;
             for mut scan in scans {
                 inventory_count =
-                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?
-                        .len();
-                crate::storage::save_scan(&ws, &scan)?;
+                    crate::observations::commit_local(&mut scan, &ws, system_id)?.len();
                 println!(
                     "tls scan {} target={} status={:?} findings={}",
                     scan.id,
@@ -478,7 +479,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 );
             }
             println!("inventory now has {} entries", inventory_count);
-            Ok(0)
+            Ok(i32::from(failed))
         }
         ScanCommand::Certs(args) => {
             use crate::scanners::cert_store::{self, CertStoreOptions};
@@ -491,15 +492,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             };
             let mut scan = cert_store::scan_path(&args.path, &opts)?;
             let inventory_count =
-                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
-            crate::storage::save_scan(&ws, &scan)?;
+                crate::observations::commit_local(&mut scan, &ws, system_id)?.len();
             println!(
                 "cert scan {} complete: {} findings, inventory {} entries",
                 scan.id,
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(0)
+            Ok(i32::from(scan.error_message.is_some()))
         }
         ScanCommand::Host(args) => {
             use crate::scanners::host::{self, HostScanOptions};
@@ -511,15 +511,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             };
             let mut scan = host::scan_root(&args.root, &opts)?;
             let inventory_count =
-                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
-            crate::storage::save_scan(&ws, &scan)?;
+                crate::observations::commit_local(&mut scan, &ws, system_id)?.len();
             println!(
                 "host scan {} complete: {} findings, inventory {} entries",
                 scan.id,
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(0)
+            Ok(i32::from(scan.error_message.is_some()))
         }
         ScanCommand::Kms(args) => {
             use crate::scanners::kms::{self, KmsOptions, Provider};
@@ -537,15 +536,14 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             };
             let mut scan = kms::scan_files(&args.files, &opts)?;
             let inventory_count =
-                crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
-            crate::storage::save_scan(&ws, &scan)?;
+                crate::observations::commit_local(&mut scan, &ws, system_id)?.len();
             println!(
                 "kms scan {} complete: {} keys, inventory {} entries",
                 scan.id,
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(0)
+            Ok(i32::from(scan.error_message.is_some()))
         }
         ScanCommand::Run(args) => cmd_scan_run(workspace_root, args),
         ScanCommand::Import(args) => cmd_scan_import(workspace_root, args),
@@ -568,7 +566,6 @@ fn cmd_scan_import(
         total_findings += scan.findings.len();
         inventory_count =
             crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?.len();
-        storage::save_scan(&ws, &scan)?;
         imported += 1;
     }
     println!(
@@ -588,6 +585,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
             "no target manifest found; add targets with `boab target add ...` or create boab.toml"
         )
     })?;
+    let manifest_id = manifest_path.canonicalize()?;
     let manifest = targets::load(&manifest_path)?;
     let base_dir = targets::base_dir_for(&ws, &manifest_path);
 
@@ -611,28 +609,31 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
     };
 
     if selected.is_empty() {
-        println!(
+        anyhow::bail!(
             "no targets configured in {} (add one with `boab target add`)",
             manifest_path.display()
         );
-        return Ok(0);
     }
 
+    let started_at = time::OffsetDateTime::now_utc();
     let before_count = storage::load_inventory(&ws)?.len();
     let mut failed_targets = 0usize;
     let mut succeeded_targets = 0usize;
 
+    let mut run_outcomes = Vec::new();
     for target in selected {
         let system_id = match resolve_optional_system(&ws, target.system.as_deref()) {
             Ok(id) => id,
             Err(e) => {
                 eprintln!("target '{}' failed: {:#}", target.name, e);
                 failed_targets += 1;
+                run_outcomes.push((target.name.clone(), false));
                 continue;
             }
         };
 
-        let outcome: Result<usize> = match target.kind {
+        let mut recorded_failure = false;
+        let outcome: Result<usize> = (|| match target.kind {
             TargetKind::Codebase => {
                 let raw = target
                     .path
@@ -646,8 +647,11 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 };
                 crate::scanners::codebase::scan_path(&path, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
-                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
-                    storage::save_scan(&ws, &scan)?;
+                    crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                    if let Some(error) = scan.error_message {
+                        recorded_failure = true;
+                        anyhow::bail!(error);
+                    }
                     Ok(findings)
                 })
             }
@@ -668,8 +672,11 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 };
                 crate::scanners::cert_store::scan_path(&path, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
-                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
-                    storage::save_scan(&ws, &scan)?;
+                    crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                    if let Some(error) = scan.error_message {
+                        recorded_failure = true;
+                        anyhow::bail!(error);
+                    }
                     Ok(findings)
                 })
             }
@@ -686,8 +693,11 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 };
                 crate::scanners::host::scan_root(&root, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
-                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
-                    storage::save_scan(&ws, &scan)?;
+                    crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                    if let Some(error) = scan.error_message {
+                        recorded_failure = true;
+                        anyhow::bail!(error);
+                    }
                     Ok(findings)
                 })
             }
@@ -709,8 +719,11 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 };
                 crate::scanners::kms::scan_files(&files, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
-                    crate::dedup::promote_into_workspace_for_system(&mut scan, &ws, system_id)?;
-                    storage::save_scan(&ws, &scan)?;
+                    crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                    if let Some(error) = scan.error_message {
+                        recorded_failure = true;
+                        anyhow::bail!(error);
+                    }
                     Ok(findings)
                 })
             }
@@ -743,19 +756,27 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 let rt = tokio::runtime::Runtime::new()?;
                 rt.block_on(crate::scanners::tls::scan_targets(&endpoints, &opts))
                     .and_then(|scans| {
+                        let failed = scans
+                            .iter()
+                            .filter(|s| s.status != crate::model::scan::ScanStatus::Completed)
+                            .count();
+                        if scans.is_empty() {
+                            anyhow::bail!("no endpoints assessed");
+                        }
                         let mut findings = 0usize;
                         for mut scan in scans {
                             findings += scan.findings.len();
-                            crate::dedup::promote_into_workspace_for_system(
-                                &mut scan, &ws, system_id,
-                            )?;
-                            storage::save_scan(&ws, &scan)?;
+                            crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                        }
+                        if failed > 0 {
+                            recorded_failure = true;
+                            anyhow::bail!("{failed} endpoint(s) failed");
                         }
                         Ok(findings)
                     })
             }
-        };
-
+        })();
+        run_outcomes.push((target.name.clone(), outcome.is_ok() || recorded_failure));
         match outcome {
             Ok(findings) => {
                 succeeded_targets += 1;
@@ -773,6 +794,8 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
         }
     }
 
+    let ws = ws.locked()?;
+    storage::finish_run(&ws, &manifest_id, started_at, run_outcomes)?;
     let after_count = storage::load_inventory(&ws)?.len();
     let added = after_count.saturating_sub(before_count);
     println!(
@@ -811,7 +834,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
 }
 
 fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         PlanCommand::Generate(args) => {
             let milestone = crate::plan::parse_milestone(&args.milestone)?;
@@ -869,7 +892,7 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
 }
 
 fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         VendorCommand::List => {
             let merged = crate::vendor::load_merged(&ws)?;
@@ -953,7 +976,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
 }
 
 fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     let format = args.format.to_ascii_lowercase();
     // Validate push settings before writing anything, so a bad flag fails fast.
     let push_request = if args.push {
@@ -993,6 +1016,7 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
     println!("wrote {} report to {}", format, out_path.display());
     if let Some(request) = push_request {
         let (body, spec_version) = crate::push::load_cbom(&out_path)?;
+        drop(ws);
         report_push(&crate::push::push(&request, &body, &spec_version)?);
     }
     Ok(0)
@@ -1002,7 +1026,7 @@ fn cmd_push(workspace_root: &std::path::Path, args: &crate::cli::PushArgs) -> Re
     let request = push_request(&args.options)?;
     let source = match &args.file {
         Some(path) => path.clone(),
-        None => Workspace::open(workspace_root)?
+        None => Workspace::open_locked(workspace_root)?
             .reports_dir()
             .join("bom.cdx.json"),
     };
@@ -1082,7 +1106,7 @@ fn report_push(outcome: &crate::push::PushOutcome) {
 }
 
 fn cmd_config(workspace_root: &std::path::Path, sub: &ConfigCommand) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         ConfigCommand::Get(args) => {
             let cfg = config::load(&ws)?;
@@ -1103,13 +1127,13 @@ fn cmd_config(workspace_root: &std::path::Path, sub: &ConfigCommand) -> Result<i
 }
 
 fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     let cfg = config::load(&ws)?;
     let systems = storage::load_systems(&ws)?;
     let inventory = storage::load_inventory(&ws)?;
-    let scans = storage::list_scans(&ws)?;
+    let scans = storage::list_scan_summaries(&ws)?;
     let plans = storage::list_plans(&ws)?;
-    let snapshots = crate::snapshot::list(&ws)?;
+    let snapshots = crate::snapshot::paths(&ws)?.len();
     let target_count = match crate::targets::resolve_read_path(&ws, None) {
         Some(p) => crate::targets::load(&p)
             .map(|m| m.targets.len())
@@ -1127,7 +1151,8 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             (a, s)
         })
         .collect();
-    let summary = crate::snapshot::summarize_scored(&scored, &systems);
+    let mut summary = crate::snapshot::summarize_scored(&scored, &systems);
+    crate::snapshot::apply_coverage(&mut summary, storage::coverage(&ws, &scans)?);
     let soci_count = systems.iter().filter(|s| s.is_soci).count();
 
     let mut next_steps: Vec<String> = Vec::new();
@@ -1160,7 +1185,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                 "Generate a 2028 transition plan: boab plan generate --milestone 2028".into(),
             );
         }
-        if snapshots.is_empty() {
+        if snapshots == 0 {
             next_steps.push(
                 "Save a baseline snapshot for tracking progress: boab snapshot save baseline"
                     .into(),
@@ -1181,7 +1206,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                     "saved_targets": target_count,
                     "scans": scans.len(),
                     "plans": plans.len(),
-                    "snapshots": snapshots.len(),
+                    "snapshots": snapshots,
                     "summary": summary,
                     "next_steps": next_steps,
                 }))?
@@ -1230,7 +1255,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                 target_count,
                 scans.len(),
                 plans.len(),
-                snapshots.len()
+                snapshots
             );
             if !next_steps.is_empty() {
                 println!("\nNext steps:");
@@ -1249,7 +1274,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
 
 fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i32> {
     use crate::targets::{self, ScanTarget, TargetKind};
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         TargetCommand::Add(args) => {
             let kind = TargetKind::parse(&args.kind)?;
@@ -1351,7 +1376,7 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
 }
 
 fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     match sub {
         SnapshotCommand::Save(args) => {
             let (snap, path) =
@@ -1405,7 +1430,8 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
             Ok(0)
         }
         SnapshotCommand::Verify(args) => {
-            let snap = crate::snapshot::load_for_diff(&ws, &args.target)?;
+            let path = crate::snapshot::resolve_path(&ws, &args.target)?;
+            let snap = crate::snapshot::load_snapshot_file(&path)?;
             if crate::snapshot::verify(&snap)? {
                 println!(
                     "snapshot '{}' integrity OK (sha256: {})",
@@ -1424,7 +1450,7 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
 }
 
 fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
-    let ws = Workspace::open(workspace_root)?;
+    let ws = Workspace::open_locked(workspace_root)?;
     let from = crate::snapshot::load_for_diff(&ws, &args.from)?;
     let to = match args.to.as_deref() {
         Some(spec) => crate::snapshot::load_for_diff(&ws, spec)?,
@@ -1509,6 +1535,24 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
         }
     }
 
+    if args.fail_on_regression
+        && to
+            .summary
+            .coverage
+            .as_ref()
+            .is_none_or(|c| c.label() != "assessed")
+    {
+        anyhow::bail!("regression gate requires complete scan coverage");
+    }
+    if args.fail_on_regression
+        && from.schema_version != to.schema_version
+        && to
+            .assets
+            .iter()
+            .any(|a| a.dedup_key.starts_with("codebase:"))
+    {
+        anyhow::bail!("codebase identity changed between baseline schemas; review inventory and capture a new baseline");
+    }
     if args.fail_on_regression && diff.regression_count > 0 {
         eprintln!(
             "error: {} regression(s) detected between '{}' and '{}'",

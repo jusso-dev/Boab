@@ -105,21 +105,9 @@ function Get-BoabFindingKey {
     }
     switch -CaseSensitive ($kind) {
         'cert_or_keystore_file' {
-            $rawPath = [string]$Finding.source_location
-            if (-not [System.IO.Path]::IsPathRooted($rawPath) -and -not [string]::IsNullOrEmpty($ScanTarget)) {
-                $candidate = Join-Path $ScanTarget $rawPath
-                if ([System.IO.File]::Exists($candidate)) {
-                    $path = $candidate
-                } else {
-                    $path = Resolve-BoabFullPath -Path $rawPath
-                }
-            } else {
-                $path = Resolve-BoabFullPath -Path $rawPath
-            }
-            $bytes = [byte[]]@()
-            try { $bytes = [System.IO.File]::ReadAllBytes($path) } catch { $bytes = [byte[]]@() }
-            $digest = Get-BoabSha256Hex -Bytes $bytes
-            $key.DedupKey = 'cert:' + $digest
+            $digest = Get-BoabJsonStr (Get-BoabJsonField $ev 'fingerprint_sha256')
+            if ($digest -match '^[0-9a-fA-F]{64}$') { $digest=$digest.ToLowerInvariant(); $key.DedupKey="cert:$digest" }
+            else { $digest=$null; $key.DedupKey='cert:unresolved:{0}:{1}' -f $ScanTarget,$Finding.source_location }
             $key.AssetType = 'certificate'
             $key.AlgorithmName = 'x509'
             $key.ComputedFingerprint = $digest
@@ -169,7 +157,9 @@ function Get-BoabFindingKey {
             $key.DedupKey = 'tls_endpoint:{0}:{1}' -f $Finding.source_location, $suite
             $key.AssetType = 'protocol_endpoint'
             $key.AlgorithmName = $suite
-            $key.PqcStatus = ConvertFrom-BoabPqcStatusValue (Get-BoabJsonField $ev 'pqc_status')
+            $group=Get-BoabJsonU64 (Get-BoabJsonField $ev 'negotiated_group_codepoint')
+            $key.PqcStatus=if ($null -eq $group -or $group -gt 65535) {'unknown'} elseif (Test-BoabTlsHybridGroup $group) {'hybrid'}
+                elseif ((Get-BoabTlsGroupName $group) -ne 'unknown') {'vulnerable'} else {'unknown'}
             return $key
         }
         'tls_supported_group' {
@@ -193,6 +183,7 @@ function Get-BoabAssetDedupKey {
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Asset)
     $ps = $Asset.parameter_set
+    if ($ps -and $ps['occurrence_key']) { return $ps['occurrence_key'] }
     $psKind = Get-BoabJsonStr (Get-BoabJsonField $ps 'kind')
     if ($null -ne $psKind) {
         $hk = Get-BoabHostCryptoDedupKey -Kind $psKind -AlgorithmName $Asset.algorithm_name -Params $ps
@@ -265,19 +256,19 @@ function New-BoabAssetFromFinding {
     $extra = Get-BoabJsonField $ev 'parameter_set'
     if ($extra -is [System.Collections.IDictionary]) {
         foreach ($k in @($extra.Keys)) {
-            if (-not $params.Contains($k)) { $params[$k] = Copy-BoabJsonValue $extra[$k] }
+            if ($k -cnotin @('occurrence_key', 'scan_target', 'local_key') -and -not $params.Contains($k)) { $params[$k] = Copy-BoabJsonValue $extra[$k] }
         }
     }
     $target = Get-BoabJsonStr (Get-BoabJsonField $ev 'target')
     if ($null -ne $target) { $params['target'] = $target }
     $fp = Get-BoabJsonStr (Get-BoabJsonField $ev 'fingerprint_sha256')
-    if ($null -eq $fp) { $fp = $Key.ComputedFingerprint }
+    if ((Get-BoabJsonField $ev 'kind') -ceq 'cert_or_keystore_file') { $fp = $Key.ComputedFingerprint }
     if ($null -ne $fp) { $params['fingerprint_sha256'] = $fp }
     $evKind = Get-BoabJsonStr (Get-BoabJsonField $ev 'kind')
     if ($evKind -ceq 'tls_supported_group' -and -not $params.Contains('kind')) {
         $params['kind'] = $evKind
     }
-    foreach ($field in @('tls_version', 'subject', 'issuer', 'not_before_unix', 'not_after_unix')) {
+    foreach ($field in @('tls_version', 'negotiated_group', 'negotiated_group_codepoint', 'subject', 'issuer', 'not_before_unix', 'not_after_unix')) {
         if (Test-BoabJsonHasField $ev $field) {
             $fv = Get-BoabJsonField $ev $field
             if ($null -ne $fv -and -not $params.Contains($field)) {
@@ -304,7 +295,7 @@ function Merge-BoabFindingIntoInventory {
         [Parameter(Mandatory)]$Scan,
         [Parameter(Mandatory)][AllowEmptyCollection()]$Inventory
     )
-    $now = Get-BoabTimestamp
+    $now = $Scan.completed_at ?? $Scan.started_at
     $inv = New-BoabList $Inventory
     # Case-sensitive, like Rust's BTreeMap<String, usize>.
     $index = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
@@ -313,9 +304,11 @@ function Merge-BoabFindingIntoInventory {
     foreach ($finding in $Scan.findings) {
         $keyData = Get-BoabFindingKey -Finding $finding -ScanTarget $scanTarget
         $k = $keyData.DedupKey
+        if ($Scan.scan_type -ceq "codebase") { $k = Get-BoabOccurrenceKey (Get-BoabCodebaseTarget $Scan) $k }
         if ($index.ContainsKey($k)) {
             $existing = $inv[$index[$k]]
-            if ($null -ne $keyData.AssetName) {
+            $newer=(Get-BoabRfc3339Key $now) -ge (Get-BoabRfc3339Key $existing.last_seen_at)
+            if ($newer -and ($null -ne $keyData.AssetName -or $keyData.AssetType -eq "protocol_endpoint")) {
                 $fresh = New-BoabAssetFromFinding -Finding $finding -Key $keyData
                 $existing.algorithm_name = $fresh.algorithm_name
                 $existing.algorithm_oid = $fresh.algorithm_oid
@@ -325,11 +318,18 @@ function Merge-BoabFindingIntoInventory {
                 $existing.quantum_vulnerable = $fresh.quantum_vulnerable
                 $existing.name = $fresh.name
             }
-            $existing.last_seen_at = $now
+            if ($newer) { $existing.last_seen_at = $now }
             $finding.crypto_asset_id = $existing.id
             continue
         }
         $asset = New-BoabAssetFromFinding -Finding $finding -Key $keyData
+        if ($Scan.scan_type -ceq 'codebase') {
+            $asset.parameter_set['occurrence_key']=$k
+            $asset.parameter_set['scan_target']=$scanTarget
+            $asset.parameter_set['local_key']=$keyData.DedupKey
+        }
+        $asset.first_seen_at=$now
+        $asset.last_seen_at=$now
         $finding.crypto_asset_id = $asset.id
         $newKey = Get-BoabAssetDedupKey -Asset $asset
         $inv.Add($asset)
@@ -343,10 +343,11 @@ function Invoke-BoabPromotion {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][hashtable]$Workspace,
-        [Parameter(Mandatory)]$Scan
+        [Parameter(Mandatory)]$Scan,
+        [switch]$Local
     )
-    $inventory = Get-BoabStoredInventory -Workspace $Workspace
-    $updated = Merge-BoabFindingIntoInventory -Scan $Scan -Inventory $inventory
-    Save-BoabStoredInventory -Workspace $Workspace -Inventory $updated
-    , $updated
+    $guard=Enter-BoabWorkspaceLock $Workspace
+    try {
+        , (Save-BoabObservation $Workspace $Scan ([bool]$Local))
+    } finally { $guard.Dispose() }
 }

@@ -1,12 +1,10 @@
 //! Dedup pipeline that promotes findings into the canonical inventory.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
 use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus, Primitive};
@@ -22,7 +20,8 @@ pub fn promote_findings(
     scan: &mut Scan,
     mut inventory: Vec<CryptoAsset>,
 ) -> Result<Vec<CryptoAsset>> {
-    let now = OffsetDateTime::now_utc();
+    let now = scan.completed_at.unwrap_or(scan.started_at);
+    let codebase = matches!(scan.scan_type, crate::model::scan::ScanType::Codebase);
     let mut index: BTreeMap<String, usize> = inventory
         .iter()
         .enumerate()
@@ -30,25 +29,41 @@ pub fn promote_findings(
         .collect();
 
     let scan_target = scan.target.clone();
+    let namespace = crate::observations::codebase_target(scan);
     for finding in scan.findings.iter_mut() {
         let key_data = finding_dedup_key(finding, &scan_target)?;
-        let key = key_data.dedup_key.clone();
+        let key = if codebase {
+            occurrence_key(&namespace, &key_data.dedup_key)
+        } else {
+            key_data.dedup_key.clone()
+        };
 
         if let Some(&existing_idx) = index.get(&key) {
             // Host crypto, keystore and KMS keys are identified by where they
             // live, not by their content, so the key behind an identity can
             // change (a keystore alias reissued from RSA to EC). Refresh the
             // scanner-owned fields; user-set fields are left alone.
-            if key_data.asset_name.is_some() {
+            if now >= inventory[existing_idx].last_seen_at
+                && (key_data.asset_name.is_some()
+                    || matches!(key_data.asset_type, AssetType::ProtocolEndpoint))
+            {
                 let fresh = build_asset_from_finding(finding, key_data)?;
                 refresh_scanner_fields(&mut inventory[existing_idx], fresh);
             }
-            inventory[existing_idx].last_seen_at = now;
+            inventory[existing_idx].last_seen_at = inventory[existing_idx].last_seen_at.max(now);
             finding.crypto_asset_id = Some(inventory[existing_idx].id);
             continue;
         }
 
-        let asset = build_asset_from_finding(finding, key_data)?;
+        let raw_key = key_data.dedup_key.clone();
+        let mut asset = build_asset_from_finding(finding, key_data)?;
+        if codebase {
+            asset.parameter_set["occurrence_key"] = Value::from(key);
+            asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
+            asset.parameter_set["local_key"] = Value::from(raw_key);
+        }
+        asset.first_seen_at = now;
+        asset.last_seen_at = now;
         finding.crypto_asset_id = Some(asset.id);
         let new_key = asset_dedup_key(&asset, None);
         inventory.push(asset);
@@ -127,9 +142,6 @@ fn source_root_of(source_location: &str) -> String {
     comp
 }
 
-/// Maximum bytes read when hashing a `cert_or_keystore_file` during dedup (32 MiB).
-const MAX_CERT_HASH_BYTES: u64 = 32 * 1024 * 1024;
-
 fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey> {
     let kind = finding
         .evidence
@@ -145,28 +157,17 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
 
     match kind {
         "cert_or_keystore_file" => {
-            // Cert/keystore files: fingerprint the bytes. Codebase findings store
-            // paths relative to `scan.target`, so resolve against it when needed.
-            let raw_path = std::path::PathBuf::from(&finding.source_location);
-            let resolved = if raw_path.is_relative() && !scan_target.is_empty() {
-                let candidate = Path::new(scan_target).join(&raw_path);
-                if candidate.is_file() {
-                    candidate
-                } else {
-                    raw_path
-                }
-            } else {
-                raw_path
-            };
-            let bytes = match fs::metadata(&resolved) {
-                Ok(m) if m.len() <= MAX_CERT_HASH_BYTES => fs::read(&resolved).unwrap_or_default(),
-                _ => Vec::new(),
-            };
-            let mut hasher = Sha256::new();
-            hasher.update(&bytes);
-            let digest = hex::encode(hasher.finalize());
+            let fingerprint = finding
+                .evidence
+                .get("fingerprint_sha256")
+                .and_then(Value::as_str)
+                .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .map(str::to_ascii_lowercase);
+            let identity = fingerprint.clone().unwrap_or_else(|| {
+                format!("unresolved:{}:{}", scan_target, finding.source_location)
+            });
             Ok(FindingKey {
-                dedup_key: format!("cert:{}", digest),
+                dedup_key: format!("cert:{}", identity),
                 asset_type: AssetType::Certificate,
                 algorithm_name: "x509".to_string(),
                 pqc_status: PqcStatus::Unknown,
@@ -175,7 +176,7 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                 source_root,
                 library_name: None,
                 asset_name: None,
-                computed_fingerprint: Some(digest),
+                computed_fingerprint: fingerprint,
             })
         }
         "algorithm_match" => {
@@ -278,9 +279,16 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                 dedup_key: format!("tls_endpoint:{}:{}", finding.source_location, suite),
                 asset_type: AssetType::ProtocolEndpoint,
                 algorithm_name: suite.to_string(),
-                pqc_status: parse_pqc_status(
-                    finding.evidence.get("pqc_status").unwrap_or(&Value::Null),
-                ),
+                pqc_status: match finding.evidence["negotiated_group_codepoint"]
+                    .as_u64()
+                    .and_then(|v| u16::try_from(v).ok())
+                {
+                    Some(v) if crate::scanners::tls::is_hybrid_group(v) => PqcStatus::Hybrid,
+                    Some(v) if crate::scanners::tls::group_name(v) != "unknown" => {
+                        PqcStatus::Vulnerable
+                    }
+                    _ => PqcStatus::Unknown,
+                },
                 primitive: None,
                 key_size_bits: None,
                 source_root: source_root.clone(),
@@ -365,7 +373,18 @@ fn host_crypto_finding_key(finding: &Finding, kind: &str, asset_type: AssetType)
     }
 }
 
+pub(crate) fn occurrence_key(target: &str, key: &str) -> String {
+    format!("codebase:{}:{}:{}", target.len(), target, key)
+}
+
 pub(crate) fn asset_dedup_key(asset: &CryptoAsset, source_root_override: Option<&str>) -> String {
+    if let Some(key) = asset
+        .parameter_set
+        .get("occurrence_key")
+        .and_then(Value::as_str)
+    {
+        return key.to_string();
+    }
     if let Some(key) = asset
         .parameter_set
         .get("kind")
@@ -490,18 +509,20 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
         .and_then(|v| v.as_object())
     {
         for (k, v) in extra.iter() {
-            params.entry(k.clone()).or_insert_with(|| v.clone());
+            if !matches!(k.as_str(), "occurrence_key" | "scan_target" | "local_key") {
+                params.entry(k.clone()).or_insert_with(|| v.clone());
+            }
         }
     }
     if let Some(target) = finding.evidence.get("target").and_then(|v| v.as_str()) {
         params.insert("target".to_string(), Value::from(target.to_string()));
     }
-    if let Some(fp) = finding
-        .evidence
-        .get("fingerprint_sha256")
-        .and_then(|v| v.as_str())
-        .or(key.computed_fingerprint.as_deref())
-    {
+    let fingerprint = if finding.evidence["kind"] == "cert_or_keystore_file" {
+        key.computed_fingerprint.as_deref()
+    } else {
+        finding.evidence["fingerprint_sha256"].as_str()
+    };
+    if let Some(fp) = fingerprint {
         params.insert(
             "fingerprint_sha256".to_string(),
             Value::from(fp.to_string()),
@@ -519,6 +540,8 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
     }
     for field in [
         "tls_version",
+        "negotiated_group",
+        "negotiated_group_codepoint",
         "subject",
         "issuer",
         "not_before_unix",
@@ -561,22 +584,7 @@ pub fn promote_into_workspace_for_system(
     ws: &crate::workspace::Workspace,
     system_id: Option<uuid::Uuid>,
 ) -> Result<Vec<CryptoAsset>> {
-    let inventory = crate::storage::load_inventory(ws)?;
-    let mut updated = promote_findings(scan, inventory)?;
-    if let Some(sid) = system_id {
-        let touched: std::collections::BTreeSet<uuid::Uuid> = scan
-            .findings
-            .iter()
-            .filter_map(|f| f.crypto_asset_id)
-            .collect();
-        for asset in &mut updated {
-            if touched.contains(&asset.id) && asset.system_id.is_none() {
-                asset.system_id = Some(sid);
-            }
-        }
-    }
-    crate::storage::save_inventory(ws, &updated)?;
-    Ok(updated)
+    crate::observations::commit(scan, ws, system_id, false)
 }
 
 // Helper for tests in other modules.
@@ -591,6 +599,32 @@ mod tests {
     use crate::model::scan::{Scan, ScanType};
     use serde_json::json;
     use uuid::Uuid;
+
+    #[test]
+    fn endpoint_safety_uses_negotiated_group_even_when_relay_claims_symmetric_ok() {
+        for (group, expected) in [
+            (None, PqcStatus::Unknown),
+            (Some(29), PqcStatus::Vulnerable),
+            (Some(0x11ec), PqcStatus::Hybrid),
+            (Some(0xffff), PqcStatus::Unknown),
+        ] {
+            let mut scan = Scan::new("endpoint".into(), ScanType::TlsEndpoint, "test:443".into());
+            scan.findings.push(Finding::new(
+                scan.id,
+                SourceType::Host,
+                "test:443".into(),
+                json!({
+                    "kind":"tls_endpoint", "target":"test:443", "tls_version":"TLS1.3",
+                    "cipher_suite":"TLS13_AES_128_GCM_SHA256", "pqc_status":"symmetric_ok",
+                    "negotiated_group_codepoint":group
+                }),
+                Confidence::High,
+            ));
+            let inventory = promote_findings(&mut scan, vec![]).unwrap();
+            assert_eq!(inventory[0].pqc_status, expected);
+            assert!(crate::scoring::algo_vuln_score(&inventory[0]) > 0);
+        }
+    }
 
     fn make_scan_with(findings: Vec<Finding>) -> Scan {
         let mut s = Scan::new("t".into(), ScanType::Codebase, "x".into());

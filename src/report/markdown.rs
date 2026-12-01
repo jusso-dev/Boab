@@ -1,10 +1,9 @@
 //! Markdown readiness report. Board-ready, GitHub-flavoured Markdown.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -72,6 +71,13 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     ));
 
     md.push_str("## Executive summary\n\n");
+    let coverage = storage::coverage(ws, &storage::list_scan_summaries(ws)?)?;
+    md.push_str(&format!(
+        "- Scan coverage: **{}** ({} assessed, {} incomplete)\n",
+        coverage.label(),
+        coverage.assessed,
+        coverage.incomplete
+    ));
     md.push_str(&format!("- Total inventory: **{}** assets\n", total));
     md.push_str(&format!(
         "- Quantum-vulnerable or unknown: **{} ({:.1}%)**\n",
@@ -188,11 +194,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
         env!("CARGO_PKG_VERSION")
     ));
 
-    if let Some(parent) = out.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(out, md).with_context(|| format!("write {}", out.display()))?;
-    Ok(())
+    storage::write_bytes_atomic(out, md.as_bytes())
 }
 
 fn pqc_status_str(s: PqcStatus) -> &'static str {

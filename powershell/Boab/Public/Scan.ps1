@@ -1,8 +1,7 @@
 function Complete-BoabScanImport {
     # Promote a scan's findings into the inventory and persist the scan record.
-    param([hashtable]$Workspace, $Scan)
-    $inventory = Invoke-BoabPromotion -Workspace $Workspace -Scan $Scan
-    Save-BoabStoredScan -Workspace $Workspace -Scan $Scan
+    param([hashtable]$Workspace, $Scan, [switch]$Local)
+    $inventory = Invoke-BoabPromotion -Workspace $Workspace -Scan $Scan -Local:$Local
     [pscustomobject]@{
         ScanId         = $Scan.id
         Name           = $Scan.name
@@ -40,7 +39,8 @@ function Start-BoabCodebaseScan {
     if ($Name) { $splat.Name = $Name }
     if ($PSCmdlet.ShouldProcess($Path, 'Scan codebase')) {
         $scan = & $scanner @splat
-        Complete-BoabScanImport -Workspace $ws -Scan $scan
+        Complete-BoabScanImport -Workspace $ws -Scan $scan -Local
+        if ($scan.error_message) { throw (New-BoabException $scan.error_message) }
     }
 }
 
@@ -82,9 +82,13 @@ function Start-BoabTlsScan {
     if ($Exclude) { $splat.Exclude = $Exclude }
     if ($Name) { $splat.Name = $Name }
     if ($PSCmdlet.ShouldProcess(($targets -join ', '), 'Scan TLS endpoints')) {
+        $completed = 0
+        $failed = 0
         foreach ($scan in (& $scanner @splat)) {
-            Complete-BoabScanImport -Workspace $ws -Scan $scan
+            Complete-BoabScanImport -Workspace $ws -Scan $scan -Local
+            if ($scan.status -ceq 'completed' -and !$scan.error_message) { $completed++ } else { $failed++ }
         }
+        if ($failed -or !$completed) { throw (New-BoabException "TLS collection incomplete ($completed completed, $failed failed)") }
     }
 }
 
@@ -111,7 +115,8 @@ function Start-BoabCertificateScan {
     if ($Name) { $splat.Name = $Name }
     if ($PSCmdlet.ShouldProcess($Path, 'Scan certificate store')) {
         $scan = & $scanner @splat
-        Complete-BoabScanImport -Workspace $ws -Scan $scan
+        Complete-BoabScanImport -Workspace $ws -Scan $scan -Local
+        if ($scan.error_message) { throw (New-BoabException $scan.error_message) }
     }
 }
 

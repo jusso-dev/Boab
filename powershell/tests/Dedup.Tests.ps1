@@ -43,7 +43,7 @@ Describe 'promote_findings' {
             foreach ($f in $scan.findings) { $f.crypto_asset_id | Should -Not -BeNullOrEmpty }
             $inv[1].migration_difficulty | Should -BeExactly 'trivial'
             $inv[1].quantum_vulnerable | Should -BeFalse
-            ConvertTo-BoabJson $inv[1].parameter_set -Compress | Should -BeExactly '{"key_size_bits":256,"source_root":"src"}'
+            ConvertTo-BoabJson $inv[1].parameter_set -Compress | Should -BeExactly '{"key_size_bits":256,"source_root":"src","occurrence_key":"codebase:1:x:algo:aes-256:256:src","scan_target":"x","local_key":"algo:aes-256:256:src"}'
         }
     }
 
@@ -113,6 +113,7 @@ Describe 'dedup key derivation' {
     It 'builds library, TLS and fallback assets like dedup.rs' {
         InModuleScope Boab {
             $s = New-TestScan
+            $s.scan_type='tls_endpoint'
             $s.findings.Add((New-TestFinding $s.id 'js/example.js:1' ([ordered]@{ kind = 'library_import'; library_name = 'node-forge' })))
             $s.findings.Add((New-TestFinding $s.id 'example.com:443' ([ordered]@{ kind = 'tls_endpoint'; target = 'example.com:443'; cipher_suite = 'TLS_AES_256_GCM_SHA384'; pqc_status = 'symmetric_ok' }) 'host'))
             $s.findings.Add((New-TestFinding $s.id 'example.com:443' ([ordered]@{ kind = 'tls_supported_group'; target = 'example.com:443'; group = 'X25519MLKEM768'; pqc_status = 'hybrid' }) 'host'))
@@ -147,7 +148,7 @@ Describe 'dedup key derivation' {
         }
     }
 
-    It 'fingerprints cert_or_keystore_file findings by file content' {
+    It 'keeps legacy certificate evidence unresolved even when a file exists locally' {
         $dir = New-BoabTestDirectory
         $file = Join-Path $dir 'a.pem'
         Set-Content -LiteralPath $file -Value 'hello' -NoNewline
@@ -156,7 +157,7 @@ Describe 'dedup key derivation' {
             $s = New-TestScan
             $s.findings.Add((New-TestFinding $s.id $F ([ordered]@{ kind = 'cert_or_keystore_file'; extension = 'pem' })))
             $key = Get-BoabFindingKey -Finding $s.findings[0]
-            $key.DedupKey | Should -BeExactly 'cert:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+            $key.DedupKey | Should -BeExactly "cert:unresolved::$F"
             $inv = Merge-BoabFindingIntoInventory -Scan $s -Inventory (New-BoabList)
             $inv[0].algorithm_name | Should -BeExactly 'x509'
             $inv[0].name | Should -BeExactly $F
