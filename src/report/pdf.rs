@@ -1847,8 +1847,20 @@ mod tests {
 
     #[test]
     fn path_to_file_url_encodes_spaces() {
-        let u = path_to_file_url(Path::new("/tmp/my dir/report.html")).unwrap();
-        assert_eq!(u, "file:///tmp/my%20dir/report.html");
+        // Use a path that is absolute on the host OS; "/tmp/..." is not
+        // absolute on Windows and would be resolved against the current drive.
+        #[cfg(windows)]
+        let (path, expected) = (
+            r"C:\tmp\my dir\report.html",
+            "file:///C:/tmp/my%20dir/report.html",
+        );
+        #[cfg(not(windows))]
+        let (path, expected) = (
+            "/tmp/my dir/report.html",
+            "file:///tmp/my%20dir/report.html",
+        );
+        let u = path_to_file_url(Path::new(path)).unwrap();
+        assert_eq!(u, expected);
     }
 
     #[test]
