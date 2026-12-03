@@ -22,7 +22,7 @@ use crate::storage::ScanSummary;
 
 pub const NSA_PQC_2026: &str = "nsa-pqc-2026";
 pub const SOURCE_URL: &str = "https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF";
-/// 2031-01-01T00:00:00Z: anything valid past this outlives the 2030 phase-out.
+/// 2031-01-01T00:00:00Z: anything valid past this outlives the ASD 2030 milestone.
 const END_OF_2030_UNIX: i64 = 1_924_992_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -57,28 +57,28 @@ impl Severity {
 /// The advisory's six actions, in its order ("quick wins with the broadest reach first").
 pub const ACTIONS: [(&str, &str); 6] = [
     (
-        "Inventory cryptography use",
-        "Catalogue TLS, IPsec, SSH, PKI, code signing and identity credentials, starting with mission-critical, internet-facing and long-lived-data systems.",
+        "Inventory where cryptography is currently used",
+        "Enumerate TLS, IPsec, SSH, PKI/certificates, code signing, Wi-Fi and identity credentials; record key establishment, signature and certificate algorithms; flag long-term-protection systems that are mission critical, internet-facing or widely depended on.",
     ),
     (
-        "Move TLS to TLS 1.3 with approved profiles",
-        "TLS 1.3 with TLS_AES_256_GCM_SHA384 and SecP384r1MLKEM1024 (or ML-KEM-1024); TLS 1.2 under CNSA 1.0 only where 1.3 is impossible.",
+        "Move TLS services to TLS 1.3 with approved crypto profiles",
+        "TLS 1.3 with PQC settings where available, otherwise the strongest CNSA 1.0 options; hybrids per RFC 10024; remove weaker curves and deprecated DH. TLS 1.2 under CNSA 1.0 only where 1.3 is not possible.",
     ),
     (
-        "Stand up post-quantum CAs and roots of trust",
-        "Build or buy ML-DSA-87 CAs and roots; until then keep roots at RSA-3072+ or P-384.",
+        "Stand up PQC Certificate Authorities and roots of trust",
+        "Build PQC CAs and roots of trust, or engage your provider; verify RSA-3072 or P-384 as the base size for roots when updating infrastructure.",
     ),
     (
-        "Replace certificates, PKI credentials and code-signing keys",
-        "Reissue deprecated credentials, re-sign software and firmware (LMS/XMSS or ML-DSA-87), retire old chains and give every credential an owner.",
+        "Replace or reconfigure certificates, PKI, and code signing",
+        "Reissue certificates on deprecated algorithms, re-sign software and firmware, remove old chains and trust anchors, track an owner for each certificate and signing process.",
     ),
     (
-        "Update software and firmware to enable PQC",
-        "Apply PQC-capable releases, then restrict products to the approved profile: do not leave non-PQC defaults in place.",
+        "Update and upgrade software and firmware to enable PQC",
+        "Apply PQC-capable updates (ask vendors where none exist), widely deployed and internet-facing first; then use the approved profile exclusively: do not leave non-PQC defaults in place.",
     ),
     (
-        "Triage legacy systems and detect weak crypto",
-        "Record systems that cannot be upgraded in a mitigation plan, segment them, and watch for legacy crypto on the wire (Zeek ssl.log, TLS supported_groups/key_share, IKE DH groups).",
+        "Triage non-upgradable systems and add live detection for residual weak cryptography",
+        "Put systems that cannot be upgraded in a mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh; CNSA 1.0 as an interim), isolate them, and deploy live traffic detection for legacy cryptography.",
     ),
 ];
 
@@ -203,7 +203,7 @@ pub fn check(
             && a.severity >= Severity::Medium
         {
             a.action = 6;
-            a.recommendation = "Cannot be upgraded in place: record it in a POA&M, segment it or restrict its traffic paths, plan a hardware refresh, and monitor for its legacy crypto on the wire.".into();
+            a.recommendation = "Cannot be upgraded now: add it to the mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh), move to CNSA 1.0 as an interim if possible, segment it or restrict its traffic path, and watch for its legacy crypto with live traffic detection.".into();
         }
         let system = asset
             .system_id
@@ -415,6 +415,12 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
     {
         return (Low, format!("{name} is post-quantum but not part of CNSA 2.0 (ML-DSA-87, or LMS/XMSS for firmware)"));
     }
+    if n.contains("bls12") || n.contains("bn254") || n.contains("bn256") || n.contains("pairing") {
+        return (
+            High,
+            format!("{name} is pairing-based cryptography, which CNSA does not approve"),
+        );
+    }
     if n.contains("ed25519") || n.contains("ed448") || n.contains("eddsa") {
         return (
             High,
@@ -527,8 +533,14 @@ pub fn rate_key_exchange(name: &str, bits: Option<u64>) -> (Severity, String) {
 
 fn rate_symmetric(name: &str) -> (Severity, String) {
     let n = norm(name);
+    if n.contains("sha3-") {
+        return (
+            Severity::Low,
+            format!("{name}: CNSA 2.0 allows SHA3-384/512 only for internal hardware integrity (e.g. boot checks)"),
+        );
+    }
     let ok = [
-        "aes-256", "aes256", "sha-384", "sha384", "sha-512", "sha512", "sha3-384", "sha3-512",
+        "aes-256", "aes256", "sha-384", "sha384", "sha-512", "sha512",
     ];
     if ok.iter().any(|k| n.contains(k)) {
         (Severity::Ok, format!("{name} meets CNSA 2.0"))
@@ -590,7 +602,7 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
 
     match kind(asset) {
         Some(crate::scanners::KIND_SSH_CONFIG_ALGORITHM) => {
-            let rec = "Restrict sshd to the approved profile: KexAlgorithms mlkem1024nistp384-sha384 (fallback ecdh-sha2-nistp384), AES-256 ciphers, HMAC-SHA2-512; remove SHA-1 and small DH groups.";
+            let rec = "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.";
             let rating = match param_str(asset, "directive") {
                 Some("KexAlgorithms") => rate_key_exchange(name, bits(asset)),
                 Some("HostKeyAlgorithms") => rate_signature(name, bits(asset)),
@@ -651,10 +663,10 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
         AssetType::LibraryDependency => Some(a(
             5,
             (Severity::Low, format!("cryptographic library {name} in use")),
-            "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults.",
+            "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
         )),
         AssetType::Algorithm => {
-            let rec = "Custom application code: replace with ML-KEM-1024 / ML-DSA-87 (CNSA 2.0 deadline for custom applications is 2033), starting with code that protects long-lived data.";
+            let rec = "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.";
             if broken(asset) {
                 return Some(a(5, (Severity::High, format!("{name} is classically broken today")), rec));
             }
@@ -672,7 +684,7 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
             } else {
                 rate_signature(name, bits(asset))
             };
-            // Code references are low-confidence and custom apps have until 2033.
+            // Code references are pattern matches, so lower confidence than parsed config.
             Some(a(5, (sev.min(Severity::Medium), issue), rec))
         }
         AssetType::ProtocolEndpoint => Some(a(
@@ -693,13 +705,24 @@ fn assess_tls(asset: &CryptoAsset) -> Assessment {
         .and_then(tls_group_name);
     let mut severity = Severity::Ok;
     let mut issues = Vec::new();
-    if version != "TLSv1.3" {
-        severity = Severity::High;
-        issues.push(format!("negotiated {version}, not TLS 1.3"));
+    match version {
+        "TLSv1.3" => {}
+        "TLSv1.2" => {
+            severity = Severity::Medium;
+            issues.push(
+                "negotiated TLS 1.2: acceptable under CNSA 1.0 only where TLS 1.3 is not possible"
+                    .to_string(),
+            );
+        }
+        _ => {
+            severity = Severity::High;
+            issues.push(format!("negotiated {version}, below TLS 1.2"));
+        }
     }
-    if !suite.contains("AES_256_GCM_SHA384") {
+    // CNSA 1.0 and 2.0 both require AES-256 and SHA-384.
+    if !(suite.contains("AES_256") && suite.contains("SHA384")) {
         severity = severity.max(Severity::Medium);
-        issues.push(format!("suite {suite} is not TLS_AES_256_GCM_SHA384"));
+        issues.push(format!("suite {suite} is not AES-256 with SHA-384"));
     }
     let mut probe_note = false;
     match group {
@@ -723,7 +746,7 @@ fn assess_tls(asset: &CryptoAsset) -> Assessment {
             issues.push("key exchange group not recorded".into());
         }
     }
-    let mut recommendation = "Enable TLS 1.3 with TLS_AES_256_GCM_SHA384 and SecP384r1MLKEM1024 (or ML-KEM-1024); disable weaker groups and suites; document the change.".to_string();
+    let mut recommendation = "Move to TLS 1.3 with PQC key establishment (ML-KEM-1024; hybrids such as SecP384r1MLKEM1024 per RFC 10024) and TLS_AES_256_GCM_SHA384; remove weaker curves and deprecated DH; validate and document the change. If neither TLS 1.3 nor TLS 1.2 is possible, add the server to the mitigation plan.".to_string();
     if probe_note {
         recommendation.push_str(" Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups SecP384r1MLKEM1024`).");
     }
@@ -801,7 +824,7 @@ fn assess_certificate(asset: &CryptoAsset) -> Assessment {
     if let Some(t) = expiry.filter(|t| *t >= END_OF_2030_UNIX && severity > Severity::Ok) {
         if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
             issue.push_str(&format!(
-                "; valid until {}, past the 2030 CNSA 2.0 phase-out",
+                "; valid until {}, past the ASD 2030 completion milestone",
                 dt.year()
             ));
         }
@@ -931,6 +954,9 @@ mod tests {
             rate_signature("ECDSA-secp256k1", Some(256)).0,
             Severity::High
         );
+        assert_eq!(rate_signature("BLS12-381", None).0, Severity::High);
+        assert_eq!(rate_symmetric("SHA3-384").0, Severity::Low);
+        assert_eq!(rate_symmetric("AES-256-GCM").0, Severity::Ok);
     }
 
     #[test]
@@ -967,7 +993,13 @@ mod tests {
             json!({"tls_version":"TLSv1.2","negotiated_group_codepoint":29}),
         );
         let r = assess(&a).unwrap();
-        assert_eq!((r.action, r.severity), (2, Severity::High));
+        assert_eq!((r.action, r.severity), (2, Severity::Medium));
+        let old = asset(
+            AssetType::ProtocolEndpoint,
+            "TLS_RSA_WITH_AES_128_CBC_SHA",
+            json!({"tls_version":"TLSv1.1","negotiated_group_codepoint":29}),
+        );
+        assert_eq!(assess(&old).unwrap().severity, Severity::High);
         assert!(r.recommendation.contains("classical groups only"));
 
         let good = asset(
@@ -987,7 +1019,7 @@ mod tests {
         );
         let r = assess(&a).unwrap();
         assert_eq!((r.action, r.severity, r.root), (3, Severity::High, true));
-        assert!(r.issue.contains("past the 2030"));
+        assert!(r.issue.contains("past the ASD 2030"));
     }
 
     #[test]

@@ -2,23 +2,31 @@
 
 `boab check` maps your inventory onto the six actions in NSA Cybersecurity
 Advisory PP-26-4956, *Immediate Actions to Push Toward Post-Quantum*
-(December 2026,
+(December 2026, Ver 1.0,
 [PDF](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)).
-Each asset is rated against CNSA 2.0, with CNSA 1.0 as the interim floor:
+The advisory orders its actions "to emphasize quick wins with the broadest reach
+first": gain visibility, update TLS and trust/signing dependencies, enable
+capabilities through updates, then contain what cannot yet be remediated.
 
-| Use | CNSA 2.0 target | CNSA 1.0 interim |
+Each asset is rated against the advisory's appendix (CNSA 2.0 and CNSA 1.0,
+from CNSS Policy 15):
+
+| Use | CNSA 2.0 | CNSA 1.0 (interim) |
 | --- | --- | --- |
-| Key establishment | ML-KEM-1024 (TLS: `SecP384r1MLKEM1024`; SSH: `mlkem1024nistp384-sha384`) | ECDH P-384, DH/RSA 3072+ |
-| Signatures, PKI | ML-DSA-87 | ECDSA P-384/P-521, RSA 3072+ |
-| Firmware and software signing | LMS/XMSS (SP 800-208) or ML-DSA-87 | |
-| Symmetric, hashing | AES-256, SHA-384/512 | |
+| Key establishment | ML-KEM-1024 (FIPS 203) | ECDH P-384; DH or RSA with a 3072-bit minimum modulus |
+| Digital signatures, including firmware and software signing | ML-DSA-87 (FIPS 204) | ECDSA P-384; RSA 3072-bit minimum |
+| Firmware and software signing only | LMS or XMSS (SP 800-208; LMS SHA-256/192 recommended) | |
+| Symmetric encryption | AES-256 | AES-256 |
+| Hashing | SHA-384 or SHA-512; SHA3-384/512 only for internal hardware integrity (e.g. boot checks) | SHA-384 |
 
-X25519, Ed25519, P-256, DSA, EdDSA and `X25519MLKEM768` all fall outside CNSA.
-Boab still treats `X25519MLKEM768` as post-quantum for ASD purposes; `boab check`
-flags it as MEDIUM because it is not CNSA 2.0.
+The advisory's inventory step calls out these as not approved in CNSA 2.0 or
+1.0: DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA,
+deprecated Diffie-Hellman groups, and pairing-based cryptography. So X25519,
+Ed25519 and P-256 rate HIGH. `X25519MLKEM768` is post-quantum (Boab treats it
+as hybrid for ASD purposes) but not CNSA 2.0, so `boab check` rates it MEDIUM.
 
 Boab is aligned to Australian (ASD) guidance. Use this check alongside the
-ASD milestones in `boab plan`, not instead of them.
+ASD 2026/2028/2030 milestones in `boab plan`, not instead of them.
 
 ## Get started
 
@@ -43,22 +51,25 @@ boab check --fail-on high     # CI gate: exit 1 on any HIGH item
 
 ## How assets map to the actions
 
-| Action | What Boab puts there |
+| Advisory action | What Boab puts there |
 | --- | --- |
-| 1. Inventory cryptography use | Coverage: which of TLS, certificates, SSH/OpenSSL config, KMS and code have been scanned, plus cert/key files found by the code scan that no certificate scan has read |
-| 2. TLS 1.3 with approved profiles | Every scanned TLS endpoint: version, suite (`TLS_AES_256_GCM_SHA384`) and negotiated group |
-| 3. Post-quantum CAs and roots of trust | Self-signed (root) certificates |
-| 4. Replace certificates, PKI and code signing | Leaf and intermediate certificates, keystore entries, SSH host keys and KMS keys (signing keys are flagged high value) |
-| 5. Update software and firmware | sshd algorithm lists, OpenSSL config, crypto-policies, crypto libraries, and algorithms used in source code |
-| 6. Triage legacy systems | Anything you mark `--difficulty hardware_locked` that is not yet CNSA 2.0 |
+| 1. Inventory where cryptography is currently used | Coverage of TLS, certificates, SSH/OpenSSL config, KMS and code, plus cert/key files found by the code scan that no certificate scan has read |
+| 2. Move TLS services to TLS 1.3 with approved crypto profiles | Every scanned TLS endpoint: version, cipher suite and negotiated key exchange group |
+| 3. Stand up PQC Certificate Authorities and roots of trust | Self-signed (root) certificates |
+| 4. Replace or reconfigure certificates, PKI, and code signing | Leaf and intermediate certificates, keystore entries, SSH host keys and KMS keys (signing keys are flagged high value) |
+| 5. Update and upgrade software and firmware to enable PQC | sshd algorithm lists, OpenSSL config, crypto-policies, crypto libraries, and algorithms used in source code |
+| 6. Triage non-upgradable systems and add live detection for residual weak cryptography | Anything you mark `--difficulty hardware_locked` that does not yet meet CNSA 2.0 |
 
 Assets marked `--status migrated` or `--status not_applicable` are counted as
 accepted and not listed.
 
 ## High-value assets
 
-Within each action, items are sorted by severity, then high-value first, then
-by the Boab priority score. An item is high value when any of these apply:
+The advisory says to flag "systems with data needing long term protection that
+are mission critical, internet-facing, or widely depended on by others" and to
+remediate them first. Within each action, items are sorted by severity, then
+high-value first, then by the Boab priority score. An item is high value when
+any of these apply:
 
 - its system is `mission_critical` or `essential`, or flagged `--soci`
 - its data lives past 2030 (`--lifetime-years` on the system or
@@ -73,14 +84,24 @@ Register your crown-jewel systems with `boab system add` (or
 
 | Severity | Meaning |
 | --- | --- |
-| HIGH | Below CNSA 1.0, outside CNSA entirely (EdDSA, P-256, X25519, DSA), classically broken, or TLS below 1.3 |
-| MEDIUM | Meets CNSA 1.0 only, or post-quantum but below CNSA 2.0 (ML-DSA-44/65, X25519MLKEM768), or a size Boab could not read |
-| LOW | Needs a look: unclassified algorithm, library in use, unread certificate file |
+| HIGH | Not approved in CNSA 2.0 or 1.0 (DSA, EdDSA, X25519, P-256, pairing-based, RSA/DH below 3072), classically broken, or TLS below 1.2 |
+| MEDIUM | Meets CNSA 1.0 only (including TLS 1.2), or post-quantum but below CNSA 2.0 (ML-DSA-44/65, X25519MLKEM768), or a size Boab could not read |
+| LOW | Needs a look: unclassified algorithm, library in use, unread certificate file, SHA-3 outside hardware integrity |
 | OK | Meets CNSA 2.0 |
 
+TLS details:
+
+- TLS 1.2 is MEDIUM: the advisory allows it under CNSA 1.0 only where TLS 1.3
+  is not possible. Anything older is HIGH and belongs in the mitigation plan.
+- The cipher suite must use AES-256 and SHA-384 (for TLS 1.3,
+  `TLS_AES_256_GCM_SHA384`).
+- In TLS 1.3 the key establishment group is configured separately from the
+  suite. CNSA 2.0 needs ML-KEM-1024; hybrids follow RFC 10024 (for example
+  `SecP384r1MLKEM1024`).
+
 Algorithm references found in source code are capped at MEDIUM unless the
-algorithm is classically broken, because code matches are lower-confidence and
-custom applications have until 2033.
+algorithm is classically broken, because code matches are pattern-based and
+less certain than parsed configuration.
 
 ## Limits
 
@@ -94,9 +115,24 @@ custom applications have until 2033.
   do record it.
 - **Not covered:** IPsec/IKE, Wi-Fi, firmware images and HSMs. Add these to
   your inventory by hand (`boab inventory edit` notes and tags) or from vendor
-  CBOMs, and ask vendors about their PQC roadmaps (`boab vendor search`).
-- **Wire monitoring** (action 6) is outside Boab. The advisory suggests Zeek
-  `ssl.log`, captures of the TLS `supported_groups`/`key_share` extensions,
-  and IKE logs of negotiated DH groups.
+  CBOMs. For products without PQC updates, the advisory points to ASD's ACSC,
+  CISA and NSA guide
+  [*Post-quantum questions to ask your vendors*](https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors);
+  track the answers with `boab vendor add`.
+- **Make/model/patch level and owners.** The advisory's inventory asks for
+  these. Record them with `boab inventory edit --notes` and `--tag` until Boab
+  has dedicated fields.
+- **Live traffic detection** (action 6) is outside Boab. Feed what your network
+  monitoring finds back into the inventory and use `boab diff` to confirm that
+  remediation is taking effect.
 - `quickstart` and `check` are not yet in the PowerShell port; they exit 64
   there.
+
+## References (from the advisory)
+
+- CNSS Policy 15, *Use of Public Standards for Secure Information Sharing*, March 2025.
+- NSA, *CNSA 2.0 and Quantum Computing FAQ*, October 2026.
+- CISA, NSA, NIST, *Strategy for Migrating to Automated Post-Quantum Cryptography Discovery and Inventory Tools*, 2023.
+- IETF Internet-Draft, *CNSA Suite 2.0 Profile for TLS 1.3* (draft-becker-cnsa2-tls-profile), 2026.
+- IETF RFC 10024, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*.
+- ASD's ACSC, CISA, NSA, *Post-quantum questions to ask your vendors*, 2026.

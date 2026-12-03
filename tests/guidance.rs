@@ -63,7 +63,7 @@ fn quickstart_initialises_scans_reports_and_checks_in_one_command() {
         .success()
         .stdout(predicate::str::contains("[4/4] NSA PQC immediate actions"))
         .stdout(predicate::str::contains(
-            "3. Stand up post-quantum CAs and roots of trust",
+            "3. Stand up PQC Certificate Authorities and roots of trust",
         ))
         .stdout(predicate::str::contains(
             "high value: mission-critical system",
