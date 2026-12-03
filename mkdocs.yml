@@ -82,6 +82,7 @@ nav:
       - Examples & CI Templates: examples.md
       - PowerShell Module: powershell.md
   - Guides:
+      - NSA PQC Immediate Actions: nsa-pqc-immediate-actions.md
       - Workflows & Iteration: workflows.md
       - Reports & HTML Themes: reports.md
       - LATICE Scoring Rubric: scoring.md

@@ -49,6 +49,10 @@ hide:
     <p>Define targets once in <code>boab.toml</code>, run everything with <code>boab scan run</code>, store SHA-256 checksummed baselines with <code>boab snapshot</code>, and fail PRs on regressions with <code>boab diff --fail-on-regression</code>.</p>
   </div>
   <div class="boab-card">
+    <h3>NSA PQC Immediate Actions Check</h3>
+    <p><code>boab quickstart</code> goes from zero to a scored inventory in one command, and <code>boab check</code> maps every asset to the six actions in the December 2026 NSA advisory, rated against CNSA 2.0 with high-value assets first.</p>
+  </div>
+  <div class="boab-card">
     <h3>Board-Ready Themed HTML Reports</h3>
     <p>Generate self-contained offline executive reports with strict CSP, protective markings, A4 PDF pagination, and 6 built-in themes (<code>auto</code>, <code>light</code>, <code>dark</code>, <code>kimberley</code>, <code>ocean</code>, <code>high-contrast</code>).</p>
   </div>
@@ -79,9 +83,13 @@ hide:
     boab target add --name app-code --kind codebase --value ./src --system "Payments API"
     boab scan run --snapshot baseline --report --theme kimberley
 
-    # 4. Inspect posture & gate future runs against regressions
+    # 4. Inspect posture, check against the NSA PQC immediate actions, gate regressions
     boab status
+    boab check
     boab diff baseline --fail-on-regression
+
+    # Or do all of the above in one command:
+    boab quickstart --system "Payments API" --criticality mission_critical
     ```
 
 === "PowerShell 7"
@@ -139,6 +147,7 @@ flowchart LR
 | Section | What you'll find |
 | --- | --- |
 | [**5-Minute Quickstart**](getting-started.md) | Zero-to-report walkthrough + 30-second offline quickstart script |
+| [**NSA PQC Immediate Actions**](nsa-pqc-immediate-actions.md) | `boab quickstart` and `boab check`: CNSA 2.0 ratings mapped to the NSA advisory, high-value assets first |
 | [**Reports &amp; HTML Themes**](reports.md) | Full screenshot gallery of all 6 HTML themes, live demos, CBOM, Markdown, and JSON |
 | [**Workflows &amp; Iteration**](workflows.md) | Declarative `boab.toml`, Git storage, snapshots, `boab diff` CI gates, and air-gapped relays |
 | [**Security Assurance**](security-assurance.md) | Trust boundaries, exact network surface, private-key guarantees, and assessor verification |

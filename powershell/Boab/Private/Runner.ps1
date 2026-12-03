@@ -392,7 +392,7 @@ function Invoke-BoabRunner {
     $top = $parts[0]
     $sub = if ($parts.Count -gt 1) { $parts[1] } else { '' }
     $guard=$null
-    if ($top -notin @('scan','init','push')) {
+    if ($top -notin @('scan','init','push','quickstart','check')) {
         $ws=Open-BoabWorkspace -Root $Parsed.Globals.workspace
         $guard=Enter-BoabWorkspaceLock $ws
     }
@@ -406,6 +406,10 @@ function Invoke-BoabRunner {
             'vendor' { return (Invoke-BoabRunVendor -Context $Context -Parsed $Parsed -Sub $sub) }
             'report' { return (Invoke-BoabRunReport -Context $Context -Parsed $Parsed) }
             'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
+            { $_ -in @('quickstart', 'check') } {
+                Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
+                return $script:BoabExitNotImplemented
+            }
             'config' { return (Invoke-BoabRunConfig -Context $Context -Parsed $Parsed -Sub $sub) }
         }
         throw (New-BoabException ("unknown command: {0}" -f $Parsed.Path))

@@ -22,7 +22,9 @@ pub fn run(cli: Cli) -> i32 {
 
     let result: Result<i32> = match cli.command {
         Command::Init(ref args) => cmd_init(&cli.workspace, args),
+        Command::Quickstart(ref args) => cmd_quickstart(&cli.workspace, args),
         Command::Status(ref args) => cmd_status(&cli.workspace, args),
+        Command::Check(ref args) => cmd_check(&cli.workspace, args),
         Command::System(ref sub) => cmd_system(&cli.workspace, sub),
         Command::Target(ref sub) => cmd_target(&cli.workspace, sub),
         Command::Inventory(ref sub) => cmd_inventory(&cli.workspace, sub),
@@ -1191,6 +1193,9 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                     .into(),
             );
         }
+        next_steps.push(
+            "Check high-value assets against the NSA PQC immediate actions: boab check".into(),
+        );
         next_steps.push("Generate executive report: boab report --format html".into());
     }
 
@@ -1561,4 +1566,189 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
         return Ok(1);
     }
     Ok(0)
+}
+
+fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> Result<i32> {
+    crate::guidance::resolve_profile(&args.guidance)?;
+    let fail_on = args
+        .fail_on
+        .as_deref()
+        .map(crate::guidance::Severity::parse)
+        .transpose()?;
+    let ws = Workspace::open_locked(workspace_root)?;
+    let report = crate::guidance::check(
+        &storage::load_inventory(&ws)?,
+        &storage::load_systems(&ws)?,
+        &storage::list_scan_summaries(&ws)?,
+        time::OffsetDateTime::now_utc(),
+    );
+    match args.format.to_ascii_lowercase().as_str() {
+        "json" => println!("{}", serde_json::to_string_pretty(&report)?),
+        "text" => print!("{}", crate::guidance::render_text(&report, args.limit)),
+        other => {
+            return Err(anyhow!(
+                "unknown check format: {} (expected text or json)",
+                other
+            ))
+        }
+    }
+    Ok(i32::from(fail_on.is_some_and(|s| report.worst() >= s)))
+}
+
+fn cmd_quickstart(
+    workspace_root: &std::path::Path,
+    args: &crate::cli::QuickstartArgs,
+) -> Result<i32> {
+    use crate::targets::{self, ScanTarget, TargetKind};
+
+    let (ws, existed) = Workspace::init(workspace_root, false)?;
+    println!(
+        "[1/4] workspace {} at {}",
+        if existed { "found" } else { "initialised" },
+        ws.dir().display()
+    );
+
+    if let Some(name) = args.system.as_deref() {
+        let ws = ws.locked()?;
+        let mut systems = storage::load_systems(&ws)?;
+        if let Some(s) = systems.iter().find(|s| s.name.eq_ignore_ascii_case(name)) {
+            println!("[2/4] using system {} ({})", s.name, s.id);
+        } else {
+            let criticality = Criticality::parse(&args.criticality)
+                .with_context(|| format!("unknown criticality: {}", args.criticality))?;
+            let sys = System::new(
+                name.to_string(),
+                None,
+                Classification::Official,
+                criticality,
+                false,
+                None,
+            );
+            println!(
+                "[2/4] added system {} ({}, {})",
+                sys.name,
+                criticality.as_str(),
+                sys.id
+            );
+            systems.push(sys);
+            storage::save_systems(&ws, &systems)?;
+        }
+    } else {
+        println!("[2/4] no --system given; findings stay unassigned (high-value ranking uses system criticality)");
+    }
+
+    // Store paths relative to the workspace root when possible, so the
+    // manifest stays portable if it is committed.
+    let rel = |p: &std::path::Path| -> Result<std::path::PathBuf> {
+        let abs = p
+            .canonicalize()
+            .with_context(|| format!("could not resolve {}", p.display()))?;
+        Ok(match abs.strip_prefix(ws.root()) {
+            Ok(r) if r.as_os_str().is_empty() => std::path::PathBuf::from("."),
+            Ok(r) => r.to_path_buf(),
+            Err(_) => abs,
+        })
+    };
+    let scan_path = rel(args.path.as_deref().unwrap_or(ws.root()))?;
+    let base = |name: &str, kind| ScanTarget {
+        name: name.to_string(),
+        kind,
+        system: args.system.clone(),
+        path: None,
+        root: None,
+        endpoints: Vec::new(),
+        targets_file: None,
+        files: Vec::new(),
+        include: Vec::new(),
+        exclude: Vec::new(),
+        host: None,
+        password_file: None,
+        provider: None,
+        rate_limit: None,
+        timeout_seconds: None,
+        probe_hsts: false,
+    };
+    // Certificates before code: the code scan then reuses parsed certificates
+    // instead of recording unparsed placeholders for the same files.
+    let mut wanted = vec![ScanTarget {
+        path: Some(scan_path.clone()),
+        ..base("quickstart-certs", TargetKind::Certs)
+    }];
+    if let Some(root) = args.host_root.as_deref() {
+        wanted.push(ScanTarget {
+            root: Some(rel(root)?),
+            ..base("quickstart-host", TargetKind::Host)
+        });
+    }
+    if !args.endpoints.is_empty() {
+        wanted.push(ScanTarget {
+            endpoints: args.endpoints.clone(),
+            ..base("quickstart-tls", TargetKind::Tls)
+        });
+    }
+    wanted.push(ScanTarget {
+        path: Some(scan_path),
+        ..base("quickstart-code", TargetKind::Codebase)
+    });
+
+    let manifest_path = {
+        let ws = ws.locked()?;
+        let path = targets::resolve_write_path(&ws, None);
+        let mut manifest = targets::load_or_empty(&path)?;
+        // Put quickstart targets first, in scan order, ahead of existing ones.
+        manifest
+            .targets
+            .retain(|t| !wanted.iter().any(|w| w.name.eq_ignore_ascii_case(&t.name)));
+        for t in &wanted {
+            t.validate()?;
+        }
+        manifest.targets.splice(0..0, wanted);
+        targets::save(&path, &manifest)?;
+        path
+    };
+    println!(
+        "[3/4] saved {} target(s) to {}; re-run any time with `boab scan run`",
+        targets::load(&manifest_path)?.targets.len(),
+        manifest_path.display()
+    );
+
+    let first_snapshot = crate::snapshot::paths(&ws)?.is_empty();
+    let scan_code = cmd_scan_run(
+        workspace_root,
+        &crate::cli::ScanRunArgs {
+            file: Some(manifest_path),
+            target: None,
+            report: true,
+            theme: "auto".into(),
+            snapshot: first_snapshot.then(|| "baseline".to_string()),
+        },
+    )?;
+
+    println!("\n[4/4] NSA PQC immediate actions (top items per action; full list: boab check --limit 0)\n");
+    let ws = ws.locked()?;
+    let report = crate::guidance::check(
+        &storage::load_inventory(&ws)?,
+        &storage::load_systems(&ws)?,
+        &storage::list_scan_summaries(&ws)?,
+        time::OffsetDateTime::now_utc(),
+    );
+    print!("{}", crate::guidance::render_text(&report, 3));
+    println!("\nNext steps:");
+    if args.system.is_none() {
+        println!("  - Register your crown-jewel system and re-run: boab quickstart --system \"Payments\" --criticality mission_critical");
+    }
+    if args.endpoints.is_empty() {
+        println!(
+            "  - Add internet-facing TLS endpoints: boab quickstart --endpoint api.example.com:443"
+        );
+    }
+    if args.host_root.is_none() {
+        println!("  - Check SSH and OpenSSL config on a server: boab quickstart --host-root /");
+    }
+    println!(
+        "  - Open the executive report: {}",
+        ws.reports_dir().join("readiness.html").display()
+    );
+    println!("  - Gate CI on CNSA 2.0 regressions: boab check --fail-on high");
+    Ok(scan_code)
 }

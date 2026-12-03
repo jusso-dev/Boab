@@ -21,6 +21,7 @@ you configure a URL, an opt-in `boab push` of the CBOM to that URL.
 
 **Quick links:**
 [5-minute Getting Started](docs/getting-started.md) |
+[NSA PQC Immediate Actions check](docs/nsa-pqc-immediate-actions.md) |
 [Reports &amp; HTML Themes](docs/reports.md) |
 [Workflows &amp; Iteration](docs/workflows.md) |
 [Examples](examples/README.md) |
@@ -132,6 +133,10 @@ organisations:
 5. **Report.** Exports the workspace state as native JSON, CycloneDX
    1.6 CBOM, a board-ready Markdown readiness report, or a
    self-contained HTML report themed for executives.
+6. **Check.** `boab check` maps every asset to the six actions in the
+   December 2026 NSA advisory *Immediate Actions to Push Toward
+   Post-Quantum*, rates it against CNSA 2.0, and lists high-value
+   assets first. See [docs/nsa-pqc-immediate-actions.md](docs/nsa-pqc-immediate-actions.md).
 
 ## Scoring rubric
 
@@ -206,6 +211,18 @@ Idiomatic cmdlets (`Add-BoabSystem`, `Start-BoabTlsScan`, `New-BoabPlan`,
 including a diff against the Rust binary, on Linux, macOS and Windows.
 
 ## Quickstart
+
+One command initialises a workspace, scans, writes every report and checks your
+high-value assets against the December 2026 NSA advisory
+[*Immediate Actions to Push Toward Post-Quantum*](docs/nsa-pqc-immediate-actions.md):
+
+```sh
+boab quickstart --system "Payments" --criticality mission_critical \
+  --endpoint api.example.com:443 --host-root /
+boab check --fail-on high     # re-check any time; CI gate on CNSA 2.0 gaps
+```
+
+Or step by step:
 
 ```sh
 # 1. Initialise a workspace inside your repo (air-gapped by default).

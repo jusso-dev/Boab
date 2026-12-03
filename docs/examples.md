@@ -18,6 +18,7 @@ What it runs in a clean temporary workspace:
 3. `boab scan run --file boab.toml --snapshot baseline --report` (scans a sample Python service and a public X.509 certificate, saves a SHA-256 baseline snapshot, and writes all 4 report formats)
 4. `boab status`
 5. `boab snapshot verify baseline` and `boab diff baseline --fail-on-regression`
+6. `boab check` (NSA PQC immediate actions)
 6. `boab plan generate --milestone 2028`
 
 ![Boab CLI Quickstart Output](assets/screenshots/cli-quickstart-run.png){ .boab-shot }
@@ -104,6 +105,7 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
               boab init
               boab scan run --report --theme ocean
               boab status
+              boab check --limit 0   # add --fail-on high to fail on CNSA gaps
 
           - name: Gate against regressions
             run: |
@@ -138,6 +140,7 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
         - boab init
         - boab scan run --report --theme ocean
         - boab status
+        - boab check --limit 0   # add --fail-on high to fail on CNSA gaps
         - |
           boab snapshot verify .boab-baselines/baseline.json
           boab diff .boab-baselines/baseline.json --fail-on-regression

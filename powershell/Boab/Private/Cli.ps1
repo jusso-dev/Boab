@@ -23,10 +23,23 @@ $script:BoabGlobalArgs = @(
 )
 
 $script:BoabCommandSpec = @{
-    ''                = @{ Subcommands = @('init', 'status', 'system', 'target', 'inventory', 'scan', 'snapshot', 'diff', 'plan', 'vendor', 'report', 'push', 'config'); Args = @() }
+    ''                = @{ Subcommands = @('init', 'quickstart', 'status', 'check', 'system', 'target', 'inventory', 'scan', 'snapshot', 'diff', 'plan', 'vendor', 'report', 'push', 'config'); Args = @() }
     'init'            = @{ Args = @(
             (New-BoabArgSpec -Name 'force' -Kind flag -Long 'force')
             (New-BoabArgSpec -Name 'yes' -Kind flag -Long 'yes'))
+    }
+    'quickstart'      = @{ Args = @(
+            (New-BoabArgSpec -Name 'path' -Kind pos -ValueName 'PATH' -Type path)
+            (New-BoabArgSpec -Name 'endpoints' -Kind multi -Long 'endpoint' -ValueName 'HOST:PORT')
+            (New-BoabArgSpec -Name 'host_root' -Kind option -Long 'host-root' -ValueName 'PATH' -Type path)
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
+            (New-BoabArgSpec -Name 'criticality' -Kind option -Long 'criticality' -ValueName 'CRITICALITY' -Default 'standard'))
+    }
+    'check'           = @{ Args = @(
+            (New-BoabArgSpec -Name 'guidance' -Kind option -Long 'guidance' -ValueName 'GUIDANCE' -Default 'nsa-pqc-2026')
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
+            (New-BoabArgSpec -Name 'limit' -Kind option -Long 'limit' -ValueName 'LIMIT' -Type u64 -Default ([long]5))
+            (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'SEVERITY'))
     }
     'status'          = @{ Args = @(
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text'))

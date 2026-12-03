@@ -9,6 +9,7 @@ pqc-readiness:
     - boab init
     - boab scan run --report
     - boab status
+    - boab check --limit 0   # add --fail-on high to fail on CNSA gaps
     - |
       boab snapshot verify .boab-baselines/baseline.json
       boab diff .boab-baselines/baseline.json --fail-on-regression

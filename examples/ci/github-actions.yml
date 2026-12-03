@@ -40,6 +40,10 @@ jobs:
       - name: Show posture summary
         run: boab status
 
+      - name: NSA PQC immediate actions check
+        # Informational. Use `boab check --fail-on high` to fail the build on CNSA gaps.
+        run: boab check --limit 0
+
       - name: Gate against regressions
         run: |
           boab snapshot verify .boab-baselines/baseline.json

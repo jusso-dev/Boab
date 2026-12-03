@@ -62,4 +62,4 @@ Invoke-Pester ./powershell/tests -Output Detailed
 ```
 
 !!! note "Rust binary features"
-    `boab push`, `boab scan host`, `boab scan kms`, `boab target`, `boab scan run`, `boab status`, `boab snapshot`, and `boab diff` are implemented in the compiled Rust binary. Both tools share `.boab/` seamlessly, so you can scan with PowerShell on locked-down Windows hosts and aggregate, snapshot, diff, or push with the Rust binary.
+    `boab push`, `boab scan host`, `boab scan kms`, `boab target`, `boab scan run`, `boab status`, `boab snapshot`, `boab diff`, `boab quickstart`, and `boab check` are implemented in the compiled Rust binary. Both tools share `.boab/` seamlessly, so you can scan with PowerShell on locked-down Windows hosts and aggregate, snapshot, diff, or push with the Rust binary.

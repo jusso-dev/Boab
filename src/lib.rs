@@ -9,6 +9,7 @@
 pub mod cli;
 pub mod config;
 pub mod dedup;
+pub mod guidance;
 pub mod model;
 pub mod plan;
 pub mod push;

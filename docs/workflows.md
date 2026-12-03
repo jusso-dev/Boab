@@ -84,7 +84,12 @@ replacement files have owner-only permissions and retain stricter owner bits.
 ```sh
 boab status                 # human-readable dashboard + suggested next steps
 boab status --format json   # machine-readable summary for scripts
+boab check                  # NSA PQC immediate actions, high-value assets first
 ```
+
+`boab check` rates each asset against CNSA 2.0 and groups it under one of the
+six actions in the December 2026 NSA advisory. See
+[NSA PQC immediate actions](nsa-pqc-immediate-actions.md).
 
 ### Triage and annotate assets (preserved on rescan)
 
@@ -159,6 +164,13 @@ since the baseline:
 - an asset regressed from `resistant` / `hybrid` / `symmetric_ok` to
   `vulnerable` or `unknown`, or
 - an asset became classically broken.
+
+To also fail on any asset that is outside CNSA or below CNSA 1.0 (not just new
+regressions), add:
+
+```sh
+boab check --fail-on high
+```
 
 Ready-to-use CI templates live in [Examples & CI Templates](examples.md)
 ([`examples/ci/github-actions.yml`](https://github.com/jusso-dev/Boab/blob/main/examples/ci/github-actions.yml)

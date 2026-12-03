@@ -8,7 +8,7 @@ complete board-pack outputs.
 
 | Path | What it shows | Requirements |
 | --- | --- | --- |
-| [`quickstart/`](./quickstart/) | 30-second offline quickstart using `boab.toml`, `boab scan run`, `boab status`, `boab snapshot verify`, and `boab diff` | Only a built `boab` binary (no internet, no OpenSSL) |
+| [`quickstart/`](./quickstart/) | 30-second offline quickstart using `boab.toml`, `boab scan run`, `boab status`, `boab snapshot verify`, `boab diff`, and `boab check` | Only a built `boab` binary (no internet, no OpenSSL) |
 | [`targets/boab.toml`](./targets/boab.toml) | Annotated starter `boab.toml` manifest covering all 5 scanner kinds (`codebase`, `certs`, `tls`, `host`, `kms`) | Copy into your repo root |
 | [`ci/github-actions.yml`](./ci/github-actions.yml) | GitHub Actions workflow with `boab scan run`, `boab diff --fail-on-regression`, artefact uploads, and opt-in `boab push` | GitHub Actions |
 | [`ci/gitlab-ci.yml`](./ci/gitlab-ci.yml) | GitLab CI equivalent | GitLab CI |

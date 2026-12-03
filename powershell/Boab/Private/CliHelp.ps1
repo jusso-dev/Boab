@@ -8,20 +8,22 @@ PQC readiness CLI for ASD-aligned transition planning
 Usage: boab [OPTIONS] <COMMAND>
 
 Commands:
-  init       Initialise a Boab workspace in the current directory
-  status     Show a quick summary of workspace posture and next steps
-  system     Manage business systems
-  target     Manage saved scan targets in boab.toml or .boab/targets.toml
-  inventory  Manage the deduplicated cryptographic inventory
-  scan       Scan codebases, TLS endpoints, or certificate stores
-  snapshot   Save, list, and verify tamper-evident inventory snapshots
-  diff       Compare two snapshots, JSON reports, or a baseline against the current workspace
-  plan       Generate and inspect transition plans
-  vendor     Inspect the bundled vendor PQC registry and customer overrides
-  report     Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML
-  push       Upload a CycloneDX CBOM to an HTTPS endpoint you configure
-  config     Get or set workspace configuration values
-  help       Print this message or the help of the given subcommand(s)
+  init        Initialise a Boab workspace in the current directory
+  quickstart  One command to get started: init, discover targets, scan, report, and check
+  status      Show a quick summary of workspace posture and next steps
+  check       Check the inventory against the NSA PQC immediate actions (PP-26-4956)
+  system      Manage business systems
+  target      Manage saved scan targets in boab.toml or .boab/targets.toml
+  inventory   Manage the deduplicated cryptographic inventory
+  scan        Scan codebases, TLS endpoints, or certificate stores
+  snapshot    Save, list, and verify tamper-evident inventory snapshots
+  diff        Compare two snapshots, JSON reports, or a baseline against the current workspace
+  plan        Generate and inspect transition plans
+  vendor      Inspect the bundled vendor PQC registry and customer overrides
+  report      Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML
+  push        Upload a CycloneDX CBOM to an HTTPS endpoint you configure
+  config      Get or set workspace configuration values
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
@@ -50,6 +52,33 @@ Options:
   -V, --version                Print version
 '@
     }
+    'quickstart' = @{
+        Usage = 'boab quickstart [OPTIONS] [PATH]'
+        Help  = @'
+One command to get started: init, discover targets, scan, report, and check
+
+Usage: boab quickstart [OPTIONS] [PATH]
+
+Arguments:
+  [PATH]  Directory to inventory for code and certificates (default: the workspace root)
+
+Options:
+      --endpoint <HOST:PORT>       TLS endpoint to probe, as host:port. Repeatable. The only option
+                                   that opens network connections
+      --workspace <WORKSPACE>      Workspace root directory (default: current directory) [default:
+                                   .]
+      --host-root <PATH>           Filesystem root to read SSH and OpenSSL config from (/ for this
+                                   machine, or a mounted image)
+      --verbose                    Increase log verbosity to DEBUG
+      --quiet                      Reduce log verbosity to ERROR
+      --system <SYSTEM>            Business system to link findings to. Created if it does not exist
+      --criticality <CRITICALITY>  Criticality for a newly created system: low, standard, essential,
+                                   mission_critical [default: standard]
+      --no-progress                Disable progress bars and spinners
+  -h, --help                       Print help
+  -V, --version                    Print version
+'@
+    }
     'status' = @{
         Usage = 'boab status [OPTIONS]'
         Help  = @'
@@ -62,6 +91,27 @@ Options:
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'check' = @{
+        Usage = 'boab check [OPTIONS]'
+        Help  = @'
+Check the inventory against the NSA PQC immediate actions (PP-26-4956)
+
+Usage: boab check [OPTIONS]
+
+Options:
+      --guidance <GUIDANCE>    Guidance profile to check against [default: nsa-pqc-2026]
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --format <FORMAT>        Output format: text or json [default: text]
+      --verbose                Increase log verbosity to DEBUG
+      --limit <LIMIT>          Items shown per action in text output (0 shows all) [default: 5]
+      --quiet                  Reduce log verbosity to ERROR
+      --fail-on <SEVERITY>     Exit with code 1 if any asset needs attention at this severity or
+                               above: high, medium, or low
       --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
   -V, --version                Print version

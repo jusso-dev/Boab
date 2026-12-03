@@ -37,8 +37,12 @@ pub struct Cli {
 pub enum Command {
     /// Initialise a Boab workspace in the current directory.
     Init(InitArgs),
+    /// One command to get started: init, discover targets, scan, report, and check.
+    Quickstart(QuickstartArgs),
     /// Show a quick summary of workspace posture and next steps.
     Status(StatusArgs),
+    /// Check the inventory against the NSA PQC immediate actions (PP-26-4956).
+    Check(CheckArgs),
     /// Manage business systems.
     #[command(subcommand)]
     System(SystemCommand),
@@ -76,6 +80,40 @@ pub struct StatusArgs {
     /// Output format: text or json.
     #[arg(long, default_value = "text")]
     pub format: String,
+}
+
+#[derive(Debug, Args)]
+pub struct QuickstartArgs {
+    /// Directory to inventory for code and certificates (default: the workspace root).
+    pub path: Option<PathBuf>,
+    /// TLS endpoint to probe, as host:port. Repeatable. The only option that opens network connections.
+    #[arg(long = "endpoint", value_name = "HOST:PORT")]
+    pub endpoints: Vec<String>,
+    /// Filesystem root to read SSH and OpenSSL config from (/ for this machine, or a mounted image).
+    #[arg(long, value_name = "PATH")]
+    pub host_root: Option<PathBuf>,
+    /// Business system to link findings to. Created if it does not exist.
+    #[arg(long)]
+    pub system: Option<String>,
+    /// Criticality for a newly created system: low, standard, essential, mission_critical.
+    #[arg(long, default_value = "standard")]
+    pub criticality: String,
+}
+
+#[derive(Debug, Args)]
+pub struct CheckArgs {
+    /// Guidance profile to check against.
+    #[arg(long, default_value = "nsa-pqc-2026")]
+    pub guidance: String,
+    /// Output format: text or json.
+    #[arg(long, default_value = "text")]
+    pub format: String,
+    /// Items shown per action in text output (0 shows all).
+    #[arg(long, default_value_t = 5usize)]
+    pub limit: usize,
+    /// Exit with code 1 if any asset needs attention at this severity or above: high, medium, or low.
+    #[arg(long, value_name = "SEVERITY")]
+    pub fail_on: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]

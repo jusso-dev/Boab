@@ -20,7 +20,29 @@ Pick whichever fits your environment:
   Invoke-Boab --version
   ```
 
-## 2. Try the 30-second offline quickstart
+## 2. One command: `boab quickstart`
+
+From the root of your repository:
+
+```sh
+boab quickstart --system "Payments" --criticality mission_critical
+```
+
+This initialises `.boab/`, registers the system, saves certificate and code
+targets, scans them, writes JSON, CBOM, Markdown and HTML reports, saves a
+`baseline` snapshot, and checks the results against the
+[NSA PQC immediate actions](nsa-pqc-immediate-actions.md), listing your
+high-value assets first. Add live TLS endpoints and a server's SSH/OpenSSL
+config when you are ready:
+
+```sh
+boab quickstart --system "Payments" --endpoint api.example.com:443 --host-root /
+```
+
+Re-run it any time; it reuses the system and targets. The rest of this page
+walks through the same steps one at a time.
+
+## 2a. Try the 30-second offline quickstart
 
 Before touching your own estate, run the tiny offline quickstart in
 [`examples/quickstart/`](https://github.com/jusso-dev/Boab/tree/main/examples/quickstart)
@@ -131,6 +153,8 @@ As your team migrates algorithms and certificates:
 
 ## Next reading
 
+- [NSA PQC immediate actions check](nsa-pqc-immediate-actions.md) — `boab check`,
+  CNSA 2.0 ratings and how high-value assets are ranked.
 - [Workflows and iteration playbooks](workflows.md) — Git storage, CI gates,
   air-gapped relay imports, and recurring schedules.
 - [Security assurance & verification](security-assurance.md) — Threat model,

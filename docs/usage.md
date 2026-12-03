@@ -114,6 +114,19 @@ For air-gapped relays, import exported scan records into an offline workspace:
 boab scan import ./relay-scans/*.json --system "Perimeter"
 ```
 
+## Quickstart and the NSA PQC check
+
+```sh
+boab quickstart [PATH] --system "Payments" --criticality mission_critical \
+  [--endpoint host:443 ...] [--host-root /]
+boab check [--format text|json] [--limit N] [--fail-on high|medium|low]
+```
+
+`quickstart` runs init, system registration, target setup, `scan run --report`
+and `check` in one go. `check` maps the inventory to the six actions of NSA
+advisory PP-26-4956 and rates each asset against CNSA 2.0. See
+[NSA PQC immediate actions](nsa-pqc-immediate-actions.md).
+
 ## 4. Inspect, triage, snapshot, and diff
 
 ```sh
