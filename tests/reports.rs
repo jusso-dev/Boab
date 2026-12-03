@@ -433,7 +433,11 @@ fn pdf_report_cli_generates_valid_pdf_or_reports_missing_browser() {
             "expected valid PDF header, got {:?}",
             &bytes[..bytes.len().min(16)]
         );
-        assert!(bytes.len() > 10_000, "PDF unexpectedly small: {}", bytes.len());
+        assert!(
+            bytes.len() > 10_000,
+            "PDF unexpectedly small: {}",
+            bytes.len()
+        );
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(

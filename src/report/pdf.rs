@@ -483,10 +483,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
             &mut h,
             "Assets inventoried",
             &group(total),
-            &format!(
-                "across {}",
-                plural(systems.len(), "system", "systems")
-            ),
+            &format!("across {}", plural(systems.len(), "system", "systems")),
         );
         kpi(
             &mut h,
@@ -548,10 +545,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
     } else if t1 + t2 == 0 && total > 0 {
         badge("b-good", "No Tier 1/2 blockers")
     } else {
-        badge(
-            "b-warning",
-            &format!("{} assets in scope", group(t1 + t2)),
-        )
+        badge("b-warning", &format!("{} assets in scope", group(t1 + t2)))
     };
     let m2030_badge = if has_plan(2030) {
         badge("b-hybrid", "Plan on file")
@@ -699,9 +693,10 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
             let sys_lbl = ep.system_name.as_deref().unwrap_or("Unassigned");
             if ep.succeeded {
                 let kex_badge = match ep.pqc_status {
-                    PqcStatus::Hybrid => {
-                        badge("b-hybrid", ep.negotiated_group.as_deref().unwrap_or("Hybrid"))
-                    }
+                    PqcStatus::Hybrid => badge(
+                        "b-hybrid",
+                        ep.negotiated_group.as_deref().unwrap_or("Hybrid"),
+                    ),
                     PqcStatus::Resistant => {
                         badge("b-good", ep.negotiated_group.as_deref().unwrap_or("PQ"))
                     }
@@ -744,7 +739,8 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                     esc(&exp_cell)
                 ));
             } else {
-                let err_short = shorten_tls_error(ep.error.as_deref().unwrap_or("Handshake failed"));
+                let err_short =
+                    shorten_tls_error(ep.error.as_deref().unwrap_or("Handshake failed"));
                 h.push_str(&format!(
                     "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}</span><span class=\"aa\">{}</span></td><td><span class=\"aa\">Failed</span></td><td>{}</td><td><span class=\"aa\">{}</span></td><td class=\"nowrap\">&mdash;</td></tr>\n",
                     idx + 1,
