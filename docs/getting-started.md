@@ -84,12 +84,13 @@ Check your posture immediately in the terminal:
 boab status
 ```
 
-Generate a self-contained executive HTML report in your preferred theme
+Generate a public-styled executive A4 PDF or self-contained HTML report in your preferred theme
 (`auto`, `light`, `dark`, `kimberley`, `ocean`, or `high-contrast` — see
 [Reports & HTML Themes](reports.md)):
 
 ```sh
-boab report --format html --theme kimberley --output readiness.html
+boab report --format pdf  --title "Payments" --output readiness.pdf
+boab report --format html --theme kimberley  --output readiness.html
 ```
 
 ![Boab HTML Executive Report — Kimberley Theme](assets/screenshots/report-theme-kimberley.png){ .boab-shot }

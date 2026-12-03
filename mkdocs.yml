@@ -81,6 +81,7 @@ nav:
       - 5-Minute Quickstart: getting-started.md
       - Examples & CI Templates: examples.md
       - PowerShell Module: powershell.md
+      - .NET 11 C# Binary: dotnet.md
   - Guides:
       - NSA PQC Immediate Actions: nsa-pqc-immediate-actions.md
       - Workflows & Iteration: workflows.md

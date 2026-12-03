@@ -10,8 +10,10 @@ prepare for and execute the transition to post-quantum cryptography
 produces a deduplicated cryptographic inventory; scores assets against
 a published risk rubric aligned to ASD guidance; generates transition
 plans against the 2026, 2028, and 2030 milestones; and exports the
-result as JSON, CycloneDX 1.6 CBOM, Markdown, and self-contained HTML
-executive reports.
+result as JSON, CycloneDX 1.6 CBOM, Markdown, self-contained HTML, and
+styled A4 PDF executive reports. Available as a compiled Rust CLI, a
+PowerShell 7 module ([`powershell/`](powershell/README.md)), and a
+self-contained single-file .NET 11 C# binary ([`dotnet/`](dotnet/README.md)).
 
 Boab is air-gapped by default. The only outbound network connections
 it makes are TLS handshakes against targets you supply, and, only if

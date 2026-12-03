@@ -66,7 +66,7 @@ pub enum Command {
     /// Inspect the bundled vendor PQC registry and customer overrides.
     #[command(subcommand)]
     Vendor(VendorCommand),
-    /// Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML.
+    /// Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF.
     Report(ReportArgs),
     /// Upload a CycloneDX CBOM to an HTTPS endpoint you configure.
     Push(PushArgs),
@@ -566,15 +566,26 @@ pub struct VendorSearchArgs {
 
 #[derive(Debug, Args)]
 pub struct ReportArgs {
-    /// Output format: json, cbom, md, or html.
+    /// Output format: json, cbom, md, html, or pdf.
     #[arg(long)]
     pub format: String,
     /// Output path. Defaults to .boab/reports/.
     #[arg(long, short = 'o')]
     pub output: Option<PathBuf>,
-    /// Visual theme for HTML reports: auto, light, dark, kimberley, ocean, or high-contrast.
+    /// Visual theme for HTML and PDF reports: auto, light, dark, kimberley, ocean, or high-contrast.
     #[arg(long, default_value = "auto")]
     pub theme: String,
+    /// Optional report subject/title prefix for PDF reports (e.g. "example.gov.au").
+    #[arg(long)]
+    pub title: Option<String>,
+    /// Path to a headless Chromium browser or weasyprint executable (for --format pdf).
+    #[arg(
+        long,
+        env = "BOAB_PDF_BROWSER",
+        hide_env_values = true,
+        value_name = "PATH"
+    )]
+    pub browser: Option<PathBuf>,
     /// After writing a CBOM, push it to --url (requires --format cbom).
     #[arg(long)]
     pub push: bool,

@@ -1,19 +1,34 @@
 # Reports &amp; HTML Themes
 
-Boab exports your workspace into four complementary formats so engineers, supply-chain tools, and executive boards all work from the same canonical cryptographic inventory.
+Boab exports your workspace into five complementary formats so engineers, supply-chain tools, and executive boards all work from the same canonical cryptographic inventory.
 
 ```sh
-boab report --format html --theme kimberley -o readiness.html   # Board-ready executive report
-boab report --format cbom -o bom.cdx.json                       # CycloneDX 1.6 CBOM
-boab report --format md   -o readiness.md                       # GitHub-flavoured Markdown
-boab report --format json -o report.json                        # Native Boab JSON (for diffing)
+boab report --format pdf  --title "example.gov.au" -o readiness.pdf   # Styled executive A4 PDF
+boab report --format html --theme kimberley -o readiness.html         # Board-ready interactive HTML
+boab report --format cbom -o bom.cdx.json                             # CycloneDX 1.6 CBOM
+boab report --format md   -o readiness.md                             # GitHub-flavoured Markdown
+boab report --format json -o report.json                              # Native Boab JSON (for diffing)
 ```
 
-Or generate all four at once right after scanning:
+Or generate the core reports right after scanning:
 
 ```sh
 boab scan run --report --theme ocean
 ```
+
+## Public-Styled Executive PDF (`--format pdf`)
+
+`boab report --format pdf` generates a print-ready A4 executive PDF directly from the CLI using Boab's Kimberley palette (by default), the embedded Boab tree logo, zero protective markings, clean pagination (`Page X of Y`), and clickable attribution linking back to [github.com/jusso-dev/Boab](https://github.com/jusso-dev/Boab).
+
+```sh
+boab report --format pdf -o readiness.pdf
+boab report --format pdf --title "Example Agency" --theme kimberley -o example.pdf
+boab report --format pdf --theme ocean --browser /path/to/chrome -o executive.pdf
+```
+
+- **Offline rendering:** Boab writes a strictly offline (`default-src 'none'`) HTML document with the Boab tree logo embedded as a `data:image/png;base64` URI and prints it locally via an installed Chromium-family browser (Google Chrome, Microsoft Edge, Chromium, Brave) or WeasyPrint.
+- **Custom renderer path:** Override auto-detection with `--browser <PATH>` or the `BOAB_PDF_BROWSER` environment variable.
+- **Themes:** Defaults to `kimberley` when `--theme` is omitted or `auto`; also supports `ocean`, `light`, and `high-contrast`.
 
 ## Built-in HTML Report Themes
 

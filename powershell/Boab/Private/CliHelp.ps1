@@ -20,7 +20,7 @@ Commands:
   diff        Compare two snapshots, JSON reports, or a baseline against the current workspace
   plan        Generate and inspect transition plans
   vendor      Inspect the bundled vendor PQC registry and customer overrides
-  report      Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML
+  report      Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF
   push        Upload a CycloneDX CBOM to an HTTPS endpoint you configure
   config      Get or set workspace configuration values
   help        Print this message or the help of the given subcommand(s)
@@ -948,13 +948,13 @@ Options:
     'report' = @{
         Usage = 'boab report [OPTIONS] --format <FORMAT>'
         Help  = @'
-Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, or HTML
+Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF
 
 Usage: boab report [OPTIONS] --format <FORMAT>
 
 Options:
       --format <FORMAT>
-          Output format: json, cbom, md, or html
+          Output format: json, cbom, md, html, or pdf
       --workspace <WORKSPACE>
           Workspace root directory (default: current directory) [default: .]
   -o, --output <OUTPUT>
@@ -964,10 +964,15 @@ Options:
       --quiet
           Reduce log verbosity to ERROR
       --theme <THEME>
-          Visual theme for HTML reports: auto, light, dark, kimberley, ocean, or high-contrast
-          [default: auto]
+          Visual theme for HTML and PDF reports: auto, light, dark, kimberley, ocean, or
+          high-contrast [default: auto]
       --no-progress
           Disable progress bars and spinners
+      --title <TITLE>
+          Optional report subject/title prefix for PDF reports (e.g. "example.gov.au")
+      --browser <PATH>
+          Path to a headless Chromium browser or weasyprint executable (for --format pdf) [env:
+          BOAB_PDF_BROWSER]
       --push
           After writing a CBOM, push it to --url (requires --format cbom)
       --url <URL>

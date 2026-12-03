@@ -131,11 +131,11 @@ fn report_invalid_format_errors() {
             tmp.path().to_str().unwrap(),
             "report",
             "--format",
-            "pdf",
+            "xml",
         ])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("unknown report format: pdf"));
+        .stderr(predicate::str::contains("unknown report format: xml"));
 }
 
 #[test]
@@ -304,7 +304,7 @@ fn html_report_themes_render_and_validate() {
         .failure()
         .stderr(predicate::str::contains("unknown HTML theme: bogus"));
 
-    // Non-default theme with non-HTML format errors cleanly.
+    // Non-default theme with non-HTML/PDF format errors cleanly.
     bin()
         .args([
             "--workspace",
@@ -318,6 +318,128 @@ fn html_report_themes_render_and_validate() {
         .assert()
         .failure()
         .stderr(predicate::str::contains(
-            "--theme is only supported with --format html",
+            "--theme is only supported with --format html or --format pdf",
         ));
+
+    // --title and --browser are only supported with --format pdf.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "report",
+            "--format",
+            "html",
+            "--title",
+            "Example",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "--title is only supported with --format pdf",
+        ));
+}
+
+#[test]
+fn pdf_html_template_uses_boab_tree_logo_no_markings_and_repo_link() {
+    let tmp = init_scan_plan();
+    let ws_str = tmp.path().to_str().unwrap();
+    // Add a PROTECTED system and verify the public-styled PDF omits protective markings.
+    bin()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Public Portal",
+            "--classification",
+            "protected",
+            "--criticality",
+            "essential",
+        ])
+        .assert()
+        .success();
+
+    let ws = boab::workspace::Workspace::open(tmp.path()).unwrap();
+    let html = boab::report::pdf::render_html(
+        &ws,
+        &boab::report::pdf::PdfOptions {
+            theme: boab::report::html::HtmlTheme::Auto,
+            title: Some("example.gov.au".to_string()),
+            browser: None,
+        },
+    )
+    .unwrap();
+
+    // Uses the embedded Boab tree PNG banner, not external URLs.
+    assert!(html.contains("data:image/png;base64,"));
+    assert!(html.contains("alt=\"Boab — Transitioning to Post-Quantum Security\""));
+    // Defaults to Kimberley aesthetic for PDF.
+    assert!(html.contains("--brand:#3d1b10"));
+    assert!(html.contains("--accent:#e88d2a"));
+    // Includes custom title and GitHub repository links.
+    assert!(html.contains("example.gov.au — Post-Quantum Cryptography Readiness Report"));
+    assert!(html.contains("https://github.com/jusso-dev/Boab"));
+    assert!(html.contains("github.com/jusso-dev/Boab"));
+    // Never emits protective marking banners.
+    assert!(!html.contains("<div class=\"marking\">"));
+    assert!(!html.contains("@top-center{content:\"PROTECTED\"}"));
+    // Strict offline CSP.
+    assert!(html.contains("default-src 'none'; style-src 'unsafe-inline'; img-src data:"));
+}
+
+#[test]
+fn pdf_report_cli_generates_valid_pdf_or_reports_missing_browser() {
+    let tmp = init_scan_plan();
+    let ws = tmp.path().to_str().unwrap();
+    let out = tmp.path().join("readiness.pdf");
+
+    // Passing a nonexistent --browser always fails cleanly with a clear error.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "report",
+            "--format",
+            "pdf",
+            "--browser",
+            "/nonexistent/boab-browser-binary",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not found or not executable"));
+
+    // Run with auto-detected browser: if Chrome/Edge/WeasyPrint is installed, verify valid PDF bytes.
+    let output = bin()
+        .args([
+            "--workspace",
+            ws,
+            "report",
+            "--format",
+            "pdf",
+            "--title",
+            "Demo Assessment",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    if output.status.success() {
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(
+            bytes.starts_with(b"%PDF-"),
+            "expected valid PDF header, got {:?}",
+            &bytes[..bytes.len().min(16)]
+        );
+        assert!(bytes.len() > 10_000, "PDF unexpectedly small: {}", bytes.len());
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("no supported PDF renderer found"),
+            "unexpected failure: {}",
+            stderr
+        );
+    }
 }

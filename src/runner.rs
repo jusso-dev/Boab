@@ -989,18 +989,27 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
     } else {
         None
     };
-    let html_theme = if format == "html" {
+    let html_theme = if format == "html" || format == "pdf" {
         crate::report::html::HtmlTheme::parse(&args.theme)?
     } else if !args.theme.eq_ignore_ascii_case("auto") {
-        return Err(anyhow!("--theme is only supported with --format html"));
+        return Err(anyhow!(
+            "--theme is only supported with --format html or --format pdf"
+        ));
     } else {
         crate::report::html::HtmlTheme::Auto
     };
+    if args.title.is_some() && format != "pdf" {
+        return Err(anyhow!("--title is only supported with --format pdf"));
+    }
+    if args.browser.is_some() && format != "pdf" {
+        return Err(anyhow!("--browser is only supported with --format pdf"));
+    }
     let default_name = match format.as_str() {
         "json" => "report.json",
         "cbom" => "bom.cdx.json",
         "md" => "readiness.md",
         "html" => "readiness.html",
+        "pdf" => "readiness.pdf",
         other => return Err(anyhow!("unknown report format: {}", other)),
     };
     let out_path = args
@@ -1013,6 +1022,14 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
         "cbom" => crate::report::cbom::write(&ws, &out_path)?,
         "md" => crate::report::markdown::write(&ws, &out_path)?,
         "html" => crate::report::html::write_with_theme(&ws, &out_path, html_theme)?,
+        "pdf" => {
+            let pdf_opts = crate::report::pdf::PdfOptions {
+                theme: html_theme,
+                title: args.title.clone(),
+                browser: args.browser.clone(),
+            };
+            crate::report::pdf::write(&ws, &out_path, &pdf_opts)?;
+        }
         _ => unreachable!(),
     }
     println!("wrote {} report to {}", format, out_path.display());

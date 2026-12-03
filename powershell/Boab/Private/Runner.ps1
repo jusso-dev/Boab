@@ -322,6 +322,7 @@ function Get-BoabReportDefaultName {
         'cbom' { return 'bom.cdx.json' }
         'md' { return 'readiness.md' }
         'html' { return 'readiness.html' }
+        'pdf' { return 'readiness.pdf' }
     }
     throw (New-BoabException ("unknown report format: {0}" -f $Format))
 }
@@ -329,14 +330,27 @@ function Get-BoabReportDefaultName {
 function Export-BoabReportFile {
     # Shared by `boab report` and Export-BoabReport. Returns the display path.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][string]$Format, [AllowNull()][string]$OutputPath, [string]$Theme = 'auto')
+    param(
+        [Parameter(Mandatory)][hashtable]$Workspace,
+        [Parameter(Mandatory)][string]$Format,
+        [AllowNull()][string]$OutputPath,
+        [string]$Theme = 'auto',
+        [AllowNull()][string]$Title,
+        [AllowNull()][string]$Browser
+    )
     $fmt = ConvertTo-BoabAsciiLower $Format
-    if ($fmt -eq 'html') {
+    if ($fmt -eq 'html' -or $fmt -eq 'pdf') {
         $resolvedTheme = Resolve-BoabHtmlTheme -Theme $Theme
     } elseif ($Theme -and (ConvertTo-BoabAsciiLower $Theme) -ne 'auto') {
-        throw (New-BoabException '--theme is only supported with --format html')
+        throw (New-BoabException '--theme is only supported with --format html or --format pdf')
     } else {
         $resolvedTheme = 'auto'
+    }
+    if ($Title -and $fmt -ne 'pdf') {
+        throw (New-BoabException '--title is only supported with --format pdf')
+    }
+    if ($Browser -and $fmt -ne 'pdf') {
+        throw (New-BoabException '--browser is only supported with --format pdf')
     }
     $defaultName = Get-BoabReportDefaultName -Format $fmt
     $display = if ($OutputPath) { $OutputPath } else { Join-BoabPath (Get-BoabWorkspacePath -Workspace $Workspace -Kind Reports) $defaultName }
@@ -346,6 +360,7 @@ function Export-BoabReportFile {
         'cbom' { Export-BoabCbomReport -Workspace $Workspace -Path $target }
         'md' { Export-BoabMarkdownReport -Workspace $Workspace -Path $target }
         'html' { Export-BoabHtmlReport -Workspace $Workspace -Path $target -Theme $resolvedTheme }
+        'pdf' { Export-BoabPdfReport -Workspace $Workspace -Path $target -Theme $resolvedTheme -Title $Title -Browser $Browser }
     }
     @{ Format = $fmt; Display = $display; FullPath = $target }
 }
@@ -355,7 +370,7 @@ function Invoke-BoabRunReport {
     if ($Parsed.Values.push) { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
     $theme = if ($Parsed.Values.theme) { $Parsed.Values.theme } else { 'auto' }
-    $r = Export-BoabReportFile -Workspace $ws -Format $Parsed.Values.format -OutputPath $Parsed.Values.output -Theme $theme
+    $r = Export-BoabReportFile -Workspace $ws -Format $Parsed.Values.format -OutputPath $Parsed.Values.output -Theme $theme -Title $Parsed.Values.title -Browser $Parsed.Values.browser
     Write-BoabStdout $Context ("wrote {0} report to {1}" -f $r.Format, $r.Display)
     0
 }

@@ -1,0 +1,52 @@
+# .NET 11 C# Self-Contained Single-File Edition
+
+Boab ships a zero-NuGet-dependency **.NET 11 (`net11.0`) C#** edition under `dotnet/` that compiles to a **self-contained single-file executable** (`boab` / `boab.exe`) and reads and writes the same `.boab/` workspace format as the Rust CLI and PowerShell 7 module.
+
+## Why Use the .NET 11 Edition?
+
+- **Zero third-party NuGet dependencies:** Built purely on the .NET 11 Base Class Library (`System.Text.Json`, `System.Security.Cryptography`, `System.Net.Security`), keeping your software supply chain auditable and offline-buildable.
+- **Self-contained single-file binary:** Publishes a standalone executable containing the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`) — ready to drop onto air-gapped Windows, Linux, or macOS hosts without installing a runtime.
+- **Full workspace interoperability:** Workspaces created or updated by the `.NET` binary open directly in the Rust CLI and PowerShell module (and vice versa).
+- **All 5 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+
+## Build & Test
+
+```sh
+dotnet build dotnet/Boab.sln
+dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
+```
+
+## Publish Self-Contained Single-File Binaries
+
+=== "macOS (Apple Silicon)"
+
+    ```sh
+    dotnet publish dotnet/src/Boab/Boab.csproj -c Release -r osx-arm64 --self-contained -o dotnet/publish/osx-arm64
+    ./dotnet/publish/osx-arm64/boab --version
+    ```
+
+=== "Windows (x64)"
+
+    ```powershell
+    dotnet publish dotnet/src/Boab/Boab.csproj -c Release -r win-x64 --self-contained -o dotnet/publish/win-x64
+    .\dotnet\publish\win-x64\boab.exe --version
+    ```
+
+=== "Linux (x64)"
+
+    ```sh
+    dotnet publish dotnet/src/Boab/Boab.csproj -c Release -r linux-x64 --self-contained -o dotnet/publish/linux-x64
+    ./dotnet/publish/linux-x64/boab --version
+    ```
+
+## Quick Workflow
+
+```sh
+./dotnet/publish/osx-arm64/boab init
+./dotnet/publish/osx-arm64/boab system add --name "Public Portal" --criticality essential
+./dotnet/publish/osx-arm64/boab scan tls example.com:443 --system "Public Portal"
+./dotnet/publish/osx-arm64/boab scan codebase ./src --system "Public Portal"
+./dotnet/publish/osx-arm64/boab status
+./dotnet/publish/osx-arm64/boab check
+./dotnet/publish/osx-arm64/boab report --format pdf --title "Public Portal" -o readiness.pdf
+```

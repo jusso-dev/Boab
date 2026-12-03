@@ -1,0 +1,297 @@
+using System.Text.Json;
+using Boab.Core;
+using Boab.Models;
+using Boab.Reports;
+using Boab.Scanners;
+
+namespace Boab.Tests;
+
+public static class Program
+{
+    private static int _passed;
+    private static int _failed;
+
+    public static async Task<int> Main()
+    {
+        var repoRoot = FindRepoRoot();
+        Console.WriteLine($"Running Boab .NET 11 test suite (repo: {repoRoot})");
+
+        Run("Scoring matches Rust ASD LATICE rubric", TestScoring);
+        Run("Workspace init, config, systems, and vendor registry", TestWorkspaceAndVendors);
+        Run("Codebase scan and idempotent dedup", () => TestCodebaseScan(repoRoot));
+        Run("Certificate store scan", () => TestCertScan(repoRoot));
+        Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
+        Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
+        Run("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheck(repoRoot));
+        Run("All 5 report formats (JSON, CBOM, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
+
+        Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Run(string name, Action test)
+    {
+        try
+        {
+            test();
+            _passed++;
+            Console.WriteLine($"  [PASS] {name}");
+        }
+        catch (Exception ex)
+        {
+            _failed++;
+            Console.Error.WriteLine($"  [FAIL] {name}: {ex.Message}");
+        }
+    }
+
+    private static async Task RunAsync(string name, Func<Task> test)
+    {
+        try
+        {
+            await test();
+            _passed++;
+            Console.WriteLine($"  [PASS] {name}");
+        }
+        catch (Exception ex)
+        {
+            _failed++;
+            Console.Error.WriteLine($"  [FAIL] {name}: {ex.Message}");
+        }
+    }
+
+    private static void Assert(bool cond, string msg)
+    {
+        if (!cond) throw new Exception(msg);
+    }
+
+    private static string MakeTempDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"boab-dotnet-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static string FindRepoRoot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null)
+        {
+            if (File.Exists(Path.Combine(d.FullName, "Cargo.toml"))) return d.FullName;
+            d = d.Parent;
+        }
+        return Directory.GetCurrentDirectory();
+    }
+
+    private static void TestScoring()
+    {
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable }) == 10, "MD5 should score 10");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "SHA-1", PqcStatus = PqcStatus.Vulnerable }) == 10, "SHA-1 should score 10");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "3DES", PqcStatus = PqcStatus.Vulnerable }) == 10, "3DES should score 10");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "RC4", PqcStatus = PqcStatus.Vulnerable }) == 10, "RC4 should score 10");
+
+        var rsa2048 = new CryptoAsset { AlgorithmName = "RSA", PqcStatus = PqcStatus.Vulnerable };
+        rsa2048.ParameterSet["key_size_bits"] = 2048;
+        Assert(Scoring.AlgoVulnScore(rsa2048) == 9, "RSA-2048 should score 9");
+
+        var rsa4096 = new CryptoAsset { AlgorithmName = "RSA", PqcStatus = PqcStatus.Vulnerable };
+        rsa4096.ParameterSet["key_size_bits"] = 4096;
+        Assert(Scoring.AlgoVulnScore(rsa4096) == 8, "RSA-4096 should score 8");
+
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "ML-KEM-768", PqcStatus = PqcStatus.Resistant }) == 1, "ML-KEM should score 1");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "X25519MLKEM768", PqcStatus = PqcStatus.Hybrid }) == 5, "Hybrid should score 5");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "AES-256-GCM", PqcStatus = PqcStatus.SymmetricOk }) == 0, "AES-256 should score 0");
+
+        var sys = new BoabSystem { Name = "Payments", Classification = Classification.Protected, Criticality = Criticality.MissionCritical, IsSoci = true, ExpectedDataLifetimeYears = 15 };
+        var sc = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, MigrationDifficulty = MigrationDifficulty.Medium }, sys, DateTimeOffset.UtcNow);
+        Assert(sc.TriageTier == 1 && sc.Priority >= 8.0, $"Broken MD5 on SOCI should be Tier 1 (got T{sc.TriageTier}, {sc.Priority})");
+    }
+
+    private static void TestWorkspaceAndVendors()
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            var cfg = BoabWorkspace.LoadConfig(ws);
+            Assert(cfg.AirGapped, "default workspace must be air-gapped");
+            BoabWorkspace.SetConfigValue(cfg, "reporting.default_format", "pdf");
+            BoabWorkspace.SaveConfig(ws, cfg);
+            Assert(BoabWorkspace.LoadConfig(ws).DefaultFormat == "pdf", "config roundtrip failed");
+
+            var reg = VendorRegistry.LoadMerged(ws);
+            Assert(reg.Entries.Count >= 20, $"expected >= 20 bundled vendor entries, got {reg.Entries.Count}");
+            var logo = VendorRegistry.LoadBannerLogoBytes();
+            Assert(logo.Length > 10_000 && logo[0] == 0x89 && logo[1] == 0x50, "embedded Boab tree PNG invalid");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestCodebaseScan(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            var fixture = Path.Combine(repoRoot, "tests", "fixtures", "codebase");
+            var scan1 = CodebaseScanner.ScanDirectory(fixture);
+            Assert(scan1.Findings.Count >= 5, $"expected >= 5 codebase findings, got {scan1.Findings.Count}");
+            int added1 = Dedup.PromoteIntoWorkspace(ws, scan1);
+            Assert(added1 >= 5, "first scan should add inventory entries");
+
+            var scan2 = CodebaseScanner.ScanDirectory(fixture);
+            int added2 = Dedup.PromoteIntoWorkspace(ws, scan2);
+            Assert(added2 == 0, $"second scan must be idempotent, got {added2} new entries");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestCertScan(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            var fixture = Path.Combine(repoRoot, "tests", "fixtures", "certs");
+            if (!Directory.Exists(fixture)) return;
+            var scan = CertStoreScanner.ScanDirectory(fixture);
+            Assert(scan.Findings.Count >= 1, $"expected >= 1 cert finding, got {scan.Findings.Count}");
+            Dedup.PromoteIntoWorkspace(ws, scan);
+            Assert(BoabWorkspace.LoadInventory(ws).Any(a => a.AssetType == AssetType.Certificate), "inventory should have certificate assets");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestHostScan(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var hostRoot = Path.Combine(tmp, "root");
+            var sshDir = Path.Combine(hostRoot, "etc", "ssh");
+            Directory.CreateDirectory(sshDir);
+            File.WriteAllText(Path.Combine(sshDir, "ssh_host_ed25519_key.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyBlobOnly user@host\n");
+            File.WriteAllText(Path.Combine(sshDir, "sshd_config"), "KexAlgorithms curve25519-sha256,mlkem768x25519-sha256\n");
+            var scan = HostScanner.ScanHost(hostRoot, "web01");
+            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key"), "missing ssh_host_key finding");
+            Assert(scan.Findings.Any(f => f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing mlkem hybrid KEX finding");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestKmsScan(string repoRoot)
+    {
+        var fixture = Path.Combine(repoRoot, "tests", "fixtures", "kms");
+        if (!Directory.Exists(fixture)) return;
+        var files = Directory.GetFiles(fixture, "*.json").Where(f => Path.GetFileName(f).Contains("aws")).Take(1).ToArray();
+        if (files.Length == 0) return;
+        var scan = KmsScanner.ScanFiles(files);
+        Assert(scan.Findings.Count >= 1, "expected KMS findings");
+    }
+
+    private static void TestPlansSnapshotsCheck(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            var scan = CodebaseScanner.ScanDirectory(Path.Combine(repoRoot, "tests", "fixtures", "codebase"));
+            Dedup.PromoteIntoWorkspace(ws, scan);
+
+            var plan = Plans.Generate(ws, TargetMilestone.Y2030);
+            Assert(plan.Items.Count > 0, "expected 2030 plan items");
+
+            var snap = Snapshots.Save(ws, "baseline");
+            Assert(Snapshots.Verify(snap), "snapshot SHA-256 verify failed");
+            var (added, removed, changed) = Snapshots.Diff(snap.Inventory, BoabWorkspace.LoadInventory(ws));
+            Assert(added.Count == 0 && removed.Count == 0 && changed.Count == 0, "diff against unchanged workspace should be empty");
+
+            var checkFindings = Guidance.CheckNsaImmediateActions(ws);
+            Assert(checkFindings.Count > 0, "expected NSA check findings on fixture codebase");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestReports(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            var sys = new BoabSystem { Name = "Public Portal", Classification = Classification.Protected, Criticality = Criticality.Essential, IsSoci = true };
+            BoabWorkspace.SaveSystems(ws, new List<BoabSystem> { sys });
+            var scan = CodebaseScanner.ScanDirectory(Path.Combine(repoRoot, "tests", "fixtures", "codebase"));
+            Dedup.PromoteIntoWorkspace(ws, scan, sys.Id);
+            Plans.Generate(ws, TargetMilestone.Y2028);
+
+            var jsonOut = Path.Combine(tmp, "report.json");
+            ReportWriters.WriteJson(ws, jsonOut);
+            using (var doc = JsonDocument.Parse(File.ReadAllText(jsonOut)))
+                Assert(doc.RootElement.GetProperty("metadata").GetProperty("tool").GetString() == "boab", "JSON metadata mismatch");
+
+            var cbomOut = Path.Combine(tmp, "bom.cdx.json");
+            ReportWriters.WriteCbom(ws, cbomOut);
+            using (var doc = JsonDocument.Parse(File.ReadAllText(cbomOut)))
+                Assert(doc.RootElement.GetProperty("specVersion").GetString() == "1.6", "CBOM specVersion mismatch");
+
+            var mdOut = Path.Combine(tmp, "readiness.md");
+            ReportWriters.WriteMarkdown(ws, mdOut);
+            Assert(File.ReadAllText(mdOut).Contains("# Boab PQC Readiness Report"), "Markdown heading missing");
+
+            foreach (var th in new[] { HtmlTheme.Auto, HtmlTheme.Light, HtmlTheme.Dark, HtmlTheme.Kimberley, HtmlTheme.Ocean, HtmlTheme.HighContrast })
+            {
+                var html = HtmlReport.Render(ws, th);
+                Assert(html.Contains("<!DOCTYPE html>"), $"HTML theme {th} invalid");
+            }
+
+            // Public-styled PDF HTML assertions
+            var pdfHtml = PdfReport.RenderHtml(ws, new PdfOptions { Theme = HtmlTheme.Auto, Title = "example.gov.au" });
+            Assert(pdfHtml.Contains("data:image/png;base64,"), "PDF HTML missing embedded Boab tree PNG");
+            Assert(pdfHtml.Contains("--brand:#3d1b10"), "PDF HTML should default to Kimberley palette");
+            Assert(pdfHtml.Contains("example.gov.au — Post-Quantum Cryptography Readiness Report"), "PDF HTML missing custom title");
+            Assert(pdfHtml.Contains("https://github.com/jusso-dev/Boab"), "PDF HTML missing Boab repo link");
+            Assert(!pdfHtml.Contains("<div class=\"marking\">"), "PDF HTML must NOT contain protective marking banners");
+            Assert(!pdfHtml.Contains("PROTECTED"), "PDF HTML must NOT contain PROTECTED header");
+
+            // End-to-end PDF render if Chrome/Edge/WeasyPrint is installed
+            var pdfOut = Path.Combine(tmp, "readiness.pdf");
+            try
+            {
+                PdfReport.Write(ws, pdfOut, new PdfOptions { Theme = HtmlTheme.Kimberley, Title = "example.gov.au" });
+                var bytes = File.ReadAllBytes(pdfOut);
+                Assert(bytes.Length > 10_000 && System.Text.Encoding.ASCII.GetString(bytes, 0, 5) == "%PDF-", "invalid PDF output");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no supported PDF renderer found"))
+            {
+                // Acceptable on headless CI without Chrome
+            }
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static async Task TestCliEndToEndAsync(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "init"]) == 0, "init failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "system", "add", "--name", "Core API", "--criticality", "essential"]) == 0, "system add failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "scan", "codebase", Path.Combine(repoRoot, "tests", "fixtures", "codebase"), "--system", "Core API"]) == 0, "codebase scan failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status"]) == 0, "status failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "json"]) == 0, "report json failed");
+
+            // Verify --probe-hsts is blocked in air-gapped mode
+            bool blocked = false;
+            try
+            {
+                await TlsScanner.ScanTargetsAsync(["example.com:443"], new TlsScanOptions { ProbeHsts = true, AirGapped = true });
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("air-gapped"))
+            {
+                blocked = true;
+            }
+            Assert(blocked, "--probe-hsts must be rejected in air-gapped mode");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+}

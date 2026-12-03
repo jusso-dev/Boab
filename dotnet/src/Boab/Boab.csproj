@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>boab</AssemblyName>
+    <RootNamespace>Boab</RootNamespace>
+    <Version>0.1.0</Version>
+    <Authors>Boab contributors</Authors>
+    <Description>PQC readiness CLI for ASD-aligned transition planning (.NET 11 self-contained single-file edition).</Description>
+    <RepositoryUrl>https://github.com/jusso-dev/Boab</RepositoryUrl>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+
+    <!-- Self-contained single-file publish defaults when targeting a RuntimeIdentifier -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\data\vendor-pqc-registry.json" LogicalName="Boab.Data.vendor-pqc-registry.json" />
+    <EmbeddedResource Include="..\..\..\assets\boab-logo-banner.png" LogicalName="Boab.Assets.boab-logo-banner.png" />
+  </ItemGroup>
+
+</Project>

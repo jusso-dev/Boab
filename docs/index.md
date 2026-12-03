@@ -12,7 +12,7 @@ hide:
   <p>
     Scan codebases, TLS endpoints, certificate stores, host crypto configs, and cloud KMS exports.
     Score risk against ASD's 2026 / 2028 / 2030 milestones, gate regressions in CI, and export
-    CycloneDX 1.6 CBOMs and themed board-ready HTML reports — with zero telemetry.
+    CycloneDX 1.6 CBOMs, themed HTML, and styled executive PDF reports — with zero telemetry.
   </p>
   <div class="boab-hero-actions">
     <a href="getting-started/" class="md-button md-button--primary">Get Started in 5 Minutes</a>
@@ -23,8 +23,8 @@ hide:
   <div class="boab-pills">
     <span class="boab-pill">Air-gapped by default</span>
     <span class="boab-pill">CycloneDX 1.6 CBOM</span>
-    <span class="boab-pill">6 HTML Report Themes</span>
-    <span class="boab-pill">Rust + PowerShell 7 Parity</span>
+    <span class="boab-pill">Styled A4 PDF + 6 HTML Themes</span>
+    <span class="boab-pill">Rust + PowerShell 7 + .NET 11</span>
     <span class="boab-pill">SHA-256 Verified Snapshots</span>
   </div>
 </div>
@@ -53,12 +53,12 @@ hide:
     <p><code>boab quickstart</code> goes from zero to a scored inventory in one command, and <code>boab check</code> maps every asset to the six actions in the December 2026 NSA advisory, rated against CNSA 2.0 with high-value assets first.</p>
   </div>
   <div class="boab-card">
-    <h3>Board-Ready Themed HTML Reports</h3>
-    <p>Generate self-contained offline executive reports with strict CSP, protective markings, A4 PDF pagination, and 6 built-in themes (<code>auto</code>, <code>light</code>, <code>dark</code>, <code>kimberley</code>, <code>ocean</code>, <code>high-contrast</code>).</p>
+    <h3>Board-Ready PDF &amp; Themed HTML Reports</h3>
+    <p>Generate styled A4 PDF reports directly via <code>boab report --format pdf</code> (Kimberley aesthetic, embedded Boab tree logo, no protective markings) or self-contained HTML in 6 themes (<code>auto</code>, <code>light</code>, <code>dark</code>, <code>kimberley</code>, <code>ocean</code>, <code>high-contrast</code>).</p>
   </div>
   <div class="boab-card">
-    <h3>Rust Binary or PowerShell 7</h3>
-    <p>Deploy the single compiled Rust binary or run the standalone PowerShell 7.2+ module with zero compiler dependencies — both read/write the same <code>.boab/</code> workspace with byte-identical output.</p>
+    <h3>Rust, PowerShell 7, or .NET 11 C#</h3>
+    <p>Deploy the compiled Rust CLI, the standalone PowerShell 7.2+ module, or the zero-NuGet self-contained .NET 11 single-file C# binary — all three read and write the same <code>.boab/</code> workspace.</p>
   </div>
 </div>
 
@@ -100,7 +100,16 @@ hide:
     Invoke-Boab init
     Invoke-Boab system add --name "Payments API" --classification protected --criticality mission_critical --soci --lifetime-years 20
     Invoke-Boab scan codebase ./src
-    Invoke-Boab report --format html --theme kimberley -o readiness.html
+    Invoke-Boab report --format pdf --title "Payments API" -o readiness.pdf
+    ```
+
+=== ".NET 11 C# Binary"
+
+    ```sh
+    dotnet publish dotnet/src/Boab/Boab.csproj -c Release -r osx-arm64 --self-contained -o dotnet/publish/osx-arm64
+    ./dotnet/publish/osx-arm64/boab init
+    ./dotnet/publish/osx-arm64/boab scan codebase ./src
+    ./dotnet/publish/osx-arm64/boab report --format pdf --title "Payments API" -o readiness.pdf
     ```
 
 ## See Boab in Action
@@ -139,7 +148,7 @@ flowchart LR
   B --> C["Deduplicate &amp; Score<br/>(ASD LATICE Rubric)"]
   C --> D["Triage &amp; Plan<br/>(inventory edit / plan generate)"]
   D --> E["Snapshot &amp; Diff<br/>(SHA-256 baseline / CI gate)"]
-  E --> F["Export &amp; Share<br/>(HTML / CBOM / MD / JSON / Push)"]
+  E --> F["Export &amp; Share<br/>(PDF / HTML / CBOM / MD / JSON / Push)"]
 ```
 
 ## Explore the Documentation
@@ -147,8 +156,9 @@ flowchart LR
 | Section | What you'll find |
 | --- | --- |
 | [**5-Minute Quickstart**](getting-started.md) | Zero-to-report walkthrough + 30-second offline quickstart script |
+| [**.NET 11 C# Binary**](dotnet.md) | Zero-NuGet self-contained single-file .NET 11 binary for macOS, Windows, and Linux |
 | [**NSA PQC Immediate Actions**](nsa-pqc-immediate-actions.md) | `boab quickstart` and `boab check`: CNSA 2.0 ratings mapped to the NSA advisory, high-value assets first |
-| [**Reports &amp; HTML Themes**](reports.md) | Full screenshot gallery of all 6 HTML themes, live demos, CBOM, Markdown, and JSON |
+| [**Reports &amp; HTML Themes**](reports.md) | Styled A4 PDF reports, screenshot gallery of all 6 HTML themes, live demos, CBOM, Markdown, and JSON |
 | [**Workflows &amp; Iteration**](workflows.md) | Declarative `boab.toml`, Git storage, snapshots, `boab diff` CI gates, and air-gapped relays |
 | [**Security Assurance**](security-assurance.md) | Trust boundaries, exact network surface, private-key guarantees, and assessor verification |
 | [**Examples &amp; CI Templates**](examples.md) | Copy-paste `boab.toml`, GitHub Actions, GitLab CI, and worked demos |

@@ -20,9 +20,11 @@ function Export-BoabReport {
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([System.IO.FileInfo])]
     param(
-        [Parameter(Mandatory, Position = 0)][ValidateSet('json', 'cbom', 'md', 'html')][string]$Format,
+        [Parameter(Mandatory, Position = 0)][ValidateSet('json', 'cbom', 'md', 'html', 'pdf')][string]$Format,
         [Alias('Output')][string]$OutputPath,
         [string]$Theme = 'auto',
+        [string]$Title,
+        [string]$Browser,
         [string]$Workspace = '.'
     )
     $ws = Open-BoabWorkspace -Root $Workspace
@@ -30,7 +32,7 @@ function Export-BoabReport {
     try {
         $display = if ($OutputPath) { $OutputPath } else { 'reports/' + (Get-BoabReportDefaultName -Format (ConvertTo-BoabAsciiLower $Format)) }
         if ($PSCmdlet.ShouldProcess($display, "Write $Format report")) {
-            $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath -Theme $Theme
+            $r = Export-BoabReportFile -Workspace $ws -Format $Format -OutputPath $OutputPath -Theme $Theme -Title $Title -Browser $Browser
             Get-Item -LiteralPath $r.FullPath
         }
     } finally { $guard.Dispose() }

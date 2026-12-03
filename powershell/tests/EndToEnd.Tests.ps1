@@ -1,4 +1,4 @@
-#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+﻿#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 # Ports of tests/end_to_end.rs, tests/plan_and_vendor.rs and tests/reports.rs.
 # Scanners are replaced by stubs that replay scan JSON produced by the Rust
@@ -327,7 +327,7 @@ Describe 'reports.rs' {
     }
 
     It 'rejects an invalid format' {
-        $r = Invoke-BoabTest --workspace $script:ReportWs report --format pdf
+        $r = Invoke-BoabTest --workspace $script:ReportWs report --format xml
         $r.ExitCode | Should -Be 1
         $r.StdErr | Should -Match 'unknown report format'
     }

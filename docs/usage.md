@@ -191,6 +191,7 @@ of the bundled registry. There is no outbound fetching.
 ## 7. Export reports
 
 ```sh
+boab report --format pdf --title "Example Organisation" --output readiness.pdf
 boab report --format json --output board-pack.json
 boab report --format cbom --output bom.cdx.json
 boab report --format md --output readiness.md
@@ -198,12 +199,19 @@ boab report --format html --output readiness.html
 boab report --format html --theme kimberley --output readiness-kimberley.html
 ```
 
-HTML reports support six built-in themes via `--theme`: `auto` (default,
-follows OS light/dark), `light`, `dark`, `kimberley`, `ocean`, and
-`high-contrast`. See [Reports & HTML Themes](reports.md) for previews.
+HTML and PDF reports support six built-in themes via `--theme`: `auto`
+(default: follows OS light/dark for HTML, or `kimberley` for PDF), `light`,
+`dark`, `kimberley`, `ocean`, and `high-contrast`. See
+[Reports & HTML Themes](reports.md) for previews.
 
-The four formats:
+The five formats:
 
+- `pdf`: public-styled A4 executive PDF report featuring the embedded Boab
+  tree logo, Kimberley default aesthetic, zero protective markings, clean
+  `Page X of Y` pagination, and clickable attribution linking to the Boab
+  repository. Supports `--title <TITLE>` and `--browser <PATH>` (or
+  `BOAB_PDF_BROWSER`) to specify a local headless Chromium-family browser
+  (Chrome, Edge, Chromium, Brave) or WeasyPrint.
 - `json`: native Boab schema. Best for diffing across runs.
 - `cbom`: CycloneDX 1.6 cryptographic BOM, JSON-encoded.
 - `md`: board-ready Markdown readiness report.

@@ -5,3 +5,7 @@ Cargo.lock.bak
 .boab/
 .boab.lock
 .DS_Store
+*.pdf
+dotnet/**/bin/
+dotnet/**/obj/
+dotnet/publish/

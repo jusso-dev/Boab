@@ -193,6 +193,8 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Required)
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path)
             (New-BoabArgSpec -Name 'theme' -Kind option -Long 'theme' -ValueName 'THEME' -Default 'auto')
+            (New-BoabArgSpec -Name 'title' -Kind option -Long 'title' -ValueName 'TITLE')
+            (New-BoabArgSpec -Name 'browser' -Kind option -Long 'browser' -ValueName 'PATH' -Type path)
             (New-BoabArgSpec -Name 'push' -Kind flag -Long 'push')
             (New-BoabArgSpec -Name 'url' -Kind option -Long 'url' -ValueName 'URL')
             (New-BoabArgSpec -Name 'token' -Kind option -Long 'token' -ValueName 'TOKEN')
