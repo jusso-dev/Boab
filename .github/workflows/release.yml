@@ -4,8 +4,9 @@
 #
 # Triggers
 #   push of a tag such as v0.1.0  : build, attest, create the draft release
-#   workflow_dispatch, or a pull request that changes the release build: dry run. Builds everything and checks versions and checksums,
-#                                   but attests nothing and creates no release.
+#   workflow_dispatch, or a pull request that changes the release build: dry run. Builds
+#                                   everything and checks versions and checksums, but attests
+#                                   nothing and creates no release.
 #
 # Verify a download:
 #   gh attestation verify boab-v0.1.0-x86_64-pc-windows-msvc.zip --repo jusso-dev/Boab
@@ -314,4 +315,4 @@ jobs:
 
       - name: Dry run summary
         if: github.ref_type != 'tag'
-        run: echo "Dry run: nothing was attested or published. Files that would ship are listed above."
+        run: echo "Dry run, nothing was attested or published. Files that would ship are listed above."
