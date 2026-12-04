@@ -1,9 +1,9 @@
 # Release workflow for Boab: builds the Rust CLI, the .NET single-file binary and the PowerShell
 # module, writes an SBOM and SHA256SUMS, attests build provenance (SLSA, via Sigstore) for every
-# file, and creates a DRAFT GitHub Release for the maintainer to review and publish.
+# file, and publishes a GitHub Release.
 #
 # Triggers
-#   push of a tag such as v0.1.0  : build, attest, create the draft release
+#   push of a tag such as v0.1.0  : build, attest, publish the release
 #   workflow_dispatch, or a pull request that changes the release build: dry run. Builds
 #                                   everything and checks versions and checksums, but attests
 #                                   nothing and creates no release.
@@ -239,11 +239,11 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Checksums, attest, draft release
+    name: Checksums, attest, publish release
     needs: [check-version, build-rust, build-dotnet, build-powershell]
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # create the draft GitHub Release (tag runs only)
+      contents: write       # create the GitHub Release (tag runs only)
       id-token: write       # Sigstore OIDC token for the attestation
       attestations: write   # store the attestation
     steps:
@@ -289,7 +289,23 @@ jobs:
           TAG: ${{ needs.check-version.outputs.tag }}
         run: |
           {
-            echo "First release candidate notes: edit before publishing."
+            echo "Boab is a Rust command-line tool that helps Australian organisations prepare for the"
+            echo "transition to post-quantum cryptography (PQC). It builds a cryptographic inventory by"
+            echo "reading source code, certificate and key stores, and the TLS endpoints you give it. It"
+            echo "scores each asset against a published risk rubric aligned to ASD guidance, generates"
+            echo "transition plans for the 2026, 2028 and 2030 milestones, and exports JSON, CycloneDX 1.6"
+            echo "CBOM, Markdown, HTML and PDF reports. Boab is a defensive inventory and planning tool. It"
+            echo "does not test for or exploit vulnerabilities, and it is air-gapped by default: its only"
+            echo "network traffic is an ordinary TLS handshake to endpoints you supply and, if you"
+            echo "configure a URL, an opt-in push of the CBOM to that URL."
+            echo
+            echo "### What is in this release"
+            echo
+            echo "- \`boab-<version>-<target>\`: the Rust CLI for Windows (x64, ARM64), Linux (x64) and macOS (ARM64)."
+            echo "- \`boab-dotnet-<version>-<runtime>\`: the self-contained .NET single-file edition."
+            echo "- \`boab-powershell-module-<version>.zip\`: the PowerShell 7 module."
+            echo "- \`SHA256SUMS\`, a CycloneDX SBOM, and a build provenance attestation for every file."
+            echo "- Documentation: https://jusso-dev.github.io/Boab/"
             echo
             echo "### Verify a download"
             echo
@@ -301,7 +317,7 @@ jobs:
             cat .github/release-notes-code-signing.md
           } > "$RUNNER_TEMP/notes.md"
 
-      - name: Create draft release
+      - name: Publish release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -310,8 +326,9 @@ jobs:
           set -euo pipefail
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$TAG" dist/* --verify-tag --draft --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" $prerelease
-          echo "Draft release created. Review it, then publish it in the GitHub UI."
+          latest=""
+          [ -z "$prerelease" ] && latest="--latest"
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" $prerelease $latest
 
       - name: Dry run summary
         if: github.ref_type != 'tag'
