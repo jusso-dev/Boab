@@ -4,7 +4,7 @@
 #
 # Triggers
 #   push of a tag such as v0.1.0  : build, attest, create the draft release
-#   workflow_dispatch (any branch): dry run. Builds everything and checks versions and checksums,
+#   workflow_dispatch, or a pull request that changes the release build: dry run. Builds everything and checks versions and checksums,
 #                                   but attests nothing and creates no release.
 #
 # Verify a download:
@@ -21,6 +21,16 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
+  # Dry run on pull requests that touch the release build.
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/release-notes-code-signing.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - "dotnet/src/Boab/Boab.csproj"
+      - "powershell/Boab/Boab.psd1"
 
 permissions: {}
 
