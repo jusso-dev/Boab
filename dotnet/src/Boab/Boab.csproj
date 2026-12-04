@@ -7,6 +7,13 @@
     <RootNamespace>Boab</RootNamespace>
     <Version>0.1.0</Version>
     <Authors>Boab contributors</Authors>
+    <Product>Boab</Product>
+    <Company>Boab contributors</Company>
+    <Copyright>Copyright Boab contributors. Licensed under MIT OR Apache-2.0.</Copyright>
+    <FileVersion>$(Version).0</FileVersion>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <!-- Keep ProductVersion equal to Version (no +commit suffix) so it matches the Rust binary. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>PQC readiness CLI for ASD-aligned transition planning (.NET 11 self-contained single-file edition).</Description>
     <RepositoryUrl>https://github.com/jusso-dev/Boab</RepositoryUrl>
     <Nullable>enable</Nullable>

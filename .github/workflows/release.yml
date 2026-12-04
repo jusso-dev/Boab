@@ -1,0 +1,335 @@
+# Release workflow for Boab: builds the Rust CLI, the .NET single-file binary and the PowerShell
+# module, writes an SBOM and SHA256SUMS, attests build provenance (SLSA, via Sigstore) for every
+# file, and publishes a GitHub Release.
+#
+# Triggers
+#   push of a tag such as v0.1.0  : build, attest, publish the release
+#   workflow_dispatch, or a pull request that changes the release build: dry run. Builds
+#                                   everything and checks versions and checksums, but attests
+#                                   nothing and creates no release.
+#
+# Verify a download:
+#   gh attestation verify boab-v0.1.0-x86_64-pc-windows-msvc.zip --repo jusso-dev/Boab
+#
+# Windows signing: files are unsigned until the SignPath Foundation application is approved. Then
+# add the signing steps from the SignPath snippet to the Windows rows of `build-rust` and
+# `build-dotnet` (every job before the request stays on GitHub-hosted runners).
+#
+# Action versions are pinned to commit SHAs. Dependabot (github-actions) keeps them current.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+  # Dry run on pull requests that touch the release build.
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/release-notes-code-signing.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - "dotnet/src/Boab/Boab.csproj"
+      - "powershell/Boab/Boab.psd1"
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  check-version:
+    name: Check versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The Rust, .NET and PowerShell versions agree, and match the tag
+        id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo_v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          dotnet_v=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' dotnet/src/Boab/Boab.csproj | head -n1)
+          ps_v=$(sed -n "s/^ *ModuleVersion *= *'\(.*\)'/\1/p" powershell/Boab/Boab.psd1 | head -n1)
+          echo "Cargo.toml=$cargo_v csproj=$dotnet_v psd1=$ps_v"
+          [ -n "$cargo_v" ] && [ "$cargo_v" = "$dotnet_v" ] && [ "$cargo_v" = "$ps_v" ] || {
+            echo "::error::Versions differ between Cargo.toml, Boab.csproj and Boab.psd1"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$cargo_v" ] || [[ "$GITHUB_REF_NAME" == "v$cargo_v-"* ]] || {
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $cargo_v"; exit 1; }
+            tag=$GITHUB_REF_NAME
+          else
+            tag="v$cargo_v-dryrun"
+          fi
+          echo "version=$cargo_v" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build-rust:
+    name: Rust CLI ${{ matrix.target }}
+    needs: check-version
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: zip, bin: boab.exe }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, ext: zip, bin: boab.exe }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: tar.gz, bin: boab }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: tar.gz, bin: boab }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # No dependency cache in release builds: a poisoned cache would be built, attested and shipped.
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked --target "${{ matrix.target }}"
+
+      - name: Check the binary reports the release version
+        if: matrix.target != 'aarch64-pc-windows-msvc'
+        shell: bash
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+          BIN: target/${{ matrix.target }}/release/${{ matrix.bin }}
+        run: |
+          set -euo pipefail
+          out=$("$BIN" --version)
+          echo "$out"
+          case "$out" in *"$VERSION"*) ;; *) echo "::error::--version does not mention $VERSION"; exit 1;; esac
+
+      - name: Check Windows version metadata
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          $f = Get-Item "target/${{ matrix.target }}/release/boab.exe"
+          $vi = $f.VersionInfo
+          "ProductName=$($vi.ProductName) ProductVersion=$($vi.ProductVersion) FileVersion=$($vi.FileVersion)"
+          if ($vi.ProductName -ne 'Boab') { throw "ProductName is '$($vi.ProductName)', expected 'Boab'" }
+          if ($vi.ProductVersion -ne $env:VERSION) { throw "ProductVersion is '$($vi.ProductVersion)', expected $env:VERSION" }
+
+      - name: Package
+        shell: bash
+        env:
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          name="boab-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${name}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${name}/"
+          cp LICENSE-MIT LICENSE-APACHE README.md "dist/${name}/"
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            (cd dist && 7z a -tzip "${name}.zip" "${name}" >/dev/null)
+          else
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          fi
+          rm -rf "dist/${name}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-rust-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-dotnet:
+    name: .NET single-file ${{ matrix.rid }}
+    needs: check-version
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64, ext: zip, bin: boab.exe }
+          - { os: windows-11-arm, rid: win-arm64, ext: zip, bin: boab.exe }
+          - { os: ubuntu-latest, rid: linux-x64, ext: tar.gz, bin: boab }
+          - { os: macos-latest, rid: osx-arm64, ext: tar.gz, bin: boab }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Publish
+        shell: bash
+        run: dotnet publish dotnet/src/Boab/Boab.csproj -c Release -r "${{ matrix.rid }}" --self-contained -o "dotnet/publish/${{ matrix.rid }}"
+
+      - name: Check Windows version metadata
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          $vi = (Get-Item "dotnet/publish/${{ matrix.rid }}/boab.exe").VersionInfo
+          "ProductName=$($vi.ProductName) ProductVersion=$($vi.ProductVersion) FileVersion=$($vi.FileVersion)"
+          if ($vi.ProductName -ne 'Boab') { throw "ProductName is '$($vi.ProductName)', expected 'Boab'" }
+          if ($vi.ProductVersion -ne $env:VERSION) { throw "ProductVersion is '$($vi.ProductVersion)', expected $env:VERSION" }
+
+      - name: Package
+        shell: bash
+        env:
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          name="boab-dotnet-${TAG}-${{ matrix.rid }}"
+          mkdir -p "dist/${name}"
+          cp "dotnet/publish/${{ matrix.rid }}/${{ matrix.bin }}" "dist/${name}/"
+          cp LICENSE-MIT LICENSE-APACHE "dist/${name}/"
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            (cd dist && 7z a -tzip "${name}.zip" "${name}" >/dev/null)
+          else
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          fi
+          rm -rf "dist/${name}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-dotnet-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-powershell:
+    name: PowerShell module
+    needs: check-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package
+        shell: bash
+        env:
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          name="boab-powershell-module-${TAG}"
+          mkdir -p "dist/${name}"
+          cp -R powershell/Boab "dist/${name}/Boab"
+          cp LICENSE-MIT LICENSE-APACHE "dist/${name}/"
+          (cd dist && zip -qr "${name}.zip" "${name}")
+          rm -rf "dist/${name}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-powershell
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Checksums, attest, publish release
+    needs: [check-version, build-rust, build-dotnet, build-powershell]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the GitHub Release (tag runs only)
+      id-token: write       # Sigstore OIDC token for the attestation
+      attestations: write   # store the attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: dist/boab-${{ needs.check-version.outputs.tag }}.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -- boab-* > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ls -l
+
+      - name: Attest build provenance
+        if: github.ref_type == 'tag'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/boab-*
+            dist/SHA256SUMS
+
+      - name: Release notes
+        shell: bash
+        env:
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          {
+            echo "Boab is a Rust command-line tool that helps Australian organisations prepare for the"
+            echo "transition to post-quantum cryptography (PQC). It builds a cryptographic inventory by"
+            echo "reading source code, certificate and key stores, and the TLS endpoints you give it. It"
+            echo "scores each asset against a published risk rubric aligned to ASD guidance, generates"
+            echo "transition plans for the 2026, 2028 and 2030 milestones, and exports JSON, CycloneDX 1.6"
+            echo "CBOM, Markdown, HTML and PDF reports. Boab is a defensive inventory and planning tool. It"
+            echo "does not test for or exploit vulnerabilities, and it is air-gapped by default: its only"
+            echo "network traffic is an ordinary TLS handshake to endpoints you supply and, if you"
+            echo "configure a URL, an opt-in push of the CBOM to that URL."
+            echo
+            echo "### What is in this release"
+            echo
+            echo "- \`boab-<version>-<target>\`: the Rust CLI for Windows (x64, ARM64), Linux (x64) and macOS (ARM64)."
+            echo "- \`boab-dotnet-<version>-<runtime>\`: the self-contained .NET single-file edition."
+            echo "- \`boab-powershell-module-<version>.zip\`: the PowerShell 7 module."
+            echo "- \`SHA256SUMS\`, a CycloneDX SBOM, and a build provenance attestation for every file."
+            echo "- Documentation: https://jusso-dev.github.io/Boab/"
+            echo
+            echo "### Verify a download"
+            echo
+            echo '```sh'
+            echo "gh attestation verify <file> --repo $GITHUB_REPOSITORY"
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+            echo
+            cat .github/release-notes-code-signing.md
+          } > "$RUNNER_TEMP/notes.md"
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          latest=""
+          [ -z "$prerelease" ] && latest="--latest"
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" $prerelease $latest
+
+      - name: Dry run summary
+        if: github.ref_type != 'tag'
+        run: echo "Dry run, nothing was attested or published. Files that would ship are listed above."

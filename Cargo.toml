@@ -11,6 +11,7 @@ documentation = "https://docs.rs/boab"
 readme = "README.md"
 keywords = ["pqc", "cryptography", "security", "cbom", "cyclonedx"]
 categories = ["command-line-utilities", "cryptography"]
+build = "build.rs"
 
 [[bin]]
 name = "boab"
@@ -68,3 +69,13 @@ jsonschema = "0.18"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[package.metadata.winresource]
+ProductName = "Boab"
+FileDescription = "Boab post-quantum cryptography readiness tool"
+CompanyName = "Boab contributors"
+LegalCopyright = "Copyright Boab contributors. Licensed under MIT OR Apache-2.0."
+OriginalFilename = "boab.exe"

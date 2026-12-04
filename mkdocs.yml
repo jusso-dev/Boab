@@ -97,3 +97,4 @@ nav:
   - Security:
       - Security Assurance & Verification: security-assurance.md
       - Security Policy: security-policy.md
+      - Code Signing Policy: code-signing-policy.md

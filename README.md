@@ -636,7 +636,19 @@ Dual licensed under either of:
 - MIT licence (`LICENSE-MIT`)
 - Apache Licence, Version 2.0 (`LICENSE-APACHE`)
 
-at your option.
+at your option (`MIT OR Apache-2.0`, as set in `Cargo.toml`).
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+**This applies only once the SignPath Foundation application is approved.** Until then, no Boab file is signed with the SignPath Foundation certificate.
+
+- **What is signed:** Boab's own Windows executables (the Rust and .NET single-file `boab.exe`), built from this repository in GitHub Actions.
+- **Team roles:** committers, reviewers and approvers are [Justin Middler](https://github.com/jusso-dev), the only maintainer. Some commits are co-authored with AI coding assistants, and Justin reviews and merges every change. Every signing request is approved manually. All team members use multi-factor authentication on GitHub and SignPath.
+- **Privacy policy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [PRIVACY.md](PRIVACY.md).
+
+Full policy: [docs/code-signing-policy.md](docs/code-signing-policy.md).
 
 ## A note on the name
 
