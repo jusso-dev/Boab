@@ -91,12 +91,12 @@ fn cbom_report_validates_against_subset_schema() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cyclonedx-1.6.schema.json");
     let schema_raw = std::fs::read_to_string(&schema_path).unwrap();
     let schema: serde_json::Value = serde_json::from_str(&schema_raw).unwrap();
-    let validator = jsonschema::JSONSchema::compile(&schema).expect("compile schema");
-    let result = validator.validate(&bom_value);
-    if let Err(errors) = result {
-        let msgs: Vec<String> = errors.map(|e| format!("{}", e)).collect();
-        panic!("CBOM failed schema validation: {:?}", msgs);
-    }
+    let validator = jsonschema::validator_for(&schema).expect("compile schema");
+    let msgs: Vec<String> = validator
+        .iter_errors(&bom_value)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(msgs.is_empty(), "CBOM failed schema validation: {msgs:?}");
 }
 
 #[test]
