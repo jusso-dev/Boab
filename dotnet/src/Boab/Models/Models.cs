@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -11,15 +12,63 @@ public static class BoabJson
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        Converters = { new SnakeCaseEnumConverterFactory() }
+        Converters =
+        {
+            new SnakeCaseEnumConverterFactory(),
+            new FlexibleDateTimeOffsetConverter(),
+            new FlexibleNullableDateTimeOffsetConverter()
+        }
     };
 
     public static readonly JsonSerializerOptions CompactOptions = new()
     {
         WriteIndented = false,
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        Converters = { new SnakeCaseEnumConverterFactory() }
+        Converters =
+        {
+            new SnakeCaseEnumConverterFactory(),
+            new FlexibleDateTimeOffsetConverter(),
+            new FlexibleNullableDateTimeOffsetConverter()
+        }
     };
+}
+
+/// <summary>Parses standard ISO-8601 / RFC 3339 timestamps as well as Rust/PowerShell extended 6-digit year timestamps (e.g. "+002028-03-01T00:00:00.000000000Z").</summary>
+public sealed class FlexibleDateTimeOffsetConverter : JsonConverter<DateTimeOffset>
+{
+    internal static DateTimeOffset ParseFlexible(string raw)
+    {
+        var s = raw.Trim();
+        // Rust `time::serde::iso8601` serialises positive years as "+00YYYY-..."
+        if (s.Length >= 8 && s[0] == '+' && s[1] == '0' && s[2] == '0' && char.IsDigit(s[3]) && s[7] == '-')
+            s = s[3..];
+        return DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+    }
+
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var raw = reader.GetString() ?? throw new JsonException("Expected ISO-8601 timestamp string");
+        return ParseFlexible(raw);
+    }
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+}
+
+public sealed class FlexibleNullableDateTimeOffsetConverter : JsonConverter<DateTimeOffset?>
+{
+    public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return null;
+        var raw = reader.GetString();
+        return string.IsNullOrWhiteSpace(raw) ? null : FlexibleDateTimeOffsetConverter.ParseFlexible(raw);
+    }
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options)
+    {
+        if (value is null) writer.WriteNullValue();
+        else writer.WriteStringValue(value.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+    }
 }
 
 /// <summary>Serializes enums in snake_case matching Rust serde's rename_all = "snake_case".</summary>

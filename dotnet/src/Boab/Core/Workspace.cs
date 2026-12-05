@@ -13,13 +13,50 @@ public sealed class BoabWorkspace
     public string ConfigPath => Path.Combine(BoabDir, "config.toml");
     public string SystemsPath => Path.Combine(BoabDir, "systems.json");
     public string InventoryPath => Path.Combine(BoabDir, "inventory.json");
+    public string ObservationsPath => Path.Combine(BoabDir, "observations.json");
+    public string CollectorIdPath => Path.Combine(BoabDir, "collector-id.json");
     public string VendorOverridesPath => Path.Combine(BoabDir, "vendor-overrides.json");
     public string ScansDir => Path.Combine(BoabDir, "scans");
     public string PlansDir => Path.Combine(BoabDir, "plans");
     public string SnapshotsDir => Path.Combine(BoabDir, "snapshots");
     public string ReportsDir => Path.Combine(BoabDir, "reports");
 
-    private BoabWorkspace(string root) => Root = Path.GetFullPath(root);
+    private BoabWorkspace(string root) => Root = CanonicalPath(root);
+
+    /// <summary>Resolve full path and follow symlinks along ancestor directories (matching Rust `fs::canonicalize` on macOS /var -> /private/var).</summary>
+    public static string CanonicalPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        if (string.IsNullOrEmpty(root)) return full;
+        var rest = full[root.Length..];
+        var parts = rest.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+        var current = root;
+        foreach (var part in parts)
+        {
+            current = Path.Combine(current, part);
+            try
+            {
+                if (Directory.Exists(current))
+                {
+                    var target = Directory.ResolveLinkTarget(current, returnFinalTarget: true);
+                    if (target != null) current = target.FullName;
+                }
+                else if (File.Exists(current))
+                {
+                    var target = File.ResolveLinkTarget(current, returnFinalTarget: true);
+                    if (target != null) current = target.FullName;
+                }
+            }
+            catch
+            {
+                // Keep best-effort full path if a segment cannot be queried.
+            }
+        }
+        return current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) is { Length: > 0 } trimmed
+            ? trimmed
+            : root;
+    }
 
     public static BoabWorkspace Init(string root, bool force = false)
     {

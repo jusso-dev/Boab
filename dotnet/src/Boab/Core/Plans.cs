@@ -4,7 +4,10 @@ namespace Boab.Core;
 
 public static class Plans
 {
-    public static TransitionPlan Generate(BoabWorkspace ws, TargetMilestone milestone, string? name = null)
+    private static TargetMilestone MilestoneForTier(int tier) =>
+        tier <= 2 ? TargetMilestone.Y2028 : TargetMilestone.Y2030;
+
+    private static TransitionPlan Build(BoabWorkspace ws, TargetMilestone milestone, string? name = null)
     {
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
@@ -17,21 +20,20 @@ public static class Plans
             GeneratedAt = today
         };
 
-        var maxTier = milestone switch
-        {
-            TargetMilestone.Y2026 => 1,
-            TargetMilestone.Y2028 => 2,
-            _ => 3
-        };
-
         var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
-            .Where(x => x.Score.TriageTier <= maxTier && x.Asset.MigrationStatus != MigrationStatus.Migrated)
+            .Select(a =>
+            {
+                var sc = Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today);
+                var ms = a.TargetMilestone ?? MilestoneForTier(sc.TriageTier);
+                return (Asset: a, Score: sc, Milestone: ms);
+            })
+            .Where(x => x.Milestone.Year() <= milestone.Year())
             .OrderByDescending(x => x.Score.Priority)
+            .ThenBy(x => x.Score.MigrationDifficulty)
             .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)
             .ToList();
 
-        foreach (var (asset, score) in scored)
+        foreach (var (asset, score, _) in scored)
         {
             plan.Items.Add(new PlanItem
             {
@@ -46,6 +48,12 @@ public static class Plans
             });
         }
 
+        return plan;
+    }
+
+    public static TransitionPlan Generate(BoabWorkspace ws, TargetMilestone milestone, string? name = null)
+    {
+        var plan = Build(ws, milestone, name);
         BoabWorkspace.SavePlan(ws, plan);
         return plan;
     }
@@ -54,20 +62,48 @@ public static class Plans
     {
         var existing = BoabWorkspace.LoadPlan(ws, id);
         var byAsset = existing.Items.ToDictionary(i => i.CryptoAssetId);
-        var fresh = Generate(ws, existing.Milestone, existing.Name);
+        var fresh = Build(ws, existing.Milestone, existing.Name);
         fresh.Id = existing.Id;
+
         foreach (var item in fresh.Items)
         {
-            if (byAsset.TryGetValue(item.CryptoAssetId, out var old))
+            if (!byAsset.TryGetValue(item.CryptoAssetId, out var old)) continue;
+            item.Id = old.Id;
+            bool tierChanged = old.TriageTier != item.TriageTier;
+            var prevDefaultDate = FrontLoadedDate(existing.Milestone, old.TriageTier);
+
+            if (!string.Equals(old.TargetAction, item.TargetAction, StringComparison.Ordinal)
+                && (!tierChanged || !IsDefaultAction(old.TriageTier, old.TargetAction)))
             {
-                item.Id = old.Id;
-                item.Assignee = old.Assignee;
-                item.Notes = old.Notes;
-                item.Status = old.Status;
+                item.TargetAction = old.TargetAction;
             }
+
+            if (old.TargetDate != item.TargetDate
+                && (!tierChanged || old.TargetDate != prevDefaultDate))
+            {
+                item.TargetDate = old.TargetDate;
+            }
+
+            if (old.Assignee != null) item.Assignee = old.Assignee;
+            if (old.Notes != null) item.Notes = old.Notes;
+            if (old.Status != PlanItemStatus.Pending) item.Status = old.Status;
         }
+
         BoabWorkspace.SavePlan(ws, fresh);
         return fresh;
+    }
+
+    private static bool IsDefaultAction(int tier, string action)
+    {
+        foreach (var at in Enum.GetValues<AssetType>())
+        {
+            if (string.Equals(Scoring.RecommendedAction(tier, at, 0), action, StringComparison.Ordinal)
+                || string.Equals(Scoring.RecommendedAction(tier, at, Scoring.ClassicallyBroken), action, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static DateTimeOffset FrontLoadedDate(TargetMilestone m, int tier)

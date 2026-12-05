@@ -35,7 +35,7 @@ function New-BoabTransitionPlan {
     foreach ($a in $inventory) {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
         $s = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
-        $ms = Get-BoabMilestoneForTier -Tier $s.triage_tier
+        $ms = if ($null -ne $a.target_milestone -and [string]$a.target_milestone -ne '') { [string]$a.target_milestone } else { Get-BoabMilestoneForTier -Tier $s.triage_tier }
         if ((Get-BoabMilestoneYear $ms) -le $milestoneYear) {
             $scored.Add(@{ Asset = $a; Score = $s })
         }
@@ -90,11 +90,15 @@ function Update-BoabTransitionPlan {
     foreach ($item in $regenerated.items) {
         if (-not $edits.ContainsKey($item.crypto_asset_id)) { continue }
         $prev = $edits[$item.crypto_asset_id]
+        $item.id = $prev.id
         $tierChanged = ([int]$prev.triage_tier) -ne ([int]$item.triage_tier)
         if ($prev.target_action -cne $item.target_action -and (-not $tierChanged -or -not (Test-BoabDefaultPlanAction -Tier ([int]$prev.triage_tier) -Action $prev.target_action))) {
             $item.target_action = $prev.target_action
         }
-        if ($null -ne $prev.target_date) {
+        if ($null -eq $prev.target_date) {
+            if ($null -ne $item.target_date) { $item.target_date = $null }
+        }
+        else {
             $prevDefaultDate = Get-BoabFrontLoadedTargetDate -Milestone $existing.milestone -Tier ([int]$prev.triage_tier)
             $sameAsNew = $null -ne $item.target_date -and (Get-BoabIso8601Key $prev.target_date) -eq (Get-BoabIso8601Key $item.target_date)
             $sameAsOldDefault = (Get-BoabIso8601Key $prev.target_date) -eq (Get-BoabIso8601Key $prevDefaultDate)

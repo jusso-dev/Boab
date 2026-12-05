@@ -61,6 +61,8 @@ pub fn promote_findings(
             asset.parameter_set["occurrence_key"] = Value::from(key);
             asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
             asset.parameter_set["local_key"] = Value::from(raw_key);
+        } else if raw_key.starts_with("cert:unresolved:") {
+            asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
         }
         asset.first_seen_at = now;
         asset.last_seen_at = now;
@@ -423,14 +425,23 @@ pub(crate) fn asset_dedup_key(asset: &CryptoAsset, source_root_override: Option<
                 .unwrap_or_else(|| "_".to_string()),
             root
         ),
-        AssetType::Certificate => format!(
-            "cert:{}",
-            asset
+        AssetType::Certificate => {
+            if let Some(fp) = asset
                 .parameter_set
                 .get("fingerprint_sha256")
                 .and_then(|v| v.as_str())
-                .unwrap_or(&asset.name)
-        ),
+            {
+                format!("cert:{}", fp)
+            } else if let Some(target) = asset
+                .parameter_set
+                .get("scan_target")
+                .and_then(|v| v.as_str())
+            {
+                format!("cert:unresolved:{}:{}", target, asset.name)
+            } else {
+                format!("cert:{}", asset.name)
+            }
+        }
         AssetType::LibraryDependency => {
             format!("lib:{}:{}", asset.algorithm_name.to_ascii_lowercase(), root)
         }

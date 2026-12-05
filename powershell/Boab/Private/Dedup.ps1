@@ -199,8 +199,10 @@ function Get-BoabAssetDedupKey {
         }
         'certificate' {
             $fp = Get-BoabJsonStr (Get-BoabJsonField $ps 'fingerprint_sha256')
-            if ($null -eq $fp) { $fp = $Asset.name }
-            return ('cert:' + $fp)
+            if ($null -ne $fp) { return ('cert:' + $fp) }
+            $scanTgt = Get-BoabJsonStr (Get-BoabJsonField $ps 'scan_target')
+            if ($null -ne $scanTgt) { return ('cert:unresolved:{0}:{1}' -f $scanTgt, $Asset.name) }
+            return ('cert:' + $Asset.name)
         }
         'library_dependency' {
             return ('lib:{0}:{1}' -f (ConvertTo-BoabAsciiLower $Asset.algorithm_name), $root)
@@ -327,6 +329,9 @@ function Merge-BoabFindingIntoInventory {
             $asset.parameter_set['occurrence_key']=$k
             $asset.parameter_set['scan_target']=$scanTarget
             $asset.parameter_set['local_key']=$keyData.DedupKey
+        }
+        elseif ($keyData.DedupKey.StartsWith('cert:unresolved:', [System.StringComparison]::Ordinal)) {
+            $asset.parameter_set['scan_target']=$scanTarget
         }
         $asset.first_seen_at=$now
         $asset.last_seen_at=$now
