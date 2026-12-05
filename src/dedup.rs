@@ -38,7 +38,44 @@ pub fn promote_findings(
             key_data.dedup_key.clone()
         };
 
-        if let Some(&existing_idx) = index.get(&key) {
+        let matched_idx = if let Some(&existing_idx) = index.get(&key) {
+            Some(existing_idx)
+        } else if !codebase && key.starts_with("cert:unresolved:") {
+            // Adopt pre-upgrade unresolved certificate placeholders whose
+            // stored key lacked `scan_target` (`cert:<source_location>`).
+            let legacy_key = format!("cert:{}", finding.source_location);
+            index.get(&legacy_key).copied().filter(|&idx| {
+                inventory[idx].asset_type == AssetType::Certificate
+                    && inventory[idx]
+                        .parameter_set
+                        .get("fingerprint_sha256")
+                        .and_then(Value::as_str)
+                        .is_none()
+                    && inventory[idx]
+                        .parameter_set
+                        .get("scan_target")
+                        .and_then(Value::as_str)
+                        .is_none()
+            })
+        } else {
+            None
+        };
+
+        if let Some(existing_idx) = matched_idx {
+            if !codebase
+                && key.starts_with("cert:unresolved:")
+                && inventory[existing_idx]
+                    .parameter_set
+                    .get("scan_target")
+                    .and_then(Value::as_str)
+                    .is_none()
+            {
+                let legacy_key = format!("cert:{}", finding.source_location);
+                index.remove(&legacy_key);
+                inventory[existing_idx].parameter_set["scan_target"] =
+                    Value::from(scan_target.clone());
+                index.insert(key.clone(), existing_idx);
+            }
             // Host crypto, keystore and KMS keys are identified by where they
             // live, not by their content, so the key behind an identity can
             // change (a keystore alias reissued from RSA to EC). Refresh the

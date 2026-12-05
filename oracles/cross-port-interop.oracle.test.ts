@@ -70,8 +70,22 @@ import type { Observation, Verdict } from '@tanstack/oracles'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..')
-const RUST_BIN = path.join(REPO_ROOT, 'target/release/boab')
-const DOTNET_BIN = path.join(REPO_ROOT, 'dotnet/publish/osx-arm64/boab')
+const EXE = process.platform === 'win32' ? '.exe' : ''
+const RUST_BIN = process.env.BOAB_RUST_BIN ?? path.join(REPO_ROOT, `target/release/boab${EXE}`)
+const HOST_RID =
+  process.platform === 'darwin'
+    ? process.arch === 'arm64'
+      ? 'osx-arm64'
+      : 'osx-x64'
+    : process.platform === 'win32'
+      ? process.arch === 'arm64'
+        ? 'win-arm64'
+        : 'win-x64'
+      : process.arch === 'arm64'
+        ? 'linux-arm64'
+        : 'linux-x64'
+const DOTNET_BIN =
+  process.env.BOAB_DOTNET_BIN ?? path.join(REPO_ROOT, `dotnet/publish/${HOST_RID}/boab${EXE}`)
 const PS1_SCRIPT = path.join(REPO_ROOT, 'powershell/boab.ps1')
 
 type Port = 'rust' | 'dotnet' | 'powershell'
@@ -661,7 +675,7 @@ interface CrossPortPlanObs {
   planFileCount: number
   planIdLabel: string
   itemCount: number
-  firstItemIdLabel: string | null
+  retainedItemIdsByAsset: Record<string, string>
   firstTargetAction: string | null
   firstTargetDate: string | null
   firstAssignee: string | null
@@ -728,6 +742,10 @@ oracleProperty({
     //   RSA-2048 (Tier 3 -> effective 2030)
     //   AES-256 (Tier 4 -> effective 2030)
     const itemCount = plan.milestone === 2030 ? 3 : 1
+    const retainedItemIdsByAsset: Record<string, string> = {}
+    for (let i = 0; i < itemCount; i += 1) {
+      retainedItemIdsByAsset[`asset#${i}`] = `item#${i}`
+    }
     return {
       createCode: 0,
       statusCode: 0,
@@ -737,7 +755,7 @@ oracleProperty({
       planFileCount: 1,
       planIdLabel: 'plan#0',
       itemCount,
-      firstItemIdLabel: 'item#0',
+      retainedItemIdsByAsset,
       firstTargetAction: 'Cross-port custom action',
       firstTargetDate: plan.clearDate ? null : '2027-04-15',
       firstAssignee: 'sec-team',
@@ -784,7 +802,7 @@ oracleProperty({
           planFileCount: planFilesBefore.length,
           planIdLabel: 'none',
           itemCount: 0,
-          firstItemIdLabel: null,
+          retainedItemIdsByAsset: {},
           firstTargetAction: null,
           firstTargetDate: null,
           firstAssignee: null,
@@ -797,10 +815,14 @@ oracleProperty({
       const planPath = path.join(ws, '.boab/plans', planFilesBefore[0]!)
       const rawPlan = readJson<RawPlan>(planPath)
       const planNorm = new IdNormalizer('plan')
+      const assetNorm = new IdNormalizer('asset')
       const itemNorm = new IdNormalizer('item')
       planNorm.label(rawPlan.id)
+      for (const it of rawPlan.items) {
+        assetNorm.label(it.crypto_asset_id)
+        itemNorm.label(it.id)
+      }
       if (rawPlan.items.length > 0) {
-        itemNorm.label(rawPlan.items[0]!.id)
         rawPlan.items[0]!.target_action = 'Cross-port custom action'
         rawPlan.items[0]!.target_date = plan.clearDate
           ? null
@@ -823,6 +845,10 @@ oracleProperty({
         .filter((f) => f.endsWith('.json'))
       const after = readJson<RawPlan>(planPath)
       const first = after.items[0]
+      const retainedItemIdsByAsset: Record<string, string> = {}
+      for (const it of after.items) {
+        retainedItemIdsByAsset[assetNorm.label(it.crypto_asset_id)] = itemNorm.label(it.id)
+      }
 
       observe('plan-interop', {
         createCode: genRes.code,
@@ -833,7 +859,7 @@ oracleProperty({
         planFileCount: planFilesAfter.length,
         planIdLabel: planNorm.label(after.id),
         itemCount: after.items.length,
-        firstItemIdLabel: first ? itemNorm.label(first.id) : null,
+        retainedItemIdsByAsset,
         firstTargetAction: first ? first.target_action : null,
         firstTargetDate: first ? normalizeDatePrefix(first.target_date) : null,
         firstAssignee: first ? first.assignee : null,

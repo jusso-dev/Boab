@@ -14,7 +14,9 @@ public sealed class BoabWorkspace
     public string SystemsPath => Path.Combine(BoabDir, "systems.json");
     public string InventoryPath => Path.Combine(BoabDir, "inventory.json");
     public string ObservationsPath => Path.Combine(BoabDir, "observations.json");
+    public string PendingPath => Path.Combine(BoabDir, "pending.json");
     public string CollectorIdPath => Path.Combine(BoabDir, "collector-id.json");
+    public string LockPath => Path.Combine(Root, ".boab.lock");
     public string VendorOverridesPath => Path.Combine(BoabDir, "vendor-overrides.json");
     public string ScansDir => Path.Combine(BoabDir, "scans");
     public string PlansDir => Path.Combine(BoabDir, "plans");
@@ -23,9 +25,31 @@ public sealed class BoabWorkspace
 
     private BoabWorkspace(string root) => Root = CanonicalPath(root);
 
-    /// <summary>Resolve full path and follow symlinks along ancestor directories (matching Rust `fs::canonicalize` on macOS /var -> /private/var).</summary>
-    public static string CanonicalPath(string path)
+    /// <summary>Acquire an exclusive cross-process workspace lock (`.boab.lock`, matching Rust and PowerShell).</summary>
+    public static IDisposable AcquireLock(BoabWorkspace ws, int timeoutMs = 30_000)
     {
+        Directory.CreateDirectory(ws.Root);
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            try
+            {
+                var fs = new FileStream(ws.LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return fs;
+            }
+            catch (IOException) when (Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(25);
+            }
+        }
+    }
+
+    /// <summary>Resolve full path and recursively follow symlinks in every ancestor component with cycle protection, preserving filesystem roots (including Windows drive roots such as `C:\`).</summary>
+    public static string CanonicalPath(string path) => CanonicalPathInternal(path, 0);
+
+    private static string CanonicalPathInternal(string path, int depth)
+    {
+        const int MaxLinkDepth = 40;
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full);
         if (string.IsNullOrEmpty(root)) return full;
@@ -35,17 +59,20 @@ public sealed class BoabWorkspace
         foreach (var part in parts)
         {
             current = Path.Combine(current, part);
+            if (depth >= MaxLinkDepth) continue;
             try
             {
+                FileSystemInfo? target = null;
                 if (Directory.Exists(current))
-                {
-                    var target = Directory.ResolveLinkTarget(current, returnFinalTarget: true);
-                    if (target != null) current = target.FullName;
-                }
+                    target = Directory.ResolveLinkTarget(current, returnFinalTarget: true);
                 else if (File.Exists(current))
+                    target = File.ResolveLinkTarget(current, returnFinalTarget: true);
+
+                if (target != null)
                 {
-                    var target = File.ResolveLinkTarget(current, returnFinalTarget: true);
-                    if (target != null) current = target.FullName;
+                    var resolved = target.FullName;
+                    if (!string.Equals(resolved, current, StringComparison.Ordinal))
+                        current = CanonicalPathInternal(resolved, depth + 1);
                 }
             }
             catch
@@ -53,9 +80,14 @@ public sealed class BoabWorkspace
                 // Keep best-effort full path if a segment cannot be queried.
             }
         }
-        return current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) is { Length: > 0 } trimmed
-            ? trimmed
-            : root;
+
+        var currentRoot = Path.GetPathRoot(current);
+        if (!string.IsNullOrEmpty(currentRoot) && string.Equals(current, currentRoot, StringComparison.Ordinal))
+            return current;
+        var trimmed = current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.IsNullOrEmpty(currentRoot) && trimmed.Length < currentRoot.Length)
+            return currentRoot;
+        return trimmed.Length > 0 ? trimmed : root;
     }
 
     public static BoabWorkspace Init(string root, bool force = false)
@@ -228,8 +260,32 @@ public sealed class BoabWorkspace
     public static void SaveSystems(BoabWorkspace ws, List<BoabSystem> systems) =>
         WriteTextAtomic(ws.SystemsPath, JsonSerializer.Serialize(systems, BoabJson.Options) + "\n");
 
+    public static void RecoverPending(BoabWorkspace ws)
+    {
+        if (!File.Exists(ws.PendingPath)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(ws.PendingPath));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("scan", out var scanEl))
+            {
+                var scan = scanEl.Deserialize<Scan>(BoabJson.Options);
+                if (scan != null) SaveScan(ws, scan);
+            }
+            if (root.TryGetProperty("observations", out var obsEl))
+                WriteTextAtomic(ws.ObservationsPath, JsonSerializer.Serialize(obsEl, BoabJson.Options) + "\n");
+            if (root.TryGetProperty("inventory", out var invEl))
+                WriteTextAtomic(ws.InventoryPath, JsonSerializer.Serialize(invEl, BoabJson.Options) + "\n");
+        }
+        finally
+        {
+            if (File.Exists(ws.PendingPath)) File.Delete(ws.PendingPath);
+        }
+    }
+
     public static List<CryptoAsset> LoadInventory(BoabWorkspace ws)
     {
+        RecoverPending(ws);
         if (!File.Exists(ws.InventoryPath)) return new();
         return JsonSerializer.Deserialize<List<CryptoAsset>>(File.ReadAllText(ws.InventoryPath), BoabJson.Options) ?? new();
     }

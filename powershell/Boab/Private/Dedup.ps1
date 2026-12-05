@@ -307,8 +307,25 @@ function Merge-BoabFindingIntoInventory {
         $keyData = Get-BoabFindingKey -Finding $finding -ScanTarget $scanTarget
         $k = $keyData.DedupKey
         if ($Scan.scan_type -ceq "codebase") { $k = Get-BoabOccurrenceKey (Get-BoabCodebaseTarget $Scan) $k }
+        $matchedIdx = $null
         if ($index.ContainsKey($k)) {
-            $existing = $inv[$index[$k]]
+            $matchedIdx = $index[$k]
+        }
+        elseif ($Scan.scan_type -cne 'codebase' -and $k.StartsWith('cert:unresolved:', [System.StringComparison]::Ordinal)) {
+            $legacyKey = 'cert:' + [string]$finding.source_location
+            if ($index.ContainsKey($legacyKey)) {
+                $candIdx = $index[$legacyKey]
+                $cand = $inv[$candIdx]
+                if ($cand.asset_type -ceq 'certificate' -and $null -eq (Get-BoabJsonStr (Get-BoabJsonField $cand.parameter_set 'fingerprint_sha256')) -and $null -eq (Get-BoabJsonStr (Get-BoabJsonField $cand.parameter_set 'scan_target'))) {
+                    $null = $index.Remove($legacyKey)
+                    $cand.parameter_set['scan_target'] = $scanTarget
+                    $index[$k] = $candIdx
+                    $matchedIdx = $candIdx
+                }
+            }
+        }
+        if ($null -ne $matchedIdx) {
+            $existing = $inv[$matchedIdx]
             $newer=(Get-BoabRfc3339Key $now) -ge (Get-BoabRfc3339Key $existing.last_seen_at)
             if ($newer -and ($null -ne $keyData.AssetName -or $keyData.AssetType -eq "protocol_endpoint")) {
                 $fresh = New-BoabAssetFromFinding -Finding $finding -Key $keyData

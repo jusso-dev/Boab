@@ -86,18 +86,22 @@ public static class CodebaseScanner
         };
 
         int filesScanned = 0;
+        int skipped = 0;
         const long MaxBytes = 4 * 1024 * 1024;
 
-        foreach (var file in EnumerateFilesSafe(fullRoot, excludes))
+        foreach (var file in EnumerateFilesSafe(fullRoot, excludes, () => skipped++))
         {
             var ext = Path.GetExtension(file);
             if (!ExtensionLanguage.TryGetValue(ext, out var lang)) continue;
-            var fi = new FileInfo(file);
+            FileInfo fi;
+            try { fi = new FileInfo(file); }
+            catch { skipped++; continue; }
             if (fi.Length == 0 || fi.Length > MaxBytes) continue;
 
             filesScanned++;
             string[] lines;
-            try { lines = File.ReadAllLines(file); } catch { continue; }
+            try { lines = File.ReadAllLines(file); }
+            catch { skipped++; continue; }
 
             var rel = Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
             var sourceRoot = rel.Contains('/') ? rel[..rel.IndexOf('/')] : rel;
@@ -149,29 +153,33 @@ public static class CodebaseScanner
         var includeArr = new JsonArray();
         var excludeArr = new JsonArray();
         foreach (var ex in extraExcludeList) excludeArr.Add(ex);
+        if (skipped > 0)
+            scan.ErrorMessage = $"incomplete collection: {skipped} unreadable entries";
         scan.Config["include"] = includeArr;
         scan.Config["exclude"] = excludeArr;
         scan.Config["files_scanned"] = filesScanned;
-        scan.Config["coverage_complete"] = true;
+        scan.Config["coverage_complete"] = skipped == 0;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
 
-    private static IEnumerable<string> EnumerateFilesSafe(string dir, HashSet<string> excludes)
+    private static IEnumerable<string> EnumerateFilesSafe(string dir, HashSet<string> excludes, Action onError)
     {
         string[] files;
-        try { files = Directory.GetFiles(dir); } catch { yield break; }
+        try { files = Directory.GetFiles(dir); }
+        catch { onError(); yield break; }
         foreach (var f in files.OrderBy(x => x, StringComparer.Ordinal))
             yield return f;
 
         string[] subdirs;
-        try { subdirs = Directory.GetDirectories(dir); } catch { yield break; }
+        try { subdirs = Directory.GetDirectories(dir); }
+        catch { onError(); yield break; }
         foreach (var sub in subdirs.OrderBy(x => x, StringComparer.Ordinal))
         {
             var leaf = Path.GetFileName(sub);
             if (excludes.Contains(leaf) || leaf.StartsWith('.')) continue;
-            foreach (var f in EnumerateFilesSafe(sub, excludes))
+            foreach (var f in EnumerateFilesSafe(sub, excludes, onError))
                 yield return f;
         }
     }

@@ -460,14 +460,15 @@ oracleProperty({
       for (let run = 1; run <= plan.repeats; run += 1) {
         const res = runBoab(ws, scanArgs)
         const inv = loadInventory(ws)
-        // Sort deterministically by identity fields so filesystem walk order
-        // never perturbs creation-order ID assignment across runs.
+        // Sort deterministically by identity fields and preserve that exact
+        // per-occurrence order (no trailing sort on labels) so swapping UUIDs
+        // between two assets is caught immediately.
         const sorted = [...inv].sort((a, b) =>
           `${a.asset_type}|${a.algorithm_name}|${a.parameter_set.key_size_bits ?? ''}|${a.name}`.localeCompare(
             `${b.asset_type}|${b.algorithm_name}|${b.parameter_set.key_size_bits ?? ''}|${b.name}`,
           ),
         )
-        const ids = sorted.map((a) => idNorm.label(a.id)).sort()
+        const ids = sorted.map((a) => idNorm.label(a.id))
         observe('rescan-step', {
           run,
           exitCode: res.code,
@@ -1120,6 +1121,7 @@ interface PlanItemSummary {
 interface PlanGenObs {
   exitCode: number
   milestone: string
+  includedModules: Array<string>
   items: Array<PlanItemSummary>
 }
 
@@ -1197,10 +1199,11 @@ oracleProperty({
   model: (plan): PlanGenObs => {
     // Each AssetSpec lives in its own subdirectory (`mod-0`, `mod-1`, ...) so
     // duplicate tokens in `plan.assets` stay distinct inventory entries.
-    const scored = plan.assets.map((spec) => {
+    const scored = plan.assets.map((spec, idx) => {
       const s = modelScoreAsset(spec.token, spec.difficulty)
       const effectiveMilestone = spec.milestoneOverride ?? modelDefaultMilestoneForTier(s.tier)
       return {
+        moduleLabel: `mod-${idx}`,
         algoName: ALGO_META[spec.token].algoName,
         priority: s.priority,
         tier: s.tier,
@@ -1218,6 +1221,7 @@ oracleProperty({
     return {
       exitCode: 0,
       milestone: `y${plan.planMilestone}`,
+      includedModules: included.map((x) => x.moduleLabel).sort(),
       items: included.map((x) => ({
         algorithm_name: x.algoName,
         triage_tier: x.tier,
@@ -1279,9 +1283,18 @@ oracleProperty({
         observe('reach', 'tie-break-by-difficulty-and-name')
       }
 
+      const moduleByAssetId = new Map<string, string>()
+      for (const a of inv) {
+        const root = String(a.parameter_set.source_root ?? '')
+        moduleByAssetId.set(a.id, root)
+      }
+
       observe('plan-generated', {
         exitCode: genRes.code,
         milestone: saved.milestone,
+        includedModules: saved.items
+          .map((i) => moduleByAssetId.get(i.crypto_asset_id) ?? 'unknown')
+          .sort(),
         items: saved.items.map((i) => ({
           algorithm_name: i.algorithm_name,
           triage_tier: i.triage_tier,

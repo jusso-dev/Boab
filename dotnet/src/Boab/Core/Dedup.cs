@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Boab.Models;
@@ -18,6 +19,13 @@ internal sealed class ObservationsState
     public List<CryptoAsset> Archived { get; set; } = new();
 }
 
+internal sealed class PendingJournal
+{
+    public Scan Scan { get; set; } = new();
+    public ObservationsState Observations { get; set; } = new();
+    public List<CryptoAsset> Inventory { get; set; } = new();
+}
+
 /// <summary>Idempotent dedup and observation projection pipeline compatible with Rust `src/dedup.rs` + `src/observations.rs` and PowerShell.</summary>
 public static class Dedup
 {
@@ -27,9 +35,43 @@ public static class Dedup
         "openssl_config", "keystore_entry", "kms_key"
     };
 
+    private static readonly HashSet<int> HybridTlsGroups = new()
+    {
+        0x11ec, // X25519MLKEM768
+        0x11eb, // SecP256r1MLKEM768
+        0x11ed, // SecP384r1MLKEM1024
+        0x6399  // X25519Kyber768Draft00
+    };
+
+    private static readonly HashSet<int> ClassicalTlsGroups = new()
+    {
+        23, 24, 25, 29, 30, 256, 257, 258, 259, 260
+    };
+
     public static int PromoteIntoWorkspace(BoabWorkspace ws, Scan scan, Guid? systemId = null)
     {
+        using var _ = BoabWorkspace.AcquireLock(ws);
+        BoabWorkspace.RecoverPending(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
+
+        // Exact replay check (matching Rust `src/observations.rs:144-166`).
+        var existingScanPath = Path.Combine(ws.ScansDir, $"{scan.Id}.json");
+        if (File.Exists(existingScanPath))
+        {
+            var prior = JsonSerializer.Deserialize<Scan>(File.ReadAllText(existingScanPath), BoabJson.Options);
+            if (prior != null)
+            {
+                var incomingJson = NormalizeScanForReplayComparison(scan, prior);
+                var priorJson = NormalizeScanForReplayComparison(prior, prior);
+                if (!string.Equals(incomingJson, priorJson, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"conflicting evidence for scan {scan.Id}");
+                // Copy accepted finding links back onto the caller's scan object.
+                scan.Config = prior.Config;
+                scan.Findings = prior.Findings;
+                return 0;
+            }
+        }
+
         var state = LoadObservations(ws, inventory);
         var oldScope = Scope(scan);
 
@@ -128,10 +170,37 @@ public static class Dedup
                 f.CryptoAssetId = null;
         }
 
-        BoabWorkspace.SaveScan(ws, scan);
-        BoabWorkspace.SaveInventory(ws, inventory);
-        SaveObservations(ws, state);
+        CommitScanTransaction(ws, scan, inventory, state);
         return added;
+    }
+
+    private static string NormalizeScanForReplayComparison(Scan candidate, Scan prior)
+    {
+        var clone = JsonSerializer.Deserialize<Scan>(
+            JsonSerializer.Serialize(candidate, BoabJson.CompactOptions),
+            BoabJson.Options)!;
+        if (clone.ScanType == ScanType.Codebase
+            && string.IsNullOrEmpty(GetStr(clone.Config, "collector_id"))
+            && GetStr(prior.Config, "collector_id") is { Length: > 0 } priorCollector)
+        {
+            clone.Config["collector_id"] = priorCollector;
+        }
+        foreach (var f in clone.Findings)
+            f.CryptoAssetId = null;
+        return JsonSerializer.Serialize(clone, BoabJson.CompactOptions);
+    }
+
+    private static void CommitScanTransaction(
+        BoabWorkspace ws, Scan scan, List<CryptoAsset> inventory, ObservationsState state)
+    {
+        // Write durable journal before updating individual workspace files so an
+        // interruption between inventory and observations can never lose archived assets.
+        var journal = new PendingJournal { Scan = scan, Observations = state, Inventory = inventory };
+        BoabWorkspace.WriteTextAtomic(ws.PendingPath, JsonSerializer.Serialize(journal, BoabJson.Options) + "\n");
+        BoabWorkspace.SaveScan(ws, scan);
+        SaveObservations(ws, state);
+        BoabWorkspace.SaveInventory(ws, inventory);
+        if (File.Exists(ws.PendingPath)) File.Delete(ws.PendingPath);
     }
 
     private static int PromoteFindings(Scan scan, List<CryptoAsset> inventory, Guid? systemId)
@@ -155,9 +224,32 @@ public static class Dedup
             var (rawKey, candidate, refreshOnRescan) = built.Value;
             var key = isCodebase ? OccurrenceKey(ns, rawKey) : rawKey;
 
-            if (index.TryGetValue(key, out var existingIdx))
+            int? matchedIdx = null;
+            if (index.TryGetValue(key, out var exactIdx))
             {
-                var existing = inventory[existingIdx];
+                matchedIdx = exactIdx;
+            }
+            else if (!isCodebase && key.StartsWith("cert:unresolved:", StringComparison.Ordinal))
+            {
+                var legacyKey = $"cert:{finding.SourceLocation}";
+                if (index.TryGetValue(legacyKey, out var candIdx))
+                {
+                    var cand = inventory[candIdx];
+                    if (cand.AssetType == AssetType.Certificate
+                        && string.IsNullOrEmpty(GetStr(cand.ParameterSet, "fingerprint_sha256"))
+                        && string.IsNullOrEmpty(GetStr(cand.ParameterSet, "scan_target")))
+                    {
+                        index.Remove(legacyKey);
+                        cand.ParameterSet["scan_target"] = scan.Target;
+                        index[key] = candIdx;
+                        matchedIdx = candIdx;
+                    }
+                }
+            }
+
+            if (matchedIdx.HasValue)
+            {
+                var existing = inventory[matchedIdx.Value];
                 if (now >= existing.LastSeenAt && refreshOnRescan)
                 {
                     existing.AlgorithmName = candidate.AlgorithmName;
@@ -209,6 +301,9 @@ public static class Dedup
         return created;
     }
 
+    private static string ReconcileHistoricalTarget(string target) =>
+        Directory.Exists(target) ? BoabWorkspace.CanonicalPath(target) : target;
+
     private static ObservationsState LoadObservations(BoabWorkspace ws, List<CryptoAsset> inventory)
     {
         if (File.Exists(ws.ObservationsPath))
@@ -218,9 +313,14 @@ public static class Dedup
         }
 
         var result = new ObservationsState();
-        var targetsByAsset = new Dictionary<Guid, SortedSet<string>>();
+        var targetsByAsset = new Dictionary<Guid, SortedSet<(string Target, string Namespace)>>();
         foreach (var scan in BoabWorkspace.ListScans(ws))
         {
+            if (scan.Status != ScanStatus.Completed) continue;
+
+            if (scan.ScanType == ScanType.Codebase)
+                scan.Target = ReconcileHistoricalTarget(scan.Target);
+
             var members = new HashSet<Guid>();
             foreach (var f in scan.Findings)
             {
@@ -228,14 +328,15 @@ public static class Dedup
             }
             if (scan.ScanType == ScanType.Codebase)
             {
+                var ns = CodebaseTarget(scan);
                 foreach (var id in members)
                 {
                     if (!targetsByAsset.TryGetValue(id, out var set))
                     {
-                        set = new SortedSet<string>(StringComparer.Ordinal);
+                        set = new SortedSet<(string, string)>();
                         targetsByAsset[id] = set;
                     }
-                    set.Add(scan.Target);
+                    set.Add((scan.Target, ns));
                 }
             }
             var sc = Scope(scan);
@@ -257,13 +358,16 @@ public static class Dedup
 
         foreach (var a in inventory)
         {
+            // Keep existing occurrence metadata intact if already present.
+            if (!string.IsNullOrEmpty(GetStr(a.ParameterSet, "occurrence_key")))
+                continue;
             if (targetsByAsset.TryGetValue(a.Id, out var targets) && targets.Count == 1)
             {
-                var target = targets.First();
-                var key = AssetDedupKey(a);
-                a.ParameterSet["occurrence_key"] = OccurrenceKey(target, key);
+                var (target, ns) = targets.First();
+                var localKey = GetStr(a.ParameterSet, "local_key") ?? AssetDedupKey(a);
+                a.ParameterSet["occurrence_key"] = OccurrenceKey(ns, localKey);
                 a.ParameterSet["scan_target"] = target;
-                a.ParameterSet["local_key"] = key;
+                a.ParameterSet["local_key"] = localKey;
             }
         }
 
@@ -289,6 +393,7 @@ public static class Dedup
     private static string Scope(Scan scan)
     {
         var host = GetStr(scan.Config, "host") ?? "";
+        var hostByteLen = Encoding.UTF8.GetByteCount(host);
         var typeWire = scan.ScanType switch
         {
             ScanType.Codebase => "codebase",
@@ -299,7 +404,7 @@ public static class Dedup
             _ => "codebase"
         };
         var target = scan.ScanType == ScanType.Codebase ? CodebaseTarget(scan) : scan.Target;
-        return $"{typeWire}:{host.Length}:{host}:{target}";
+        return $"{typeWire}:{hostByteLen}:{host}:{target}";
     }
 
     private static bool CompleteScope(Scan scan)
@@ -315,7 +420,7 @@ public static class Dedup
     }
 
     internal static string OccurrenceKey(string target, string localKey) =>
-        $"codebase:{target.Length}:{target}:{localKey}";
+        $"codebase:{Encoding.UTF8.GetByteCount(target)}:{target}:{localKey}";
 
     internal static string AssetDedupKey(CryptoAsset a)
     {
@@ -369,6 +474,27 @@ public static class Dedup
         return slash >= 0 ? norm[..slash] : norm;
     }
 
+    private static PqcStatus ClassifyTlsEndpointGroup(JsonObject evidence)
+    {
+        var codepoint = GetU64(evidence, "negotiated_group_codepoint");
+        if (codepoint is >= 0 and <= 65535)
+        {
+            int cp = (int)codepoint.Value;
+            if (HybridTlsGroups.Contains(cp)) return PqcStatus.Hybrid;
+            if (ClassicalTlsGroups.Contains(cp)) return PqcStatus.Vulnerable;
+            return PqcStatus.Unknown;
+        }
+        var groupName = GetStr(evidence, "negotiated_group");
+        if (!string.IsNullOrEmpty(groupName))
+        {
+            var g = groupName.ToLowerInvariant();
+            if (g.Contains("mlkem") || g.Contains("kyber")) return PqcStatus.Hybrid;
+            if (g.Contains("x25519") || g.Contains("secp") || g.Contains("p-256") || g.Contains("p-384") || g.Contains("p-521") || g.Contains("ffdhe") || g.Contains("x448"))
+                return PqcStatus.Vulnerable;
+        }
+        return PqcStatus.Unknown;
+    }
+
     private static (string Key, CryptoAsset Asset, bool RefreshOnRescan)? BuildAssetFromFinding(
         Scan scan, Finding f, Guid? systemId, DateTimeOffset now)
     {
@@ -401,7 +527,7 @@ public static class Dedup
                 QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
                 Name = display,
                 SystemId = systemId,
-                MigrationDifficulty = assetType == AssetType.ProtocolEndpoint ? MigrationDifficulty.Medium : MigrationDifficulty.Medium,
+                MigrationDifficulty = MigrationDifficulty.Medium,
                 FirstSeenAt = now,
                 LastSeenAt = now
             }, true);
@@ -415,7 +541,7 @@ public static class Dedup
                 var suite = GetStr(f.Evidence, "cipher_suite") ?? "TLS_UNKNOWN";
                 var tlsVer = GetStr(f.Evidence, "tls_version") ?? "TLS";
                 var group = GetStr(f.Evidence, "negotiated_group");
-                var status = EnumParsing.ParsePqcStatus(GetStr(f.Evidence, "pqc_status") ?? "unknown") ?? PqcStatus.Unknown;
+                var status = ClassifyTlsEndpointGroup(f.Evidence);
                 var ps = new JsonObject
                 {
                     ["source_root"] = sourceRoot,
@@ -424,6 +550,8 @@ public static class Dedup
                     ["cipher_suite"] = suite
                 };
                 if (group != null) ps["negotiated_group"] = group;
+                if (f.Evidence["negotiated_group_codepoint"] != null)
+                    ps["negotiated_group_codepoint"] = f.Evidence["negotiated_group_codepoint"]!.DeepClone();
                 if (f.Evidence["alpn"] != null) ps["alpn"] = f.Evidence["alpn"]!.DeepClone();
                 var key = $"tls_endpoint:{f.SourceLocation}:{suite}";
                 return (key, new CryptoAsset
@@ -435,6 +563,33 @@ public static class Dedup
                     PqcStatus = status,
                     QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
                     Name = $"{suite}@{sourceRoot}",
+                    SystemId = systemId,
+                    MigrationDifficulty = MigrationDifficulty.Medium,
+                    FirstSeenAt = now,
+                    LastSeenAt = now
+                }, true);
+            }
+            case "tls_supported_group":
+            {
+                var group = GetStr(f.Evidence, "group") ?? "unknown";
+                var target = GetStr(f.Evidence, "target") ?? f.SourceLocation;
+                var status = EnumParsing.ParsePqcStatus(GetStr(f.Evidence, "pqc_status") ?? "unknown") ?? PqcStatus.Unknown;
+                var ps = new JsonObject
+                {
+                    ["kind"] = "tls_supported_group",
+                    ["source_root"] = sourceRoot,
+                    ["target"] = target
+                };
+                var key = $"tls_group:{f.SourceLocation}:{group}";
+                return (key, new CryptoAsset
+                {
+                    AssetType = AssetType.ProtocolEndpoint,
+                    AlgorithmName = group,
+                    Primitive = Primitive.Kem,
+                    ParameterSet = ps,
+                    PqcStatus = status,
+                    QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
+                    Name = $"{group}@{sourceRoot}",
                     SystemId = systemId,
                     MigrationDifficulty = MigrationDifficulty.Medium,
                     FirstSeenAt = now,

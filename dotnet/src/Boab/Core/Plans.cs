@@ -62,6 +62,7 @@ public static class Plans
     {
         var existing = BoabWorkspace.LoadPlan(ws, id);
         var byAsset = existing.Items.ToDictionary(i => i.CryptoAssetId);
+        var assetTypes = BoabWorkspace.LoadInventory(ws).ToDictionary(a => a.Id, a => a.AssetType);
         var fresh = Build(ws, existing.Milestone, existing.Name);
         fresh.Id = existing.Id;
 
@@ -71,9 +72,10 @@ public static class Plans
             item.Id = old.Id;
             bool tierChanged = old.TriageTier != item.TriageTier;
             var prevDefaultDate = FrontLoadedDate(existing.Milestone, old.TriageTier);
+            bool hasAssetType = assetTypes.TryGetValue(item.CryptoAssetId, out var assetType);
 
             if (!string.Equals(old.TargetAction, item.TargetAction, StringComparison.Ordinal)
-                && (!tierChanged || !IsDefaultAction(old.TriageTier, old.TargetAction)))
+                && (!tierChanged || !hasAssetType || !IsDefaultAction(old.TriageTier, assetType, old.TargetAction)))
             {
                 item.TargetAction = old.TargetAction;
             }
@@ -93,18 +95,9 @@ public static class Plans
         return fresh;
     }
 
-    private static bool IsDefaultAction(int tier, string action)
-    {
-        foreach (var at in Enum.GetValues<AssetType>())
-        {
-            if (string.Equals(Scoring.RecommendedAction(tier, at, 0), action, StringComparison.Ordinal)
-                || string.Equals(Scoring.RecommendedAction(tier, at, Scoring.ClassicallyBroken), action, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    private static bool IsDefaultAction(int tier, AssetType assetType, string action) =>
+        string.Equals(Scoring.RecommendedAction(tier, assetType, 0), action, StringComparison.Ordinal)
+        || string.Equals(Scoring.RecommendedAction(tier, assetType, Scoring.ClassicallyBroken), action, StringComparison.Ordinal);
 
     private static DateTimeOffset FrontLoadedDate(TargetMilestone m, int tier)
     {
