@@ -38,7 +38,44 @@ pub fn promote_findings(
             key_data.dedup_key.clone()
         };
 
-        if let Some(&existing_idx) = index.get(&key) {
+        let matched_idx = if let Some(&existing_idx) = index.get(&key) {
+            Some(existing_idx)
+        } else if !codebase && key.starts_with("cert:unresolved:") {
+            // Adopt pre-upgrade unresolved certificate placeholders whose
+            // stored key lacked `scan_target` (`cert:<source_location>`).
+            let legacy_key = format!("cert:{}", finding.source_location);
+            index.get(&legacy_key).copied().filter(|&idx| {
+                inventory[idx].asset_type == AssetType::Certificate
+                    && inventory[idx]
+                        .parameter_set
+                        .get("fingerprint_sha256")
+                        .and_then(Value::as_str)
+                        .is_none()
+                    && inventory[idx]
+                        .parameter_set
+                        .get("scan_target")
+                        .and_then(Value::as_str)
+                        .is_none()
+            })
+        } else {
+            None
+        };
+
+        if let Some(existing_idx) = matched_idx {
+            if !codebase
+                && key.starts_with("cert:unresolved:")
+                && inventory[existing_idx]
+                    .parameter_set
+                    .get("scan_target")
+                    .and_then(Value::as_str)
+                    .is_none()
+            {
+                let legacy_key = format!("cert:{}", finding.source_location);
+                index.remove(&legacy_key);
+                inventory[existing_idx].parameter_set["scan_target"] =
+                    Value::from(scan_target.clone());
+                index.insert(key.clone(), existing_idx);
+            }
             // Host crypto, keystore and KMS keys are identified by where they
             // live, not by their content, so the key behind an identity can
             // change (a keystore alias reissued from RSA to EC). Refresh the
@@ -61,6 +98,8 @@ pub fn promote_findings(
             asset.parameter_set["occurrence_key"] = Value::from(key);
             asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
             asset.parameter_set["local_key"] = Value::from(raw_key);
+        } else if raw_key.starts_with("cert:unresolved:") {
+            asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
         }
         asset.first_seen_at = now;
         asset.last_seen_at = now;
@@ -423,14 +462,23 @@ pub(crate) fn asset_dedup_key(asset: &CryptoAsset, source_root_override: Option<
                 .unwrap_or_else(|| "_".to_string()),
             root
         ),
-        AssetType::Certificate => format!(
-            "cert:{}",
-            asset
+        AssetType::Certificate => {
+            if let Some(fp) = asset
                 .parameter_set
                 .get("fingerprint_sha256")
                 .and_then(|v| v.as_str())
-                .unwrap_or(&asset.name)
-        ),
+            {
+                format!("cert:{}", fp)
+            } else if let Some(target) = asset
+                .parameter_set
+                .get("scan_target")
+                .and_then(|v| v.as_str())
+            {
+                format!("cert:unresolved:{}:{}", target, asset.name)
+            } else {
+                format!("cert:{}", asset.name)
+            }
+        }
         AssetType::LibraryDependency => {
             format!("lib:{}:{}", asset.algorithm_name.to_ascii_lowercase(), root)
         }

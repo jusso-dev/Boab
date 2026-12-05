@@ -52,7 +52,7 @@ public static class CodebaseScanner
         new(new(@"\bSLH-?DSA\b", RegexOptions.IgnoreCase | RegexOptions.Compiled), "SLH-DSA", null, PqcStatus.Resistant, Confidence.High),
 
         // Quantum-safe symmetric / hashes
-        new(new(@"\bAES[-_]?256[-_]?(GCM|CBC|CTR)?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled), "AES-256-GCM", 256, PqcStatus.SymmetricOk, Confidence.High),
+        new(new(@"\bAES[-_]?256[-_]?(GCM|CBC|CTR)?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled), "AES-256", 256, PqcStatus.SymmetricOk, Confidence.High),
         new(new(@"\bChaCha20[-_]?Poly1305\b", RegexOptions.IgnoreCase | RegexOptions.Compiled), "ChaCha20-Poly1305", 256, PqcStatus.SymmetricOk, Confidence.High),
         new(new(@"\bSHA-?256\b|SHA256\.Create|hashlib\.sha256", RegexOptions.IgnoreCase | RegexOptions.Compiled), "SHA-256", 256, PqcStatus.SymmetricOk, Confidence.High),
         new(new(@"\bSHA-?384\b|SHA384\.Create|hashlib\.sha384", RegexOptions.IgnoreCase | RegexOptions.Compiled), "SHA-384", 384, PqcStatus.SymmetricOk, Confidence.High),
@@ -69,38 +69,42 @@ public static class CodebaseScanner
 
     public static Scan ScanDirectory(string rootPath, string? name = null, IEnumerable<string>? extraExcludes = null)
     {
-        var fullRoot = Path.GetFullPath(rootPath);
+        var fullRoot = BoabWorkspace.CanonicalPath(rootPath);
         if (!Directory.Exists(fullRoot))
             throw new InvalidOperationException($"codebase path does not exist: {rootPath}");
 
+        var extraExcludeList = extraExcludes?.ToList() ?? new List<string>();
         var excludes = new HashSet<string>(DefaultExcludedDirs, StringComparer.OrdinalIgnoreCase);
-        if (extraExcludes != null)
-            foreach (var e in extraExcludes) excludes.Add(e);
+        foreach (var e in extraExcludeList) excludes.Add(e);
 
         var scan = new Scan
         {
-            Name = name ?? $"codebase:{Path.GetFileName(fullRoot)}",
+            Name = name ?? $"codebase:{fullRoot}",
             ScanType = ScanType.Codebase,
             Status = ScanStatus.Running,
             Target = fullRoot
         };
 
         int filesScanned = 0;
+        int skipped = 0;
         const long MaxBytes = 4 * 1024 * 1024;
 
-        foreach (var file in EnumerateFilesSafe(fullRoot, excludes))
+        foreach (var file in EnumerateFilesSafe(fullRoot, excludes, () => skipped++))
         {
             var ext = Path.GetExtension(file);
             if (!ExtensionLanguage.TryGetValue(ext, out var lang)) continue;
-            var fi = new FileInfo(file);
+            FileInfo fi;
+            try { fi = new FileInfo(file); }
+            catch { skipped++; continue; }
             if (fi.Length == 0 || fi.Length > MaxBytes) continue;
 
             filesScanned++;
             string[] lines;
-            try { lines = File.ReadAllLines(file); } catch { continue; }
+            try { lines = File.ReadAllLines(file); }
+            catch { skipped++; continue; }
 
             var rel = Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
-            var sourceRoot = rel.Contains('/') ? rel[..rel.IndexOf('/')] : ".";
+            var sourceRoot = rel.Contains('/') ? rel[..rel.IndexOf('/')] : rel;
 
             for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
             {
@@ -108,18 +112,29 @@ public static class CodebaseScanner
                 foreach (var pat in Patterns)
                 {
                     if (!pat.Regex.IsMatch(line)) continue;
+                    var paramSet = new JsonObject();
+                    if (pat.KeyBits.HasValue)
+                        paramSet["key_size_bits"] = pat.KeyBits.Value;
+
                     var ev = new JsonObject
                     {
                         ["kind"] = pat.Kind,
                         ["language"] = pat.Language ?? lang,
                         ["source_root"] = sourceRoot,
                         ["pqc_status"] = pat.Status.WireName(),
+                        ["parameter_set"] = paramSet,
                         ["snippet"] = line.Trim().Length > 180 ? line.Trim()[..180] : line.Trim()
                     };
                     if (pat.Kind == "library_import")
+                    {
+                        ev["library_name"] = pat.Algorithm;
                         ev["library"] = pat.Algorithm;
+                    }
                     else
+                    {
+                        ev["algorithm_name"] = pat.Algorithm;
                         ev["algorithm"] = pat.Algorithm;
+                    }
                     if (pat.KeyBits.HasValue)
                         ev["key_size_bits"] = pat.KeyBits.Value;
 
@@ -135,27 +150,36 @@ public static class CodebaseScanner
             }
         }
 
+        var includeArr = new JsonArray();
+        var excludeArr = new JsonArray();
+        foreach (var ex in extraExcludeList) excludeArr.Add(ex);
+        if (skipped > 0)
+            scan.ErrorMessage = $"incomplete collection: {skipped} unreadable entries";
+        scan.Config["include"] = includeArr;
+        scan.Config["exclude"] = excludeArr;
         scan.Config["files_scanned"] = filesScanned;
-        scan.Config["coverage_complete"] = true;
+        scan.Config["coverage_complete"] = skipped == 0;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
 
-    private static IEnumerable<string> EnumerateFilesSafe(string dir, HashSet<string> excludes)
+    private static IEnumerable<string> EnumerateFilesSafe(string dir, HashSet<string> excludes, Action onError)
     {
         string[] files;
-        try { files = Directory.GetFiles(dir); } catch { yield break; }
+        try { files = Directory.GetFiles(dir); }
+        catch { onError(); yield break; }
         foreach (var f in files.OrderBy(x => x, StringComparer.Ordinal))
             yield return f;
 
         string[] subdirs;
-        try { subdirs = Directory.GetDirectories(dir); } catch { yield break; }
+        try { subdirs = Directory.GetDirectories(dir); }
+        catch { onError(); yield break; }
         foreach (var sub in subdirs.OrderBy(x => x, StringComparer.Ordinal))
         {
             var leaf = Path.GetFileName(sub);
             if (excludes.Contains(leaf) || leaf.StartsWith('.')) continue;
-            foreach (var f in EnumerateFilesSafe(sub, excludes))
+            foreach (var f in EnumerateFilesSafe(sub, excludes, onError))
                 yield return f;
         }
     }

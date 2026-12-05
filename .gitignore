@@ -9,3 +9,5 @@ Cargo.lock.bak
 dotnet/**/bin/
 dotnet/**/obj/
 dotnet/publish/
+
+oracles/node_modules/

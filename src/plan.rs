@@ -39,7 +39,9 @@ pub fn generate(ws: &Workspace, milestone: TargetMilestone, name: Option<String>
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
             let s = scoring::score_asset(&a, sys, today);
-            let ms = milestone_for_tier(s.triage_tier);
+            let ms = a
+                .target_milestone
+                .unwrap_or_else(|| milestone_for_tier(s.triage_tier));
             (a, s, Some(ms))
         })
         .collect();
@@ -97,6 +99,7 @@ pub fn regenerate(ws: &Workspace, plan_id: Uuid) -> Result<Plan> {
 
     for item in regenerated.items.iter_mut() {
         if let Some(prev) = user_edits.get(&item.crypto_asset_id) {
+            item.id = prev.id;
             let tier_changed = prev.triage_tier != item.triage_tier;
             let prev_default_date = front_loaded_target_date(existing.milestone, prev.triage_tier)
                 .with_hms(0, 0, 0)
@@ -108,7 +111,6 @@ pub fn regenerate(ws: &Workspace, plan_id: Uuid) -> Result<Plan> {
                 item.target_action = prev.target_action.clone();
             }
             if prev.target_date != item.target_date
-                && prev.target_date.is_some()
                 && (!tier_changed || prev.target_date != prev_default_date)
             {
                 item.target_date = prev.target_date;
