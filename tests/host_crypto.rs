@@ -478,11 +478,9 @@ fn cbom_carries_host_and_location_for_every_new_asset() {
     let schema: Value =
         serde_json::from_str(&fs::read_to_string(fixture("cyclonedx-1.6.schema.json")).unwrap())
             .unwrap();
-    let compiled = jsonschema::JSONSchema::compile(&schema).unwrap();
-    if let Err(errors) = compiled.validate(&bom) {
-        let msgs: Vec<String> = errors.map(|e| e.to_string()).collect();
-        panic!("CBOM failed schema: {:?}", msgs);
-    }
+    let compiled = jsonschema::validator_for(&schema).unwrap();
+    let msgs: Vec<String> = compiled.iter_errors(&bom).map(|e| e.to_string()).collect();
+    assert!(msgs.is_empty(), "CBOM failed schema: {msgs:?}");
 
     let mut kinds = std::collections::BTreeSet::new();
     for c in bom["components"].as_array().unwrap() {
