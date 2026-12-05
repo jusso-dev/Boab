@@ -19,7 +19,7 @@ Boab is air-gapped by default. The only outbound network connections
 it makes are TLS handshakes against targets you supply, and, only if
 you configure a URL, an opt-in `boab push` of the CBOM to that URL.
 
-**Documentation site:** [**https://jusso-dev.github.io/Boab/**](https://jusso-dev.github.io/Boab/)
+**Documentation site:** [**https://jusso-dev.github.io/Boab/**](https://jusso-dev.github.io/Boab/) | **Browser Cert Scanner:** [**https://jusso-dev.github.io/Boab/app/**](https://jusso-dev.github.io/Boab/app/) ([`web/`](web/README.md))
 
 **Quick links:**
 [5-minute Getting Started](docs/getting-started.md) |

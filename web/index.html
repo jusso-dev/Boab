@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="kimberley">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src https://api.certspotter.com https://cloudflare-dns.com https://dns.google; frame-src 'self' blob:; object-src 'none'; base-uri 'self';">
+  <title>Boab Web — TLS Certificate &amp; PQC Readiness Scanner</title>
+  <meta name="description" content="Browser-based Post-Quantum Cryptography (PQC) certificate scanner for Australian organisations aligned to ASD 2026, 2028, and 2030 milestones. Passive Certificate Transparency, DNS-over-HTTPS, X.509 inspection, and branded A4 PDF reports.">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="brand-row">
+        <a class="brand-link" href="../" title="Back to Boab documentation">
+          <img id="boabLogoImg" class="brand-logo" src="assets/boab-logo-banner.png" alt="Boab — Transitioning to Post-Quantum Security">
+        </a>
+        <div class="header-controls">
+          <label class="theme-picker" for="themeSelect">
+            <span>Report theme</span>
+            <select id="themeSelect" aria-label="Select visual and PDF report theme">
+              <option value="kimberley" selected>Kimberley (Default)</option>
+              <option value="ocean">Ocean</option>
+              <option value="light">Light</option>
+              <option value="high-contrast">High Contrast</option>
+            </select>
+          </label>
+          <a class="nav-link" href="../">Docs</a>
+          <a class="nav-link" href="https://github.com/jusso-dev/Boab" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+      <div class="hero-masthead">
+        <div>
+          <span class="pill-tag">100% Client-Side &middot; ASD 2026 / 2028 / 2030</span>
+          <h1>Browser TLS Certificate &amp; Subdomain PQC Checker</h1>
+          <p class="masthead-sub">
+            Discover public subdomains via passive Certificate Transparency logs, verify live DNS &amp; DNSSEC/CAA posture, inspect X.509 cryptography in-browser, and export a Boab branded A4 PDF report or CycloneDX 1.6 CBOM.
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Input Card -->
+      <section class="panel input-panel" aria-label="Assessment input">
+        <div class="tabs" role="tablist" aria-label="Scan mode">
+          <button type="button" class="tab active" role="tab" aria-selected="true" data-mode="domain" id="tab-domain">
+            Domain &amp; Subdomains (CT + DNS)
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-mode="crtsh" id="tab-crtsh">
+            Import <code>crt.sh</code> JSON
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-mode="pem" id="tab-pem">
+            Inspect PEM / DER (100% Offline)
+          </button>
+        </div>
+
+        <!-- Mode 1: Domain Scan -->
+        <form id="domainForm" class="mode-pane active" data-pane="domain">
+          <div class="input-row">
+            <div class="field grow">
+              <label for="domainInput">Public domain to assess</label>
+              <input
+                id="domainInput"
+                name="domain"
+                type="text"
+                placeholder="e.g. example.gov.au"
+                autocomplete="off"
+                spellcheck="false"
+                required
+              >
+            </div>
+            <div class="field action-col">
+              <button type="submit" class="btn btn-primary" id="runDomainBtn">
+                Scan CT Logs &amp; DNS
+              </button>
+            </div>
+          </div>
+
+          <div class="options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="optCheckDns" checked>
+              <span>Resolve public DNS &amp; check DNSSEC / CAA (DoH)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="optIncludeExpired">
+              <span>Include expired certificates</span>
+            </label>
+            <label class="inline-select" for="optMaxHosts">
+              <span>Max subdomains to resolve</span>
+              <select id="optMaxHosts">
+                <option value="20">20</option>
+                <option value="40" selected>40</option>
+                <option value="80">80</option>
+                <option value="120">120</option>
+              </select>
+            </label>
+          </div>
+
+          <p class="hint-banner">
+            <strong>How browser discovery works:</strong> Queries SSLMate&rsquo;s CORS-enabled
+            <strong>CertSpotter CT API</strong> (returning full X.509 certificates) and public
+            <strong>DNS-over-HTTPS</strong> (Cloudflare / Google) directly from your browser.
+            <code>crt.sh</code> does not send browser CORS headers &mdash; use the
+            <button type="button" class="inline-link" id="jumpToCrtshBtn">Import <code>crt.sh</code> JSON</button>
+            tab to combine <code>crt.sh</code> exports with CertSpotter.
+          </p>
+        </form>
+
+        <!-- Mode 2: crt.sh JSON Import -->
+        <form id="crtshForm" class="mode-pane" data-pane="crtsh" hidden>
+          <div class="input-row">
+            <div class="field grow">
+              <label for="crtshDomainInput">Domain (used to generate the <code>crt.sh</code> command &amp; filter results)</label>
+              <input
+                id="crtshDomainInput"
+                type="text"
+                placeholder="e.g. example.gov.au"
+                autocomplete="off"
+                spellcheck="false"
+              >
+            </div>
+            <div class="field action-col">
+              <button type="button" class="btn btn-secondary" id="copyCrtshCmdBtn">Copy <code>curl</code> command</button>
+            </div>
+          </div>
+
+          <pre class="code-snippet" id="crtshCurlPreview">curl -fsSL "https://crt.sh/?q=%25.example.gov.au&amp;output=json&amp;exclude=expired" -o crtsh.json</pre>
+
+          <div class="dropzone" id="crtshDropzone">
+            <input type="file" id="crtshFileInput" accept=".json,application/json" hidden>
+            <p><strong>Drop <code>crtsh.json</code> here</strong> or <button type="button" class="inline-link" id="browseCrtshBtn">choose file</button>, or paste the JSON array below:</p>
+          </div>
+
+          <textarea
+            id="crtshTextarea"
+            rows="5"
+            placeholder='Paste JSON array from https://crt.sh/?q=%25.yourdomain.au&output=json&exclude=expired'
+            spellcheck="false"
+          ></textarea>
+
+          <div class="options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="optCrtshAlsoCertspotter" checked>
+              <span>Also enrich with CertSpotter X.509 keys (when domain is set)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="optCrtshAlsoDns" checked>
+              <span>Resolve discovered subdomains via DoH</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="optCrtshExpired">
+              <span>Include expired</span>
+            </label>
+          </div>
+
+          <div class="form-footer">
+            <button type="submit" class="btn btn-primary" id="runCrtshBtn">Analyse <code>crt.sh</code> Export</button>
+          </div>
+        </form>
+
+        <!-- Mode 3: Offline PEM/DER Inspection -->
+        <form id="pemForm" class="mode-pane" data-pane="pem" hidden>
+          <div class="input-row">
+            <div class="field grow">
+              <label for="pemTitleInput">Assessment title (optional)</label>
+              <input
+                id="pemTitleInput"
+                type="text"
+                placeholder="e.g. Internal PKI / Gateway Certificates"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <div class="dropzone" id="pemDropzone">
+            <input type="file" id="pemFileInput" accept=".pem,.crt,.cer,.der,application/x-x509-ca-cert,application/pkix-cert" multiple hidden>
+            <p><strong>Drop <code>.pem</code>, <code>.crt</code>, <code>.cer</code>, or <code>.der</code> certificates here</strong> or <button type="button" class="inline-link" id="browsePemBtn">choose files</button></p>
+            <p class="drop-sub">100% offline &mdash; zero network calls. Any private key blocks are automatically stripped and never stored.</p>
+          </div>
+
+          <textarea
+            id="pemTextarea"
+            rows="6"
+            placeholder="Or paste one or more -----BEGIN CERTIFICATE----- PEM blocks (e.g. from openssl s_client -showcerts)…"
+            spellcheck="false"
+          ></textarea>
+
+          <div class="form-footer">
+            <button type="submit" class="btn btn-primary" id="runPemBtn">Inspect Certificates Offline</button>
+          </div>
+        </form>
+
+        <!-- Shared LATICE & Advanced Settings -->
+        <details class="advanced-settings">
+          <summary>ASD LATICE scoring context &amp; optional CertSpotter API token</summary>
+          <div class="advanced-grid">
+            <label class="field">
+              <span>Data classification</span>
+              <select id="ctxClassification">
+                <option value="UNOFFICIAL">UNOFFICIAL (0)</option>
+                <option value="OFFICIAL" selected>OFFICIAL (2)</option>
+                <option value="OFFICIAL_SENSITIVE">OFFICIAL: Sensitive (4)</option>
+                <option value="PROTECTED">PROTECTED (6)</option>
+                <option value="SECRET">SECRET (8)</option>
+                <option value="TOP_SECRET">TOP SECRET (10)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>System criticality</span>
+              <select id="ctxCriticality">
+                <option value="low">Low (1)</option>
+                <option value="standard" selected>Standard (4)</option>
+                <option value="essential">Essential (7)</option>
+                <option value="mission_critical">Mission Critical / SOCI (10)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Data confidentiality horizon (HNDL)</span>
+              <select id="ctxRetention">
+                <option value="1">&lt; 2 years (0)</option>
+                <option value="3">2–4 years (3)</option>
+                <option value="5" selected>5–9 years (6)</option>
+                <option value="10">10–14 years (8)</option>
+                <option value="15">15+ years (10)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Migration difficulty</span>
+              <select id="ctxMigDiff">
+                <option value="trivial">Trivial (1)</option>
+                <option value="low" selected>Low — ACME / managed CA (3)</option>
+                <option value="medium">Medium — manual renewal (6)</option>
+                <option value="high">High — pinned / legacy (8)</option>
+                <option value="hardware_locked">Hardware-locked / HSM (10)</option>
+              </select>
+            </label>
+          </div>
+          <div class="token-row">
+            <label class="field grow">
+              <span>Optional CertSpotter API token (increases CT rate limit; sent only to <code>api.certspotter.com</code>, never stored)</span>
+              <input id="optCertspotterToken" type="password" placeholder="Optional Bearer token" autocomplete="off">
+            </label>
+          </div>
+        </details>
+
+        <!-- Progress & Error Banner -->
+        <div id="progressArea" class="progress-area" hidden>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <p id="progressText" class="progress-text">Starting…</p>
+        </div>
+        <div id="alertArea" class="alert-area" role="alert" hidden></div>
+      </section>
+
+      <!-- Results Dashboard -->
+      <div id="resultsRoot" hidden>
+        <!-- Export Toolbar -->
+        <section class="export-bar" aria-label="Report export actions">
+          <div class="export-title">
+            <strong id="resTitle">Assessment Results</strong>
+            <span id="resMeta" class="muted"></span>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn btn-primary" id="btnPrintPdf">Export Branded PDF</button>
+            <button type="button" class="btn btn-secondary" id="btnPreviewReport">Preview A4 Report</button>
+            <button type="button" class="btn btn-secondary" id="btnDownloadHtml">Download HTML</button>
+            <button type="button" class="btn btn-secondary" id="btnDownloadCbom">Download CBOM 1.6</button>
+          </div>
+        </section>
+
+        <!-- Warnings banner (e.g. private key stripped, DNS truncated, partial CT errors) -->
+        <div id="warningsBanner" class="warning-box" hidden></div>
+
+        <!-- Posture Hero -->
+        <section id="postureHero" class="posture-hero"></section>
+
+        <!-- KPI Strip -->
+        <section id="kpiStrip" class="kpi-strip"></section>
+
+        <!-- DNS Posture Card -->
+        <section id="dnsCard" class="panel" hidden></section>
+
+        <!-- Recommended Actions + Charts -->
+        <div class="two-col">
+          <section class="panel">
+            <h2>Quantum readiness distribution</h2>
+            <p class="panel-sub">Observed X.509 certificates classified against ASD PQC criteria</p>
+            <div id="statusStack" class="stack-bar"></div>
+            <ul id="statusLegend" class="legend-list"></ul>
+          </section>
+          <section class="panel">
+            <h2>ASD LATICE triage tiers</h2>
+            <p class="panel-sub">Prioritised migration urgency for 2028 &amp; 2030 milestones</p>
+            <ul id="tierBars" class="bar-list"></ul>
+          </section>
+        </div>
+
+        <!-- Interactive Inventory Panel -->
+        <section class="panel">
+          <div class="inventory-header">
+            <div>
+              <h2>Discovered subdomains &amp; certificates</h2>
+              <p class="panel-sub">Click any row to inspect full X.509 details, SANs, SHA-256 fingerprint, and LATICE scoring</p>
+            </div>
+            <div class="inventory-controls">
+              <div class="subtabs" role="tablist">
+                <button type="button" class="subtab active" data-view="hosts" id="subtabHosts">Subdomains</button>
+                <button type="button" class="subtab" data-view="certs" id="subtabCerts">Certificates</button>
+              </div>
+              <input type="search" id="inventorySearch" placeholder="Filter host, CA, key…" aria-label="Filter inventory">
+              <select id="inventoryFilter" aria-label="Filter by status">
+                <option value="all">All records</option>
+                <option value="live">Live public DNS only</option>
+                <option value="expiring">Expiring &le; 30 days</option>
+                <option value="broken">Classically broken</option>
+                <option value="expired">Expired</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="inventoryTable">
+              <thead id="inventoryThead"></thead>
+              <tbody id="inventoryTbody"></tbody>
+            </table>
+          </div>
+          <p id="inventoryEmpty" class="empty-msg" hidden>No matching records.</p>
+        </section>
+
+        <!-- CLI Next Step Card -->
+        <section class="panel cli-panel">
+          <div class="cli-header">
+            <div>
+              <h2>Next step: Verify live TLS 1.3 &amp; PQ hybrid key exchange (<code>X25519MLKEM768</code>)</h2>
+              <p class="panel-sub">
+                Browsers cannot inspect raw TLS handshakes. Run these generated Boab CLI commands locally to verify live cipher suites, certificate chains, and ML-KEM hybrid negotiation.
+              </p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btnCopyCli">Copy CLI commands</button>
+          </div>
+          <pre id="cliCommandsPre" class="code-snippet"></pre>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <span>Boab &mdash; Air-gapped Post-Quantum Cryptography Readiness for Australian organisations</span>
+      <span>Zero telemetry &middot; Zero backend &middot; <a href="https://github.com/jusso-dev/Boab" target="_blank" rel="noopener noreferrer">github.com/jusso-dev/Boab</a></span>
+    </footer>
+  </div>
+
+  <!-- Certificate Detail Modal -->
+  <dialog id="certModal" class="cert-modal">
+    <div class="modal-head">
+      <h3 id="modalTitle">Certificate Details</h3>
+      <button type="button" class="modal-close" id="modalCloseBtn" aria-label="Close">&times;</button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

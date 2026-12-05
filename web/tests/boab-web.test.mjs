@@ -1,0 +1,239 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { parsePemCertificates, parseX509Der } from "../js/x509.js";
+import {
+  algoVulnScore,
+  classifyPublicKey,
+  computePriority,
+  scoreCertificate,
+  triageTier,
+  PQC_STATUS,
+} from "../js/scoring.js";
+import {
+  normaliseDomain,
+  parseCrtShJson,
+  detectCdnEdge,
+  buildAssessment,
+} from "../js/discovery.js";
+import {
+  renderReportHtml,
+  buildCycloneDxCbom,
+  buildCliCommands,
+} from "../js/report.js";
+
+function generateTestCert({ keyType = "rsa", keyArg = "2048", md = "-sha256", cn = "app.example.gov.au", sans = ["DNS:app.example.gov.au", "DNS:*.example.gov.au"] }) {
+  const dir = mkdtempSync(join(tmpdir(), "boab-web-test-"));
+  try {
+    const keyPath = join(dir, "key.pem");
+    const certPath = join(dir, "cert.pem");
+    const derPath = join(dir, "cert.der");
+    const cfgPath = join(dir, "ext.cnf");
+
+    writeFileSync(
+      cfgPath,
+      `[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=${cn}\nO=Boab Test Org\nC=AU\n[v3]\nsubjectAltName=${sans.join(",")}\n`
+    );
+
+    if (keyType === "rsa") {
+      execFileSync("openssl", ["genrsa", "-out", keyPath, keyArg], { stdio: "ignore" });
+    } else if (keyType === "ec") {
+      execFileSync("openssl", ["ecparam", "-name", keyArg, "-genkey", "-noout", "-out", keyPath], { stdio: "ignore" });
+    }
+
+    execFileSync(
+      "openssl",
+      ["req", "-new", "-x509", md, "-key", keyPath, "-out", certPath, "-days", "365", "-config", cfgPath],
+      { stdio: "ignore" }
+    );
+    execFileSync("openssl", ["x509", "-in", certPath, "-outform", "DER", "-out", derPath], { stdio: "ignore" });
+
+    return {
+      pem: readFileSync(certPath, "utf8"),
+      keyPem: readFileSync(keyPath, "utf8"),
+      der: readFileSync(derPath),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("X.509 parser extracts RSA-2048 key size, SANs, issuer, and SHA-256 fingerprint", async () => {
+  const { pem, der } = generateTestCert({
+    keyType: "rsa",
+    keyArg: "2048",
+    md: "-sha256",
+    cn: "portal.example.gov.au",
+    sans: ["DNS:portal.example.gov.au", "DNS:api.example.gov.au"],
+  });
+
+  const fromDer = await parseX509Der(der, "test.der");
+  assert.equal(fromDer.publicKeyAlgorithm, "RSA");
+  assert.equal(fromDer.publicKeyBits, 2048);
+  assert.equal(fromDer.signatureAlgorithm, "sha256WithRSAEncryption");
+  assert.equal(fromDer.subjectCn, "portal.example.gov.au");
+  assert.equal(fromDer.issuerOrg, "Boab Test Org");
+  assert.deepEqual(fromDer.sans.sort(), ["api.example.gov.au", "portal.example.gov.au"]);
+  assert.match(fromDer.fingerprintSha256, /^[0-9a-f]{64}$/);
+
+  const fromPem = await parsePemCertificates(pem, "test.pem");
+  assert.equal(fromPem.errors.length, 0);
+  assert.equal(fromPem.privateKeyDetected, false);
+  assert.equal(fromPem.certs.length, 1);
+  assert.equal(fromPem.certs[0].fingerprintSha256, fromDer.fingerprintSha256);
+});
+
+test("X.509 parser extracts ECDSA P-256 and P-384 curves accurately", async () => {
+  const p256 = generateTestCert({ keyType: "ec", keyArg: "prime256v1", cn: "ec256.example.gov.au" });
+  const c256 = await parseX509Der(p256.der);
+  assert.equal(c256.publicKeyAlgorithm, "EC");
+  assert.equal(c256.publicKeyCurve, "P-256");
+  assert.equal(c256.publicKeyBits, 256);
+  assert.equal(c256.signatureAlgorithm, "ecdsa-with-SHA256");
+
+  const p384 = generateTestCert({ keyType: "ec", keyArg: "secp384r1", md: "-sha384", cn: "ec384.example.gov.au" });
+  const c384 = await parseX509Der(p384.der);
+  assert.equal(c384.publicKeyAlgorithm, "EC");
+  assert.equal(c384.publicKeyCurve, "P-384");
+  assert.equal(c384.publicKeyBits, 384);
+  assert.equal(c384.signatureAlgorithm, "ecdsa-with-SHA384");
+});
+
+test("PEM parser strips private key blocks and flags privateKeyDetected", async () => {
+  const { pem, keyPem } = generateTestCert({ keyType: "ec", keyArg: "prime256v1", cn: "priv.example.gov.au" });
+  const combined = `${keyPem}\n${pem}`;
+  const res = await parsePemCertificates(combined, "bundle.pem");
+  assert.equal(res.privateKeyDetected, true);
+  assert.equal(res.certs.length, 1);
+  assert.equal(res.certs[0].subjectCn, "priv.example.gov.au");
+});
+
+test("ASD LATICE scoring matches Rust src/scoring.rs rules", () => {
+  assert.equal(algoVulnScore({ algorithmName: "RSA", pqcStatus: PQC_STATUS.VULNERABLE, keyBits: 1024 }), 10);
+  assert.equal(
+    algoVulnScore({
+      algorithmName: "RSA",
+      pqcStatus: PQC_STATUS.VULNERABLE,
+      keyBits: 2048,
+      signatureAlgorithm: "sha1WithRSAEncryption",
+    }),
+    10
+  );
+  assert.equal(algoVulnScore({ algorithmName: "RSA", pqcStatus: PQC_STATUS.VULNERABLE, keyBits: 2048 }), 9);
+  assert.equal(algoVulnScore({ algorithmName: "RSA", pqcStatus: PQC_STATUS.VULNERABLE, keyBits: 4096 }), 8);
+  assert.equal(algoVulnScore({ algorithmName: "ECDSA-P256", pqcStatus: PQC_STATUS.VULNERABLE, keyBits: 256 }), 9);
+  assert.equal(algoVulnScore({ algorithmName: "ECDSA-P384", pqcStatus: PQC_STATUS.VULNERABLE, keyBits: 384 }), 8);
+  assert.equal(algoVulnScore({ algorithmName: "ML-DSA-65", pqcStatus: PQC_STATUS.RESISTANT }), 1);
+
+  assert.equal(classifyPublicKey("EC", 384).algorithmName, "ECDSA-P384");
+  assert.equal(classifyPublicKey("ML-DSA-65", null).pqcStatus, PQC_STATUS.RESISTANT);
+
+  const p = computePriority(9, 8, 6, 10, 6); // 2.7 + 2.4 + 0.9 + 1.5 + 0.6 = 8.1
+  assert.equal(p, 8.1);
+  assert.equal(triageTier(p, 6, 9), 1);
+  assert.equal(triageTier(4.0, 3, 10), 1); // Classically broken always Tier 1 when mig_diff <= 6
+  assert.equal(triageTier(4.0, 8, 10), 2); // Hardware-locked broken -> Tier 2
+
+  const scored = scoreCertificate(
+    {
+      publicKeyAlgorithm: "RSA",
+      publicKeyBits: 2048,
+      publicKeyCurve: null,
+      signatureAlgorithm: "sha256WithRSAEncryption",
+    },
+    { classification: "PROTECTED", criticality: "mission_critical", retentionYears: 10, migrationDifficulty: "medium" }
+  );
+  assert.equal(scored.pqcStatus, PQC_STATUS.VULNERABLE);
+  assert.equal(scored.scores.priority, 8.1);
+  assert.equal(scored.scores.triageTier, 1);
+});
+
+test("Domain normalisation, CDN edge detection, and crt.sh JSON parser", () => {
+  assert.equal(normaliseDomain("https://WWW.Example.GOV.AU:443/path"), "www.example.gov.au");
+  assert.equal(normaliseDomain("*.csiro.au"), "csiro.au");
+  assert.throws(() => normaliseDomain("not a domain!!"));
+
+  assert.equal(detectCdnEdge(["d111111abcdef8.cloudfront.net"]), "AWS CloudFront");
+  assert.equal(detectCdnEdge(["foo.cdn.cloudflare.net"]), "Cloudflare");
+  assert.equal(detectCdnEdge(["origin.internal.local"]), null);
+
+  const future = new Date(Date.now() + 90 * 86400 * 1000).toISOString();
+  const past = new Date(Date.now() - 90 * 86400 * 1000).toISOString();
+  const crtSample = JSON.stringify([
+    {
+      id: 101,
+      serial_number: "abcd01",
+      common_name: "www.example.gov.au",
+      name_value: "www.example.gov.au\n*.example.gov.au",
+      issuer_name: "C=US, O=DigiCert Inc, CN=DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+      not_before: past,
+      not_after: future,
+    },
+    {
+      id: 102,
+      serial_number: "abcd02",
+      common_name: "old.example.gov.au",
+      name_value: "old.example.gov.au",
+      issuer_name: "CN=Old CA",
+      not_before: past,
+      not_after: past,
+    },
+  ]);
+
+  const activeOnly = parseCrtShJson(crtSample, "example.gov.au", { includeExpired: false });
+  assert.equal(activeOnly.length, 1);
+  assert.equal(activeOnly[0].issuerCn, "DigiCert Global G2 TLS RSA SHA256 2020 CA1");
+
+  const withExpired = parseCrtShJson(crtSample, "example.gov.au", { includeExpired: true });
+  assert.equal(withExpired.length, 2);
+});
+
+test("Report HTML, CycloneDX 1.6 CBOM, and CLI generator escape untrusted strings safely", async () => {
+  const { der } = generateTestCert({
+    keyType: "rsa",
+    keyArg: "2048",
+    cn: "web.example.gov.au",
+    sans: ["DNS:web.example.gov.au"],
+  });
+  const cert = await parseX509Der(der, "certspotter:1");
+  // Simulate an untrusted XSS string inside subject/issuer metadata
+  cert.issuerCn = `<script>alert("xss")</script>`;
+
+  const assessment = buildAssessment({
+    subjectTitle: "example.gov.au",
+    domain: "example.gov.au",
+    certs: [cert],
+    dnsApex: {
+      domain: "example.gov.au",
+      dnssecSigned: true,
+      dnssecValidated: true,
+      dsCount: 1,
+      dnskeyCount: 2,
+      caaRecords: ['0 issue "digicert.com"'],
+      mxRecords: ["10 mail.example.gov.au."],
+      spfRecords: ["v=spf1 -all"],
+      dmarcRecords: ["v=DMARC1; p=reject"],
+    },
+    sourcesUsed: ["CertSpotter CT", "DNS-over-HTTPS"],
+  });
+
+  const html = renderReportHtml(assessment, { theme: "kimberley" });
+  assert.ok(html.includes("Post-Quantum Cryptography Readiness"));
+  assert.ok(!html.includes('<script>alert("xss")</script>'));
+  assert.ok(html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"));
+
+  const cbom = buildCycloneDxCbom(assessment);
+  assert.equal(cbom.bomFormat, "CycloneDX");
+  assert.equal(cbom.specVersion, "1.6");
+  assert.equal(cbom.components.length, 1);
+  assert.equal(cbom.components[0].cryptoProperties.assetType, "certificate");
+
+  const cli = buildCliCommands(assessment);
+  assert.ok(cli.includes("boab --workspace ./boab-example.gov.au scan tls"));
+  assert.ok(cli.includes("--target web.example.gov.au:443"));
+  assert.ok(cli.includes("X25519MLKEM768"));
+});

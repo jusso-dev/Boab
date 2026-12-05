@@ -15,7 +15,8 @@ hide:
     CycloneDX 1.6 CBOMs, themed HTML, and styled executive PDF reports — with zero telemetry.
   </p>
   <div class="boab-hero-actions">
-    <a href="getting-started/" class="md-button md-button--primary">Get Started in 5 Minutes</a>
+    <a href="https://jusso-dev.github.io/Boab/app/" class="md-button md-button--primary">Launch Browser Cert Scanner</a>
+    <a href="getting-started/" class="md-button">Get Started in 5 Minutes</a>
     <a href="reports/" class="md-button">Explore Report Themes</a>
     <a href="assets/demos/readiness-kimberley.html" target="_blank" class="md-button">Open Live Demo Report</a>
     <a href="security-assurance/" class="md-button">Security Assurance</a>

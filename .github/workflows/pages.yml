@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "web/**"
       - "mkdocs.yml"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "docs/**"
+      - "web/**"
       - "mkdocs.yml"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -43,8 +45,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install "mkdocs-material>=9.6,<10"
 
+      - name: Set up Node.js (web app unit tests)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run browser scanner unit tests
+        run: node --test web/tests/*.test.mjs
+
       - name: Build site (strict link & config check)
         run: mkdocs build --strict
+
+      - name: Bundle static browser app at /app/
+        run: |
+          mkdir -p site/app
+          cp web/index.html web/styles.css site/app/
+          cp -R web/js web/assets site/app/
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
