@@ -400,12 +400,13 @@ async fn send_once(
     if endpoint.https {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let mut cfg =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .context("configure TLS")?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut cfg = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .context("configure TLS")?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
         let name = ServerName::try_from(endpoint.host.clone())
             .with_context(|| format!("invalid server name: {}", endpoint.host))?;

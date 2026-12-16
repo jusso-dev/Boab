@@ -275,11 +275,11 @@ fn parse_pkcs12(
     password: Option<&str>,
     host: &str,
 ) -> Result<Vec<Finding>> {
-    use p12_keystore::{KeyStore, KeyStoreEntry};
+    use p12_keystore::{KeyStore, KeyStoreEntry, Pkcs12ImportPolicy};
     // `from_pkcs12` verifies the MAC only when the file carries one, so
     // record whether there was one to verify.
     let mac_present = pkcs12_has_mac(bytes);
-    let store = KeyStore::from_pkcs12(bytes, password.unwrap_or(""))
+    let store = KeyStore::from_pkcs12(bytes, password.unwrap_or(""), Pkcs12ImportPolicy::Relaxed)
         .with_context(|| format!("parse PKCS12 {}", file.display()))?;
     let mut out = Vec::new();
     let mut entries = Vec::new();
@@ -293,14 +293,15 @@ fn parse_pkcs12(
             }
             // Only the certificate chain is read. `chain.key()` is never called.
             KeyStoreEntry::PrivateKeyChain(chain) => {
-                for c in chain.chain() {
+                for c in chain.certs() {
                     if let Ok(f) = finding_from_der(scan_id, file, c.as_der()) {
                         out.push(f);
                     }
                 }
-                let certs = chain.chain().iter().map(|c| c.as_der()).collect();
+                let certs = chain.certs().iter().map(|c| c.as_der()).collect();
                 entries.push((alias.clone(), "private_key", certs));
             }
+            KeyStoreEntry::Secret(_) => {}
         }
     }
     let meta = KeystoreMeta {

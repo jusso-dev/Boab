@@ -173,7 +173,17 @@ fn scan_file(
             if size <= 32 * 1024 * 1024 {
                 let mut reader = fs::File::open(file)?.take(32 * 1024 * 1024 + 1);
                 let mut hash = Sha256::new();
-                if std::io::copy(&mut reader, &mut hash)? <= 32 * 1024 * 1024 {
+                let mut buf = [0u8; 8192];
+                let mut total = 0u64;
+                loop {
+                    let n = reader.read(&mut buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    total += n as u64;
+                    hash.update(&buf[..n]);
+                }
+                if total <= 32 * 1024 * 1024 {
                     evidence["fingerprint_sha256"] = json!(hex::encode(hash.finalize()));
                 }
             }
