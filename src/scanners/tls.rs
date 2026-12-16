@@ -182,6 +182,7 @@ async fn handshake(
 
     // Pin the ring provider explicitly so relying on a process-wide default
     // cannot panic or silently change the offered suites / key exchange groups.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut cfg = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(versions)
