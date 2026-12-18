@@ -46,7 +46,7 @@ anyhow = "1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "ansi"] }
-comfy-table = "7.1"
+comfy-table = "8.0"
 time = { version = "0.3", features = ["serde", "serde-human-readable", "formatting", "parsing", "macros", "local-offset"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 p12-keystore = { version = "0.4", optional = true }
