@@ -110,7 +110,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                 return Ok(0);
             }
             let mut table = Table::new();
-            table.load_preset(presets::UTF8_FULL);
+            table.load_style(presets::UTF8_FULL);
             table.set_header(vec!["ID", "NAME", "CLASS", "CRIT", "SOCI", "LIFETIME"]);
             for s in &systems {
                 table.add_row(vec![
@@ -221,7 +221,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 return Ok(0);
             }
             let mut table = Table::new();
-            table.load_preset(presets::UTF8_FULL);
+            table.load_style(presets::UTF8_FULL);
             table.set_header(vec![
                 "ID",
                 "NAME",
@@ -857,7 +857,7 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
                 return Ok(0);
             }
             let mut t = Table::new();
-            t.load_preset(presets::UTF8_FULL);
+            t.load_style(presets::UTF8_FULL);
             t.set_header(vec!["ID", "NAME", "MILESTONE", "ITEMS", "GENERATED"]);
             for p in &plans {
                 t.add_row(vec![
@@ -903,7 +903,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                 return Ok(0);
             }
             let mut t = Table::new();
-            t.load_preset(presets::UTF8_FULL);
+            t.load_style(presets::UTF8_FULL);
             t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET", "SOURCE"]);
             for e in &merged.entries {
                 t.add_row(vec![
@@ -925,7 +925,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                 return Ok(0);
             }
             let mut t = Table::new();
-            t.load_preset(presets::UTF8_FULL);
+            t.load_style(presets::UTF8_FULL);
             t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET"]);
             for e in results {
                 t.add_row(vec![
@@ -1369,7 +1369,7 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
                 return Ok(0);
             }
             let mut table = Table::new();
-            table.load_preset(presets::UTF8_FULL);
+            table.load_style(presets::UTF8_FULL);
             table.set_header(vec!["NAME", "KIND", "TARGET", "SYSTEM"]);
             for t in &manifest.targets {
                 table.add_row(vec![
@@ -1420,7 +1420,7 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
                 return Ok(0);
             }
             let mut table = Table::new();
-            table.load_preset(presets::UTF8_FULL);
+            table.load_style(presets::UTF8_FULL);
             table.set_header(vec![
                 "LABEL",
                 "CREATED",
