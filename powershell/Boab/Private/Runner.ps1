@@ -46,6 +46,22 @@ function Invoke-BoabRunInit {
     0
 }
 
+function Assert-BoabSystemName {
+    param([AllowNull()][string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { throw (New-BoabException 'system name must not be empty') }
+}
+
+function Clear-BoabSystemLink {
+    # Unlink assets from a deleted system: a dangling id would stop later scans
+    # from assigning them to another one.
+    param([hashtable]$Workspace, [string]$SystemId)
+    $inventory = Get-BoabStoredInventory -Workspace $Workspace
+    $linked = @($inventory | Where-Object { $_.system_id -ceq $SystemId })
+    if (-not $linked.Count) { return }
+    foreach ($a in $linked) { $a.system_id = $null }
+    Save-BoabStoredInventory $Workspace $inventory
+}
+
 function Invoke-BoabRunSystem {
     param([hashtable]$Context, [hashtable]$Parsed, [string]$Sub)
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
@@ -56,6 +72,7 @@ function Invoke-BoabRunSystem {
             if ($null -eq $class) { throw (New-BoabException ("unknown classification: {0}" -f $v.classification)) }
             $crit = ConvertFrom-BoabCriticality -Value $v.criticality
             if ($null -eq $crit) { throw (New-BoabException ("unknown criticality: {0}" -f $v.criticality)) }
+            Assert-BoabSystemName $v.name
             $systems = Get-BoabStoredSystem -Workspace $ws
             $sys = New-BoabSystemRecord -Name $v.name -Description $v.description -Classification $class -Criticality $crit -IsSoci ([bool]$v.soci) -ExpectedDataLifetimeYears $v.lifetime_years
             Write-BoabStdout $Context ("added system {0} ({1})" -f $sys.name, $sys.id)
@@ -78,7 +95,7 @@ function Invoke-BoabRunSystem {
             $systems = Get-BoabStoredSystem -Workspace $ws
             $s = Find-BoabSystemById -Systems $systems -Id $v.id
             if ($null -eq $s) { throw (New-BoabException ("no system with id {0}" -f $v.id)) }
-            if ($null -ne $v.name) { $s.name = $v.name }
+            if ($null -ne $v.name) { Assert-BoabSystemName $v.name; $s.name = $v.name }
             if ($null -ne $v.description) { $s.description = $v.description }
             if ($null -ne $v.classification) {
                 $c = ConvertFrom-BoabClassification -Value $v.classification
@@ -101,6 +118,7 @@ function Invoke-BoabRunSystem {
             $kept = New-BoabList
             foreach ($s in $systems) { if ($s.id -cne $v.id) { $kept.Add($s) } }
             if ($kept.Count -eq $systems.Count) { throw (New-BoabException ("no system with id {0}" -f $v.id)) }
+            Clear-BoabSystemLink -Workspace $ws -SystemId $v.id
             Save-BoabStoredSystem -Workspace $ws -Systems $kept
             Write-BoabStdout $Context ("deleted system {0}" -f $v.id)
             return 0
@@ -132,6 +150,10 @@ function Invoke-BoabRunInventory {
     $year = (Get-BoabNow).UtcDateTime.Year
     $v = $Parsed.Values
     if ($Sub -eq 'list') {
+        $known = 'vulnerable', 'hybrid', 'resistant', 'symmetric_ok', 'unknown'
+        if ($null -ne $v.pqc_status -and $v.pqc_status -notin $known -and $v.pqc_status -ne 'symmetricok') {
+            throw (New-BoabException ("unknown pqc_status: {0} (expected {1})" -f $v.pqc_status, ($known -join '|')))
+        }
         $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $v.system -Algorithm $v.algorithm
         if ($rows.Count -eq 0) { Write-BoabStdout $Context '(no inventory entries)'; return 0 }
         $table = New-BoabList
@@ -196,11 +218,11 @@ function Invoke-BoabRunScan {
             $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabTlsScan'
             $splat = @{
                 Targets        = [string[]]$targets
-                TimeoutSeconds = $v.timeout_seconds
+                TimeoutSeconds = $v.timeout_seconds ?? $cfg.scanner.tls_timeout_seconds
+                RateLimit      = $v.rate_limit ?? $cfg.scanner.default_rate_limit
                 ProbeHsts      = [bool]$v.probe_hsts
                 AirGapped      = [bool]$cfg.scanner.air_gapped
             }
-            if ($null -ne $v.rate_limit) { $splat.RateLimit = $v.rate_limit }
             if ($v.exclude.Count -gt 0) { $splat.Exclude = [string[]]$v.exclude }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             # Invoke-BoabTlsScan emits its Scan[] as a single (non-unrolled) object; flatten it.
@@ -369,8 +391,9 @@ function Invoke-BoabRunReport {
     param([hashtable]$Context, [hashtable]$Parsed)
     if ($Parsed.Values.push) { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $format = $Parsed.Values.format ?? (Read-BoabConfig -Workspace $ws).reporting.default_format
     $theme = if ($Parsed.Values.theme) { $Parsed.Values.theme } else { 'auto' }
-    $r = Export-BoabReportFile -Workspace $ws -Format $Parsed.Values.format -OutputPath $Parsed.Values.output -Theme $theme -Title $Parsed.Values.title -Browser $Parsed.Values.browser
+    $r = Export-BoabReportFile -Workspace $ws -Format $format -OutputPath $Parsed.Values.output -Theme $theme -Title $Parsed.Values.title -Browser $Parsed.Values.browser
     Write-BoabStdout $Context ("wrote {0} report to {1}" -f $r.Format, $r.Display)
     0
 }

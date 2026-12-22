@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { parsePemCertificates, parseX509Der } from "../js/x509.js";
+import { parsePemCertificates, parseX509Der, stripPrivateKeys } from "../js/x509.js";
 import {
   algoVulnScore,
   classifyPublicKey,
@@ -19,6 +19,7 @@ import {
   parseCrtShJson,
   detectCdnEdge,
   buildAssessment,
+  fetchCertSpotter,
 } from "../js/discovery.js";
 import {
   renderReportHtml,
@@ -234,6 +235,94 @@ test("Report HTML, CycloneDX 1.6 CBOM, and CLI generator escape untrusted string
 
   const cli = buildCliCommands(assessment);
   assert.ok(cli.includes("boab --workspace ./boab-example.gov.au scan tls"));
-  assert.ok(cli.includes("--target web.example.gov.au:443"));
+  assert.ok(cli.includes("\n  web.example.gov.au:443"));
+  assert.ok(!/--target |init --name/.test(cli), "only options the CLI accepts");
   assert.ok(cli.includes("X25519MLKEM768"));
+});
+
+test("Priority and tier match every golden Rust score", () => {
+  const golden = JSON.parse(
+    readFileSync(new URL("../../powershell/tests/fixtures/golden/scores.json", import.meta.url), "utf8")
+  );
+  assert.ok(golden.table.length > 1000);
+  for (const [algo, hndl, data, crit, mig, priority, tier] of golden.table) {
+    const got = computePriority(algo, hndl, data, crit, mig);
+    assert.ok(Math.abs(got - priority) < 0.01, `${[algo, hndl, data, crit, mig]}: ${got} != ${priority}`);
+    assert.equal(triageTier(got, mig, algo), tier);
+  }
+});
+
+test("A post-quantum key under a classical signature is still vulnerable", () => {
+  const score = (publicKeyAlgorithm, signatureAlgorithm) =>
+    scoreCertificate({ publicKeyAlgorithm, publicKeyBits: null, signatureAlgorithm }).pqcStatus;
+  assert.equal(score("ML-DSA-65", "ML-DSA-65"), PQC_STATUS.RESISTANT);
+  assert.equal(score("ML-DSA-65", "sha256WithRSAEncryption"), PQC_STATUS.VULNERABLE);
+  assert.equal(score("RSA", "ML-DSA-65"), PQC_STATUS.VULNERABLE);
+});
+
+test("CLI commands cannot carry shell syntax from certificate names", () => {
+  const cli = buildCliCommands({
+    domain: null,
+    subjectTitle: "it's $(touch /tmp/pwned) `id`",
+    hosts: ["ok.example.com", "$(id).example.com", "a;id.example.com", "-oProxy.example.com"].map((host) => ({ host })),
+  });
+  assert.ok(cli.includes("  ok.example.com:443\n"));
+  assert.ok(!cli.includes("$(id)") && !cli.includes("a;id") && !cli.includes("-oProxy"));
+  assert.ok(cli.includes(`--title 'it'\\''s $(touch /tmp/pwned) \`id\`' -o`));
+});
+
+test("CertSpotter results are paged to the end and truncation is reported", async () => {
+  const { der } = generateTestCert({ keyType: "rsa", keyArg: "2048", cn: "a.example.com", sans: ["DNS:a.example.com"] });
+  const item = (id) => ({ id, cert_der: Buffer.from(der).toString("base64"), dns_names: [`h${id}.example.com`] });
+  const run = async (pages) => {
+    const after = [];
+    const result = await fetchCertSpotter("example.com", {
+      fetchImpl: async (url) => {
+        after.push(new URL(url).searchParams.get("after"));
+        const page = pages[after.length - 1];
+        return typeof page === "number"
+          ? { ok: false, status: page }
+          : { ok: true, status: 200, json: async () => page };
+      },
+    });
+    return { after, ...result };
+  };
+  const full = await run([[item("1"), item("2")], [item("3")], []]);
+  assert.deepEqual(full.after, [null, "2", "3"]);
+  assert.equal(full.totalIssuancesReturned, 3);
+  assert.equal(full.truncated, false);
+  const limited = await run([[item("1")], 429]);
+  assert.equal(limited.certs.length, 1);
+  assert.equal(limited.truncated, true);
+  await assert.rejects(run([429]), /rate limit/);
+});
+
+test("Private keys are stripped even when the block is cut short", () => {
+  const cert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+  const label = "PRIVATE KEY"; // kept apart so secret scanners do not flag this file
+  for (const key of [`-----BEGIN RSA ${label}-----\nSECRET\n-----END RSA ${label}-----\n`, `-----BEGIN ${label}-----\nSECRET\n`]) {
+    for (const text of [key + cert, cert + key]) {
+      const out = stripPrivateKeys(text);
+      assert.ok(!out.includes("SECRET") && out.includes(cert.trim()));
+    }
+  }
+});
+
+test("CBOM security levels follow the public key", () => {
+  const levels = (publicKeyAlgorithm, publicKeyBits, pqcStatus = "vulnerable") => {
+    const cert = { publicKeyAlgorithm, publicKeyBits, pqcStatus, fingerprintSha256: "ab", sans: [], scores: {} };
+    const p = buildCycloneDxCbom({ certs: [cert] }).components[0].cryptoProperties.algorithmProperties;
+    return [p.classicalSecurityLevel, p.nistQuantumSecurityLevel];
+  };
+  assert.deepEqual(levels("RSA", 1024), [80, 0]);
+  assert.deepEqual(levels("RSA", 4096), [128, 0]);
+  assert.deepEqual(levels("EC", 384), [192, 0]);
+  assert.deepEqual(levels("ML-DSA-65", null, "resistant"), [192, 3]);
+  assert.deepEqual(levels("ML-DSA-87", null, "resistant"), [256, 5]);
+  assert.deepEqual(levels("Unknown (crt.sh metadata only)", null, "unknown"), [undefined, 0]);
+});
+
+test("Page policy lets the app load its own report logo", () => {
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(page, /connect-src 'self' /);
 });

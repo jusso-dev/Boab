@@ -68,13 +68,15 @@ function Get-BoabAlgorithmVulnerabilityScore {
     }
     $algo = Get-BoabNormalisedAlgorithm -Name $Asset.algorithm_name
     $bits = Get-BoabAssetKeySizeBits -Asset $Asset
+    # RSA and DSA at 1024 bits or below. 0 means the size could not be read.
+    $tooShort = $null -ne $bits -and $bits -ge 1 -and $bits -le 1024
     $has = { param($s) $algo.Contains($s) }
     $starts = { param($s) $algo.StartsWith($s, [StringComparison]::Ordinal) }
 
     if ((& $has 'md5') -or (& $has 'md4') -or (& $has 'md2') -or (& $has 'sha-0') -or (& $has 'sha0') -or
         (Test-BoabContainsSha1 $algo) -or
-        ((& $has 'rsa') -and $bits -eq 1024) -or
-        ((& $has 'dsa') -and -not (& $has 'ecdsa') -and -not (& $has 'eddsa') -and $bits -eq 1024) -or
+        ((& $has 'rsa') -and $tooShort) -or
+        ((& $has 'dsa') -and -not (& $has 'ecdsa') -and -not (& $has 'eddsa') -and $tooShort) -or
         (& $has 'rc4') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -ceq 'none') {
         return 10
     }

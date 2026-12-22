@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using Boab.Core;
@@ -13,7 +14,7 @@ public static class CertStoreScanner
 {
     private static readonly HashSet<string> CertExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".pem", ".crt", ".cer", ".der", ".p12", ".pfx", ".jks", ".jceks"
+        ".pem", ".crt", ".cer", ".der", ".p7b", ".p12", ".pfx", ".jks", ".jceks"
     };
 
     public static Scan ScanDirectory(string rootPath, string? passwordFile = null, string? hostLabel = null, string? name = null)
@@ -41,7 +42,13 @@ public static class CertStoreScanner
 
         var files = File.Exists(fullRoot)
             ? new[] { fullRoot }
-            : Directory.EnumerateFiles(fullRoot, "*", SearchOption.AllDirectories)
+            // Hidden entries and symlinks are skipped, as in the Rust edition.
+            : Directory.EnumerateFiles(fullRoot, "*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = false,
+                    AttributesToSkip = FileAttributes.Hidden | FileAttributes.ReparsePoint
+                })
                 .Where(f => CertExtensions.Contains(Path.GetExtension(f)))
                 .OrderBy(f => f, StringComparer.Ordinal)
                 .ToArray();
@@ -53,67 +60,93 @@ public static class CertStoreScanner
             try
             {
                 var bytes = File.ReadAllBytes(file);
-                if (bytes.Length == 0 || bytes.Length > 32 * 1024 * 1024) continue;
+                if (bytes.Length > 32 * 1024 * 1024) throw new InvalidDataException("file exceeds the 32 MiB limit");
 
-                if (ext is ".p12" or ".pfx")
+                void Add(X509Certificate2Collection certs)
                 {
-                    var certs = X509CertificateLoader.LoadPkcs12Collection(bytes, password);
                     foreach (var cert in certs)
                     {
-                        using (cert)
-                        {
-                            scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, rel, cert, cert.RawData, "certificate"));
-                        }
+                        using (cert) scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, rel, cert, cert.RawData));
                     }
                 }
-                else if (ext is ".jks" or ".jceks")
+
+                var isJavaStore = bytes.Length >= 4 && bytes[0] is 0xFE or 0xCE;
+                if (ext is ".jks" or ".jceks" && isJavaStore)
                 {
                     ParseJavaKeystore(scan, rel, host, ext == ".jceks" ? "JCEKS" : "JKS", bytes);
                 }
+                else if (ext is ".p12" or ".pfx" or ".jks" or ".jceks")
+                {
+                    // Java 9+ writes PKCS#12 into .jks files by default.
+                    Add(X509CertificateLoader.LoadPkcs12Collection(bytes, password));
+                }
                 else
                 {
-                    var text = System.Text.Encoding.UTF8.GetString(bytes);
-                    if (text.Contains("-----BEGIN CERTIFICATE-----", StringComparison.Ordinal))
-                    {
-                        var collection = new X509Certificate2Collection();
-                        collection.ImportFromPem(text);
-                        foreach (var cert in collection)
-                        {
-                            using (cert)
-                            {
-                                scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, rel, cert, cert.RawData, "certificate"));
-                            }
-                        }
-                    }
-                    else
-                    {
-                        using var cert = X509CertificateLoader.LoadCertificate(bytes);
-                        scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, rel, cert, cert.RawData, "certificate"));
-                    }
+                    ParsePemOrDer(bytes, Add);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Skip unreadable or wrong-password files cleanly without leaking secrets
+                // The reason never includes the password or key bytes.
+                scan.ErrorMessage = $"incomplete certificate collection: {rel}: {ex.Message}";
             }
         }
 
-        scan.Config["host"] = host;
-        scan.Config["coverage_complete"] = true;
+        if (!string.IsNullOrWhiteSpace(hostLabel)) scan.Config["host"] = host;
+        // coverage_complete stays unset, as in the Rust edition: a store that could not be read must
+        // never retire certificates found by an earlier scan.
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
 
+    /// <summary>PEM bundles (certificates and PKCS#7) or one DER certificate or PKCS#7 bundle. Keys and requests are ignored.</summary>
+    private static void ParsePemOrDer(byte[] bytes, Action<X509Certificate2Collection> add)
+    {
+        var text = System.Text.Encoding.Latin1.GetString(bytes);
+        if (!text.Contains("-----BEGIN ", StringComparison.Ordinal))
+        {
+            add(LoadDer(bytes));
+            return;
+        }
+        Exception? failure = null;
+        var rest = text.AsSpan();
+        var blocks = 0;
+        while (PemEncoding.TryFind(rest, out var pem))
+        {
+            blocks++;
+            var label = rest[pem.Label].ToString();
+            if (label is "CERTIFICATE" or "X509 CERTIFICATE" or "TRUSTED CERTIFICATE" or "PKCS7" or "PKCS #7 SIGNED DATA" or "CMS")
+            {
+                try { add(LoadDer(Convert.FromBase64String(rest[pem.Base64Data].ToString()))); }
+                catch (Exception ex) { failure = ex; }
+            }
+            rest = rest[pem.Location.End..];
+        }
+        if (blocks == 0) throw new InvalidDataException("malformed PEM");
+        if (failure != null) throw failure;
+    }
+
+    private static X509Certificate2Collection LoadDer(byte[] der)
+    {
+        if (X509Certificate2.GetCertContentType(der) != X509ContentType.Pkcs7)
+            return new X509Certificate2Collection(X509CertificateLoader.LoadCertificate(der));
+        var bundle = new X509Certificate2Collection();
+#pragma warning disable SYSLIB0057 // X509CertificateLoader has no PKCS#7 replacement; the content type was checked above.
+        bundle.Import(der);
+#pragma warning restore SYSLIB0057
+        return bundle;
+    }
+
     /// <summary>Minimal big-endian JKS/JCEKS reader that skips protected key blobs unread.</summary>
     private static void ParseJavaKeystore(Scan scan, string relPath, string host, string storeType, byte[] data)
     {
-        if (data.Length < 12) return;
+        if (data.Length < 12) throw new InvalidDataException("truncated keystore");
         int offset = 0;
         uint magic = ReadU32(data, ref offset);
-        if (magic != 0xFEEDFEED && magic != 0xCECECECE) return;
+        if (magic != 0xFEEDFEED && magic != 0xCECECECE) throw new InvalidDataException("unrecognised keystore format");
         uint version = ReadU32(data, ref offset);
-        if (version is not (1 or 2)) return;
+        if (version is not (1 or 2)) throw new InvalidDataException($"unsupported keystore version {version}");
         uint count = ReadU32(data, ref offset);
 
         for (uint i = 0; i < count && offset + 4 <= data.Length; i++)
@@ -125,20 +158,20 @@ public static class CertStoreScanner
             if (tag == 1) // private key entry: skip protected key bytes unread!
             {
                 int keyLen = (int)ReadU32(data, ref offset);
-                if (keyLen < 0 || offset + keyLen > data.Length) return;
+                if (keyLen < 0 || keyLen > data.Length - offset) throw new InvalidDataException("truncated keystore entry");
                 offset += keyLen;
                 uint certCount = ReadU32(data, ref offset);
                 for (uint c = 0; c < certCount; c++)
                 {
                     if (version == 2) _ = ReadUtf(data, ref offset);
                     int certLen = (int)ReadU32(data, ref offset);
-                    if (certLen < 0 || offset + certLen > data.Length) return;
+                    if (certLen < 0 || certLen > data.Length - offset) throw new InvalidDataException("truncated keystore certificate");
                     var der = data[offset..(offset + certLen)];
                     offset += certLen;
                     try
                     {
                         using var x509 = X509CertificateLoader.LoadCertificate(der);
-                        scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, $"{relPath}:{alias}", x509, der, "certificate"));
+                        scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, $"{relPath}:{alias}", x509, der));
                     }
                     catch { }
                 }
@@ -147,13 +180,13 @@ public static class CertStoreScanner
             {
                 if (version == 2) _ = ReadUtf(data, ref offset);
                 int certLen = (int)ReadU32(data, ref offset);
-                if (certLen < 0 || offset + certLen > data.Length) return;
+                if (certLen < 0 || certLen > data.Length - offset) throw new InvalidDataException("truncated keystore certificate");
                 var der = data[offset..(offset + certLen)];
                 offset += certLen;
                 try
                 {
                     using var x509 = X509CertificateLoader.LoadCertificate(der);
-                    scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, $"{relPath}:{alias}", x509, der, "certificate"));
+                    scan.Findings.Add(TlsScanner.BuildCertFinding(scan.Id, $"{relPath}:{alias}", x509, der));
                 }
                 catch { }
             }
@@ -180,6 +213,7 @@ public static class CertStoreScanner
                     Evidence = ev,
                     Confidence = Confidence.Medium
                 });
+                if (i + 1 < count) throw new InvalidDataException("entries after a secret key were not read; use the Rust edition for this store");
                 return;
             }
         }

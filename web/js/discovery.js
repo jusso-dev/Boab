@@ -65,7 +65,7 @@ export function detectCdnEdge(cnames = []) {
  */
 export async function fetchCertSpotter(
   domain,
-  { apiToken = "", includeExpired = false, maxCerts = 150, fetchImpl = fetch, onStatus = () => {} } = {}
+  { apiToken = "", includeExpired = false, maxCerts = 150, maxPages = 10, fetchImpl = fetch, onStatus = () => {} } = {}
 ) {
   const url = new URL("https://api.certspotter.com/v1/issuances");
   url.searchParams.set("domain", domain);
@@ -82,71 +82,97 @@ export async function fetchCertSpotter(
   }
 
   onStatus(`Querying CertSpotter Certificate Transparency logs for ${domain}…`);
-  const resp = await fetchImpl(url.toString(), { headers });
-
-  if (resp.status === 429) {
-    throw new Error(
-      "CertSpotter public rate limit reached for your IP. Add a free CertSpotter API token in Advanced Options, or import crt.sh JSON directly."
-    );
-  }
-  if (resp.status === 401 || resp.status === 403) {
-    throw new Error("CertSpotter rejected the provided API token (HTTP " + resp.status + ").");
-  }
-  if (!resp.ok) {
-    throw new Error(`CertSpotter CT API returned HTTP ${resp.status}.`);
-  }
-
-  const issuances = await resp.json();
-  if (!Array.isArray(issuances)) {
-    throw new Error("Unexpected response shape from CertSpotter CT API.");
-  }
-
   const nowMs = Date.now();
   const parsedCerts = [];
   const parseErrors = [];
   const seenFp = new Set();
+  let totalIssuancesReturned = 0;
+  let truncated = false;
 
-  for (const item of issuances) {
-    if (parsedCerts.length >= maxCerts) break;
+  // Issuances arrive oldest first, a limited number per response, until an empty
+  // array. Stopping after one page would drop the newest certificates.
+  for (let page = 1; ; page++) {
+    const resp = await fetchImpl(url.toString(), { headers });
 
-    const notAfterMs = item.not_after ? Date.parse(item.not_after) : null;
-    const expired = notAfterMs !== null && !Number.isNaN(notAfterMs) && notAfterMs < nowMs;
-    if (expired && !includeExpired) continue;
-
-    if (item.cert_sha256 && seenFp.has(item.cert_sha256.toLowerCase())) {
-      continue;
+    if (page > 1 && !resp.ok) {
+      truncated = true; // keep what was already fetched
+      break;
+    }
+    if (resp.status === 429) {
+      throw new Error(
+        "CertSpotter public rate limit reached for your IP. Add a free CertSpotter API token in Advanced Options, or import crt.sh JSON directly."
+      );
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      throw new Error("CertSpotter rejected the provided API token (HTTP " + resp.status + ").");
+    }
+    if (!resp.ok) {
+      throw new Error(`CertSpotter CT API returned HTTP ${resp.status}.`);
     }
 
-    if (item.cert_der) {
-      try {
-        const derBytes = base64ToBytes(item.cert_der);
-        const cert = await parseX509Der(derBytes, `certspotter:${item.id}`);
-        cert.ctId = String(item.id || "");
-        cert.ctSource = "certspotter";
-        cert.revoked = Boolean(item.revoked);
-        cert.revocationReason = item.revocation?.reason || null;
-        if (item.issuer?.friendly_name) {
-          cert.issuerFriendly = item.issuer.friendly_name;
+    const issuances = await resp.json();
+    if (!Array.isArray(issuances)) {
+      throw new Error("Unexpected response shape from CertSpotter CT API.");
+    }
+
+    if (issuances.length === 0) break;
+    totalIssuancesReturned += issuances.length;
+
+    for (const item of issuances) {
+      if (parsedCerts.length >= maxCerts) {
+        truncated = true;
+        break;
+      }
+
+      const notAfterMs = item.not_after ? Date.parse(item.not_after) : null;
+      const expired = notAfterMs !== null && !Number.isNaN(notAfterMs) && notAfterMs < nowMs;
+      if (expired && !includeExpired) continue;
+
+      if (item.cert_sha256 && seenFp.has(item.cert_sha256.toLowerCase())) {
+        continue;
+      }
+
+      if (item.cert_der) {
+        try {
+          const derBytes = base64ToBytes(item.cert_der);
+          const cert = await parseX509Der(derBytes, `certspotter:${item.id}`);
+          cert.ctId = String(item.id || "");
+          cert.ctSource = "certspotter";
+          cert.revoked = Boolean(item.revoked);
+          cert.revocationReason = item.revocation?.reason || null;
+          if (item.issuer?.friendly_name) {
+            cert.issuerFriendly = item.issuer.friendly_name;
+          }
+          // Ensure CertSpotter dns_names are merged with parsed SANs
+          if (Array.isArray(item.dns_names)) {
+            cert.sans = Array.from(
+              new Set([
+                ...cert.sans,
+                ...item.dns_names.map((n) => String(n).trim().toLowerCase()).filter(Boolean),
+              ])
+            );
+          }
+          seenFp.add(cert.fingerprintSha256.toLowerCase());
+          parsedCerts.push(cert);
+        } catch (err) {
+          parseErrors.push(`CT issuance ${item.id}: ${err.message}`);
         }
-        // Ensure CertSpotter dns_names are merged with parsed SANs
-        if (Array.isArray(item.dns_names)) {
-          cert.sans = Array.from(
-            new Set([
-              ...cert.sans,
-              ...item.dns_names.map((n) => String(n).trim().toLowerCase()).filter(Boolean),
-            ])
-          );
-        }
-        seenFp.add(cert.fingerprintSha256.toLowerCase());
-        parsedCerts.push(cert);
-      } catch (err) {
-        parseErrors.push(`CT issuance ${item.id}: ${err.message}`);
       }
     }
+
+    const lastId = issuances[issuances.length - 1]?.id;
+    if (truncated || lastId === undefined || lastId === null) break;
+    if (page >= maxPages) {
+      truncated = true;
+      break;
+    }
+    url.searchParams.set("after", String(lastId));
+    onStatus(`Fetching more CertSpotter results for ${domain} (${totalIssuancesReturned} so far)…`);
   }
 
   return {
-    totalIssuancesReturned: issuances.length,
+    totalIssuancesReturned,
+    truncated,
     certs: parsedCerts,
     parseErrors,
   };

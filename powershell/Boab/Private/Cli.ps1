@@ -121,7 +121,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'targets' -Kind posmulti -ValueName 'TARGETS')
             (New-BoabArgSpec -Name 'targets_file' -Kind option -Long 'targets-file' -ValueName 'TARGETS_FILE' -Type path)
             (New-BoabArgSpec -Name 'rate_limit' -Kind option -Long 'rate-limit' -ValueName 'RATE_LIMIT')
-            (New-BoabArgSpec -Name 'timeout_seconds' -Kind option -Long 'timeout-seconds' -ValueName 'TIMEOUT_SECONDS' -Type u64 -Default ([long]10))
+            (New-BoabArgSpec -Name 'timeout_seconds' -Kind option -Long 'timeout-seconds' -ValueName 'TIMEOUT_SECONDS' -Type u64)
             (New-BoabArgSpec -Name 'probe_hsts' -Kind flag -Long 'probe-hsts')
             (New-BoabArgSpec -Name 'exclude' -Kind multi -Long 'exclude' -ValueName 'EXCLUDE')
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
@@ -190,7 +190,7 @@ $script:BoabCommandSpec = @{
     }
     'vendor search'   = @{ Args = @((New-BoabArgSpec -Name 'term' -Kind pos -ValueName 'TERM' -Required)) }
     'report'          = @{ Args = @(
-            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Required)
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT')
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path)
             (New-BoabArgSpec -Name 'theme' -Kind option -Long 'theme' -ValueName 'THEME' -Default 'auto')
             (New-BoabArgSpec -Name 'title' -Kind option -Long 'title' -ValueName 'TITLE')

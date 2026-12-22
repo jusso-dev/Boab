@@ -149,6 +149,16 @@ function Get-BoabFindingKey {
             $key.PqcStatus = ConvertFrom-BoabPqcStatusValue (Get-BoabJsonField $ev 'pqc_status')
             $key.Primitive = 'signature'
             $key.KeySizeBits = Get-BoabJsonU64 (Get-BoabJsonField $ev 'public_key_bits')
+            # A classical key under a post-quantum signature: name the weak half.
+            if ($key.PqcStatus -ceq 'vulnerable' -and (Test-BoabPqcName $sig)) {
+                $pk = (Get-BoabJsonStr (Get-BoabJsonField $ev 'public_key_algorithm')) ?? 'unknown'
+                $key.AlgorithmName = switch ($pk) {
+                    'rsa' { 'RSA' }
+                    'dsa' { 'DSA' }
+                    'ec' { if ($key.KeySizeBits -in 256, 384, 521) { "ECDSA-P$($key.KeySizeBits)" } else { 'ECDSA' } }
+                    default { $pk }
+                }
+            }
             return $key
         }
         'tls_endpoint' {
@@ -336,6 +346,18 @@ function Merge-BoabFindingIntoInventory {
                 $existing.pqc_status = $fresh.pqc_status
                 $existing.quantum_vulnerable = $fresh.quantum_vulnerable
                 $existing.name = $fresh.name
+            }
+            elseif ($newer -and (Get-BoabJsonStr (Get-BoabJsonField $finding.evidence 'kind')) -ceq 'tls_certificate') {
+                # Port of reclassify_certificate: same bytes, but an older version may
+                # not have known the key size or algorithm.
+                $fresh = New-BoabAssetFromFinding -Finding $finding -Key $keyData
+                $existing.algorithm_name = $fresh.algorithm_name
+                $existing.primitive = $fresh.primitive
+                $existing.pqc_status = $fresh.pqc_status
+                $existing.quantum_vulnerable = $fresh.quantum_vulnerable
+                foreach ($name in @($fresh.parameter_set.Keys)) {
+                    if (-not $existing.parameter_set.Contains($name)) { $existing.parameter_set[$name] = $fresh.parameter_set[$name] }
+                }
             }
             if ($newer) { $existing.last_seen_at = $now }
             $finding.crypto_asset_id = $existing.id

@@ -59,6 +59,15 @@ public static class Program
 
         var cmd = rest[0].ToLowerInvariant();
         var sub = rest.Skip(1).ToList();
+        if (sub.Any(a => a is "-h" or "--help"))
+        {
+            PrintHelp();
+            return 0;
+        }
+        ValidateOptions(cmd, sub);
+
+        // Scans lock only while committing, so slow collection does not block other commands.
+        using var guard = cmd is "init" or "quickstart" or "scan" ? null : BoabWorkspace.Lock(BoabWorkspace.Open(workspace));
 
         return cmd switch
         {
@@ -98,8 +107,11 @@ public static class Program
 
         var ws = BoabWorkspace.Init(workspace, force: false);
         Guid? sysId = null;
+        var criticality = EnumParsing.ParseCriticality(critStr)
+            ?? throw new InvalidOperationException($"unknown criticality: {critStr}");
         if (!string.IsNullOrWhiteSpace(sysName))
         {
+            using var guard = BoabWorkspace.Lock(ws);
             var systems = BoabWorkspace.LoadSystems(ws);
             var sys = BoabWorkspace.ResolveSystem(systems, sysName);
             if (sys == null)
@@ -107,7 +119,7 @@ public static class Program
                 sys = new BoabSystem
                 {
                     Name = sysName,
-                    Criticality = EnumParsing.ParseCriticality(critStr) ?? Criticality.Standard
+                    Criticality = criticality
                 };
                 systems.Add(sys);
                 BoabWorkspace.SaveSystems(ws, systems);
@@ -115,12 +127,10 @@ public static class Program
             sysId = sys.Id;
         }
 
-        if (Directory.Exists(path))
-        {
-            var cs = CodebaseScanner.ScanDirectory(path);
-            Dedup.PromoteIntoWorkspace(ws, cs, sysId);
-            Console.WriteLine($"codebase scan complete: {cs.Findings.Count} finding(s)");
-        }
+        var cs = CodebaseScanner.ScanDirectory(path);
+        Dedup.PromoteIntoWorkspace(ws, cs, sysId);
+        Console.WriteLine($"codebase scan complete: {cs.Findings.Count} finding(s)");
+        var exit = ScanExit(cs);
         if (endpoints.Count > 0)
         {
             var cfg = BoabWorkspace.LoadConfig(ws);
@@ -130,13 +140,29 @@ public static class Program
                 TimeoutSeconds = cfg.TlsTimeoutSeconds,
                 AirGapped = cfg.AirGapped
             });
-            foreach (var s in scans) Dedup.PromoteIntoWorkspace(ws, s, sysId);
+            foreach (var s in scans)
+            {
+                Dedup.PromoteIntoWorkspace(ws, s, sysId);
+                exit |= ScanExit(s);
+            }
         }
 
-        var htmlOut = Path.Combine(ws.ReportsDir, "readiness.html");
-        HtmlReport.Write(ws, htmlOut, HtmlTheme.Kimberley);
-        Console.WriteLine($"wrote html report to {htmlOut}");
-        return CmdStatus(workspace, new List<string>());
+        using (BoabWorkspace.Lock(ws))
+        {
+            var htmlOut = Path.Combine(ws.ReportsDir, "readiness.html");
+            HtmlReport.Write(ws, htmlOut, HtmlTheme.Kimberley);
+            Console.WriteLine($"wrote html report to {htmlOut}");
+            CmdStatus(workspace, new List<string>());
+        }
+        return exit;
+    }
+
+    /// <summary>1 for a scan that failed or could not read everything, after saying why.</summary>
+    private static int ScanExit(Scan scan)
+    {
+        if (scan.ErrorMessage == null && scan.Status == ScanStatus.Completed) return 0;
+        Console.Error.WriteLine($"warning: {scan.Target}: {scan.ErrorMessage ?? "scan did not complete"}");
+        return 1;
     }
 
     private static int CmdStatus(string workspace, List<string> args)
@@ -162,7 +188,10 @@ public static class Program
         int t4 = scored.Count(x => x.Item2.TriageTier == 4);
         int broken = scored.Count(x => x.Item2.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
 
-        if (string.Equals(GetOption(args, "--format"), "json", StringComparison.OrdinalIgnoreCase))
+        var format = GetOption(args, "--format") ?? "text";
+        if (format.ToLowerInvariant() is not ("text" or "json"))
+            throw new InvalidOperationException($"unknown status format: {format} (expected text or json)");
+        if (format.Equals("json", StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine(JsonSerializer.Serialize(new
             {
@@ -192,6 +221,8 @@ public static class Program
         var findings = Guidance.CheckNsaImmediateActions(ws);
         var failOn = GetOption(args, "--fail-on");
         var fmt = GetOption(args, "--format") ?? "text";
+        if (fmt.ToLowerInvariant() is not ("text" or "json"))
+            throw new InvalidOperationException($"unknown check format: {fmt} (expected text or json)");
 
         if (fmt.Equals("json", StringComparison.OrdinalIgnoreCase))
         {
@@ -250,13 +281,14 @@ public static class Program
             case "add":
             {
                 var name = GetOption(rest, "--name") ?? throw new InvalidOperationException("--name is required");
+                if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("system name must not be empty");
                 var classStr = GetOption(rest, "--classification") ?? "official";
                 var cls = EnumParsing.ParseClassification(classStr)
                     ?? throw new InvalidOperationException($"unknown classification: {classStr}");
                 var critStr = GetOption(rest, "--criticality") ?? "standard";
                 var crit = EnumParsing.ParseCriticality(critStr)
                     ?? throw new InvalidOperationException($"unknown criticality: {critStr}");
-                int? lifetime = int.TryParse(GetOption(rest, "--lifetime-years"), out var ly) ? ly : null;
+                int? lifetime = GetNumber(rest, "--lifetime-years", 0, ushort.MaxValue);
                 var sys = new BoabSystem
                 {
                     Name = name,
@@ -283,6 +315,13 @@ public static class Program
                 var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("system id or name required");
                 var target = BoabWorkspace.ResolveSystem(systems, idStr) ?? throw new InvalidOperationException($"system not found: {idStr}");
                 systems.Remove(target);
+                // Unlink first: a dangling id would stop later scans from assigning the asset elsewhere.
+                var linked = BoabWorkspace.LoadInventory(ws);
+                if (linked.Any(a => a.SystemId == target.Id))
+                {
+                    foreach (var a in linked.Where(a => a.SystemId == target.Id)) a.SystemId = null;
+                    BoabWorkspace.SaveInventory(ws, linked);
+                }
                 BoabWorkspace.SaveSystems(ws, systems);
                 Console.WriteLine($"deleted system {target.Name} ({target.Id})");
                 return 0;
@@ -306,10 +345,24 @@ public static class Program
         {
             case "list":
             {
-                if (inv.Count == 0) { Console.WriteLine("(no inventory entries)"); return 0; }
-                foreach (var a in inv)
+                var tier = GetNumber(rest, "--tier", 1, 4);
+                var statusText = GetOption(rest, "--pqc-status");
+                var status = statusText == null ? (PqcStatus?)null : EnumParsing.ParsePqcStatus(statusText)
+                    ?? throw new InvalidOperationException($"unknown pqc_status: {statusText} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
+                var algorithm = GetOption(rest, "--algorithm");
+                var systemText = GetOption(rest, "--system");
+                var system = systemText == null ? null : BoabWorkspace.ResolveSystem(systems, systemText)
+                    ?? throw new InvalidOperationException($"system not found: {systemText}");
+                var rows = inv
+                    .Where(a => status == null || a.PqcStatus == status)
+                    .Where(a => system == null || a.SystemId == system.Id)
+                    .Where(a => algorithm == null || a.AlgorithmName.Contains(algorithm, StringComparison.OrdinalIgnoreCase))
+                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
+                    .Where(row => tier == null || row.Score.TriageTier == tier)
+                    .ToList();
+                if (rows.Count == 0) { Console.WriteLine("(no inventory entries)"); return 0; }
+                foreach (var (a, sc) in rows)
                 {
-                    var sc = Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today);
                     Console.WriteLine($"{a.Id}  T{sc.TriageTier} ({sc.Priority:F1})  {a.PqcStatus.WireName(),-12}  {a.AlgorithmName,-20}  {a.Name}");
                 }
                 return 0;
@@ -328,7 +381,7 @@ public static class Program
                 if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
                 var asset = inv.FirstOrDefault(a => a.Id == id) ?? throw new InvalidOperationException($"no inventory entry with id {id}");
                 if (GetOption(rest, "--notes") is { } n) asset.Notes = n;
-                if (GetOption(rest, "--migration-status") is { } ms)
+                if ((GetOption(rest, "--status") ?? GetOption(rest, "--migration-status")) is { } ms)
                     asset.MigrationStatus = EnumParsing.ParseMigrationStatus(ms) ?? throw new InvalidOperationException($"unknown migration_status: {ms}");
                 if (GetOption(rest, "--system") is { } sn)
                     asset.SystemId = BoabWorkspace.ResolveSystem(systems, sn)?.Id ?? throw new InvalidOperationException($"system not found: {sn}");
@@ -367,7 +420,7 @@ public static class Program
                 var scan = CodebaseScanner.ScanDirectory(path, GetOption(rest, "--name"), GetMultiOption(rest, "--exclude"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
-                return 0;
+                return ScanExit(scan);
             }
             case "tls":
             {
@@ -384,20 +437,22 @@ public static class Program
                 var opts = new TlsScanOptions
                 {
                     RateLimit = GetOption(rest, "--rate-limit") ?? cfg.DefaultRateLimit,
-                    TimeoutSeconds = int.TryParse(GetOption(rest, "--timeout-seconds"), out var to) ? to : cfg.TlsTimeoutSeconds,
+                    TimeoutSeconds = GetNumber(rest, "--timeout-seconds", 1, 3600) ?? cfg.TlsTimeoutSeconds,
                     ProbeHsts = HasFlag(rest, "--probe-hsts"),
                     Exclude = new HashSet<string>(GetMultiOption(rest, "--exclude"), StringComparer.OrdinalIgnoreCase),
                     Name = GetOption(rest, "--name"),
                     AirGapped = cfg.AirGapped
                 };
                 var scans = await TlsScanner.ScanTargetsAsync(targets, opts);
+                var exit = scans.Count == 0 ? 1 : 0;
                 foreach (var sc in scans)
                 {
                     Dedup.PromoteIntoWorkspace(ws, sc, sysId);
                     Console.WriteLine($"tls scan {sc.Id} target={sc.Target} status={sc.Status} findings={sc.Findings.Count}");
+                    exit |= ScanExit(sc);
                 }
                 Console.WriteLine($"inventory now has {BoabWorkspace.LoadInventory(ws).Count} entries");
-                return 0;
+                return exit;
             }
             case "certs":
             {
@@ -405,7 +460,7 @@ public static class Program
                 var scan = CertStoreScanner.ScanDirectory(path, GetOption(rest, "--password-file"), GetOption(rest, "--host"), GetOption(rest, "--name"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"cert scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
-                return 0;
+                return ScanExit(scan);
             }
             case "host":
             {
@@ -413,7 +468,7 @@ public static class Program
                 var scan = HostScanner.ScanHost(root, GetOption(rest, "--host"), GetOption(rest, "--name"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"host scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
-                return 0;
+                return ScanExit(scan);
             }
             case "kms":
             {
@@ -422,7 +477,7 @@ public static class Program
                 var scan = KmsScanner.ScanFiles(files, GetOption(rest, "--provider"), GetOption(rest, "--name"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"kms scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
-                return 0;
+                return ScanExit(scan);
             }
             case "import":
             {
@@ -432,7 +487,7 @@ public static class Program
                 {
                     var scan = JsonSerializer.Deserialize<Scan>(File.ReadAllText(f), BoabJson.Options)
                         ?? throw new InvalidOperationException($"invalid scan JSON: {f}");
-                    Dedup.PromoteIntoWorkspace(ws, scan, sysId);
+                    Dedup.PromoteIntoWorkspace(ws, scan, sysId, local: false);
                     Console.WriteLine($"imported scan {scan.Id} ({scan.Target})");
                 }
                 return 0;
@@ -600,7 +655,7 @@ public static class Program
     private static int CmdReport(string workspace, List<string> args)
     {
         var ws = BoabWorkspace.Open(workspace);
-        var format = (GetOption(args, "--format") ?? throw new InvalidOperationException("--format is required (json, cbom, md, html, or pdf)")).ToLowerInvariant();
+        var format = (GetOption(args, "--format") ?? BoabWorkspace.LoadConfig(ws).DefaultFormat).ToLowerInvariant();
         var themeStr = GetOption(args, "--theme") ?? "auto";
         var title = GetOption(args, "--title");
         var browser = GetOption(args, "--browser");
@@ -667,6 +722,54 @@ public static class Program
             else if (args[i].StartsWith(longName + "=", StringComparison.Ordinal)) list.Add(args[i][(longName.Length + 1)..]);
         }
         return list;
+    }
+
+    /// <summary>Options each command accepts. "!" marks a flag that takes no value.</summary>
+    private static readonly Dictionary<string, string[]> KnownOptions = new(StringComparer.Ordinal)
+    {
+        ["init"] = ["--force!", "--yes!"],
+        ["quickstart"] = ["--endpoint", "--system", "--criticality"],
+        ["status"] = ["--format"],
+        ["check"] = ["--format", "--fail-on"],
+        ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
+        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--algorithm"],
+        ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system"],
+        ["scan codebase"] = ["--name", "--exclude", "--system"],
+        ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!"],
+        ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
+        ["scan host"] = ["--host", "--name", "--system"],
+        ["scan kms"] = ["--provider", "--name", "--system"],
+        ["scan import"] = ["--system"],
+        ["snapshot save"] = ["--output", "-o"],
+        ["diff"] = ["--fail-on-regression!"],
+        ["plan generate"] = ["--milestone", "--name"],
+        ["vendor add"] = ["--vendor", "--product", "--pqc-status", "--target-date", "--source-url", "--source-note"],
+        ["report"] = ["--format", "--theme", "--title", "--browser", "--output", "-o"]
+    };
+
+    /// <summary>Reject anything the command does not understand: a mistyped or unsupported option must not be silently ignored.</summary>
+    private static void ValidateOptions(string cmd, List<string> args)
+    {
+        var path = args.Count > 0 && !KnownOptions.ContainsKey(cmd) ? $"{cmd} {args[0].ToLowerInvariant()}" : cmd;
+        var known = KnownOptions.GetValueOrDefault(path) ?? [];
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (!args[i].StartsWith('-') || args[i] == "-") continue;
+            var name = args[i].Split('=', 2)[0];
+            if (known.Contains(name + "!") && name == args[i]) continue;
+            if (!known.Contains(name))
+                throw new InvalidOperationException($"unexpected option '{args[i]}' for `boab {path}` (run `boab --help`)");
+            if (name != args[i]) continue;
+            if (++i >= args.Count) throw new InvalidOperationException($"option '{name}' needs a value");
+        }
+    }
+
+    private static int? GetNumber(List<string> args, string name, int min, int max)
+    {
+        if (GetOption(args, name) is not { } raw) return null;
+        return int.TryParse(raw, out var n) && n >= min && n <= max
+            ? n
+            : throw new InvalidOperationException($"invalid value '{raw}' for {name} (expected {min} to {max})");
     }
 
     private static List<string> Positionals(List<string> args)

@@ -221,7 +221,7 @@ Describe 'clap-compatible argument parsing' {
             $p = Invoke-BoabCliParse -Arguments @('scan', 'tls', 'a:1', 'b:2', '--exclude', 'x', '--exclude', 'y')
             @($p.Values.targets) | Should -Be @('a:1', 'b:2')
             @($p.Values.exclude) | Should -Be @('x', 'y')
-            $p.Values.timeout_seconds | Should -Be 10
+            $p.Values.timeout_seconds | Should -BeNullOrEmpty
             $p = Invoke-BoabCliParse -Arguments @('system', 'add', '--name', 'x')
             $p.Values.classification | Should -BeExactly 'official'
             $p.Values.criticality | Should -BeExactly 'standard'

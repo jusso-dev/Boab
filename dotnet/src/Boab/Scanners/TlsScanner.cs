@@ -31,7 +31,10 @@ public static class TlsScanner
         if (options.ProbeHsts && options.AirGapped)
             throw new InvalidOperationException("--probe-hsts is not allowed in air-gapped mode");
 
-        var delay = ParseRateLimit(options.RateLimit) ?? TimeSpan.FromSeconds(1);
+        var delay = string.IsNullOrWhiteSpace(options.RateLimit)
+            ? TimeSpan.FromSeconds(1)
+            : ParseRateLimit(options.RateLimit)
+                ?? throw new InvalidOperationException($"invalid rate limit '{options.RateLimit}' (expected N/second or N/minute, N at least 1)");
         var scans = new List<Scan>();
         var list = targets.Where(t => !options.Exclude.Contains(t)).ToList();
 
@@ -49,7 +52,7 @@ public static class TlsScanner
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var parts = raw.Split('/', 2);
         if (parts.Length != 2) return null;
-        if (!double.TryParse(parts[0].Trim(), out var n) || n <= 0) return null;
+        if (!uint.TryParse(parts[0].Trim(), out var n) || n == 0) return null;
         return parts[1].Trim().ToLowerInvariant() switch
         {
             "second" or "sec" or "s" => TimeSpan.FromMilliseconds(1000.0 / n),
@@ -112,14 +115,21 @@ public static class TlsScanner
                 {
                     chainDer.Add(cert.GetRawCertData());
                 }
-                return errors == SslPolicyErrors.None;
+                // Recorded, not enforced: Boab inventories what an endpoint presents and sends it no
+                // data, so an internal CA or an expired certificate is a result, not a failure.
+                return true;
             });
 
             var authOpts = new SslClientAuthenticationOptions
             {
                 TargetHost = host,
                 EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
-                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                // Chain building must not fetch issuers or revocation lists: only the target is contacted.
+                CertificateChainPolicy = new X509ChainPolicy
+                {
+                    RevocationMode = X509RevocationMode.NoCheck,
+                    DisableCertificateDownloads = true
+                }
             };
 
             await ssl.AuthenticateAsClientAsync(authOpts, cts.Token);
@@ -131,9 +141,9 @@ public static class TlsScanner
                 _ => ssl.SslProtocol.ToString()
             };
             var cipher = ssl.NegotiatedCipherSuite.ToString();
-            var isHybrid = cipher.Contains("MLKEM", StringComparison.OrdinalIgnoreCase) ||
-                           cipher.Contains("Kyber", StringComparison.OrdinalIgnoreCase);
-            var pqcStatus = isHybrid ? "hybrid" : "vulnerable";
+            // SslStream does not report the key exchange group. TLS 1.2 only has classical groups; for
+            // TLS 1.3 the group may be a PQ hybrid, so it is recorded as unknown rather than guessed.
+            var pqcStatus = ssl.SslProtocol == SslProtocols.Tls12 ? "vulnerable" : "unknown";
 
             var epEvidence = new JsonObject
             {
@@ -141,7 +151,8 @@ public static class TlsScanner
                 ["target"] = target,
                 ["tls_version"] = version,
                 ["cipher_suite"] = cipher,
-                ["negotiated_group"] = isHybrid ? "X25519MLKEM768" : "ecdhe",
+                ["negotiated_group"] = null,
+                ["certificate_trusted"] = policyErrors == SslPolicyErrors.None,
                 ["alpn"] = ssl.NegotiatedApplicationProtocol.Protocol.Length > 0
                     ? System.Text.Encoding.UTF8.GetString(ssl.NegotiatedApplicationProtocol.Protocol.Span)
                     : null,
@@ -162,7 +173,7 @@ public static class TlsScanner
                 try
                 {
                     using var x509 = X509CertificateLoader.LoadCertificate(der);
-                    scan.Findings.Add(BuildCertFinding(scan.Id, target, x509, der, "tls_certificate"));
+                    scan.Findings.Add(BuildCertFinding(scan.Id, target, x509, der));
                 }
                 catch { /* skip malformed chain element */ }
             }
@@ -180,19 +191,11 @@ public static class TlsScanner
         return scan;
     }
 
-    public static Finding BuildCertFinding(Guid scanId, string locationPrefix, X509Certificate2 cert, byte[] der, string kind)
+    public static Finding BuildCertFinding(Guid scanId, string locationPrefix, X509Certificate2 cert, byte[] der)
     {
-        var sigAlg = cert.SignatureAlgorithm.FriendlyName ?? cert.SignatureAlgorithm.Value ?? "unknown";
+        var sigAlg = CertificateAlgorithms.SignatureName(cert.SignatureAlgorithm.Value ?? "unknown");
         var pkOid = cert.PublicKey.Oid.Value ?? "";
-        var pkName = pkOid switch
-        {
-            "1.2.840.113549.1.1.1" => "RSA",
-            "1.2.840.10045.2.1" => "EC",
-            "1.2.840.10040.4.1" => "DSA",
-            "1.3.101.112" => "Ed25519",
-            "1.3.101.113" => "Ed448",
-            _ => cert.PublicKey.Oid.FriendlyName ?? pkOid
-        };
+        var pkName = CertificateAlgorithms.KeyName(pkOid);
         int? keyBits = null;
         try
         {
@@ -203,10 +206,10 @@ public static class TlsScanner
         catch { /* non-standard key */ }
 
         var fp = BoabWorkspace.Sha256Hex(der);
-        var pqc = ClassifySignaturePqc(sigAlg);
+        var pqc = CertificateAlgorithms.Status(sigAlg, pkName);
         var ev = new JsonObject
         {
-            ["kind"] = kind,
+            ["kind"] = "tls_certificate",
             ["target"] = locationPrefix,
             ["subject"] = cert.Subject,
             ["issuer"] = cert.Issuer,
@@ -229,16 +232,5 @@ public static class TlsScanner
             Evidence = ev,
             Confidence = Confidence.High
         };
-    }
-
-    public static PqcStatus ClassifySignaturePqc(string sigName)
-    {
-        var lower = sigName.ToLowerInvariant();
-        if (lower.Contains("mldsa") || lower.Contains("ml-dsa") || lower.Contains("slhdsa") || lower.Contains("slh-dsa"))
-            return PqcStatus.Resistant;
-        if (lower.Contains("sha1") || lower.Contains("md5") || lower.Contains("rsa") ||
-            lower.Contains("ecdsa") || lower.Contains("dsa") || lower.Contains("ed25519") || lower.Contains("ed448"))
-            return PqcStatus.Vulnerable;
-        return PqcStatus.Unknown;
     }
 }

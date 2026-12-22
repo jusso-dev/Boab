@@ -1,6 +1,6 @@
 // Main browser controller for Boab Web Scanner.
 
-import { parsePemCertificates, parseX509Der } from "./x509.js";
+import { parsePemCertificates, parseX509Der, stripPrivateKeys } from "./x509.js";
 import {
   normaliseDomain,
   fetchCertSpotter,
@@ -100,8 +100,18 @@ const modalTitle = document.getElementById("modalTitle");
 const modalBody = document.getElementById("modalBody");
 const modalCloseBtn = document.getElementById("modalCloseBtn");
 
+const CT_TRUNCATED_WARNING =
+  "CertSpotter returned more certificates than Boab fetched, so newer certificates may be missing. Add an API token in Advanced Options or import crt.sh JSON for full coverage.";
+
 // Pending dropped binary DER files for PEM/DER mode
 let droppedDerFiles = [];
+const pemDropzoneHint = pemDropzone.querySelector("p").innerHTML;
+
+// Inspected files must not be added to the next, unrelated assessment.
+function clearDerQueue() {
+  droppedDerFiles = [];
+  pemDropzone.querySelector("p").innerHTML = pemDropzoneHint;
+}
 
 function getContext() {
   const critVal = ctxCriticality.value;
@@ -211,6 +221,8 @@ async function handleDomainScan(e) {
     if (ctRes.parseErrors.length > 0) {
       warnings.push(`${ctRes.parseErrors.length} CT certificate(s) could not be parsed.`);
     }
+
+    if (ctRes.truncated) warnings.push(CT_TRUNCATED_WARNING);
 
     let dnsApex = null;
     let dnsHosts = null;
@@ -327,6 +339,7 @@ async function handleCrtshScan(e) {
           includeExpired: optCrtshExpired.checked,
         });
         sourcesUsed.push("CertSpotter CT");
+        if (cs.truncated) warnings.push(CT_TRUNCATED_WARNING);
         // Prefer full DER-parsed CertSpotter certs; keep crt.sh entries whose SANs aren't already covered
         const coveredNames = new Set();
         for (const c of cs.certs) {
@@ -408,6 +421,9 @@ async function handlePemScan(e) {
     return;
   }
 
+  // Do not leave key material on the page either.
+  pemTextarea.value = stripPrivateKeys(pemText);
+
   setBusy(true);
   const warnings = [];
   const certs = [];
@@ -467,6 +483,7 @@ async function handlePemScan(e) {
     });
     state.inventoryView = "certs";
     renderResults();
+    clearDerQueue();
   } catch (err) {
     showAlert(err.message || "Certificate parsing failed.");
   } finally {
@@ -954,7 +971,9 @@ async function handlePemFiles(fileList) {
     const bytes = new Uint8Array(buf);
     const asText = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     if (asText.includes("-----BEGIN CERTIFICATE-----")) {
-      pemChunks.push(asText);
+      const safe = stripPrivateKeys(asText);
+      if (safe !== asText) showAlert(`${file.name}: a private key block was removed before loading.`);
+      pemChunks.push(safe.trim());
     } else if (bytes[0] === 0x30) {
       // ASN.1 SEQUENCE -> binary DER certificate
       droppedDerFiles.push({ name: file.name, bytes });

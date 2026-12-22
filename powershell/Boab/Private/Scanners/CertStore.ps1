@@ -556,8 +556,43 @@ function Get-BoabApproximateKeyBits {
         }
     }
     if ($Cert.PublicKeyOid -eq '1.2.840.10045.2.1') {
+        # The named curve gives the real size; the point width is byte-aligned.
+        switch ($Cert.PublicKeyParamOid) {
+            '1.2.840.10045.3.1.7' { return [long]256 }
+            '1.3.132.0.10' { return [long]256 }
+            '1.3.132.0.34' { return [long]384 }
+            '1.3.132.0.35' { return [long]521 }
+            '1.2.840.10045.3.1.1' { return [long]192 }
+            '1.3.132.0.33' { return [long]224 }
+        }
         $n = [Math]::Max($data.Length - 1, 0)
         return [long][Math]::Floor(($n * 8) / 2)
+    }
+    return $null
+}
+
+function Get-BoabPqcOidName {
+    <# Port of `pqc_oid_name`: NIST FIPS 203/204/205 identifiers, else $null. #>
+    param([string] $Oid)
+    switch -CaseSensitive ($Oid) {
+        '2.16.840.1.101.3.4.3.17' { return 'ML-DSA-44' }
+        '2.16.840.1.101.3.4.3.18' { return 'ML-DSA-65' }
+        '2.16.840.1.101.3.4.3.19' { return 'ML-DSA-87' }
+        '2.16.840.1.101.3.4.3.20' { return 'SLH-DSA-SHA2-128s' }
+        '2.16.840.1.101.3.4.3.21' { return 'SLH-DSA-SHA2-128f' }
+        '2.16.840.1.101.3.4.3.22' { return 'SLH-DSA-SHA2-192s' }
+        '2.16.840.1.101.3.4.3.23' { return 'SLH-DSA-SHA2-192f' }
+        '2.16.840.1.101.3.4.3.24' { return 'SLH-DSA-SHA2-256s' }
+        '2.16.840.1.101.3.4.3.25' { return 'SLH-DSA-SHA2-256f' }
+        '2.16.840.1.101.3.4.3.26' { return 'SLH-DSA-SHAKE-128s' }
+        '2.16.840.1.101.3.4.3.27' { return 'SLH-DSA-SHAKE-128f' }
+        '2.16.840.1.101.3.4.3.28' { return 'SLH-DSA-SHAKE-192s' }
+        '2.16.840.1.101.3.4.3.29' { return 'SLH-DSA-SHAKE-192f' }
+        '2.16.840.1.101.3.4.3.30' { return 'SLH-DSA-SHAKE-256s' }
+        '2.16.840.1.101.3.4.3.31' { return 'SLH-DSA-SHAKE-256f' }
+        '2.16.840.1.101.3.4.4.1' { return 'ML-KEM-512' }
+        '2.16.840.1.101.3.4.4.2' { return 'ML-KEM-768' }
+        '2.16.840.1.101.3.4.4.3' { return 'ML-KEM-1024' }
     }
     return $null
 }
@@ -567,6 +602,7 @@ function Get-BoabFriendlySignatureName {
     [OutputType([string])]
     param([string] $Oid)
     switch -CaseSensitive ($Oid) {
+        '1.2.840.113549.1.1.2' { return 'md2WithRSAEncryption' }
         '1.2.840.113549.1.1.4' { return 'md5WithRSAEncryption' }
         '1.2.840.113549.1.1.5' { return 'sha1WithRSAEncryption' }
         '1.2.840.113549.1.1.10' { return 'rsassa-pss' }
@@ -575,13 +611,16 @@ function Get-BoabFriendlySignatureName {
         '1.2.840.113549.1.1.13' { return 'sha512WithRSAEncryption' }
         '1.2.840.113549.1.1.14' { return 'sha224WithRSAEncryption' }
         '1.2.840.10040.4.3' { return 'dsa-with-SHA1' }
+        '2.16.840.1.101.3.4.3.2' { return 'dsa-with-SHA256' }
+        '1.2.840.10045.4.1' { return 'ecdsa-with-SHA1' }
+        '1.2.840.10045.4.3.1' { return 'ecdsa-with-SHA224' }
         '1.2.840.10045.4.3.2' { return 'ecdsa-with-SHA256' }
         '1.2.840.10045.4.3.3' { return 'ecdsa-with-SHA384' }
         '1.2.840.10045.4.3.4' { return 'ecdsa-with-SHA512' }
         '1.3.101.112' { return 'Ed25519' }
         '1.3.101.113' { return 'Ed448' }
     }
-    return $Oid
+    return (Get-BoabPqcOidName $Oid) ?? $Oid
 }
 
 function Get-BoabFriendlyPublicKeyName {
@@ -590,27 +629,33 @@ function Get-BoabFriendlyPublicKeyName {
     param([string] $Oid)
     switch -CaseSensitive ($Oid) {
         '1.2.840.113549.1.1.1' { return 'RSA' }
+        '1.2.840.113549.1.1.10' { return 'RSA' }
         '1.2.840.10040.4.1' { return 'DSA' }
         '1.2.840.10045.2.1' { return 'EC' }
         '1.3.101.112' { return 'Ed25519' }
         '1.3.101.113' { return 'Ed448' }
     }
-    return $Oid
+    return (Get-BoabPqcOidName $Oid) ?? $Oid
 }
 
-function Get-BoabSignaturePqcStatus {
-    <# Port of `pqc_status_for_sig_alg`. Returns the serde string. #>
+function Test-BoabPqcName {
+    <# Port of `is_pqc_name`. #>
+    param([string] $Name)
+    return $Name.ToLowerInvariant() -cmatch 'ml-dsa|mldsa|slh-dsa|slhdsa|ml-kem|mlkem'
+}
+
+function Get-BoabCertificatePqcStatus {
+    <# Port of `certificate_pqc_status`: the key and the signature both count. #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([string] $Name)
-    $lower = $Name.ToLowerInvariant()
-    if ($lower.Contains('sha1') -or $lower.Contains('md5')) { return 'vulnerable' }
-    if ($lower.Contains('mldsa') -or $lower.Contains('ml-dsa') -or $lower.Contains('slhdsa') -or $lower.Contains('slh-dsa')) {
-        return 'resistant'
+    param([string] $SignatureName, [string] $PublicKeyName)
+    $classical = {
+        param($n)
+        -not (Test-BoabPqcName $n) -and ($n -eq 'ec' -or $n.ToLowerInvariant() -cmatch 'sha1|md5|md2|rsa|dsa|ed25519|ed448')
     }
-    if ($lower.Contains('rsa') -or $lower.Contains('dsa') -or $lower.Contains('ecdsa') -or $lower.Contains('ed25519') -or $lower.Contains('ed448')) {
-        return 'vulnerable'
-    }
+    $sigPqc = Test-BoabPqcName $SignatureName
+    if ((& $classical $SignatureName) -or ($sigPqc -and (& $classical $PublicKeyName))) { return 'vulnerable' }
+    if ($sigPqc -and (Test-BoabPqcName $PublicKeyName)) { return 'resistant' }
     return 'unknown'
 }
 
@@ -640,8 +685,9 @@ function Get-BoabPemBlocks {
     <#
     .SYNOPSIS
     Port of x509-parser's `Pem::iter_from_buffer` as cert_store.rs uses it:
-    returns the decoded contents of each PEM block, stopping at the first
-    invalid block (bad header, missing END line, invalid base64, invalid UTF-8).
+    returns @{ Label; Der } for each PEM block, stopping at the first invalid
+    block (bad header, missing END line, invalid base64, invalid UTF-8), which
+    is returned as @{ Error }.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] [byte[]] $Bytes)
@@ -669,7 +715,8 @@ function Get-BoabPemBlocks {
             }
             if (-not $found) { break } # MissingHeader: end of iteration
             $v = $line.Split([string[]]@('-----'), [System.StringSplitOptions]::None)
-            if ($v.Length -lt 3 -or $v[0].Length -ne 0) { break } # InvalidHeader
+            if ($v.Length -lt 3 -or $v[0].Length -ne 0) { $blocks.Add(@{ Error = 'invalid PEM header' }); break }
+            $label = $v[1].Substring(6).Trim()
             $sb = [System.Text.StringBuilder]::new()
             $complete = $false
             while ($true) {
@@ -678,16 +725,40 @@ function Get-BoabPemBlocks {
                 if ($l.StartsWith('-----END ', [System.StringComparison]::Ordinal)) { $complete = $true; break }
                 [void]$sb.Append($l.TrimEnd())
             }
-            if (-not $complete) { break } # IncompletePEM
+            if (-not $complete) { $blocks.Add(@{ Error = 'incomplete PEM' }); break }
             $b64 = $sb.ToString()
-            if (-not (Test-BoabStrictBase64 -Text $b64)) { break } # Base64DecodeError
-            $blocks.Add([System.Convert]::FromBase64String($b64))
+            if (-not (Test-BoabStrictBase64 -Text $b64)) { $blocks.Add(@{ Error = 'base64 decode error' }); break }
+            $blocks.Add(@{ Label = $label; Der = [System.Convert]::FromBase64String($b64) })
         }
         catch {
-            break # I/O error (invalid UTF-8 line)
+            $blocks.Add(@{ Error = 'not UTF-8 text' }) # I/O error (invalid UTF-8 line)
+            break
         }
     }
     return , $blocks
+}
+
+function Get-BoabPkcs7Certificates {
+    <#
+    .SYNOPSIS
+    Port of `pkcs7_certificates`: DER certificates in a PKCS#7 SignedData bundle,
+    or $null when the bytes are not one.
+    #>
+    param([Parameter(Mandatory)] [byte[]] $Bytes)
+    try {
+        $info = Get-BoabDerChildren -Bytes $Bytes -Header (Read-BoabDerHeader -Bytes $Bytes -Offset 0)
+        if ($info.Count -lt 2 -or $info[0].Class -ne 0 -or $info[0].Tag -ne 6) { return $null }
+        if ((Read-BoabDerOid -Bytes $Bytes -Header $info[0]) -cne '1.2.840.113549.1.7.2') { return $null }
+        $signed = Get-BoabDerChildren -Bytes $Bytes -Header (Get-BoabDerChildren -Bytes $Bytes -Header $info[1])[0]
+        $out = [System.Collections.Generic.List[object]]::new()
+        if ($signed.Count -gt 3 -and $signed[3].Class -eq 2 -and $signed[3].Tag -eq 0) {
+            foreach ($c in (Get-BoabDerChildren -Bytes $Bytes -Header $signed[3])) {
+                $out.Add([byte[]]$Bytes[$c.Start..($c.End - 1)])
+            }
+        }
+        return , $out
+    }
+    catch { return $null }
 }
 
 # ----------------------------------------------------------------------------
@@ -857,10 +928,11 @@ function New-BoabCertStoreFinding {
         signature_algorithm_oid  = $c.SignatureOid
         public_key_algorithm     = $pkName
         public_key_algorithm_oid = $c.PublicKeyOid
+        public_key_bits          = Get-BoabApproximateKeyBits -Cert $c
         not_before_unix          = [long]$c.NotBeforeUnix
         not_after_unix           = [long]$c.NotAfterUnix
         fingerprint_sha256       = $c.FingerprintSha256
-        pqc_status               = Get-BoabSignaturePqcStatus -Name $sigName
+        pqc_status               = Get-BoabCertificatePqcStatus -SignatureName $sigName -PublicKeyName $pkName
     }
     return New-BoabFinding -ScanId $ScanId -SourceType 'cert_subject' -SourceLocation "$FileDisplay|$($c.Subject)" -Evidence $evidence -Confidence 'high'
 }
@@ -881,19 +953,40 @@ function Get-BoabCertFileFindings {
         [Parameter(Mandatory)] [string] $ScanId,
         [Parameter(Mandatory)] [string] $File,
         [Parameter(Mandatory)] [string] $Extension,
-        [AllowNull()] [string] $Password
+        [AllowNull()] [string] $Password,
+        # Set to a reason when the file could only be read in part.
+        [ref] $Problem = ([ref]$null)
     )
     $display = Get-BoabPathDisplay -Path $File
     $out = [System.Collections.Generic.List[object]]::new()
     $bytes = [System.IO.File]::ReadAllBytes($File)
     switch -CaseSensitive ($Extension) {
         { $_ -in 'pem', 'crt', 'cer', 'p7b' } {
-            foreach ($block in (Get-BoabPemBlocks -Bytes $bytes)) {
-                try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $block)) } catch { $null = $_ }
+            # Port of `parse_pem_or_der`. Keys, requests and parameters are ignored.
+            $isPem = [System.Text.Encoding]::Latin1.GetString($bytes).Contains('-----BEGIN ', [System.StringComparison]::Ordinal)
+            $blocks = if ($isPem) { Get-BoabPemBlocks -Bytes $bytes } else { @() }
+            $i = 0
+            foreach ($block in $blocks) {
+                $i++
+                if ($block.Contains('Error')) { $Problem.Value = "PEM block ${i}: $($block.Error)"; break }
+                $ders = @()
+                if ($block.Label -cin 'CERTIFICATE', 'X509 CERTIFICATE', 'TRUSTED CERTIFICATE') { $ders = @(, $block.Der) }
+                elseif ($block.Label -cin 'PKCS7', 'PKCS #7 SIGNED DATA', 'CMS') {
+                    $ders = Get-BoabPkcs7Certificates -Bytes $block.Der
+                    if ($null -eq $ders) { $Problem.Value = "PEM block $i ($($block.Label)): x509 parse"; continue }
+                }
+                foreach ($der in $ders) {
+                    try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $der)) }
+                    catch { $Problem.Value = "PEM block $i ($($block.Label)): x509 parse" }
+                }
             }
-            if ($out.Count -eq 0) {
-                # Best effort: try the whole file as DER.
-                try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $bytes)) } catch { $null = $_ }
+            if (-not $isPem) {
+                $ders = if ($bytes.Length) { Get-BoabPkcs7Certificates -Bytes $bytes }
+                if ($null -eq $ders) { $ders = @(, $bytes) }
+                foreach ($der in $ders) {
+                    try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $der)) }
+                    catch { $Problem.Value = 'x509 parse' }
+                }
             }
             break
         }
@@ -979,11 +1072,13 @@ function Invoke-BoabCertStoreScan {
         $ext = $ext.ToLowerInvariant()
         if ($supported -cnotcontains $ext) { return }
         try {
-            $found = Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension $ext -Password $password
+            $problem = $null
+            $found = Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension $ext -Password $password -Problem ([ref]$problem)
             $scan.findings.AddRange($found)
+            if ($problem) { $scan.error_message = "incomplete certificate collection: $(Get-BoabPathDisplay -Path $file): $problem" }
         }
         catch {
-            $scan.error_message="incomplete certificate collection"
+            $scan.error_message = "incomplete certificate collection: $(Get-BoabPathDisplay -Path $file): $($_.Exception.Message)"
             Write-Debug "skip ${file}: $($_.Exception.Message)"
         }
     }

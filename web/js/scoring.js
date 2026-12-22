@@ -230,13 +230,17 @@ export function migDiffScore(difficulty = "medium") {
 }
 
 export function computePriority(algoVuln, hndl, dataSens, sysCrit, migDiff) {
-  const raw =
-    algoVuln * 0.3 +
-    hndl * 0.3 +
-    dataSens * 0.15 +
-    sysCrit * 0.15 +
-    migDiff * 0.1;
-  return Math.round(raw * 10) / 10;
+  // 32-bit arithmetic, as in src/scoring.rs: doubles round ties differently
+  // and can change the triage tier.
+  const f32 = Math.fround;
+  const raw = [
+    [algoVuln, 0.3],
+    [hndl, 0.3],
+    [dataSens, 0.15],
+    [sysCrit, 0.15],
+    [migDiff, 0.1],
+  ].reduce((sum, [score, weight]) => f32(sum + f32(score * f32(weight))), 0);
+  return Math.round(f32(raw * 10)) / 10;
 }
 
 export function triageTier(priorityVal, migDiff, algoVuln) {
@@ -281,6 +285,15 @@ export function scoreCertificate(cert, context = {}) {
   } = context;
 
   const classified = classifyPublicKey(cert.publicKeyAlgorithm, cert.publicKeyBits);
+  // A post-quantum key under a classical signature is still forgeable
+  // (mirrors src/scanners/mod.rs::certificate_pqc_status).
+  if (
+    classified.pqcStatus === PQC_STATUS.RESISTANT &&
+    /rsa|ecdsa|dsa-with|ed25519|ed448/i.test(cert.signatureAlgorithm || "")
+  ) {
+    classified.pqcStatus = PQC_STATUS.VULNERABLE;
+    classified.algorithmName = cert.signatureAlgorithm;
+  }
   const algoVuln = algoVulnScore({
     algorithmName: classified.algorithmName,
     pqcStatus: classified.pqcStatus,

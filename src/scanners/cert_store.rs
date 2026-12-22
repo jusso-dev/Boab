@@ -31,7 +31,10 @@ const MAX_CERT_FILE_BYTES: u64 = 32 * 1024 * 1024;
 use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
-use crate::scanners::{classify_public_key, HostAsset, KIND_KEYSTORE_ENTRY};
+use crate::scanners::{
+    certificate_key_bits, certificate_pqc_status, classify_public_key, ec_curve_bits,
+    friendly_pk_oid, friendly_sig_oid, pqc_status_str, HostAsset, KIND_KEYSTORE_ENTRY,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct CertStoreOptions {
@@ -83,20 +86,25 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
         if !SUPPORTED_EXTS.contains(&ext.as_str()) {
             return;
         }
-        match parse_cert_file(
+        let parsed = parse_cert_file(
             scan_id,
             file,
             ext.as_str(),
             password.as_deref().map(String::as_str),
             &host,
-        ) {
-            Ok(mut fs) => scan.findings.append(&mut fs),
-            Err(e) => {
-                scan.error_message = Some(format!(
-                    "incomplete certificate collection: {}: {e}",
-                    file.display()
-                ));
+        );
+        let error = match parsed {
+            Ok(mut parsed) => {
+                scan.findings.append(&mut parsed.findings);
+                parsed.error
             }
+            Err(e) => Some(e.to_string()),
+        };
+        if let Some(e) = error {
+            scan.error_message = Some(format!(
+                "incomplete certificate collection: {}: {e}",
+                file.display()
+            ));
         }
     });
 
@@ -163,7 +171,7 @@ fn parse_cert_file(
     ext: &str,
     _password: Option<&str>,
     _host: &str,
-) -> Result<Vec<Finding>> {
+) -> Result<Parsed> {
     let meta = fs::metadata(file).with_context(|| format!("stat {}", file.display()))?;
     if meta.len() > MAX_CERT_FILE_BYTES {
         bail!(
@@ -174,8 +182,8 @@ fn parse_cert_file(
         );
     }
     let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
-    match ext {
-        "pem" | "crt" | "cer" | "p7b" => parse_pem_blocks(scan_id, file, &bytes),
+    let findings = match ext {
+        "pem" | "crt" | "cer" | "p7b" => return Ok(parse_pem_or_der(scan_id, file, &bytes)),
         "der" => parse_der(scan_id, file, &bytes),
         #[cfg(feature = "pkcs12")]
         "p12" | "pfx" => parse_pkcs12(scan_id, file, &bytes, _password, _host),
@@ -204,8 +212,11 @@ fn parse_cert_file(
                 }
             } else {
                 #[cfg(feature = "pkcs12")]
-                if let Ok(f) = parse_pkcs12(scan_id, file, &bytes, _password, _host) {
-                    return Ok(f);
+                if let Ok(findings) = parse_pkcs12(scan_id, file, &bytes, _password, _host) {
+                    return Ok(Parsed {
+                        findings,
+                        error: None,
+                    });
                 }
                 tracing::debug!(
                     "JKS/PKCS12 parse failed for {}: unrecognised keystore format",
@@ -219,7 +230,11 @@ fn parse_cert_file(
             }
         }
         _ => Ok(Vec::new()),
-    }
+    }?;
+    Ok(Parsed {
+        findings,
+        error: None,
+    })
 }
 
 #[allow(dead_code)]
@@ -236,30 +251,108 @@ fn keystore_placeholder(scan_id: Uuid, file: &Path, kind: &str) -> Finding {
     )
 }
 
-fn parse_pem_blocks(scan_id: Uuid, file: &Path, bytes: &[u8]) -> Result<Vec<Finding>> {
+/// Certificates read from one file, and why the file is incomplete if any
+/// certificate in it could not be read.
+struct Parsed {
+    findings: Vec<Finding>,
+    error: Option<String>,
+}
+
+/// PEM bundles (certificates and PKCS#7), or a single DER certificate or
+/// PKCS#7 bundle. Keys, requests and parameters in a bundle are ignored.
+fn parse_pem_or_der(scan_id: Uuid, file: &Path, bytes: &[u8]) -> Parsed {
     use x509_parser::pem::Pem;
-    let mut out = Vec::new();
-    for pem in Pem::iter_from_buffer(bytes) {
-        match pem {
-            Ok(pem) => {
-                let der = pem.contents.clone();
-                if let Ok(f) = finding_from_der(scan_id, file, &der) {
-                    out.push(f);
-                }
+    let mut findings = Vec::new();
+    let mut error = None;
+    if !bytes.windows(11).any(|w| w == b"-----BEGIN ") {
+        for der in pkcs7_certificates(bytes).unwrap_or_else(|| vec![bytes]) {
+            match finding_from_der(scan_id, file, der) {
+                Ok(f) => findings.push(f),
+                Err(e) => error = Some(e.to_string()),
             }
+        }
+        return Parsed { findings, error };
+    }
+    let mut blocks = 0usize;
+    for pem in Pem::iter_from_buffer(bytes) {
+        blocks += 1;
+        let pem = match pem {
+            Ok(pem) => pem,
             Err(e) => {
-                tracing::debug!("PEM read error in {}: {}", file.display(), e);
+                error = Some(format!("PEM block {blocks}: {e}"));
                 break;
             }
+        };
+        let ders = match pem.label.as_str() {
+            "CERTIFICATE" | "X509 CERTIFICATE" | "TRUSTED CERTIFICATE" => {
+                Some(vec![pem.contents.as_slice()])
+            }
+            "PKCS7" | "PKCS #7 SIGNED DATA" | "CMS" => pkcs7_certificates(&pem.contents),
+            _ => continue,
+        };
+        let parsed = ders.is_some_and(|ders| {
+            ders.into_iter().fold(true, |ok, der| {
+                let finding = finding_from_der(scan_id, file, der);
+                let parsed = finding.is_ok();
+                findings.extend(finding);
+                ok && parsed
+            })
+        });
+        if !parsed {
+            error = Some(format!("PEM block {blocks} ({}): x509 parse", pem.label));
         }
     }
-    if out.is_empty() {
-        // Best effort: try as DER.
-        if let Ok(f) = finding_from_der(scan_id, file, bytes) {
-            out.push(f);
+    Parsed { findings, error }
+}
+
+/// One DER element: (tag, contents, whole element, rest of the input).
+type DerElement<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
+
+/// Split off one definite-length DER element.
+fn der_element(b: &[u8]) -> Option<DerElement<'_>> {
+    let (tag, first) = (*b.first()?, *b.get(1)?);
+    let (header, len) = if first < 0x80 {
+        (2, first as usize)
+    } else {
+        let n = (first & 0x7f) as usize;
+        if n == 0 || n > 4 {
+            return None;
+        }
+        let len = b
+            .get(2..2 + n)?
+            .iter()
+            .fold(0usize, |l, x| (l << 8) | *x as usize);
+        (2 + n, len)
+    };
+    let end = header.checked_add(len)?;
+    Some((tag, b.get(header..end)?, &b[..end], &b[end..]))
+}
+
+/// DER certificates carried by a PKCS#7 `SignedData` bundle (RFC 2315), or
+/// `None` when the bytes are not one.
+fn pkcs7_certificates(bytes: &[u8]) -> Option<Vec<&[u8]>> {
+    const SIGNED_DATA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02];
+    let expect = |b, tag| der_element(b).filter(|e| e.0 == tag);
+    let (_, content_info, _, _) = expect(bytes, 0x30)?;
+    let (_, oid, _, rest) = expect(content_info, 0x06)?;
+    if oid != SIGNED_DATA {
+        return None;
+    }
+    let (_, explicit, _, _) = expect(rest, 0xa0)?;
+    let (_, signed_data, _, _) = expect(explicit, 0x30)?;
+    let (_, _, _, rest) = expect(signed_data, 0x02)?; // version
+    let (_, _, _, rest) = expect(rest, 0x31)?; // digestAlgorithms
+    let (_, _, _, rest) = expect(rest, 0x30)?; // contentInfo
+    let mut certs = Vec::new();
+    // `certificates` is optional: a bundle may hold only CRLs.
+    if let Some((_, mut set, _, _)) = expect(rest, 0xa0) {
+        while !set.is_empty() {
+            let (_, _, whole, next) = der_element(set)?;
+            certs.push(whole);
+            set = next;
         }
     }
-    Ok(out)
+    Some(certs)
 }
 
 fn parse_der(scan_id: Uuid, file: &Path, bytes: &[u8]) -> Result<Vec<Finding>> {
@@ -556,19 +649,6 @@ fn public_key_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Opti
     }
 }
 
-fn ec_curve_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Option<u64> {
-    let params = cert.public_key().algorithm.parameters.as_ref()?;
-    let oid = params.as_oid().ok()?.to_id_string();
-    match oid.as_str() {
-        "1.2.840.10045.3.1.7" | "1.3.132.0.10" => Some(256), // P-256, secp256k1
-        "1.3.132.0.34" => Some(384),
-        "1.3.132.0.35" => Some(521),
-        "1.2.840.10045.3.1.1" => Some(192),
-        "1.3.132.0.33" => Some(224),
-        _ => None,
-    }
-}
-
 fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
     use x509_parser::prelude::*;
     let (_, cert) = X509Certificate::from_der(der).context("x509 parse")?;
@@ -584,7 +664,7 @@ fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
     hasher.update(der);
     let fp = hex::encode(hasher.finalize());
 
-    let pqc = pqc_status_for_sig_alg(&sig_name);
+    let pqc = certificate_pqc_status(&sig_name, &pk_name);
 
     let ev = json!({
         "kind": "tls_certificate",
@@ -595,6 +675,7 @@ fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
         "signature_algorithm_oid": sig_oid,
         "public_key_algorithm": pk_name,
         "public_key_algorithm_oid": pk_oid,
+        "public_key_bits": certificate_key_bits(&cert),
         "not_before_unix": not_before,
         "not_after_unix": not_after,
         "fingerprint_sha256": fp,
@@ -610,71 +691,6 @@ fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
     ))
 }
 
-fn pqc_status_str(s: PqcStatus) -> &'static str {
-    match s {
-        PqcStatus::Vulnerable => "vulnerable",
-        PqcStatus::Hybrid => "hybrid",
-        PqcStatus::Resistant => "resistant",
-        PqcStatus::SymmetricOk => "symmetric_ok",
-        PqcStatus::Unknown => "unknown",
-    }
-}
-
-fn friendly_sig_oid(oid: &str) -> String {
-    match oid {
-        "1.2.840.113549.1.1.4" => "md5WithRSAEncryption",
-        "1.2.840.113549.1.1.5" => "sha1WithRSAEncryption",
-        "1.2.840.113549.1.1.10" => "rsassa-pss",
-        "1.2.840.113549.1.1.11" => "sha256WithRSAEncryption",
-        "1.2.840.113549.1.1.12" => "sha384WithRSAEncryption",
-        "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
-        "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
-        "1.2.840.10040.4.3" => "dsa-with-SHA1",
-        "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
-        "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
-        "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => oid,
-    }
-    .to_string()
-}
-
-fn friendly_pk_oid(oid: &str) -> String {
-    match oid {
-        "1.2.840.113549.1.1.1" => "RSA",
-        "1.2.840.10040.4.1" => "DSA",
-        "1.2.840.10045.2.1" => "EC",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => oid,
-    }
-    .to_string()
-}
-
-fn pqc_status_for_sig_alg(name: &str) -> PqcStatus {
-    let lower = name.to_ascii_lowercase();
-    if lower.contains("sha1") || lower.contains("md5") {
-        return PqcStatus::Vulnerable;
-    }
-    if lower.contains("mldsa")
-        || lower.contains("ml-dsa")
-        || lower.contains("slhdsa")
-        || lower.contains("slh-dsa")
-    {
-        return PqcStatus::Resistant;
-    }
-    if lower.contains("rsa")
-        || lower.contains("dsa")
-        || lower.contains("ecdsa")
-        || lower.contains("ed25519")
-        || lower.contains("ed448")
-    {
-        return PqcStatus::Vulnerable;
-    }
-    PqcStatus::Unknown
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -685,6 +701,59 @@ mod tests {
     // as a test fixture below.
 
     const SAMPLE_PEM: &str = include_str!("../../tests/fixtures/certs/rsa2048-selfsigned.pem");
+
+    fn wrap(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag, 0x82];
+        out.extend((body.len() as u16).to_be_bytes());
+        out.extend(body);
+        out
+    }
+
+    #[test]
+    fn reads_der_and_pkcs7_and_reports_unreadable_certificates() {
+        use base64::Engine;
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let der = x509_parser::pem::parse_x509_pem(SAMPLE_PEM.as_bytes())
+            .unwrap()
+            .1
+            .contents;
+        let empty = [0x31, 0x00];
+        let data = [
+            0x30, 0x0b, 6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1,
+        ];
+        let signed = [&[2, 1, 1], &empty[..], &data, &wrap(0xa0, &der), &empty].concat();
+        let oid = [6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 2];
+        let p7b = wrap(
+            0x30,
+            &[&oid[..], &wrap(0xa0, &wrap(0x30, &signed))].concat(),
+        );
+        let block = |label: &str, body: &str| {
+            format!("-----BEGIN {label}-----\n{body}\n-----END {label}-----\n")
+        };
+        let key = block("PRIVATE KEY", "AAAA");
+        // (file, contents, certificates found, collection complete)
+        let cases: Vec<(&str, Vec<u8>, usize, bool)> = vec![
+            ("windows.cer", der.clone(), 1, true),
+            ("chain.p7b", p7b.clone(), 1, true),
+            ("chain-pem.p7b", block("PKCS7", &b64(&p7b)).into(), 1, true),
+            ("key.pem", key.clone().into(), 0, true),
+            ("both.pem", format!("{key}{SAMPLE_PEM}").into(), 1, true),
+            (
+                "partial.pem",
+                format!("{SAMPLE_PEM}{}", block("CERTIFICATE", "AAAA")).into(),
+                1,
+                false,
+            ),
+            ("junk.crt", b"garbage\n".to_vec(), 0, false),
+        ];
+        for (name, body, certs, complete) in cases {
+            let dir = TempDir::new().unwrap();
+            std::fs::write(dir.path().join(name), body).unwrap();
+            let scan = scan_path(dir.path(), &CertStoreOptions::default()).unwrap();
+            assert_eq!(scan.findings.len(), certs, "{name}");
+            assert_eq!(scan.error_message.is_none(), complete, "{name}");
+        }
+    }
 
     #[test]
     fn scans_pem_directory() {

@@ -214,29 +214,20 @@ pub fn resolve_read_path(ws: &Workspace, explicit: Option<&Path>) -> Option<Path
     None
 }
 
-/// Resolve which manifest path to write when `explicit` is optional:
-/// uses `--file` if provided, otherwise `.boab/targets.toml` (or `boab.toml`
-/// if it already exists and `.boab/targets.toml` does not).
+/// Resolve which manifest path to write when `explicit` is optional: the one
+/// `scan run` reads, or a new `.boab/targets.toml`. Editing any other file
+/// would save a target that is never scanned.
 pub fn resolve_write_path(ws: &Workspace, explicit: Option<&Path>) -> PathBuf {
-    if let Some(p) = explicit {
-        return p.to_path_buf();
-    }
-    let ws_targets = ws.targets_path();
-    if ws_targets.exists() {
-        return ws_targets;
-    }
-    let root_manifest = ws.manifest_path();
-    if root_manifest.exists() {
-        return root_manifest;
-    }
-    ws_targets
+    resolve_read_path(ws, explicit).unwrap_or_else(|| ws.targets_path())
 }
 
 /// Base directory for resolving relative paths inside `manifest_path`.
 /// For `.boab/targets.toml` inside a workspace, relative paths resolve against
 /// the workspace root so `./src` means `<workspace>/src`, not `.boab/src`.
 pub fn base_dir_for(ws: &Workspace, manifest_path: &Path) -> PathBuf {
-    if manifest_path == ws.targets_path() {
+    let same_file = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    let targets_path = ws.targets_path();
+    if manifest_path == targets_path || same_file(manifest_path, &targets_path) {
         return ws.root().to_path_buf();
     }
     manifest_path
@@ -387,6 +378,18 @@ mod tests {
             probe_hsts: false,
         };
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn edits_go_to_the_manifest_that_scan_run_reads() {
+        let dir = TempDir::new().unwrap();
+        let (ws, _) = Workspace::init(dir.path(), false).unwrap();
+        assert_eq!(resolve_write_path(&ws, None), ws.targets_path());
+        std::fs::write(ws.targets_path(), "").unwrap();
+        assert_eq!(resolve_write_path(&ws, None), ws.targets_path());
+        std::fs::write(ws.manifest_path(), "").unwrap();
+        assert_eq!(resolve_write_path(&ws, None), ws.manifest_path());
+        assert_eq!(resolve_read_path(&ws, None), Some(ws.manifest_path()));
     }
 
     #[test]

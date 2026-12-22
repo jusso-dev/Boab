@@ -61,6 +61,7 @@ fn init_logging(verbose: bool, quiet: bool) {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(false)
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
         .with_writer(std::io::stderr)
         .try_init();
 }
@@ -89,6 +90,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                 .with_context(|| format!("unknown classification: {}", args.classification))?;
             let criticality = Criticality::parse(&args.criticality)
                 .with_context(|| format!("unknown criticality: {}", args.criticality))?;
+            require_name(&args.name)?;
             let mut systems = storage::load_systems(&ws)?;
             let sys = System::new(
                 args.name.clone(),
@@ -136,6 +138,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                 .find(|s| s.id == args.id)
                 .ok_or_else(|| anyhow!("no system with id {}", args.id))?;
             if let Some(v) = args.name.clone() {
+                require_name(&v)?;
                 s.name = v;
             }
             if args.description.is_some() {
@@ -166,11 +169,32 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
             if systems.len() == before {
                 return Err(anyhow!("no system with id {}", args.id));
             }
+            // Unlink first: a dangling id would stop later scans from assigning
+            // the asset to another system.
+            let mut inventory = storage::load_inventory(&ws)?;
+            let mut unlinked = false;
+            for asset in inventory
+                .iter_mut()
+                .filter(|a| a.system_id == Some(args.id))
+            {
+                asset.system_id = None;
+                unlinked = true;
+            }
+            if unlinked {
+                storage::save_inventory(&ws, &inventory)?;
+            }
             storage::save_systems(&ws, &systems)?;
             println!("deleted system {}", args.id);
             Ok(0)
         }
     }
+}
+
+fn require_name(name: &str) -> Result<()> {
+    if name.trim().is_empty() {
+        return Err(anyhow!("system name must not be empty"));
+    }
+    Ok(())
 }
 
 fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Result<i32> {
@@ -182,6 +206,24 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
 
     match sub {
         InventoryCommand::List(args) => {
+            if let Some(v) = args.pqc_status.as_deref() {
+                let known = [
+                    "vulnerable",
+                    "hybrid",
+                    "resistant",
+                    "symmetric_ok",
+                    "unknown",
+                ];
+                if !known.iter().any(|k| {
+                    k.eq_ignore_ascii_case(v) || k.replace('_', "").eq_ignore_ascii_case(v)
+                }) {
+                    return Err(anyhow!(
+                        "unknown pqc_status: {} (expected {})",
+                        v,
+                        known.join("|")
+                    ));
+                }
+            }
             let mut rows: Vec<_> = inventory
                 .iter()
                 .filter(|a| {
@@ -456,7 +498,9 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                     .rate_limit
                     .clone()
                     .or_else(|| Some(cfg.scanner.default_rate_limit.clone())),
-                timeout_seconds: args.timeout_seconds,
+                timeout_seconds: args
+                    .timeout_seconds
+                    .unwrap_or(cfg.scanner.tls_timeout_seconds),
                 probe_hsts: args.probe_hsts,
                 exclude: args.exclude.clone(),
                 name: args.name.clone(),
@@ -797,7 +841,13 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
     }
 
     let ws = ws.locked()?;
-    storage::finish_run(&ws, &manifest_id, started_at, run_outcomes)?;
+    storage::finish_run(
+        &ws,
+        &manifest_id,
+        &manifest.targets,
+        started_at,
+        run_outcomes,
+    )?;
     let after_count = storage::load_inventory(&ws)?.len();
     let added = after_count.saturating_sub(before_count);
     println!(
@@ -979,7 +1029,10 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
 
 fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -> Result<i32> {
     let ws = Workspace::open_locked(workspace_root)?;
-    let format = args.format.to_ascii_lowercase();
+    let format = match &args.format {
+        Some(format) => format.to_ascii_lowercase(),
+        None => config::load(&ws)?.reporting.default_format,
+    };
     // Validate push settings before writing anything, so a bad flag fails fast.
     let push_request = if args.push {
         if format != "cbom" {
@@ -1387,6 +1440,11 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
             let mut manifest = targets::load(&manifest_path)?;
             targets::remove(&mut manifest, &args.name)?;
             targets::save(&manifest_path, &manifest)?;
+            storage::forget_removed_targets(
+                &ws,
+                &manifest_path.canonicalize()?,
+                &manifest.targets,
+            )?;
             println!(
                 "removed target '{}' from {}",
                 args.name,
@@ -1535,11 +1593,13 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 println!("\nChanged:");
                 for c in &diff.changed {
                     println!(
-                        "  ~ {} ({}): tier {}->{}, pqc {:?}->{:?}, migration {:?}->{:?}{}",
+                        "  ~ {} ({}): tier {}->{}, priority {:.1}->{:.1}, pqc {:?}->{:?}, migration {:?}->{:?}{}",
                         c.name,
                         c.algorithm_name,
                         c.from_tier,
                         c.to_tier,
+                        c.from_priority,
+                        c.to_priority,
                         c.from_pqc_status,
                         c.to_pqc_status,
                         c.from_migration_status,

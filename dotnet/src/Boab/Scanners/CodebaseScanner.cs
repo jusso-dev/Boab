@@ -70,12 +70,12 @@ public static class CodebaseScanner
     public static Scan ScanDirectory(string rootPath, string? name = null, IEnumerable<string>? extraExcludes = null)
     {
         var fullRoot = BoabWorkspace.CanonicalPath(rootPath);
-        if (!Directory.Exists(fullRoot))
+        var singleFile = File.Exists(fullRoot);
+        if (!singleFile && !Directory.Exists(fullRoot))
             throw new InvalidOperationException($"codebase path does not exist: {rootPath}");
 
         var extraExcludeList = extraExcludes?.ToList() ?? new List<string>();
-        var excludes = new HashSet<string>(DefaultExcludedDirs, StringComparer.OrdinalIgnoreCase);
-        foreach (var e in extraExcludeList) excludes.Add(e);
+        var excludes = extraExcludeList.Select(ExcludeGlob).ToList();
 
         var scan = new Scan
         {
@@ -86,24 +86,25 @@ public static class CodebaseScanner
         };
 
         int filesScanned = 0;
-        int skipped = 0;
         const long MaxBytes = 4 * 1024 * 1024;
 
-        foreach (var file in EnumerateFilesSafe(fullRoot, excludes, () => skipped++))
+        var unreadable = 0;
+        var files = singleFile ? new[] { fullRoot } : EnumerateFiles(fullRoot, fullRoot, excludes, () => unreadable++);
+        foreach (var file in files)
         {
             var ext = Path.GetExtension(file);
             if (!ExtensionLanguage.TryGetValue(ext, out var lang)) continue;
             FileInfo fi;
             try { fi = new FileInfo(file); }
-            catch { skipped++; continue; }
+            catch { unreadable++; continue; }
             if (fi.Length == 0 || fi.Length > MaxBytes) continue;
 
             filesScanned++;
             string[] lines;
             try { lines = File.ReadAllLines(file); }
-            catch { skipped++; continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable++; continue; }
 
-            var rel = Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
+            var rel = singleFile ? Path.GetFileName(file) : Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
             var sourceRoot = rel.Contains('/') ? rel[..rel.IndexOf('/')] : rel;
 
             for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
@@ -123,7 +124,7 @@ public static class CodebaseScanner
                         ["source_root"] = sourceRoot,
                         ["pqc_status"] = pat.Status.WireName(),
                         ["parameter_set"] = paramSet,
-                        ["snippet"] = line.Trim().Length > 180 ? line.Trim()[..180] : line.Trim()
+                        ["snippet"] = Snippet(line)
                     };
                     if (pat.Kind == "library_import")
                     {
@@ -153,33 +154,55 @@ public static class CodebaseScanner
         var includeArr = new JsonArray();
         var excludeArr = new JsonArray();
         foreach (var ex in extraExcludeList) excludeArr.Add(ex);
-        if (skipped > 0)
-            scan.ErrorMessage = $"incomplete collection: {skipped} unreadable entries";
         scan.Config["include"] = includeArr;
         scan.Config["exclude"] = excludeArr;
         scan.Config["files_scanned"] = filesScanned;
-        scan.Config["coverage_complete"] = skipped == 0;
+        if (unreadable > 0) scan.ErrorMessage = $"incomplete collection: {unreadable} unreadable entries";
+        scan.Config["coverage_complete"] = unreadable == 0;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
 
-    private static IEnumerable<string> EnumerateFilesSafe(string dir, HashSet<string> excludes, Action onError)
-    {
-        string[] files;
-        try { files = Directory.GetFiles(dir); }
-        catch { onError(); yield break; }
-        foreach (var f in files.OrderBy(x => x, StringComparer.Ordinal))
-            yield return f;
+    private static readonly Regex PrivateKey = new(
+        @"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)", RegexOptions.Singleline | RegexOptions.Compiled);
 
-        string[] subdirs;
-        try { subdirs = Directory.GetDirectories(dir); }
-        catch { onError(); yield break; }
-        foreach (var sub in subdirs.OrderBy(x => x, StringComparer.Ordinal))
+    /// <summary>Snippets are stored in the workspace, so private key material is removed before they are cut to length.</summary>
+    private static string Snippet(string line)
+    {
+        var text = PrivateKey.Replace(line.Trim(), "[REDACTED PRIVATE KEY]");
+        return text.Length > 180 ? text[..180] : text;
+    }
+
+    /// <summary>--exclude takes a file or directory name, or a glob, matched against the name and the path from the scan root.</summary>
+    private static Regex ExcludeGlob(string raw)
+    {
+        var glob = raw.StartsWith("./", StringComparison.Ordinal) ? raw[2..] : raw;
+        glob = glob.TrimEnd('/');
+        if (glob.Length == 0) throw new InvalidOperationException($"invalid exclude pattern '{raw}'");
+        var body = Regex.Escape(glob).Replace(@"\*\*/", "(?:.*/)?").Replace(@"\*\*", ".*").Replace(@"\*", "[^/]*").Replace(@"\?", "[^/]");
+        return new Regex($"^(?:.*/)?{body}$", RegexOptions.CultureInvariant);
+    }
+
+    private static IEnumerable<string> EnumerateFiles(string root, string dir, List<Regex> excludes, Action onUnreadable)
+    {
+        bool Excluded(string path)
         {
-            var leaf = Path.GetFileName(sub);
-            if (excludes.Contains(leaf) || leaf.StartsWith('.')) continue;
-            foreach (var f in EnumerateFilesSafe(sub, excludes, onError))
+            var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+            return excludes.Any(e => e.IsMatch(rel));
+        }
+
+        FileSystemInfo[] entries;
+        try { entries = new DirectoryInfo(dir).GetFileSystemInfos(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { onUnreadable(); yield break; }
+        // Symlinks are not followed: they can leave the tree or loop.
+        var ordered = entries.Where(e => e.LinkTarget == null && !Excluded(e.FullName)).OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
+        foreach (var f in ordered.OfType<FileInfo>())
+            yield return f.FullName;
+        foreach (var sub in ordered.OfType<DirectoryInfo>())
+        {
+            if (DefaultExcludedDirs.Contains(sub.Name) || sub.Name.StartsWith('.')) continue;
+            foreach (var f in EnumerateFiles(root, sub.FullName, excludes, onUnreadable))
                 yield return f;
         }
     }

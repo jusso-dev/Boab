@@ -57,11 +57,13 @@ public static class Scoring
 
         var algo = NormaliseAlgorithm(asset.AlgorithmName);
         var bits = KeySizeBits(asset);
+        // RSA and DSA at 1024 bits or below. 0 means the size could not be read.
+        var tooShort = bits is >= 1 and <= 1024;
 
         if (algo.Contains("md5") || algo.Contains("md4") || algo.Contains("md2") ||
             algo.Contains("sha-0") || algo.Contains("sha0") || ContainsSha1(algo) ||
-            (algo.Contains("rsa") && bits == 1024) ||
-            (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && bits == 1024) ||
+            (algo.Contains("rsa") && tooShort) ||
+            (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && tooShort) ||
             algo.Contains("rc4") || algo.Contains("3des") || algo.Contains("des-") ||
             algo == "des" || algo == "none")
             return 10;
@@ -162,8 +164,9 @@ public static class Scoring
 
     public static double Priority(int algoVuln, int hndl, int dataSens, int sysCrit, int migDiff)
     {
-        double raw = algoVuln * 0.30 + hndl * 0.30 + dataSens * 0.15 + sysCrit * 0.15 + migDiff * 0.10;
-        return Math.Round(raw * 10.0, MidpointRounding.AwayFromZero) / 10.0;
+        // 32-bit arithmetic, as in the Rust edition: doubles round ties differently and can change the tier.
+        float raw = algoVuln * 0.30f + hndl * 0.30f + dataSens * 0.15f + sysCrit * 0.15f + migDiff * 0.10f;
+        return Math.Round((double)MathF.Round(raw * 10f, MidpointRounding.AwayFromZero)) / 10.0;
     }
 
     public static int TriageTier(double priority, int migDiff, int algoVuln)

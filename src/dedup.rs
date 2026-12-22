@@ -86,6 +86,11 @@ pub fn promote_findings(
             {
                 let fresh = build_asset_from_finding(finding, key_data)?;
                 refresh_scanner_fields(&mut inventory[existing_idx], fresh);
+            } else if now >= inventory[existing_idx].last_seen_at
+                && finding.evidence["kind"] == "tls_certificate"
+            {
+                let fresh = build_asset_from_finding(finding, key_data)?;
+                reclassify_certificate(&mut inventory[existing_idx], fresh);
             }
             inventory[existing_idx].last_seen_at = inventory[existing_idx].last_seen_at.max(now);
             finding.crypto_asset_id = Some(inventory[existing_idx].id);
@@ -124,6 +129,24 @@ fn refresh_scanner_fields(existing: &mut CryptoAsset, fresh: CryptoAsset) {
     existing.pqc_status = fresh.pqc_status;
     existing.quantum_vulnerable = fresh.quantum_vulnerable;
     existing.name = fresh.name;
+}
+
+/// The same certificate can have been recorded by an older version that did not
+/// know its key size or algorithm. Its bytes cannot have changed, so only the
+/// classification is updated and missing details filled in; the name and target
+/// stay with the place it was first seen.
+fn reclassify_certificate(existing: &mut CryptoAsset, fresh: CryptoAsset) {
+    existing.algorithm_name = fresh.algorithm_name;
+    existing.primitive = fresh.primitive;
+    existing.pqc_status = fresh.pqc_status;
+    existing.quantum_vulnerable = fresh.quantum_vulnerable;
+    if let (Some(old), Value::Object(new)) =
+        (existing.parameter_set.as_object_mut(), fresh.parameter_set)
+    {
+        for (k, v) in new {
+            old.entry(k).or_insert(v);
+        }
+    }
 }
 
 struct FindingKey {
@@ -285,18 +308,31 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                 .get("fingerprint_sha256")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
+            let pqc_status =
+                parse_pqc_status(finding.evidence.get("pqc_status").unwrap_or(&Value::Null));
+            let mut algorithm_name = finding
+                .evidence
+                .get("signature_algorithm")
+                .and_then(|v| v.as_str())
+                .unwrap_or("x509")
+                .to_string();
+            // A classical key under a post-quantum signature: name the weak
+            // half, so scoring and guidance see what has to be replaced.
+            if pqc_status == PqcStatus::Vulnerable && crate::scanners::is_pqc_name(&algorithm_name)
+            {
+                algorithm_name = crate::scanners::classify_public_key(
+                    finding.evidence["public_key_algorithm"]
+                        .as_str()
+                        .unwrap_or("unknown"),
+                    finding.evidence["public_key_bits"].as_u64(),
+                )
+                .0;
+            }
             Ok(FindingKey {
                 dedup_key: format!("cert:{}", fp),
                 asset_type: AssetType::Certificate,
-                algorithm_name: finding
-                    .evidence
-                    .get("signature_algorithm")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("x509")
-                    .to_string(),
-                pqc_status: parse_pqc_status(
-                    finding.evidence.get("pqc_status").unwrap_or(&Value::Null),
-                ),
+                algorithm_name,
+                pqc_status,
                 primitive: Some(Primitive::Signature),
                 key_size_bits: finding
                     .evidence
@@ -738,6 +774,35 @@ mod tests {
         )];
         let inv2 = promote_findings(&mut scan2, inv).unwrap();
         assert_eq!(inv2.len(), 1, "second run should not add a duplicate");
+    }
+
+    #[test]
+    fn rescan_reclassifies_a_certificate_recorded_without_its_key_size() {
+        let scan = |evidence: Value| {
+            let mut s = Scan::new("c".into(), ScanType::CertificateStore, "x".into());
+            s.findings = vec![Finding::new(
+                s.id,
+                SourceType::CertSubject,
+                "b.pem|CN=b".into(),
+                evidence,
+                Confidence::High,
+            )];
+            s
+        };
+        let mut evidence = json!({
+            "kind": "tls_certificate", "target": "b.pem", "fingerprint_sha256": "ab",
+            "signature_algorithm": "sha256WithRSAEncryption", "pqc_status": "vulnerable"
+        });
+        let mut inv = promote_findings(&mut scan(evidence.clone()), vec![]).unwrap();
+        inv[0].name = "a.pem|CN=b".into();
+        inv[0].notes = Some("mine".into());
+        assert!(crate::scoring::algo_vuln_score(&inv[0]) < 10);
+        evidence["public_key_bits"] = json!(1024);
+        let inv = promote_findings(&mut scan(evidence), inv).unwrap();
+        assert_eq!(inv.len(), 1);
+        assert_eq!(crate::scoring::algo_vuln_score(&inv[0]), 10);
+        assert_eq!(inv[0].name, "a.pem|CN=b");
+        assert_eq!(inv[0].notes.as_deref(), Some("mine"));
     }
 
     #[test]

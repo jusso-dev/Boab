@@ -301,7 +301,7 @@ Options:
       --targets-file <TARGETS_FILE>
           File containing TLS host:port lines (for tls targets)
       --include <INCLUDE>
-          Additional include globs (for codebase targets)
+          Scan only files matching these globs (for codebase targets)
       --exclude <EXCLUDE>
           Additional exclude globs or TLS endpoints
       --rate-limit <RATE_LIMIT>
@@ -311,7 +311,7 @@ Options:
       --probe-hsts
           Probe HSTS on TLS targets (requires scanner.air_gapped = false)
   -f, --file <FILE>
-          Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present)
+          Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml)
   -h, --help
           Print help
   -V, --version
@@ -347,8 +347,8 @@ Arguments:
   <NAME>  Name of the target to remove
 
 Options:
-  -f, --file <FILE>            Manifest file to edit (defaults to .boab/targets.toml, or boab.toml
-                               if present)
+  -f, --file <FILE>            Manifest file to edit (defaults to boab.toml if present, then
+                               .boab/targets.toml)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -501,9 +501,10 @@ Arguments:
 Options:
       --git <GIT>              Clone and scan this git URL into a temporary directory
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --include <INCLUDE>      Additional include globs (in addition to defaults)
+      --include <INCLUDE>      Scan only files matching these globs
       --verbose                Increase log verbosity to DEBUG
-      --exclude <EXCLUDE>      Additional exclude globs (in addition to defaults)
+      --exclude <EXCLUDE>      File or directory globs to exclude (in addition to defaults). Wins
+                               over --include
       --quiet                  Reduce log verbosity to ERROR
       --name <NAME>            Name for the scan record
       --no-progress            Disable progress bars and spinners
@@ -535,7 +536,7 @@ Options:
       --quiet
           Reduce log verbosity to ERROR
       --timeout-seconds <TIMEOUT_SECONDS>
-          Connection timeout in seconds [default: 10]
+          Connection timeout in seconds (default: scanner.tls_timeout_seconds)
       --no-progress
           Disable progress bars and spinners
       --probe-hsts
@@ -950,11 +951,11 @@ Options:
         Help  = @'
 Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF
 
-Usage: boab report [OPTIONS] --format <FORMAT>
+Usage: boab report [OPTIONS]
 
 Options:
       --format <FORMAT>
-          Output format: json, cbom, md, html, or pdf
+          Output format: json, cbom, md, html, or pdf (default: reporting.default_format)
       --workspace <WORKSPACE>
           Workspace root directory (default: current directory) [default: .]
   -o, --output <OUTPUT>

@@ -1,9 +1,11 @@
 //! Codebase scanner: walks a directory, applies per-language pattern packs,
 //! and emits findings.
 
+use once_cell::sync::Lazy;
+use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{ErrorKind, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -73,23 +75,29 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
         .require_git(false);
 
     let mut overrides = ignore::overrides::OverrideBuilder::new(&root);
-    let all_excludes: Vec<String> = DEFAULT_EXCLUDES
-        .iter()
-        .map(|s| s.to_string())
-        .chain(options.exclude.iter().cloned())
-        .collect();
-    for ex in &all_excludes {
-        overrides
-            .add(&format!("!{}/", ex))
-            .with_context(|| format!("invalid exclude pattern '{}'", ex))?;
-        overrides
-            .add(&format!("!**/{}/**", ex))
-            .with_context(|| format!("invalid exclude pattern '{}'", ex))?;
+    // The last matching glob wins: --include can bring back a default exclude,
+    // and --exclude beats --include.
+    let mut globs: Vec<(String, &str)> = Vec::new();
+    for ex in DEFAULT_EXCLUDES {
+        globs.push((format!("!{ex}/"), ex));
+        globs.push((format!("!**/{ex}/**"), ex));
     }
     for inc in &options.include {
+        globs.push((inc.clone(), inc));
+    }
+    for raw in &options.exclude {
+        let ex = raw.trim_start_matches("./").trim_end_matches('/');
+        if ex.is_empty() {
+            anyhow::bail!("invalid exclude pattern '{raw}'");
+        }
+        // Without a trailing slash the glob matches files as well as directories.
+        globs.push((format!("!{ex}"), raw));
+        globs.push((format!("!**/{ex}/**"), raw));
+    }
+    for (glob, given) in &globs {
         overrides
-            .add(inc)
-            .with_context(|| format!("invalid include pattern '{}'", inc))?;
+            .add(glob)
+            .with_context(|| format!("invalid include or exclude pattern '{given}'"))?;
     }
     let ov = overrides
         .build()
@@ -205,10 +213,8 @@ fn scan_file(
         return Ok(out);
     }
 
-    let content = match fs::read_to_string(file) {
-        Ok(c) => c,
-        Err(e) if e.kind() == ErrorKind::InvalidData => return Ok(out),
-        Err(e) => return Err(e.into()),
+    let Some(content) = decode_text(fs::read(file)?) else {
+        return Ok(out);
     };
 
     let language = Language::from_path(file).unwrap_or(Language::Generic);
@@ -283,6 +289,48 @@ fn scan_file(
     Ok(out)
 }
 
+/// Source text, or `None` for binary content. Older Windows and legacy sources
+/// are often UTF-16 or Latin-1; skipping them would hide their cryptography.
+fn decode_text(bytes: Vec<u8>) -> Option<String> {
+    let bytes = match String::from_utf8(bytes) {
+        Ok(text) => return Some(text),
+        Err(e) => e.into_bytes(),
+    };
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| unit(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes.get(..2) {
+        Some([0xff, 0xfe]) => Some(utf16(u16::from_le_bytes)),
+        Some([0xfe, 0xff]) => Some(utf16(u16::from_be_bytes)),
+        _ if bytes.contains(&0) => None,
+        _ => Some(String::from_utf8_lossy(&bytes).into_owned()),
+    }
+}
+
+/// Snippets are written to `.boab/scans/`, so private key material that sits
+/// next to a match must not go with them. The second pattern covers a snippet
+/// window that opens part way through a key.
+fn redact_private_keys(snippet: &str) -> String {
+    static WHOLE: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(
+            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)",
+        )
+        .expect("invalid built-in regex")
+    });
+    static TAIL: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r"(?s)\A.*-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+            .expect("invalid built-in regex")
+    });
+    let whole = WHOLE.replace_all(snippet, "[REDACTED PRIVATE KEY]");
+    TAIL.replace(&whole, "[REDACTED PRIVATE KEY]").into_owned()
+}
+
 fn line_and_snippet(
     content: &str,
     starts: &[usize],
@@ -303,7 +351,7 @@ fn line_and_snippet(
     *clipped += usize::from(left != lo || right != hi);
     (
         line as u32,
-        content[left..right].lines().collect::<Vec<_>>().join("\n"),
+        redact_private_keys(&content[left..right].lines().collect::<Vec<_>>().join("\n")),
     )
 }
 
@@ -362,6 +410,84 @@ mod tests {
             .iter()
             .any(|f| f.evidence.get("kind").and_then(|v| v.as_str())
                 == Some("cert_or_keystore_file")));
+    }
+
+    fn scanned(options: &CodebaseOptions, files: &[(&str, &[u8])]) -> (Scan, Vec<String>) {
+        let dir = TempDir::new().unwrap();
+        for (name, body) in files {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, body).unwrap();
+        }
+        let scan = scan_path(dir.path(), options).unwrap();
+        let mut seen: Vec<String> = scan
+            .findings
+            .iter()
+            .map(|f| f.source_location.replace('\\', "/"))
+            .collect();
+        seen.sort();
+        (scan, seen)
+    }
+
+    #[test]
+    fn excludes_match_files_and_beat_includes() {
+        let files: &[(&str, &[u8])] = &[
+            ("src/a.py", b"MD5"),
+            ("src/gen.py", b"MD5"),
+            ("src/tests/t.py", b"MD5"),
+            ("src/b.js", b"MD5"),
+            ("vendor/v.py", b"MD5"),
+        ];
+        let options = |include: &[&str], exclude: &[&str]| CodebaseOptions {
+            include: include.iter().map(|s| s.to_string()).collect(),
+            exclude: exclude.iter().map(|s| s.to_string()).collect(),
+            name: None,
+        };
+        assert_eq!(scanned(&options(&[], &["*.py"]), files).1, ["src/b.js:1"]);
+        assert_eq!(
+            scanned(&options(&["*.py"], &["gen.py", "tests/"]), files).1,
+            ["src/a.py:1"]
+        );
+        assert!(scan_path(Path::new("."), &options(&[], &["/"])).is_err());
+    }
+
+    #[test]
+    fn scans_utf16_and_latin1_sources_but_not_binaries() {
+        let utf16le: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain("x = MD5".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        let (_, seen) = scanned(
+            &CodebaseOptions::default(),
+            &[
+                ("latin1.cs", b"// caf\xe9\nMD5"),
+                ("utf16.cs", &utf16le),
+                ("blob.bin", b"\xff\x00 MD5"),
+            ],
+        );
+        assert_eq!(seen, ["latin1.cs:2", "utf16.cs:1"]);
+    }
+
+    #[test]
+    fn private_keys_beside_a_match_are_redacted() {
+        let body = "MIIEvSECRET".repeat(120);
+        // Kept apart so secret scanners do not flag this file.
+        let label = "PRIVATE KEY";
+        let key = format!("-----BEGIN {label}-----\\n{body}\\n-----END {label}-----");
+        for source in [
+            format!(r#"{{"alg":"RS256","key":"{key}"}}"#),
+            format!(r#"{{"key":"{key}","alg":"RS256"}}"#),
+            format!("hash: MD5\n-----BEGIN RSA {label}-----\n{body}\n"),
+        ] {
+            let (scan, seen) = scanned(
+                &CodebaseOptions::default(),
+                &[("c.json", source.as_bytes())],
+            );
+            assert_eq!(seen.len(), 1);
+            let record = serde_json::to_string(&scan).unwrap();
+            assert!(!record.contains("SECRET"), "{record}");
+            assert!(record.contains("[REDACTED PRIVATE KEY]"));
+        }
     }
 
     #[test]

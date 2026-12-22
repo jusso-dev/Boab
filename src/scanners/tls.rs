@@ -5,13 +5,15 @@
 //! it can be inferred from a key share retry. Air-gapped by default: no
 //! outbound calls other than the configured targets.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use rustls::pki_types::ServerName;
-use rustls::ClientConfig;
-use rustls::SupportedProtocolVersion;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::client::WebPkiServerVerifier;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme, SupportedProtocolVersion};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -23,6 +25,9 @@ use uuid::Uuid;
 use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
+use crate::scanners::{
+    certificate_key_bits, certificate_pqc_status, friendly_pk_oid, friendly_sig_oid, pqc_status_str,
+};
 
 #[derive(Debug, Clone)]
 pub struct TlsOptions {
@@ -81,21 +86,24 @@ pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Ve
         return Err(anyhow!("--probe-hsts is not allowed in air-gapped mode"));
     }
 
+    // Simple sequential rate limit: 1 host/sec by default unless overridden. A
+    // limit that cannot be read must not become "no limit".
+    let delay = match options.rate_limit.as_deref() {
+        Some(raw) => parse_rate_limit(raw).ok_or_else(|| {
+            anyhow!("invalid rate limit '{raw}' (expected N/second or N/minute, N at least 1)")
+        })?,
+        None => Duration::from_secs(1),
+    };
+
     let mut scans = Vec::new();
     for target in targets {
         if options.exclude.iter().any(|x| x == target) {
             continue;
         }
-        let scan = scan_one(target, options).await;
-        scans.push(scan);
-        // Simple sequential rate limit: 1 host/sec by default unless overridden.
-        if let Some(rl) = &options.rate_limit {
-            if let Some(delay) = parse_rate_limit(rl) {
-                tokio::time::sleep(delay).await;
-            }
-        } else {
-            tokio::time::sleep(Duration::from_secs(1)).await;
+        if !scans.is_empty() {
+            tokio::time::sleep(delay).await;
         }
+        scans.push(scan_one(target, options).await);
     }
     Ok(scans)
 }
@@ -144,7 +152,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
                 Err(e_second) => {
                     scan.status = ScanStatus::Failed;
                     scan.error_message = Some(format!(
-                        "TLS handshake failed: tls13={} tls12={}",
+                        "TLS handshake failed: tls13={:#} tls12={:#}",
                         e_first, e_second
                     ));
                 }
@@ -163,6 +171,80 @@ struct HandshakeResult {
     group: Option<u16>,
     cert_chain: Vec<Vec<u8>>,
     alpn: Option<String>,
+    certificate_trusted: bool,
+}
+
+/// Records whether the server certificate verifies, without aborting the
+/// handshake when it does not. Boab inventories what an endpoint presents and
+/// sends it no data, so an internal CA, an expired certificate or a weak key is
+/// something to report, not a reason to leave the endpoint out.
+#[derive(Debug)]
+struct RecordingVerifier {
+    inner: Arc<WebPkiServerVerifier>,
+    untrusted: AtomicBool,
+}
+
+impl RecordingVerifier {
+    fn record<T>(&self, result: std::result::Result<T, rustls::Error>, accepted: T) -> T {
+        result.unwrap_or_else(|e| {
+            tracing::debug!("server certificate not trusted: {e}");
+            self.untrusted.store(true, Ordering::Relaxed);
+            accepted
+        })
+    }
+}
+
+impl ServerCertVerifier for RecordingVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        let result = self.inner.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+        );
+        Ok(self.record(result, ServerCertVerified::assertion()))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let result = self.inner.verify_tls12_signature(message, cert, dss);
+        Ok(self.record(result, HandshakeSignatureValid::assertion()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let result = self.inner.verify_tls13_signature(message, cert, dss);
+        Ok(self.record(result, HandshakeSignatureValid::assertion()))
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        // Offer ML-DSA too, or an endpoint that has already moved to a
+        // post-quantum certificate refuses the handshake. ring cannot verify
+        // these signatures, so such a certificate is recorded as not trusted.
+        let mut schemes = self.inner.supported_verify_schemes();
+        schemes.extend([
+            SignatureScheme::ML_DSA_44,
+            SignatureScheme::ML_DSA_65,
+            SignatureScheme::ML_DSA_87,
+        ]);
+        schemes
+    }
 }
 
 async fn handshake(
@@ -184,10 +266,17 @@ async fn handshake(
     // cannot panic or silently change the offered suites / key exchange groups.
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = Arc::new(RecordingVerifier {
+        inner: WebPkiServerVerifier::builder_with_provider(Arc::new(root_store), provider.clone())
+            .build()
+            .context("configure certificate verifier")?,
+        untrusted: AtomicBool::new(false),
+    });
     let mut cfg = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(versions)
         .context("configure TLS protocol versions")?
-        .with_root_certificates(root_store)
+        .dangerous()
+        .with_custom_certificate_verifier(verifier.clone())
         .with_no_client_auth();
     cfg.enable_sni = true;
     let connector = TlsConnector::from(Arc::new(cfg));
@@ -245,6 +334,7 @@ async fn handshake(
             .map(|g| u16::from(g.name())),
         cert_chain,
         alpn,
+        certificate_trusted: !verifier.untrusted.load(Ordering::Relaxed),
     })
 }
 
@@ -283,6 +373,7 @@ fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
         "negotiated_group": result.group.map(group_name),
         "negotiated_group_codepoint": result.group,
         "alpn": result.alpn,
+        "certificate_trusted": result.certificate_trusted,
         "pqc_status": pqc_status_str(endpoint_pqc_status),
     });
     scan.findings.push(Finding::new(
@@ -301,16 +392,6 @@ fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
     }
 }
 
-fn pqc_status_str(s: PqcStatus) -> &'static str {
-    match s {
-        PqcStatus::Vulnerable => "vulnerable",
-        PqcStatus::Hybrid => "hybrid",
-        PqcStatus::Resistant => "resistant",
-        PqcStatus::SymmetricOk => "symmetric_ok",
-        PqcStatus::Unknown => "unknown",
-    }
-}
-
 fn cert_finding_from_der(scan_id: Uuid, target: &str, der: &[u8]) -> Result<Finding> {
     use x509_parser::prelude::*;
     let (_, cert) = X509Certificate::from_der(der).context("x509 parse")?;
@@ -322,12 +403,12 @@ fn cert_finding_from_der(scan_id: Uuid, target: &str, der: &[u8]) -> Result<Find
     let pk_name = friendly_pk_oid(&pk_alg);
     let not_before = cert.validity().not_before.to_datetime().unix_timestamp();
     let not_after = cert.validity().not_after.to_datetime().unix_timestamp();
-    let pk_bits = approximate_key_bits(&cert);
+    let pk_bits = certificate_key_bits(&cert);
     let mut hasher = Sha256::new();
     hasher.update(der);
     let fp = hex::encode(hasher.finalize());
 
-    let pqc = pqc_status_for_sig_alg(&sig_name);
+    let pqc = certificate_pqc_status(&sig_name, &pk_name);
     let ev = json!({
         "kind": "tls_certificate",
         "target": target,
@@ -351,88 +432,6 @@ fn cert_finding_from_der(scan_id: Uuid, target: &str, der: &[u8]) -> Result<Find
         ev,
         Confidence::High,
     ))
-}
-
-fn approximate_key_bits<'a>(
-    cert: &'a x509_parser::certificate::X509Certificate<'a>,
-) -> Option<u64> {
-    use x509_parser::public_key::PublicKey;
-    match cert.public_key().parsed().ok()? {
-        PublicKey::RSA(rsa) => Some(rsa.key_size() as u64),
-        PublicKey::EC(ec) => {
-            let curve_bits = cert
-                .public_key()
-                .algorithm
-                .parameters
-                .as_ref()
-                .and_then(|p| p.as_oid().ok())
-                .and_then(|oid| match oid.to_id_string().as_str() {
-                    "1.2.840.10045.3.1.7" | "1.3.132.0.10" => Some(256),
-                    "1.3.132.0.34" => Some(384),
-                    "1.3.132.0.35" => Some(521),
-                    "1.2.840.10045.3.1.1" => Some(192),
-                    "1.3.132.0.33" => Some(224),
-                    _ => None,
-                });
-            curve_bits.or_else(|| Some(((ec.data().len().saturating_sub(1)) * 8 / 2) as u64))
-        }
-        _ => None,
-    }
-}
-
-fn friendly_sig_oid(oid: &str) -> String {
-    match oid {
-        "1.2.840.113549.1.1.4" => "md5WithRSAEncryption",
-        "1.2.840.113549.1.1.5" => "sha1WithRSAEncryption",
-        "1.2.840.113549.1.1.10" => "rsassa-pss",
-        "1.2.840.113549.1.1.11" => "sha256WithRSAEncryption",
-        "1.2.840.113549.1.1.12" => "sha384WithRSAEncryption",
-        "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
-        "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
-        "1.2.840.10040.4.3" => "dsa-with-SHA1",
-        "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
-        "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
-        "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => oid,
-    }
-    .to_string()
-}
-
-fn friendly_pk_oid(oid: &str) -> String {
-    match oid {
-        "1.2.840.113549.1.1.1" => "RSA",
-        "1.2.840.10040.4.1" => "DSA",
-        "1.2.840.10045.2.1" => "EC",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        _ => oid,
-    }
-    .to_string()
-}
-
-fn pqc_status_for_sig_alg(name: &str) -> PqcStatus {
-    let lower = name.to_ascii_lowercase();
-    if lower.contains("sha1") || lower.contains("md5") {
-        return PqcStatus::Vulnerable;
-    }
-    if lower.contains("mldsa")
-        || lower.contains("ml-dsa")
-        || lower.contains("slhdsa")
-        || lower.contains("slh-dsa")
-    {
-        return PqcStatus::Resistant;
-    }
-    if lower.contains("rsa")
-        || lower.contains("dsa")
-        || lower.contains("ecdsa")
-        || lower.contains("ed25519")
-        || lower.contains("ed448")
-    {
-        return PqcStatus::Vulnerable;
-    }
-    PqcStatus::Unknown
 }
 
 #[cfg(test)]
@@ -470,22 +469,6 @@ mod tests {
         assert!(!is_hybrid_group(0x001D));
         assert_eq!(group_name(0x11EC), "X25519MLKEM768");
         assert_eq!(group_name(0x001D), "x25519");
-    }
-
-    #[test]
-    fn pqc_status_classification() {
-        assert!(matches!(
-            pqc_status_for_sig_alg("sha1WithRSAEncryption"),
-            PqcStatus::Vulnerable
-        ));
-        assert!(matches!(
-            pqc_status_for_sig_alg("ecdsa-with-SHA256"),
-            PqcStatus::Vulnerable
-        ));
-        assert!(matches!(
-            pqc_status_for_sig_alg("ML-DSA-65"),
-            PqcStatus::Resistant
-        ));
     }
 
     #[test]

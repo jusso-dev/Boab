@@ -68,7 +68,8 @@ pattern packs (Rust, Go, Python, JavaScript/TypeScript, Java/Kotlin,
 Finding. Cert and key files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,
 `.pfx`, `.jks`, `.key`) are also picked up.
 
-Use `--include` and `--exclude` to override the default exclude list
+Use `--exclude` to skip more files or directories, and `--include` to scan
+only matching files. These directories are skipped by default
 (`node_modules`, `vendor`, `.venv`, `target`, `dist`, `build`, `.git`).
 
 ### TLS endpoints
@@ -243,7 +244,7 @@ you want to enforce that, leave `scanner.air_gapped = true` in `.boab/config.tom
 ## Exit codes
 
 - 0 success
-- 1 generic failure
+- 1 failure: an error, an incomplete scan, an uninitialised workspace, or a
+  failed `--fail-on` / `--fail-on-regression` gate
 - 2 clap usage error
-- 3 workspace not initialised (Boab error path)
 - 64 subcommand not yet implemented (reserved)

@@ -164,8 +164,9 @@ pub(crate) fn commit(
         *scan = prior;
         return Ok(inventory);
     }
+    let systems = storage::load_systems(&ws)?;
     if let Some(id) = system {
-        if !storage::load_systems(&ws)?.iter().any(|s| s.id == id) {
+        if !systems.iter().any(|s| s.id == id) {
             bail!("unknown system {id}");
         }
     }
@@ -213,7 +214,11 @@ pub(crate) fn commit(
             .filter_map(|f| f.crypto_asset_id)
             .collect();
         for a in &mut inventory {
-            if a.system_id.is_none() && members.contains(&a.id) {
+            // A link to a system that was since deleted counts as unassigned.
+            let linked = a
+                .system_id
+                .is_some_and(|id| systems.iter().any(|s| s.id == id));
+            if !linked && members.contains(&a.id) {
                 a.system_id = system;
             }
         }

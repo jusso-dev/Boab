@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Boab.Models;
 
@@ -24,25 +25,6 @@ public sealed class BoabWorkspace
     public string ReportsDir => Path.Combine(BoabDir, "reports");
 
     private BoabWorkspace(string root) => Root = CanonicalPath(root);
-
-    /// <summary>Acquire an exclusive cross-process workspace lock (`.boab.lock`, matching Rust and PowerShell).</summary>
-    public static IDisposable AcquireLock(BoabWorkspace ws, int timeoutMs = 30_000)
-    {
-        Directory.CreateDirectory(ws.Root);
-        var deadline = Environment.TickCount64 + timeoutMs;
-        while (true)
-        {
-            try
-            {
-                var fs = new FileStream(ws.LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                return fs;
-            }
-            catch (IOException) when (Environment.TickCount64 < deadline)
-            {
-                Thread.Sleep(25);
-            }
-        }
-    }
 
     /// <summary>Resolve full path and recursively follow symlinks in every ancestor component with cycle protection, preserving filesystem roots (including Windows drive roots such as `C:\`).</summary>
     public static string CanonicalPath(string path) => CanonicalPathInternal(path, 0);
@@ -141,9 +123,13 @@ public sealed class BoabWorkspace
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var tmp = $"{path}.boab-tmp-{Guid.NewGuid():N}";
-        File.WriteAllBytes(tmp, bytes);
         try
         {
+            using (var stream = new FileStream(tmp, PrivateFile(FileMode.CreateNew, FileAccess.Write)))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(tmp, path, overwrite: true);
         }
         catch
@@ -151,6 +137,79 @@ public sealed class BoabWorkspace
             if (File.Exists(tmp)) File.Delete(tmp);
             throw;
         }
+    }
+
+    /// <summary>Workspace files describe weak spots, so only the owner may read them.</summary>
+    private static FileStreamOptions PrivateFile(FileMode mode, FileAccess access)
+    {
+        var options = new FileStreamOptions { Mode = mode, Access = access, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return options;
+    }
+
+    /// <summary>
+    /// Take the lock file shared with the Rust and PowerShell editions, then finish any commit
+    /// another process left half done. Not re-entrant: hold at most one per workspace.
+    /// </summary>
+    public static IDisposable Lock(BoabWorkspace ws)
+    {
+        var path = ws.LockPath;
+        while (true)
+        {
+            FileStream guard;
+            try
+            {
+                guard = new FileStream(path, PrivateFile(FileMode.OpenOrCreate, FileAccess.ReadWrite));
+            }
+            catch (IOException ex) when (IsHeldElsewhere(ex))
+            {
+                Thread.Sleep(25);
+                continue;
+            }
+            try
+            {
+                Recover(ws);
+                return guard;
+            }
+            catch
+            {
+                guard.Dispose();
+                throw;
+            }
+        }
+    }
+
+    // ERROR_SHARING_VIOLATION on Windows; EWOULDBLOCK from flock on Linux (11) and macOS (35).
+    private static bool IsHeldElsewhere(IOException ex) =>
+        OperatingSystem.IsWindows() ? (ex.HResult & 0xFFFF) == 32 : ex.HResult is 11 or 35;
+
+    /// <summary>
+    /// Commit a scan with its inventory and observations. The journal is written first, so any
+    /// edition can replay a commit that was interrupted. Call with the workspace lock held.
+    /// </summary>
+    internal static void CommitScan(BoabWorkspace ws, Scan scan, List<CryptoAsset> inventory, object observations)
+    {
+        WriteTextAtomic(ws.PendingPath, JsonSerializer.Serialize(new { scan, inventory, observations }, BoabJson.Options) + "\n");
+        Recover(ws);
+    }
+
+    private static void Recover(BoabWorkspace ws)
+    {
+        var pending = ws.PendingPath;
+        if (!File.Exists(pending)) return;
+        var journal = JsonNode.Parse(File.ReadAllText(pending)) as JsonObject;
+        if (journal?["scan"] is not JsonObject scan || journal["inventory"] is not JsonArray inventory ||
+            journal["observations"] is not JsonObject observations || !Guid.TryParse(scan["id"]?.ToString(), out var id))
+            throw new InvalidOperationException($"invalid commit journal: {pending}");
+        void Publish(string path, JsonNode node) => WriteTextAtomic(path, node.ToJsonString(BoabJson.Options) + "\n");
+        Publish(Path.Combine(ws.ScansDir, $"{id}.json"), scan);
+        // The Rust edition rebuilds a missing summary from the scan.
+        var summary = Path.Combine(ws.BoabDir, "scan-summaries", $"{id}.json");
+        if (File.Exists(summary)) File.Delete(summary);
+        Publish(ws.InventoryPath, inventory);
+        Publish(ws.ObservationsPath, observations);
+        File.Delete(pending);
     }
 
     public static void WriteTextAtomic(string path, string text) =>
@@ -260,44 +319,14 @@ public sealed class BoabWorkspace
     public static void SaveSystems(BoabWorkspace ws, List<BoabSystem> systems) =>
         WriteTextAtomic(ws.SystemsPath, JsonSerializer.Serialize(systems, BoabJson.Options) + "\n");
 
-    public static void RecoverPending(BoabWorkspace ws)
-    {
-        if (!File.Exists(ws.PendingPath)) return;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(ws.PendingPath));
-            var root = doc.RootElement;
-            if (root.TryGetProperty("scan", out var scanEl))
-            {
-                var scan = scanEl.Deserialize<Scan>(BoabJson.Options);
-                if (scan != null) SaveScan(ws, scan);
-            }
-            if (root.TryGetProperty("observations", out var obsEl))
-                WriteTextAtomic(ws.ObservationsPath, JsonSerializer.Serialize(obsEl, BoabJson.Options) + "\n");
-            if (root.TryGetProperty("inventory", out var invEl))
-                WriteTextAtomic(ws.InventoryPath, JsonSerializer.Serialize(invEl, BoabJson.Options) + "\n");
-        }
-        finally
-        {
-            if (File.Exists(ws.PendingPath)) File.Delete(ws.PendingPath);
-        }
-    }
-
     public static List<CryptoAsset> LoadInventory(BoabWorkspace ws)
     {
-        RecoverPending(ws);
         if (!File.Exists(ws.InventoryPath)) return new();
         return JsonSerializer.Deserialize<List<CryptoAsset>>(File.ReadAllText(ws.InventoryPath), BoabJson.Options) ?? new();
     }
 
     public static void SaveInventory(BoabWorkspace ws, List<CryptoAsset> inventory) =>
         WriteTextAtomic(ws.InventoryPath, JsonSerializer.Serialize(inventory, BoabJson.Options) + "\n");
-
-    public static void SaveScan(BoabWorkspace ws, Scan scan)
-    {
-        var path = Path.Combine(ws.ScansDir, $"{scan.Id}.json");
-        WriteTextAtomic(path, JsonSerializer.Serialize(scan, BoabJson.Options) + "\n");
-    }
 
     public static List<Scan> ListScans(BoabWorkspace ws)
     {

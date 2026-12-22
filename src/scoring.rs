@@ -65,6 +65,8 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
     }
     let algo = normalise_algorithm(&asset.algorithm_name);
     let key_bits = key_size_bits(asset);
+    // RSA and DSA at 1024 bits or below. 0 means the size could not be read.
+    let too_short = key_bits.is_some_and(|b| (1..=1024).contains(&b));
 
     // Broken or sub-broken classical primitives.
     if algo.contains("md5")
@@ -73,11 +75,8 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("sha-0")
         || algo.contains("sha0")
         || contains_sha1(&algo)
-        || (algo.contains("rsa") && key_bits == Some(1024))
-        || (algo.contains("dsa")
-            && !algo.contains("ecdsa")
-            && !algo.contains("eddsa")
-            && key_bits == Some(1024))
+        || (algo.contains("rsa") && too_short)
+        || (algo.contains("dsa") && !algo.contains("ecdsa") && !algo.contains("eddsa") && too_short)
         || algo.contains("rc4")
         || algo.contains("3des")
         || algo.contains("des-")
@@ -440,6 +439,10 @@ mod tests {
             algo_vuln_score(&algo_asset("RSA", json!({"key_size_bits": 1024}))),
             10
         );
+        for bits in [512, 768, 1023] {
+            let weak = algo_asset("sha256WithRSAEncryption", json!({"key_size_bits": bits}));
+            assert_eq!(algo_vuln_score(&weak), 10, "RSA-{bits}");
+        }
     }
 
     #[test]

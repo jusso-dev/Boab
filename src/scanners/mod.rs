@@ -215,9 +215,155 @@ pub(crate) fn classify_public_key(
     (pk_algorithm.into(), PqcStatus::Unknown, "signature")
 }
 
+/// Friendly name for a certificate signature algorithm OID (the OID itself
+/// when unrecognised). Shared by the TLS and certificate store scanners.
+pub(crate) fn friendly_sig_oid(oid: &str) -> String {
+    match oid {
+        "1.2.840.113549.1.1.2" => "md2WithRSAEncryption",
+        "1.2.840.113549.1.1.4" => "md5WithRSAEncryption",
+        "1.2.840.113549.1.1.5" => "sha1WithRSAEncryption",
+        "1.2.840.113549.1.1.10" => "rsassa-pss",
+        "1.2.840.113549.1.1.11" => "sha256WithRSAEncryption",
+        "1.2.840.113549.1.1.12" => "sha384WithRSAEncryption",
+        "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
+        "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
+        "1.2.840.10040.4.3" => "dsa-with-SHA1",
+        "2.16.840.1.101.3.4.3.2" => "dsa-with-SHA256",
+        "1.2.840.10045.4.1" => "ecdsa-with-SHA1",
+        "1.2.840.10045.4.3.1" => "ecdsa-with-SHA224",
+        "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
+        "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
+        "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
+        "1.3.101.112" => "Ed25519",
+        "1.3.101.113" => "Ed448",
+        _ => return pqc_oid_name(oid).unwrap_or(oid).to_string(),
+    }
+    .to_string()
+}
+
+/// Friendly name for a subject public key algorithm OID.
+pub(crate) fn friendly_pk_oid(oid: &str) -> String {
+    match oid {
+        "1.2.840.113549.1.1.1" | "1.2.840.113549.1.1.10" => "RSA",
+        "1.2.840.10040.4.1" => "DSA",
+        "1.2.840.10045.2.1" => "EC",
+        "1.3.101.112" => "Ed25519",
+        "1.3.101.113" => "Ed448",
+        _ => return pqc_oid_name(oid).unwrap_or(oid).to_string(),
+    }
+    .to_string()
+}
+
+/// NIST FIPS 203, 204 and 205 algorithm identifiers. ML-DSA and SLH-DSA use
+/// the same OID for the key and the signature.
+fn pqc_oid_name(oid: &str) -> Option<&'static str> {
+    Some(match oid {
+        "2.16.840.1.101.3.4.3.17" => "ML-DSA-44",
+        "2.16.840.1.101.3.4.3.18" => "ML-DSA-65",
+        "2.16.840.1.101.3.4.3.19" => "ML-DSA-87",
+        "2.16.840.1.101.3.4.3.20" => "SLH-DSA-SHA2-128s",
+        "2.16.840.1.101.3.4.3.21" => "SLH-DSA-SHA2-128f",
+        "2.16.840.1.101.3.4.3.22" => "SLH-DSA-SHA2-192s",
+        "2.16.840.1.101.3.4.3.23" => "SLH-DSA-SHA2-192f",
+        "2.16.840.1.101.3.4.3.24" => "SLH-DSA-SHA2-256s",
+        "2.16.840.1.101.3.4.3.25" => "SLH-DSA-SHA2-256f",
+        "2.16.840.1.101.3.4.3.26" => "SLH-DSA-SHAKE-128s",
+        "2.16.840.1.101.3.4.3.27" => "SLH-DSA-SHAKE-128f",
+        "2.16.840.1.101.3.4.3.28" => "SLH-DSA-SHAKE-192s",
+        "2.16.840.1.101.3.4.3.29" => "SLH-DSA-SHAKE-192f",
+        "2.16.840.1.101.3.4.3.30" => "SLH-DSA-SHAKE-256s",
+        "2.16.840.1.101.3.4.3.31" => "SLH-DSA-SHAKE-256f",
+        "2.16.840.1.101.3.4.4.1" => "ML-KEM-512",
+        "2.16.840.1.101.3.4.4.2" => "ML-KEM-768",
+        "2.16.840.1.101.3.4.4.3" => "ML-KEM-1024",
+        _ => return None,
+    })
+}
+
+/// True for a NIST post-quantum algorithm name from [`pqc_oid_name`].
+pub(crate) fn is_pqc_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    ["ml-dsa", "mldsa", "slh-dsa", "slhdsa", "ml-kem", "mlkem"]
+        .iter()
+        .any(|p| lower.contains(p))
+}
+
+/// PQC status of a certificate. Both halves count: a classical key certified
+/// by a post-quantum CA is still quantum-vulnerable, and so is a post-quantum
+/// key under a classical signature.
+pub(crate) fn certificate_pqc_status(sig_name: &str, pk_name: &str) -> PqcStatus {
+    let classical = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        !is_pqc_name(name)
+            && (lower == "ec"
+                || ["sha1", "md5", "md2", "rsa", "dsa", "ed25519", "ed448"]
+                    .iter()
+                    .any(|p| lower.contains(p)))
+    };
+    if classical(sig_name) || (is_pqc_name(sig_name) && classical(pk_name)) {
+        PqcStatus::Vulnerable
+    } else if is_pqc_name(sig_name) && is_pqc_name(pk_name) {
+        PqcStatus::Resistant
+    } else {
+        PqcStatus::Unknown
+    }
+}
+
+/// Public key size recorded on certificate findings.
+pub(crate) fn certificate_key_bits(
+    cert: &x509_parser::certificate::X509Certificate<'_>,
+) -> Option<u64> {
+    use x509_parser::public_key::PublicKey;
+    match cert.public_key().parsed().ok()? {
+        PublicKey::RSA(rsa) => Some(rsa.key_size() as u64),
+        // The named curve gives the real size; the point width does not for
+        // P-521 (it is byte-aligned to 528 bits).
+        PublicKey::EC(ec) => {
+            ec_curve_bits(cert).or_else(|| Some((ec.data().len().saturating_sub(1) * 8 / 2) as u64))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn ec_curve_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Option<u64> {
+    let params = cert.public_key().algorithm.parameters.as_ref()?;
+    match params.as_oid().ok()?.to_id_string().as_str() {
+        "1.2.840.10045.3.1.7" | "1.3.132.0.10" => Some(256), // P-256, secp256k1
+        "1.3.132.0.34" => Some(384),
+        "1.3.132.0.35" => Some(521),
+        "1.2.840.10045.3.1.1" => Some(192),
+        "1.3.132.0.33" => Some(224),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn certificate_status_needs_both_key_and_signature_to_be_post_quantum() {
+        let status = |sig: &str, pk: &str| {
+            certificate_pqc_status(&friendly_sig_oid(sig), &friendly_pk_oid(pk))
+        };
+        const ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+        const RSA_KEY: &str = "1.2.840.113549.1.1.1";
+        const EC_KEY: &str = "1.2.840.10045.2.1";
+        assert_eq!(friendly_sig_oid(ML_DSA_65), "ML-DSA-65");
+        assert_eq!(status(ML_DSA_65, ML_DSA_65), PqcStatus::Resistant);
+        assert_eq!(
+            status(ML_DSA_65, "2.16.840.1.101.3.4.4.2"),
+            PqcStatus::Resistant
+        );
+        assert_eq!(status(ML_DSA_65, RSA_KEY), PqcStatus::Vulnerable);
+        assert_eq!(status(ML_DSA_65, EC_KEY), PqcStatus::Vulnerable);
+        assert_eq!(
+            status("1.2.840.113549.1.1.11", ML_DSA_65),
+            PqcStatus::Vulnerable
+        );
+        assert_eq!(status("1.2.840.10045.4.1", EC_KEY), PqcStatus::Vulnerable);
+        assert_eq!(status("1.2.3.4", EC_KEY), PqcStatus::Unknown);
+    }
 
     #[test]
     fn every_kind_has_an_asset_type_and_key() {

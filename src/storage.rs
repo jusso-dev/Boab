@@ -443,10 +443,12 @@ fn run_outcomes(ws: &Workspace) -> Result<RunOutcomes> {
 pub(crate) fn finish_run(
     ws: &Workspace,
     manifest: &Path,
+    configured: &[crate::targets::ScanTarget],
     started_at: time::OffsetDateTime,
     outcomes: Vec<(String, bool)>,
 ) -> Result<()> {
     let mut stored = run_outcomes(ws)?;
+    retain_configured(&mut stored, manifest, configured);
     for (name, covered) in outcomes {
         let key = serde_json::to_string(&(manifest.to_string_lossy(), name))?;
         if stored
@@ -463,6 +465,37 @@ pub(crate) fn finish_run(
         }
     }
     write_json(&ws.dir().join("run-failures.json"), &stored)
+}
+
+/// A target that is no longer in its manifest cannot be re-run, so an old
+/// failure must not hold coverage at "incomplete" forever.
+fn retain_configured(
+    stored: &mut RunOutcomes,
+    manifest: &Path,
+    configured: &[crate::targets::ScanTarget],
+) {
+    let manifest = manifest.to_string_lossy();
+    stored.retain(|key, _| {
+        let Ok((path, name)) = serde_json::from_str::<(String, String)>(key) else {
+            return true;
+        };
+        path != manifest || configured.iter().any(|t| t.name == name)
+    });
+}
+
+/// Drop recorded outcomes for targets removed from `manifest`.
+pub(crate) fn forget_removed_targets(
+    ws: &Workspace,
+    manifest: &Path,
+    configured: &[crate::targets::ScanTarget],
+) -> Result<()> {
+    let mut stored = run_outcomes(ws)?;
+    let before = stored.len();
+    retain_configured(&mut stored, manifest, configured);
+    if stored.len() != before {
+        write_json(&ws.dir().join("run-failures.json"), &stored)?;
+    }
+    Ok(())
 }
 
 pub fn coverage(ws: &Workspace, scans: &[ScanSummary]) -> Result<Coverage> {
@@ -534,18 +567,52 @@ mod tests {
         let (ws, _) = Workspace::init(dir.path(), false).unwrap();
         let ws = ws.locked().unwrap();
         let manifest = dir.path().join("boab.toml");
+        fs::write(
+            &manifest,
+            "[[target]]\nname = \"required\"\nkind = \"codebase\"\npath = \".\"\n",
+        )
+        .unwrap();
+        let targets = crate::targets::load(&manifest).unwrap().targets;
         let first = time::OffsetDateTime::UNIX_EPOCH;
         let second = first + time::Duration::seconds(1);
-        finish_run(&ws, &manifest, second, vec![("required".into(), false)]).unwrap();
-        finish_run(&ws, &manifest, first, vec![("required".into(), true)]).unwrap();
+        finish_run(
+            &ws,
+            &manifest,
+            &targets,
+            second,
+            vec![("required".into(), false)],
+        )
+        .unwrap();
+        finish_run(
+            &ws,
+            &manifest,
+            &targets,
+            first,
+            vec![("required".into(), true)],
+        )
+        .unwrap();
+        assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 1);
+        forget_removed_targets(&ws, Path::new("other.toml"), &[]).unwrap();
         assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 1);
         finish_run(
             &ws,
             &manifest,
+            &targets,
             second + time::Duration::seconds(1),
             vec![("required".into(), true)],
         )
         .unwrap();
+        assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 0);
+        let third = second + time::Duration::seconds(2);
+        finish_run(
+            &ws,
+            &manifest,
+            &targets,
+            third,
+            vec![("required".into(), false)],
+        )
+        .unwrap();
+        forget_removed_targets(&ws, &manifest, &[]).unwrap();
         assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 0);
     }
 }

@@ -6,7 +6,8 @@ Boab ships a zero-NuGet-dependency **.NET 11 (`net11.0`) C#** edition under `dot
 
 - **Zero third-party NuGet dependencies:** Built purely on the .NET 11 Base Class Library (`System.Text.Json`, `System.Security.Cryptography`, `System.Net.Security`), keeping your software supply chain auditable and offline-buildable.
 - **Self-contained single-file binary:** Publishes a standalone executable containing the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`) — ready to drop onto air-gapped Windows, Linux, or macOS hosts without installing a runtime.
-- **Full workspace interoperability:** Workspaces created or updated by the `.NET` binary open directly in the Rust CLI and PowerShell module (and vice versa).
+- **Workspace interoperability:** Workspaces created or updated by the `.NET` binary open directly in the Rust CLI and PowerShell module (and vice versa), and all three share one workspace lock. Snapshots are the exception: the .NET and Rust editions use different snapshot formats, so verify and diff a snapshot with the edition that saved it.
+- **TLS key exchange:** .NET does not report the negotiated key exchange group, so TLS endpoints are recorded as `unknown`. Use the Rust CLI to see the group.
 - **All 5 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
 
 ## Build & Test

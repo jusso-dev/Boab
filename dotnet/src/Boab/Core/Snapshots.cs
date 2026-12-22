@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Boab.Models;
 
 namespace Boab.Core;
@@ -10,7 +11,7 @@ public static class Snapshots
         var now = DateTimeOffset.UtcNow;
         var resolvedLabel = string.IsNullOrWhiteSpace(label)
             ? now.ToString("yyyyMMddTHHmmssZ")
-            : label.Trim();
+            : ValidateLabel(label.Trim());
         var systems = BoabWorkspace.LoadSystems(ws).OrderBy(s => s.Id).ToList();
         var inventory = BoabWorkspace.LoadInventory(ws).OrderBy(a => a.Id).ToList();
 
@@ -31,14 +32,32 @@ public static class Snapshots
         return snap;
     }
 
+    /// <summary>Labels become file names, so they must not be able to leave the snapshots folder.</summary>
+    private static string ValidateLabel(string label)
+    {
+        if (label.Length > 80 || label.StartsWith('.') || label.Contains("..") ||
+            !label.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+            throw new InvalidOperationException("snapshot label must be 1 to 80 ASCII letters, digits, '-', '_' or '.', and must not start with '.' or contain '..'");
+        return label;
+    }
+
+    private static SnapshotRecord Read(string path)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+        if (node != null && !node.ContainsKey("inventory") && node.ContainsKey("assets"))
+            throw new InvalidOperationException($"{path} was saved by the Rust edition, which uses a different snapshot format; use that binary to verify or compare it");
+        return node?.Deserialize<SnapshotRecord>(BoabJson.Options)
+            ?? throw new InvalidOperationException($"invalid snapshot JSON: {path}");
+    }
+
     public static List<SnapshotRecord> List(BoabWorkspace ws)
     {
         var list = new List<SnapshotRecord>();
         if (!Directory.Exists(ws.SnapshotsDir)) return list;
         foreach (var file in Directory.GetFiles(ws.SnapshotsDir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
         {
-            var s = JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(file), BoabJson.Options);
-            if (s != null) list.Add(s);
+            try { list.Add(Read(file)); }
+            catch (Exception ex) when (ex is InvalidOperationException or JsonException) { Console.Error.WriteLine($"warning: skipped snapshot: {ex.Message}"); }
         }
         return list;
     }
@@ -47,11 +66,10 @@ public static class Snapshots
     {
         var path = File.Exists(labelOrPath)
             ? labelOrPath
-            : Path.Combine(ws.SnapshotsDir, labelOrPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? labelOrPath : $"{labelOrPath}.json");
+            : Path.Combine(ws.SnapshotsDir, ValidateLabel(labelOrPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? labelOrPath[..^5] : labelOrPath) + ".json");
         if (!File.Exists(path))
             throw new InvalidOperationException($"snapshot not found: {labelOrPath}");
-        return JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(path), BoabJson.Options)
-            ?? throw new InvalidOperationException($"invalid snapshot JSON: {path}");
+        return Read(path);
     }
 
     public static bool Verify(SnapshotRecord snap) =>

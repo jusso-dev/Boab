@@ -708,6 +708,32 @@ function Split-BoabRustLines {
     return , $out
 }
 
+function ConvertFrom-BoabSourceBytes {
+    <#
+    .SYNOPSIS
+    Port of `decode_text`: source text, or $null for binary content. Strict UTF-8
+    first (BOM kept as U+FEFF), then UTF-16 with a BOM, then lossy UTF-8.
+    #>
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]] $Bytes)
+    try { return [System.Text.UTF8Encoding]::new($false, $true).GetString($Bytes) }
+    catch { if ($_.Exception.GetBaseException() -isnot [Text.DecoderFallbackException]) { throw } }
+    if ($Bytes.Length -ge 2) {
+        $even = $Bytes.Length - 2 - ($Bytes.Length % 2)
+        if ($Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) { return [Text.Encoding]::Unicode.GetString($Bytes, 2, $even) }
+        if ($Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) { return [Text.Encoding]::BigEndianUnicode.GetString($Bytes, 2, $even) }
+    }
+    if ([Array]::IndexOf($Bytes, [byte]0) -ge 0) { return $null }
+    return [System.Text.UTF8Encoding]::new($false, $false).GetString($Bytes)
+}
+
+function Hide-BoabPrivateKey {
+    <# Port of `redact_private_keys`: no private key material in stored snippets. #>
+    param([AllowEmptyString()] [string] $Snippet)
+    $label = '[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----'
+    $whole = [regex]::Replace($Snippet, "(?s)-----BEGIN $label.*?(?:-----END $label|\z)", '[REDACTED PRIVATE KEY]')
+    return [regex]::Replace($whole, "(?s)\A.*-----END $label", '[REDACTED PRIVATE KEY]')
+}
+
 function Get-BoabLineAndSnippet {
     <#
     .SYNOPSIS
@@ -750,7 +776,7 @@ function Get-BoabLineAndSnippet {
     } elseif ($hi -gt $lo) {
         $snippet = [string]::Join("`n", [string[]]$Lines.GetRange($lo, $hi - $lo).ToArray())
     }
-    return @($lineNo, $snippet)
+    return @($lineNo, (Hide-BoabPrivateKey $snippet))
 }
 
 function Get-BoabCodebaseFileFindings {
@@ -806,14 +832,8 @@ function Get-BoabCodebaseFileFindings {
     $len = ([System.IO.FileInfo]::new($File)).Length
     if ($len -gt 4 * 1024 * 1024) { return , $out }
 
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($File)
-        # Strict UTF-8, BOM kept as U+FEFF (like Rust read_to_string).
-        $content = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
-    }
-    catch {
-        if ($_.Exception.GetBaseException() -is [Text.DecoderFallbackException]) {return ,$out}; throw
-    }
+    $content = ConvertFrom-BoabSourceBytes -Bytes ([System.IO.File]::ReadAllBytes($File))
+    if ($null -eq $content) { return , $out }
 
     $language = Get-BoabLanguage -Path $File
 
@@ -869,8 +889,10 @@ function Get-BoabCodebaseFileFindings {
 function New-BoabCodebaseOverrides {
     <#
     .SYNOPSIS
-    Build the override matcher exactly as `scan_path` does: for every default and
-    user exclude add "!<ex>/" and "!**/<ex>/**", then every include glob.
+    Build the override matcher exactly as `scan_path` does: for every default exclude
+    add "!<ex>/" and "!**/<ex>/**", then every include glob, then each user
+    exclude as "!<ex>" (files and directories) and "!**/<ex>/**". The last match
+    wins, so -Exclude beats -Include.
     #>
     [CmdletBinding()]
     param(
@@ -879,15 +901,18 @@ function New-BoabCodebaseOverrides {
         [string[]] $Exclude = @()
     )
     $ov = New-BoabGitignoreMatcher -Root $Root
-    $all = [System.Collections.Generic.List[string]]::new()
-    foreach ($e in (Get-BoabDefaultExcludes)) { $all.Add($e) }
-    foreach ($e in $Exclude) { $all.Add($e) }
-    foreach ($ex in $all) {
+    foreach ($ex in (Get-BoabDefaultExcludes)) {
         Add-BoabGitignoreLine -Matcher $ov -Line "!$ex/"
         Add-BoabGitignoreLine -Matcher $ov -Line "!**/$ex/**"
     }
     foreach ($inc in $Include) {
         Add-BoabGitignoreLine -Matcher $ov -Line $inc
+    }
+    foreach ($raw in $Exclude) {
+        $ex = $raw -replace '^(\./)+', '' -replace '/+$', ''
+        if (-not $ex) { throw "invalid exclude pattern '$raw'" }
+        Add-BoabGitignoreLine -Matcher $ov -Line "!$ex"
+        Add-BoabGitignoreLine -Matcher $ov -Line "!**/$ex/**"
     }
     return $ov
 }
@@ -909,8 +934,8 @@ function Invoke-BoabCodebaseScan {
     files matching an include are scanned. Includes override hidden-file and
     ignore-file rules.
     .PARAMETER Exclude
-    Extra exclude names/globs (CodebaseOptions.exclude), applied like the defaults
-    as "!<ex>/" and "!**/<ex>/**" overrides.
+    Extra file or directory globs to exclude (CodebaseOptions.exclude). Wins over
+    -Include.
     .PARAMETER Name
     Scan name (CodebaseOptions.name). Defaults to "codebase:<canonical path>".
     #>

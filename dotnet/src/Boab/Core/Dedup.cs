@@ -19,13 +19,6 @@ internal sealed class ObservationsState
     public List<CryptoAsset> Archived { get; set; } = new();
 }
 
-internal sealed class PendingJournal
-{
-    public Scan Scan { get; set; } = new();
-    public ObservationsState Observations { get; set; } = new();
-    public List<CryptoAsset> Inventory { get; set; } = new();
-}
-
 /// <summary>Idempotent dedup and observation projection pipeline compatible with Rust `src/dedup.rs` + `src/observations.rs` and PowerShell.</summary>
 public static class Dedup
 {
@@ -48,10 +41,10 @@ public static class Dedup
         23, 24, 25, 29, 30, 256, 257, 258, 259, 260
     };
 
-    public static int PromoteIntoWorkspace(BoabWorkspace ws, Scan scan, Guid? systemId = null)
+    /// <param name="local">False for scan records imported from another workspace.</param>
+    public static int PromoteIntoWorkspace(BoabWorkspace ws, Scan scan, Guid? systemId = null, bool local = true)
     {
-        using var _ = BoabWorkspace.AcquireLock(ws);
-        BoabWorkspace.RecoverPending(ws);
+        using var guard = BoabWorkspace.Lock(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
 
         // Exact replay check (matching Rust `src/observations.rs:144-166`).
@@ -72,10 +65,19 @@ public static class Dedup
             }
         }
 
+        // A link to a system that was since deleted counts as unassigned.
+        var systemIds = BoabWorkspace.LoadSystems(ws).Select(s => s.Id).ToHashSet();
+        if (systemId.HasValue)
+        {
+            foreach (var a in inventory)
+            {
+                if (a.SystemId is { } linked && !systemIds.Contains(linked)) a.SystemId = null;
+            }
+        }
         var state = LoadObservations(ws, inventory);
         var oldScope = Scope(scan);
 
-        if (scan.ScanType == ScanType.Codebase && string.IsNullOrEmpty(GetStr(scan.Config, "collector_id")))
+        if (local && scan.ScanType == ScanType.Codebase && string.IsNullOrEmpty(GetStr(scan.Config, "collector_id")))
         {
             var collectorId = LoadOrCreateCollectorId(ws);
             scan.Config["collector_id"] = collectorId.ToString();
@@ -170,7 +172,7 @@ public static class Dedup
                 f.CryptoAssetId = null;
         }
 
-        CommitScanTransaction(ws, scan, inventory, state);
+        BoabWorkspace.CommitScan(ws, scan, inventory, state);
         return added;
     }
 
@@ -188,19 +190,6 @@ public static class Dedup
         foreach (var f in clone.Findings)
             f.CryptoAssetId = null;
         return JsonSerializer.Serialize(clone, BoabJson.CompactOptions);
-    }
-
-    private static void CommitScanTransaction(
-        BoabWorkspace ws, Scan scan, List<CryptoAsset> inventory, ObservationsState state)
-    {
-        // Write durable journal before updating individual workspace files so an
-        // interruption between inventory and observations can never lose archived assets.
-        var journal = new PendingJournal { Scan = scan, Observations = state, Inventory = inventory };
-        BoabWorkspace.WriteTextAtomic(ws.PendingPath, JsonSerializer.Serialize(journal, BoabJson.Options) + "\n");
-        BoabWorkspace.SaveScan(ws, scan);
-        SaveObservations(ws, state);
-        BoabWorkspace.SaveInventory(ws, inventory);
-        if (File.Exists(ws.PendingPath)) File.Delete(ws.PendingPath);
     }
 
     private static int PromoteFindings(Scan scan, List<CryptoAsset> inventory, Guid? systemId)
@@ -259,6 +248,18 @@ public static class Dedup
                     existing.PqcStatus = candidate.PqcStatus;
                     existing.QuantumVulnerable = candidate.QuantumVulnerable;
                     existing.Name = candidate.Name;
+                }
+                else if (now >= existing.LastSeenAt && GetStr(finding.Evidence, "kind") is ("tls_certificate" or "certificate"))
+                {
+                    // Same bytes, but an older version may not have known the key size or algorithm.
+                    existing.AlgorithmName = candidate.AlgorithmName;
+                    existing.Primitive = candidate.Primitive;
+                    existing.PqcStatus = candidate.PqcStatus;
+                    existing.QuantumVulnerable = candidate.QuantumVulnerable;
+                    foreach (var (k, v) in candidate.ParameterSet)
+                    {
+                        if (!existing.ParameterSet.ContainsKey(k)) existing.ParameterSet[k] = v?.DeepClone();
+                    }
                 }
                 if (now > existing.LastSeenAt) existing.LastSeenAt = now;
                 if (existing.SystemId == null && systemId.HasValue) existing.SystemId = systemId;
@@ -373,9 +374,6 @@ public static class Dedup
 
         return result;
     }
-
-    private static void SaveObservations(BoabWorkspace ws, ObservationsState state) =>
-        BoabWorkspace.WriteTextAtomic(ws.ObservationsPath, JsonSerializer.Serialize(state, BoabJson.Options) + "\n");
 
     private static int CompareObservation(DateTimeOffset atA, Guid idA, DateTimeOffset atB, Guid idB)
     {
@@ -621,7 +619,10 @@ public static class Dedup
                 return (key, new CryptoAsset
                 {
                     AssetType = AssetType.Certificate,
-                    AlgorithmName = sig,
+                    // A classical key under a post-quantum signature: name the weak half.
+                    AlgorithmName = status == PqcStatus.Vulnerable && CertificateAlgorithms.IsPqc(sig)
+                        ? CertificateAlgorithms.KeyAlgorithm(pk, GetU64(f.Evidence, "public_key_bits"))
+                        : sig,
                     Primitive = Primitive.Signature,
                     ParameterSet = ps,
                     PqcStatus = status,

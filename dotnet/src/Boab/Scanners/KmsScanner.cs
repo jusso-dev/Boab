@@ -27,6 +27,11 @@ public static class KmsScanner
             ExtractFromElement(scan, doc.RootElement, path, providerOverride);
         }
 
+        // A listing names keys without their spec; drop those also described by another export.
+        static string Field(Finding f, string key) => f.Evidence[key]?.GetValue<string>() ?? "";
+        var described = scan.Findings.Where(f => Field(f, "key_spec") != "UNKNOWN").Select(f => Field(f, "key_ref")).ToHashSet();
+        scan.Findings.RemoveAll(f => Field(f, "key_spec") == "UNKNOWN" && described.Contains(Field(f, "key_ref")));
+
         scan.Config["coverage_complete"] = true;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
@@ -67,8 +72,8 @@ public static class KmsScanner
         if (el.TryGetProperty("kid", out var azKid) || (el.TryGetProperty("key", out var azKey) && azKey.TryGetProperty("kid", out azKid)))
         {
             var kid = azKid.GetString() ?? "";
-            var kty = el.TryGetProperty("kty", out var t) ? t.GetString() ?? "RSA" : "RSA";
-            AddKeyFinding(scan, providerOverride ?? "azure", kid, kid, kty, path);
+            var jwk = el.TryGetProperty("key", out var inner) && inner.ValueKind == JsonValueKind.Object ? inner : el;
+            AddKeyFinding(scan, providerOverride ?? "azure", kid, kid, AzureSpec(jwk), path);
             return;
         }
         // GCP KMS key
@@ -80,6 +85,17 @@ public static class KmsScanner
                 alg = pa.GetString() ?? "UNKNOWN";
             AddKeyFinding(scan, providerOverride ?? "gcp", rname, rname, alg, path);
         }
+    }
+
+    /// <summary>Key type and size from an Azure JWK. Only the modulus length is used; the value is dropped.</summary>
+    private static string AzureSpec(JsonElement jwk)
+    {
+        string? Text(string name) => jwk.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var kty = Text("kty") ?? "UNKNOWN";
+        if (kty.StartsWith("EC", StringComparison.OrdinalIgnoreCase)) return Text("crv") ?? "EC";
+        if (kty.StartsWith("RSA", StringComparison.OrdinalIgnoreCase) && Text("n") is { Length: > 0 } n)
+            return $"RSA_{n.TrimEnd('=').Length * 6 / 8 * 8}";
+        return kty;
     }
 
     private static void AddKeyFinding(Scan scan, string provider, string keyRef, string keyId, string spec, string path)
@@ -116,13 +132,17 @@ public static class KmsScanner
         if (u.Contains("XWING")) return ("X-Wing", null, PqcStatus.Hybrid);
         if (u.Contains("SYMMETRIC")) return ("AES-256-GCM", 256, PqcStatus.SymmetricOk);
         if (u.Contains("HMAC")) return (spec, null, PqcStatus.SymmetricOk);
-        if (u.Contains("RSA_4096")) return ("RSA", 4096, PqcStatus.Vulnerable);
-        if (u.Contains("RSA_3072")) return ("RSA", 3072, PqcStatus.Vulnerable);
-        if (u.Contains("RSA_2048") || u == "RSA") return ("RSA", 2048, PqcStatus.Vulnerable);
+        // RSA_2048 (AWS), RSA_SIGN_PSS_3072_SHA256 (GCP), or RSA with no size recorded.
+        if (u.Contains("RSA"))
+        {
+            var size = System.Text.RegularExpressions.Regex.Match(u, @"(?<!\d)\d{4}(?!\d)");
+            return ("RSA", size.Success ? int.Parse(size.Value) : null, PqcStatus.Vulnerable);
+        }
         if (u.Contains("P256") || u.Contains("P-256")) return ("ECDSA-P256", 256, PqcStatus.Vulnerable);
         if (u.Contains("P384") || u.Contains("P-384")) return ("ECDSA-P384", 384, PqcStatus.Vulnerable);
         if (u.Contains("P521") || u.Contains("P-521")) return ("ECDSA-P521", 521, PqcStatus.Vulnerable);
         if (u.Contains("ED25519")) return ("Ed25519", 256, PqcStatus.Vulnerable);
+        if (u.StartsWith("EC")) return ("ECDSA", null, PqcStatus.Vulnerable);
         return ("unknown", null, PqcStatus.Unknown);
     }
 }

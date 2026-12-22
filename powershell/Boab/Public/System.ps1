@@ -34,6 +34,7 @@ function Add-BoabSystem {
         $crit = ConvertFrom-BoabCriticality -Value $Criticality
         if ($null -eq $crit) { throw (New-BoabException ("unknown criticality: {0}" -f $Criticality)) }
         $desc = if ($PSBoundParameters.ContainsKey('Description')) { $Description } else { $null }
+        Assert-BoabSystemName $Name
         $systems = Get-BoabStoredSystem -Workspace $ws
         $sys = New-BoabSystemRecord -Name $Name -Description $desc -Classification $class -Criticality $crit -IsSoci ([bool]$Soci) -ExpectedDataLifetimeYears $LifetimeYears
         if ($PSCmdlet.ShouldProcess($Name, 'Add system')) {
@@ -97,7 +98,7 @@ function Set-BoabSystem {
             $systems = Get-BoabStoredSystem -Workspace $ws
             $s = Find-BoabSystemById -Systems $systems -Id $uuid
             if ($null -eq $s) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
-            if ($PSBoundParameters.ContainsKey('Name')) { $s.name = $Name }
+            if ($PSBoundParameters.ContainsKey('Name')) { Assert-BoabSystemName $Name; $s.name = $Name }
             if ($PSBoundParameters.ContainsKey('Description')) { $s.description = $Description }
             if ($PSBoundParameters.ContainsKey('Classification')) {
                 $c = ConvertFrom-BoabClassification -Value $Classification
@@ -142,6 +143,7 @@ function Remove-BoabSystem {
             foreach ($s in $systems) { if ($s.id -cne $uuid) { $kept.Add($s) } }
             if ($kept.Count -eq $systems.Count) { throw (New-BoabException ("no system with id {0}" -f $uuid)) }
             if ($PSCmdlet.ShouldProcess($uuid, 'Delete system')) {
+                Clear-BoabSystemLink -Workspace $ws -SystemId $uuid
                 Save-BoabStoredSystem -Workspace $ws -Systems $kept
             }
         } finally { $guard.Dispose() }

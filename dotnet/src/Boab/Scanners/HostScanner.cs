@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Boab.Core;
 using Boab.Models;
@@ -33,6 +34,8 @@ public static class HostScanner
             Target = fullRoot
         };
 
+        var unread = new List<string>();
+
         // 1. SSH host public keys (/etc/ssh/ssh_host_*_key.pub)
         var sshDir = Path.Combine(fullRoot, "etc", "ssh");
         if (Directory.Exists(sshDir))
@@ -44,7 +47,8 @@ public static class HostScanner
                     var parts = File.ReadAllText(pub).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (parts.Length < 2) continue;
                     var keyType = parts[0];
-                    var fp = BoabWorkspace.Sha256Hex(parts[1]);
+                    // OpenSSH form, over the key blob: the same identity the Rust edition records.
+                    var fp = "SHA256:" + Convert.ToBase64String(SHA256.HashData(Convert.FromBase64String(parts[1]))).TrimEnd('=');
                     var algo = keyType switch
                     {
                         "ssh-rsa" => "RSA",
@@ -76,7 +80,7 @@ public static class HostScanner
                         Confidence = Confidence.High
                     });
                 }
-                catch { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(pub)); }
             }
 
             // 2. sshd_config algorithm lists
@@ -121,7 +125,7 @@ public static class HostScanner
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(sshdCfg)); }
             }
         }
 
@@ -153,11 +157,12 @@ public static class HostScanner
                     Confidence = Confidence.High
                 });
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(policyFile)); }
         }
 
+        if (unread.Count > 0) scan.ErrorMessage = $"incomplete host collection: could not read {string.Join(", ", unread)}";
         scan.Config["host"] = host;
-        scan.Config["coverage_complete"] = true;
+        scan.Config["coverage_complete"] = unread.Count == 0;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;

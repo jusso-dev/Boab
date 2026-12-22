@@ -152,7 +152,7 @@ pub struct TargetAddArgs {
     /// File containing TLS host:port lines (for tls targets).
     #[arg(long)]
     pub targets_file: Option<PathBuf>,
-    /// Additional include globs (for codebase targets).
+    /// Scan only files matching these globs (for codebase targets).
     #[arg(long)]
     pub include: Vec<String>,
     /// Additional exclude globs or TLS endpoints.
@@ -167,7 +167,7 @@ pub struct TargetAddArgs {
     /// Probe HSTS on TLS targets (requires scanner.air_gapped = false).
     #[arg(long)]
     pub probe_hsts: bool,
-    /// Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present).
+    /// Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml).
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
 }
@@ -183,7 +183,7 @@ pub struct TargetListArgs {
 pub struct TargetRemoveArgs {
     /// Name of the target to remove.
     pub name: String,
-    /// Manifest file to edit (defaults to .boab/targets.toml, or boab.toml if present).
+    /// Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml).
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
 }
@@ -410,10 +410,10 @@ pub struct ScanCodebaseArgs {
     /// Clone and scan this git URL into a temporary directory.
     #[arg(long)]
     pub git: Option<String>,
-    /// Additional include globs (in addition to defaults).
+    /// Scan only files matching these globs.
     #[arg(long)]
     pub include: Vec<String>,
-    /// Additional exclude globs (in addition to defaults).
+    /// File or directory globs to exclude (in addition to defaults). Wins over --include.
     #[arg(long)]
     pub exclude: Vec<String>,
     /// Name for the scan record.
@@ -434,9 +434,9 @@ pub struct ScanTlsArgs {
     /// Rate limit, e.g. "1/second".
     #[arg(long)]
     pub rate_limit: Option<String>,
-    /// Connection timeout in seconds.
-    #[arg(long, default_value_t = 10u64)]
-    pub timeout_seconds: u64,
+    /// Connection timeout in seconds (default: scanner.tls_timeout_seconds).
+    #[arg(long)]
+    pub timeout_seconds: Option<u64>,
     /// Probe HSTS via an HTTP GET. Forbidden in air-gapped mode.
     #[arg(long)]
     pub probe_hsts: bool,
@@ -566,9 +566,9 @@ pub struct VendorSearchArgs {
 
 #[derive(Debug, Args)]
 pub struct ReportArgs {
-    /// Output format: json, cbom, md, html, or pdf.
+    /// Output format: json, cbom, md, html, or pdf (default: reporting.default_format).
     #[arg(long)]
-    pub format: String,
+    pub format: Option<String>,
     /// Output path. Defaults to .boab/reports/.
     #[arg(long, short = 'o')]
     pub output: Option<PathBuf>,

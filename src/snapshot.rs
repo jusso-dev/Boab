@@ -423,8 +423,12 @@ pub(crate) fn paths(ws: &Workspace) -> Result<Vec<PathBuf>> {
 pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
     let mut out = Vec::new();
     for path in paths(ws)? {
-        let snap = load_snapshot_file(&path)?;
-        out.push((path, snap));
+        // One unreadable file (for example a snapshot saved by the .NET edition)
+        // must not hide the others.
+        match load_snapshot_file(&path) {
+            Ok(snap) => out.push((path, snap)),
+            Err(e) => tracing::warn!("skipped snapshot: {e:#}"),
+        }
     }
     out.sort_by_key(|(_, s)| s.created_at);
     Ok(out)

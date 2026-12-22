@@ -699,6 +699,31 @@ ${certTableSection}
 }
 
 /**
+ * Classical strength in bits (NIST SP 800-57) and NIST post-quantum category
+ * of a certificate's public key.
+ */
+function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatus }) {
+  const pq = /^(?:ML-DSA-(44|65|87)|SLH-DSA-\w+-(128|192|256))/.exec(publicKeyAlgorithm);
+  if (pq) {
+    const category = { 44: 2, 65: 3, 87: 5, 128: 1, 192: 3, 256: 5 }[pq[1] || pq[2]];
+    return {
+      classical: { 1: 128, 2: 128, 3: 192, 5: 256 }[category],
+      quantum: pqcStatus === "resistant" ? category : 0,
+    };
+  }
+  let classical;
+  if (publicKeyAlgorithm === "RSA" || publicKeyAlgorithm === "DSA") {
+    const step = [[15360, 256], [7680, 192], [3072, 128], [2048, 112], [1024, 80]].find(([min]) => bits >= min);
+    classical = step ? step[1] : bits ? 0 : undefined;
+  } else if (publicKeyAlgorithm === "Ed448") {
+    classical = 224;
+  } else if (bits) {
+    classical = Math.min(256, Math.floor(bits / 2));
+  }
+  return { classical, quantum: 0 };
+}
+
+/**
  * Export a CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) JSON object.
  */
 export function buildCycloneDxCbom(assessment) {
@@ -720,15 +745,9 @@ export function buildCycloneDxCbom(assessment) {
       algorithmProperties: {
         primitive: "signature",
         parameterSetIdentifier: c.keyLabel,
-        classicalSecurityLevel:
-          c.publicKeyAlgorithm === "RSA" && c.publicKeyBits >= 3072
-            ? 128
-            : c.publicKeyAlgorithm === "RSA" && c.publicKeyBits >= 2048
-              ? 112
-              : c.publicKeyBits >= 256
-                ? 128
-                : 80,
-        nistQuantumSecurityLevel: c.pqcStatus === "resistant" ? 3 : 0,
+        // Omitted from the JSON when the key strength is not known.
+        classicalSecurityLevel: securityLevels(c).classical,
+        nistQuantumSecurityLevel: securityLevels(c).quantum,
       },
     },
     properties: [
@@ -769,9 +788,12 @@ export function buildCycloneDxCbom(assessment) {
  * Generate ready-to-run Boab CLI commands for live TLS verification of discovered hosts.
  */
 export function buildCliCommands(assessment) {
+  // Names come from certificates, which anyone can issue for their own domain.
+  // Only plain hostnames and IP addresses may reach a command the user pastes.
   const liveHosts = assessment.hosts
     .filter((h) => !h.dns || h.dns.resolves)
     .map((h) => h.host)
+    .filter((h) => /^[a-z0-9_]([a-z0-9._-]*[a-z0-9])?$/i.test(h))
     .slice(0, 30);
 
   if (liveHosts.length === 0) {
@@ -779,15 +801,17 @@ export function buildCliCommands(assessment) {
   }
 
   const slug = (assessment.domain || "scan").replace(/[^a-z0-9.-]/gi, "-");
-  const targetFlags = liveHosts.map((h) => `--target ${h}:443`).join(" \\\n  ");
+  const targets = liveHosts.map((h) => `${h}:443`).join(" \\\n  ");
+  const title = `'${String(assessment.subjectTitle).replace(/[\x00-\x1f\x7f]/g, " ").replace(/'/g, "'\\''")}'`;
 
   return `# 1. Run live TLS handshakes in a separate workspace (respects 1 req/sec rate limit)
-boab --workspace ./boab-${slug} init --name "${assessment.subjectTitle}"
+mkdir -p ./boab-${slug}
+boab --workspace ./boab-${slug} init
 boab --workspace ./boab-${slug} scan tls \\
-  ${targetFlags}
+  ${targets}
 
 # 2. Generate the full Boab A4 PDF report with live TLS handshake findings
-boab --workspace ./boab-${slug} report --format pdf --theme kimberley --title "${assessment.subjectTitle}" -o ${slug}-pqc-readiness.pdf
+boab --workspace ./boab-${slug} report --format pdf --theme kimberley --title ${title} -o ${slug}-pqc-readiness.pdf
 
 # 3. Verify PQ hybrid key exchange (X25519MLKEM768) with OpenSSL 3.5+
 openssl s_client -connect ${liveHosts[0]}:443 -servername ${liveHosts[0]} -groups X25519MLKEM768 </dev/null 2>/dev/null | grep -E "Protocol|Cipher|Peer temp key"`;

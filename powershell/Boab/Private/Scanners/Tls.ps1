@@ -79,7 +79,7 @@ function Get-BoabTlsCipherSuiteName {
 function Get-BoabTls13Suites { return , [int[]]@(0x1302, 0x1301, 0x1303) }
 function Get-BoabTls12Suites { return , [int[]]@(0xC02C, 0xC02B, 0xCCA9, 0xC030, 0xC02F, 0xCCA8) }
 function Get-BoabTlsOfferedGroups { return , [int[]]@(0x001D, 0x0017, 0x0018) }
-function Get-BoabTlsSignatureSchemes { return , [int[]]@(0x0503, 0x0403, 0x0807, 0x0806, 0x0805, 0x0804, 0x0601, 0x0501, 0x0401) }
+function Get-BoabTlsSignatureSchemes { return , [int[]]@(0x0503, 0x0403, 0x0807, 0x0806, 0x0805, 0x0804, 0x0601, 0x0501, 0x0401, 0x0904, 0x0905, 0x0906) }
 
 # ----------------------------------------------------------------------------
 # Target parsing
@@ -112,14 +112,19 @@ function ConvertFrom-BoabRateLimit {
 function Split-BoabTlsTarget {
     <#
     .SYNOPSIS
-    Port of `parse_target`: split on the last ':' and parse a u16 port. Returns
-    @(host, port). Throws with the Rust error text.
+    Port of `parse_target`: split on the last ':' (or after an IPv6 "[...]")
+    and parse a u16 port. Returns @(host, port). Throws with the Rust error text.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Target)
     $idx = $Target.LastIndexOf([char]':')
     if ($idx -lt 0) { throw "target must be host:port, got $Target" }
     $hostPart = $Target.Substring(0, $idx)
+    if ($hostPart.StartsWith('[')) {
+        if (-not $hostPart.EndsWith(']')) { throw "target must be host:port, got $Target" }
+        $hostPart = $hostPart.Substring(1, $hostPart.Length - 2)
+    }
+    if ($hostPart.Length -eq 0) { throw "target must be host:port, got $Target" }
     $portText = $Target.Substring($idx + 1)
     if ($portText -notmatch '^\+?[0-9]+$') { throw "invalid port in target $Target" }
     $digits = $portText.TrimStart('+')
@@ -1001,7 +1006,7 @@ function Invoke-BoabTlsHandshake {
     sent it), Alpn ($null; Boab offers no ALPN) and KeyExchangeGroup (TLS 1.3
     group codepoint; informational only).
     .DESCRIPTION
-    Throws an exception whose message is exactly what the Rust error displays:
+    Throws an exception whose message is the outer Rust error text:
     "target must be host:port, got <t>", "invalid port in target <t>",
     "invalid server name: <host>", "TCP connect timeout", "TCP connect",
     "TLS handshake timeout" or "TLS handshake". The real cause is kept in
@@ -1040,9 +1045,12 @@ function Invoke-BoabTlsHandshake {
         try {
             $result = Invoke-BoabTlsProtocol -Stream $client.GetStream() -HostName $hostName -IsDns $isDns -OfferTls13 ($Policy -eq 'PreferTls13') -Deadline $deadline
             $sn = if ($isDns) { $hostName } else { '' }
-            if (-not (Test-BoabTlsServerCertificate -Chain $result.CertChain -ServerName $sn -IpBytes $ipBytes)) {
-                throw 'TLS: certificate not trusted'
-            }
+            # Recorded, not enforced: Boab inventories what an endpoint presents and
+            # sends it no data, so an internal CA or expired certificate is a result.
+            $trusted = $false
+            try { $trusted = Test-BoabTlsServerCertificate -Chain $result.CertChain -ServerName $sn -IpBytes $ipBytes }
+            catch { Write-Debug "certificate trust check failed: $($_.Exception.Message)" }
+            $result | Add-Member -NotePropertyName CertificateTrusted -NotePropertyValue ([bool]$trusted)
             return $result
         }
         catch {
@@ -1083,6 +1091,7 @@ function Get-BoabTlsPopulatedFindings {
         negotiated_group = $groupName
         negotiated_group_codepoint = $group
         alpn         = $Result.Alpn
+        certificate_trusted = [bool]$Result.CertificateTrusted
         pqc_status   = $endpointPqc
     }
     $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'host' -SourceLocation $Target -Evidence $endpoint -Confidence 'high'))
@@ -1109,11 +1118,18 @@ function Get-BoabTlsPopulatedFindings {
             not_before_unix          = [long]$c.NotBeforeUnix
             not_after_unix           = [long]$c.NotAfterUnix
             fingerprint_sha256       = $c.FingerprintSha256
-            pqc_status               = Get-BoabSignaturePqcStatus -Name $sigName
+            pqc_status               = Get-BoabCertificatePqcStatus -SignatureName $sigName -PublicKeyName $pkName
         }
         $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'cert_subject' -SourceLocation "$Target|$($c.Subject)" -Evidence $ev -Confidence 'high'))
     }
     return , $out
+}
+
+function Get-BoabTlsErrorText {
+    # "stage: cause", like the Rust error chain. The cause wording is .NET's.
+    param([System.Exception] $Exception)
+    if ($null -eq $Exception.InnerException) { return $Exception.Message }
+    return '{0}: {1}' -f $Exception.Message, $Exception.InnerException.GetBaseException().Message
 }
 
 function Invoke-BoabTlsScan {
@@ -1125,8 +1141,10 @@ function Invoke-BoabTlsScan {
     per target that is not in -Exclude. A target whose handshake fails both with
     TLS 1.3+1.2 and with TLS 1.2 only gets status 'failed' and error_message
     "TLS handshake failed: tls13=<err> tls12=<err>"; scanning carries on.
-    After each target it sleeps for the -RateLimit interval, or 1 second when
-    -RateLimit is not given (an unparseable -RateLimit means no sleep, as in Rust).
+    Between targets it sleeps for the -RateLimit interval, or 1 second when
+    -RateLimit is not given. Throws when -RateLimit cannot be read.
+    A certificate that does not verify is still recorded, with
+    certificate_trusted = $false on the endpoint finding.
     Throws "--probe-hsts is not allowed in air-gapped mode" when -ProbeHsts is
     set while -AirGapped is $true.
 
@@ -1150,9 +1168,15 @@ function Invoke-BoabTlsScan {
     if ($null -eq $Exclude) { $Exclude = @() }
     $hasName = $PSBoundParameters.ContainsKey('Name') -and $null -ne $Name
     $hasRate = $PSBoundParameters.ContainsKey('RateLimit') -and $null -ne $RateLimit
+    $delay = [TimeSpan]::FromSeconds(1)
+    if ($hasRate) {
+        $delay = ConvertFrom-BoabRateLimit -Value $RateLimit
+        if ($null -eq $delay) { throw "invalid rate limit '$RateLimit' (expected N/second or N/minute, N at least 1)" }
+    }
     $scans = [System.Collections.Generic.List[object]]::new()
     foreach ($target in $Targets) {
         if ($Exclude -ccontains $target) { continue }
+        if ($scans.Count -gt 0) { Start-Sleep -Milliseconds ([int]$delay.TotalMilliseconds) }
         $scanName = if ($hasName) { $Name } else { "tls:$target" }
         $scan = New-BoabScan -Name $scanName -ScanType 'tls_endpoint' -Target $target
         $scan.status = 'running'
@@ -1162,7 +1186,7 @@ function Invoke-BoabTlsScan {
             $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'PreferTls13'
         }
         catch {
-            $err13 = $_.Exception.Message
+            $err13 = Get-BoabTlsErrorText $_.Exception
         }
         if ($null -eq $result) {
             try {
@@ -1170,7 +1194,7 @@ function Invoke-BoabTlsScan {
             }
             catch {
                 $scan.status = 'failed'
-                $scan.error_message = "TLS handshake failed: tls13=$err13 tls12=$($_.Exception.Message)"
+                $scan.error_message = "TLS handshake failed: tls13=$err13 tls12=$(Get-BoabTlsErrorText $_.Exception)"
             }
         }
         if ($null -ne $result) {
@@ -1180,14 +1204,6 @@ function Invoke-BoabTlsScan {
         $scan.config=[ordered]@{coverage_complete=($scan.status -ceq "completed")}
         $scan.completed_at = Get-BoabUtcNow
         $scans.Add($scan)
-
-        if ($hasRate) {
-            $delay = ConvertFrom-BoabRateLimit -Value $RateLimit
-            if ($null -ne $delay) { Start-Sleep -Milliseconds ([int]$delay.TotalMilliseconds) }
-        }
-        else {
-            Start-Sleep -Seconds 1
-        }
     }
     return , ([object[]]$scans.ToArray())
 }

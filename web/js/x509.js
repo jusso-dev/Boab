@@ -510,6 +510,16 @@ export async function parseX509Der(derBytes, source = "der") {
 }
 
 /**
+ * Remove private key blocks, including one cut short before its END line.
+ */
+export function stripPrivateKeys(pemText) {
+  return pemText.replace(
+    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|(?=-----BEGIN )|$)/g,
+    ""
+  );
+}
+
+/**
  * Extract all `-----BEGIN CERTIFICATE-----` blocks from PEM text.
  * Actively strips and detects private key blocks so key material is never
  * parsed, stored, or logged.
@@ -517,10 +527,7 @@ export async function parseX509Der(derBytes, source = "der") {
 export async function parsePemCertificates(pemText, source = "pem") {
   const privateKeyDetected = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(pemText);
   // Strip any private key blocks immediately before further processing.
-  const sanitised = pemText.replace(
-    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
-    ""
-  );
+  const sanitised = stripPrivateKeys(pemText);
 
   const re = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g;
   const certs = [];

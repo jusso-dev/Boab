@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Boab.Core;
 using Boab.Models;
@@ -17,6 +22,7 @@ public static class Program
         Console.WriteLine($"Running Boab .NET 11 test suite (repo: {repoRoot})");
 
         Run("Scoring matches Rust ASD LATICE rubric", TestScoring);
+        Run("Priority and tier match every golden Rust score", () => TestGoldenScores(repoRoot));
         Run("Workspace init, config, systems, and vendor registry", TestWorkspaceAndVendors);
         Run("Codebase scan and idempotent dedup", () => TestCodebaseScan(repoRoot));
         Run("Certificate store scan", () => TestCertScan(repoRoot));
@@ -24,6 +30,12 @@ public static class Program
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         Run("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheck(repoRoot));
         Run("All 5 report formats (JSON, CBOM, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
+        Run("Certificate classification counts key and signature", TestCertificateClassification);
+        Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
+        Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
+        await RunAsync("CLI rejects unknown options and applies filters", TestCliStrictnessAsync);
+        await RunAsync("TLS scan records untrusted endpoints", TestTlsUntrustedAsync);
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
 
         Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed");
@@ -105,6 +117,22 @@ public static class Program
         var sys = new BoabSystem { Name = "Payments", Classification = Classification.Protected, Criticality = Criticality.MissionCritical, IsSoci = true, ExpectedDataLifetimeYears = 15 };
         var sc = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, MigrationDifficulty = MigrationDifficulty.Medium }, sys, DateTimeOffset.UtcNow);
         Assert(sc.TriageTier == 1 && sc.Priority >= 8.0, $"Broken MD5 on SOCI should be Tier 1 (got T{sc.TriageTier}, {sc.Priority})");
+    }
+
+    private static void TestGoldenScores(string repoRoot)
+    {
+        var path = Path.Combine(repoRoot, "powershell", "tests", "fixtures", "golden", "scores.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var rows = 0;
+        foreach (var row in doc.RootElement.GetProperty("table").EnumerateArray())
+        {
+            int V(int i) => row[i].GetInt32();
+            var priority = Scoring.Priority(V(0), V(1), V(2), V(3), V(4));
+            Assert(Math.Abs(priority - row[5].GetDouble()) < 0.01, $"priority {row} gave {priority}");
+            Assert(Scoring.TriageTier(priority, V(4), V(0)) == V(6), $"tier {row}");
+            rows++;
+        }
+        Assert(rows > 1000, "golden table is empty");
     }
 
     private static void TestWorkspaceAndVendors()
@@ -267,6 +295,157 @@ public static class Program
             }
         }
         finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void WithTempDir(Action<string> body)
+    {
+        var tmp = MakeTempDir();
+        try { body(tmp); }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static X509Certificate2 SelfSigned(string cn, int bits = 2048)
+    {
+        using var rsa = RSA.Create(bits);
+        var req = new CertificateRequest($"CN={cn}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+    }
+
+    private static void TestUnreadableKeystore() => WithTempDir(tmp =>
+    {
+        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+        var store = Directory.CreateDirectory(Path.Combine(tmp, "store")).FullName;
+        using (var cert = SelfSigned("keystore.example"))
+            File.WriteAllBytes(Path.Combine(store, "app.p12"), cert.Export(X509ContentType.Pkcs12, "right"));
+        var good = Path.Combine(tmp, "good");
+        var bad = Path.Combine(tmp, "bad");
+        File.WriteAllText(good, "right\n");
+        File.WriteAllText(bad, "wrong\n");
+        Dedup.PromoteIntoWorkspace(ws, CertStoreScanner.ScanDirectory(store, good));
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "keystore certificate missing");
+        var failed = CertStoreScanner.ScanDirectory(store, bad);
+        Assert(failed.ErrorMessage?.Contains("incomplete") == true && !failed.ErrorMessage.Contains("wrong"), "wrong password must be reported without the password");
+        Dedup.PromoteIntoWorkspace(ws, failed);
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "a wrong password emptied the inventory");
+    });
+
+    private static void TestCertificateClassification()
+    {
+        const string mlDsa = "2.16.840.1.101.3.4.3.18", rsaKey = "1.2.840.113549.1.1.1";
+        PqcStatus Status(string sig, string key) =>
+            CertificateAlgorithms.Status(CertificateAlgorithms.SignatureName(sig), CertificateAlgorithms.KeyName(key));
+        Assert(Status(mlDsa, mlDsa) == PqcStatus.Resistant, "ML-DSA certificate should be resistant");
+        Assert(Status(mlDsa, rsaKey) == PqcStatus.Vulnerable, "RSA key under an ML-DSA CA is vulnerable");
+        Assert(Status("1.3.101.112", "1.3.101.112") == PqcStatus.Vulnerable, "Ed25519 is vulnerable");
+        WithTempDir(tmp =>
+        {
+            using var cert = SelfSigned("weak.example", 1024);
+            File.WriteAllText(Path.Combine(tmp, "weak.pem"), cert.ExportCertificatePem());
+            File.WriteAllBytes(Path.Combine(tmp, "weak.cer"), cert.RawData);
+            File.WriteAllBytes(Path.Combine(tmp, "weak.p7b"), new X509Certificate2Collection(cert).Export(X509ContentType.Pkcs7)!);
+            File.WriteAllText(Path.Combine(tmp, "key.pem"), "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n");
+            var scan = CertStoreScanner.ScanDirectory(tmp);
+            Assert(scan.ErrorMessage == null && scan.Findings.Count == 3, $"PEM, DER and PKCS#7 should parse ({scan.Findings.Count}, {scan.ErrorMessage})");
+            var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+            Dedup.PromoteIntoWorkspace(ws, scan);
+            var asset = BoabWorkspace.LoadInventory(ws).Single();
+            Assert(asset.AlgorithmName == "sha256WithRSAEncryption" && Scoring.AlgoVulnScore(asset) == 10, "RSA-1024 certificate should be classically broken");
+        });
+    }
+
+    private static void TestCodebaseHygiene() => WithTempDir(tmp =>
+    {
+        Directory.CreateDirectory(Path.Combine(tmp, "tests"));
+        File.WriteAllText(Path.Combine(tmp, "a.py"), "MD5\n");
+        File.WriteAllText(Path.Combine(tmp, "gen.py"), "MD5\n");
+        File.WriteAllText(Path.Combine(tmp, "tests", "t.py"), "MD5\n");
+        File.WriteAllText(Path.Combine(tmp, "k.json"), "{\"key\":\"-----BEGIN PRIVATE KEY-----SECRET-----END PRIVATE KEY-----\",\"hash\":\"MD5\"}\n");
+        if (!OperatingSystem.IsWindows()) Directory.CreateSymbolicLink(Path.Combine(tmp, "loop"), tmp);
+        var all = CodebaseScanner.ScanDirectory(tmp);
+        Assert(all.Findings.Count == 4, $"expected 4 findings, got {all.Findings.Count}");
+        Assert(!JsonSerializer.Serialize(all, BoabJson.Options).Contains("SECRET"), "private key text was stored in a snippet");
+        var some = CodebaseScanner.ScanDirectory(tmp, null, ["gen*.py", "tests/", "k.json"]);
+        Assert(some.Findings.Single().SourceLocation == "a.py:1", "excludes should match files and directories");
+        Assert(CodebaseScanner.ScanDirectory(Path.Combine(tmp, "a.py")).Findings.Count == 1, "a single file should scan");
+    });
+
+    private static void TestWorkspaceIntegrity() => WithTempDir(tmp =>
+    {
+        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+        var src = Directory.CreateDirectory(Path.Combine(tmp, "caf\u00e9")).FullName;
+        for (int i = 0; i < 12; i++) File.WriteAllText(Path.Combine(src, $"f{i}.py"), "RC4\n");
+        Parallel.For(0, 12, i => Dedup.PromoteIntoWorkspace(ws, CodebaseScanner.ScanDirectory(Path.Combine(src, $"f{i}.py"))));
+        var inventory = BoabWorkspace.LoadInventory(ws);
+        Assert(inventory.Count == 12, $"concurrent scans lost updates ({inventory.Count} of 12)");
+        // Rust measures the target in UTF-8 bytes.
+        var ps = inventory[0].ParameterSet;
+        var collector = JsonSerializer.Deserialize<Guid>(File.ReadAllText(ws.CollectorIdPath));
+        var target = $"{collector}/{ps["scan_target"]}";
+        Assert(ps["occurrence_key"]!.ToString().StartsWith($"codebase:{System.Text.Encoding.UTF8.GetByteCount(target)}:"), "occurrence key length must be in bytes");
+
+        // An interrupted commit from another edition is finished by the next lock holder.
+        var scanId = BoabWorkspace.ListScans(ws)[0].Id;
+        var scanText = File.ReadAllText(Path.Combine(ws.ScansDir, $"{scanId}.json"));
+        File.WriteAllText(Path.Combine(ws.BoabDir, "pending.json"), $"{{\"scan\":{scanText},\"inventory\":[],\"observations\":{File.ReadAllText(ws.ObservationsPath)}}}");
+        using (BoabWorkspace.Lock(ws)) { }
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 0 && !File.Exists(Path.Combine(ws.BoabDir, "pending.json")), "journal was not replayed");
+
+        var again = JsonSerializer.Deserialize<Scan>(scanText, BoabJson.Options)!;
+        Assert(Dedup.PromoteIntoWorkspace(ws, again, local: false) == 0, "re-import should be a no-op");
+        again.Findings.Clear();
+        try { Dedup.PromoteIntoWorkspace(ws, again, local: false); Assert(false, "conflicting evidence was accepted"); }
+        catch (InvalidOperationException ex) { Assert(ex.Message.Contains("conflicting"), ex.Message); }
+    });
+
+    private static async Task TestCliStrictnessAsync()
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            Task<int> Cli(params string[] args) => Boab.Program.RunAsync(["--workspace", tmp, .. args]);
+            async Task Rejects(string expected, params string[] args)
+            {
+                try { await Cli(args); }
+                catch (InvalidOperationException ex) when (ex.Message.Contains(expected)) { return; }
+                throw new Exception($"`{string.Join(' ', args)}` should fail with '{expected}'");
+            }
+            await Cli("init");
+            await Rejects("unexpected option", "inventory", "list", "--teir", "1");
+            await Rejects("expected 1 to 4", "inventory", "list", "--tier", "9");
+            await Rejects("unknown pqc_status", "inventory", "list", "--pqc-status", "wat");
+            await Rejects("needs a value", "status", "--format");
+            await Rejects("snapshot label", "snapshot", "save", "../../evil");
+            await Rejects("must not be empty", "system", "add", "--name", " ");
+            await Rejects("invalid rate limit", "scan", "tls", "127.0.0.1:1", "--rate-limit", "1/hour");
+            Assert(await Cli("scan", "tls", "127.0.0.1:1", "--timeout-seconds", "2") == 1, "a failed TLS scan must exit 1");
+            await Cli("system", "add", "--name", "Gone");
+            File.WriteAllText(Path.Combine(tmp, "a.py"), "MD5\n");
+            await Cli("scan", "codebase", Path.Combine(tmp, "a.py"), "--system", "Gone");
+            await Cli("system", "delete", "Gone");
+            Assert(BoabWorkspace.LoadInventory(BoabWorkspace.Open(tmp)).Single().SystemId == null, "deleted system left a dangling link");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static async Task TestTlsUntrustedAsync()
+    {
+        using var ephemeral = SelfSigned("localhost");
+        using var cert = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            using var ssl = new SslStream(client.GetStream());
+            await ssl.AuthenticateAsServerAsync(cert);
+            await ssl.ReadAsync(new byte[1]);
+        });
+        var target = $"localhost:{((IPEndPoint)listener.LocalEndpoint).Port}";
+        var scan = (await TlsScanner.ScanTargetsAsync([target], new TlsScanOptions { TimeoutSeconds = 10 })).Single();
+        try { await server; } catch (Exception ex) when (ex is IOException or System.Security.Authentication.AuthenticationException) { }
+        Assert(scan.Status == ScanStatus.Completed, $"untrusted endpoint should be recorded: {scan.ErrorMessage}");
+        Assert(scan.Findings[0].Evidence["certificate_trusted"]!.GetValue<bool>() == false, "self-signed certificate must be marked untrusted");
+        Assert(scan.Findings.Any(f => f.Evidence["kind"]!.ToString() == "tls_certificate"), "certificate missing");
     }
 
     private static async Task TestCliEndToEndAsync(string repoRoot)

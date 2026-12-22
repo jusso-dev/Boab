@@ -13,8 +13,13 @@ Implementation: `src/scanners/codebase.rs`.
 Walks the target path with the `ignore` crate (the same engine ripgrep
 uses), respecting `.gitignore`, `.ignore`, and hidden file rules.
 Default excludes added on top: `node_modules`, `vendor`, `.venv`,
-`venv`, `target`, `dist`, `build`, `.git`. Override with `--include` and
-`--exclude`.
+`venv`, `target`, `dist`, `build`, `.git`. `--include` limits the scan to
+matching files. `--exclude` takes file or directory globs and wins over
+`--include`.
+
+UTF-8, UTF-16 (with a byte order mark) and Latin-1 sources are read; other
+binary files are skipped. Private key blocks inside a stored snippet are
+replaced with `[REDACTED PRIVATE KEY]`.
 
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The packs detect both:
@@ -44,8 +49,13 @@ Per target:
   public key algorithm and approximate size, validity window, SHA-256
   fingerprint).
 - Negotiated cipher suite, ALPN.
-- Default rate limit 1 host/second. Override with `--rate-limit`.
-- Connection timeout default 10 seconds.
+- `certificate_trusted`: whether the chain verifies against public roots.
+  Self-signed, expired and internal-CA certificates are recorded with
+  `false`, not treated as a failed scan. Boab sends no data to the endpoint.
+- Rate limit from `scanner.default_rate_limit` (1 host/second) or
+  `--rate-limit`, as `N/second` or `N/minute`. Anything else is an error.
+- Connection timeout from `scanner.tls_timeout_seconds` (10) or
+  `--timeout-seconds`.
 
 Hybrid PQ groups are recognised by codepoint:
 
@@ -63,6 +73,14 @@ Walks a directory for files with extensions `.pem`, `.crt`, `.cer`,
 `.der`, `.p7b`, `.p12`, `.pfx`, `.jks`, `.jceks`. Parses with
 `x509-parser` for X.509, `p12-keystore` for PKCS12, and an in-tree
 reader (`src/scanners/jks.rs`) for JKS and JCEKS.
+
+PEM and DER are both accepted for `.pem`, `.crt`, `.cer` and `.p7b`, including
+PKCS#7 bundles. A certificate that cannot be read is reported and the scan
+exits 1; the readable ones are still recorded.
+
+A certificate counts as `resistant` only when both its key and its signature
+are post-quantum. RSA and DSA keys of 1024 bits or fewer score as classically
+broken, whatever the signature.
 
 Every certificate in a keystore is recorded as a certificate asset, as
 before. In addition, each keystore alias becomes a `keystore_entry` key
