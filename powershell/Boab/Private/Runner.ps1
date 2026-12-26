@@ -345,6 +345,7 @@ function Get-BoabReportDefaultName {
         'md' { return 'readiness.md' }
         'html' { return 'readiness.html' }
         'pdf' { return 'readiness.pdf' }
+        'sarif' { return 'boab.sarif.json' }
     }
     throw (New-BoabException ("unknown report format: {0}" -f $Format))
 }
@@ -383,6 +384,7 @@ function Export-BoabReportFile {
         'md' { Export-BoabMarkdownReport -Workspace $Workspace -Path $target }
         'html' { Export-BoabHtmlReport -Workspace $Workspace -Path $target -Theme $resolvedTheme }
         'pdf' { Export-BoabPdfReport -Workspace $Workspace -Path $target -Theme $resolvedTheme -Title $Title -Browser $Browser }
+        'sarif' { Export-BoabSarifReport -Workspace $Workspace -Path $target }
     }
     @{ Format = $fmt; Display = $display; FullPath = $target }
 }

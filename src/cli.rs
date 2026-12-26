@@ -66,7 +66,7 @@ pub enum Command {
     /// Inspect the bundled vendor PQC registry and customer overrides.
     #[command(subcommand)]
     Vendor(VendorCommand),
-    /// Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF.
+    /// Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, styled PDF, or SARIF 2.1.0.
     Report(ReportArgs),
     /// Upload a CycloneDX CBOM to an HTTPS endpoint you configure.
     Push(PushArgs),
@@ -566,7 +566,7 @@ pub struct VendorSearchArgs {
 
 #[derive(Debug, Args)]
 pub struct ReportArgs {
-    /// Output format: json, cbom, md, html, or pdf (default: reporting.default_format).
+    /// Output format: json, cbom, md, html, pdf, or sarif (default: reporting.default_format).
     #[arg(long)]
     pub format: Option<String>,
     /// Output path. Defaults to .boab/reports/.

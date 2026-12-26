@@ -447,3 +447,102 @@ fn pdf_report_cli_generates_valid_pdf_or_reports_missing_browser() {
         );
     }
 }
+
+#[test]
+fn sarif_report_is_valid_sarif_2_1_0() {
+    let tmp = init_scan_plan();
+    let ws = tmp.path().to_str().unwrap();
+
+    // Default output path under .boab/reports/boab.sarif.json
+    bin()
+        .args(["--workspace", ws, "report", "--format", "sarif"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("wrote sarif report to"));
+
+    let out = tmp.path().join(".boab/reports/boab.sarif.json");
+    let sarif: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(sarif["version"], "2.1.0");
+    assert_eq!(
+        sarif["$schema"],
+        "https://json.schemastore.org/sarif-2.1.0.json"
+    );
+
+    let runs = sarif["runs"].as_array().expect("runs array");
+    assert_eq!(runs.len(), 1);
+    let run = &runs[0];
+    assert_eq!(run["tool"]["driver"]["name"], "Boab");
+    let rules = run["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("rules array");
+    assert_eq!(rules.len(), 5);
+    let rule_ids: std::collections::HashSet<&str> =
+        rules.iter().filter_map(|r| r["id"].as_str()).collect();
+
+    let results = run["results"].as_array().expect("results array");
+    assert!(
+        !results.is_empty(),
+        "expected SARIF results for demo codebase"
+    );
+
+    let mut saw_broken = false;
+    for res in results {
+        let rule_id = res["ruleId"].as_str().expect("ruleId");
+        assert!(rule_ids.contains(rule_id), "unknown ruleId {rule_id}");
+        let level = res["level"].as_str().expect("level");
+        assert!(matches!(level, "error" | "warning" | "note"));
+        assert!(!res["message"]["text"].as_str().unwrap().is_empty());
+        let uri = res["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            .as_str()
+            .expect("artifactLocation.uri");
+        assert!(!uri.is_empty());
+        let fp = res["partialFingerprints"]["boab/snapshotKey/v1"]
+            .as_str()
+            .expect("fingerprint");
+        assert_eq!(fp.len(), 64);
+        assert!(fp.bytes().all(|b| b.is_ascii_hexdigit()));
+        // Safe symmetric / PQC-resistant assets must not generate SARIF alerts.
+        let status = res["properties"]["pqcStatus"].as_str().unwrap();
+        let broken = res["properties"]["classicallyBroken"].as_bool().unwrap();
+        if !broken {
+            assert_ne!(status, "symmetric_ok");
+            assert_ne!(status, "resistant");
+        }
+        if rule_id == "BOAB-PQC-001" {
+            assert_eq!(level, "error");
+            saw_broken = true;
+        }
+    }
+    assert!(
+        saw_broken,
+        "expected classically broken findings (MD5/SHA-1/RC4/3DES/RSA-1024) as BOAB-PQC-001"
+    );
+
+    // Empty workspace produces valid SARIF with zero results.
+    let empty_tmp = TempDir::new().unwrap();
+    let empty_ws = empty_tmp.path().to_str().unwrap();
+    let empty_out = empty_tmp.path().join("empty.sarif.json");
+    bin()
+        .args(["--workspace", empty_ws, "init"])
+        .assert()
+        .success();
+    bin()
+        .args([
+            "--workspace",
+            empty_ws,
+            "report",
+            "--format",
+            "sarif",
+            "-o",
+            empty_out.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let empty_sarif: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&empty_out).unwrap()).unwrap();
+    assert_eq!(empty_sarif["version"], "2.1.0");
+    assert_eq!(
+        empty_sarif["runs"][0]["results"].as_array().unwrap().len(),
+        0
+    );
+}

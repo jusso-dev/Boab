@@ -225,6 +225,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('report', '--format', 'html', '--theme', 'kimberley', '-o', '{ws}/kimberley.html')
         Invoke-ParityStep @('report', '--format', 'html', '--theme', 'dark', '-o', '{ws}/dark.html')
         Invoke-ParityStep @('report', '--format', 'pdf')
+        Invoke-ParityStep @('report', '--format', 'sarif')
         Invoke-ParityStep @('report', '--format', 'xml')
         Assert-ParityFile '.boab/reports/report.json'
         Assert-ParityFile '.boab/reports/readiness.html'
@@ -232,6 +233,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile 'dark.html'
         Assert-ParityFile '.boab/reports/bom.cdx.json'
         Assert-ParityFile '.boab/reports/readiness.md'
+        Assert-ParityFile '.boab/reports/boab.sarif.json'
         Assert-ParityFile 'out.json'
     }
 

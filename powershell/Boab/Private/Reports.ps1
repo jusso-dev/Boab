@@ -543,3 +543,228 @@ function Export-BoabMarkdownReport {
     $text = New-BoabMarkdownReport -Workspace $Workspace
     Write-BoabReportFile -Path $Path -Content $text
 }
+
+# --- SARIF 2.1.0 -----------------------------------------------------------------------
+
+function Get-BoabSarifArtifactUri {
+    param([System.Collections.IDictionary]$Asset, [string]$WorkspaceRoot)
+    $ps = $Asset.parameter_set
+    $raw = Get-BoabJsonStr (Get-BoabJsonField $ps 'location')
+    if ($null -eq $raw) { $raw = Get-BoabJsonStr (Get-BoabJsonField $ps 'target') }
+    if ($null -eq $raw) { $raw = Get-BoabJsonStr (Get-BoabJsonField $ps 'source_root') }
+    if ($null -eq $raw) { $raw = [string]$Asset.name }
+    $pipeIdx = $raw.IndexOf([char]'|')
+    $withoutSubject = if ($pipeIdx -ge 0) { $raw.Substring(0, $pipeIdx).Trim() } else { $raw.Trim() }
+    $norm = $withoutSubject.Replace('\', '/')
+    $rootNorm = $WorkspaceRoot.Replace('\', '/')
+    $rootPrefix = if ($rootNorm.EndsWith('/')) { $rootNorm } else { $rootNorm + '/' }
+    $rel = if ($norm.StartsWith($rootPrefix, [System.StringComparison]::Ordinal)) { $norm.Substring($rootPrefix.Length) } else { $norm }
+    while ($rel.StartsWith('./', [System.StringComparison]::Ordinal)) { $rel = $rel.Substring(2) }
+    if ($Asset.asset_type -ceq 'protocol_endpoint') {
+        if ($rel.Length -eq 0) { return 'tls/unknown-endpoint' }
+        if ($rel.Contains('/')) { return $rel }
+        return ('tls/' + $rel)
+    }
+    if ($rel.Length -eq 0) { return 'inventory' }
+    if ($rel.Contains(':') -and -not $rel.Contains('/')) { return ('asset/' + $rel) }
+    $rel
+}
+
+function Get-BoabSarifFingerprintKey {
+    param([System.Collections.IDictionary]$Asset, [string]$Uri, [string]$WorkspaceRoot)
+    $localKey = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'local_key')
+    if ($null -ne $localKey) { return ('codebase:{0}:{1}' -f $Uri, $localKey) }
+    $key = (Get-BoabAssetDedupKey $Asset).Replace('\', '/')
+    $rootNorm = $WorkspaceRoot.Replace('\', '/')
+    $rootPrefix = if ($rootNorm.EndsWith('/')) { $rootNorm } else { $rootNorm + '/' }
+    $key.Replace($rootPrefix, './')
+}
+
+function New-BoabSarifReport {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Workspace)
+    $systems = Get-BoabStoredSystem -Workspace $Workspace
+    $inventory = Get-BoabStoredInventory -Workspace $Workspace
+    $scans = Get-BoabScanSummaries $Workspace
+    $coverage = Get-BoabCoverage $Workspace $scans
+    $now = (Get-BoabNow).ToUniversalTime()
+    $year = $now.UtcDateTime.Year
+    $nowUnix = $now.ToUnixTimeSeconds()
+    $endOf2030 = [long]1924992000
+
+    $candidates = New-BoabList
+    foreach ($a in $inventory) {
+        if ($a.migration_status -ceq 'migrated' -or $a.migration_status -ceq 'not_applicable') { continue }
+        $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
+        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+        $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
+        $broken = (-not $isTls) -and ([int]$score.algorithm_vulnerability -ge 10)
+        if (-not $broken -and ($a.pqc_status -ceq 'symmetric_ok' -or $a.pqc_status -ceq 'resistant')) { continue }
+
+        $notAfter = Get-BoabJsonI64 (Get-BoabJsonField $a.parameter_set 'not_after_unix')
+        $certDeadline = ($a.asset_type -ceq 'certificate') -and ($null -ne $notAfter) -and ($notAfter -lt $nowUnix -or $notAfter -ge $endOf2030)
+
+        if ($broken) { $ruleId = 'BOAB-PQC-001'; $level = 'error' }
+        elseif ($certDeadline) { $ruleId = 'BOAB-PQC-002'; $level = 'error' }
+        elseif ($a.pqc_status -ceq 'vulnerable' -and [int]$score.triage_tier -le 2) { $ruleId = 'BOAB-PQC-003'; $level = 'error' }
+        elseif ($a.pqc_status -ceq 'vulnerable') { $ruleId = 'BOAB-PQC-004'; $level = 'warning' }
+        else { $ruleId = 'BOAB-PQC-005'; $level = 'note' }
+
+        $uri = Get-BoabSarifArtifactUri -Asset $a -WorkspaceRoot $Workspace.Root
+        $fpKey = Get-BoabSarifFingerprintKey -Asset $a -Uri $uri -WorkspaceRoot $Workspace.Root
+        $candidates.Add(@{
+                Asset          = $a
+                System         = $sys
+                Score          = $score
+                Uri            = $uri
+                FingerprintKey = $fpKey
+                RuleId         = $ruleId
+                Level          = $level
+                Broken         = $broken
+            })
+    }
+
+    $sorted = Sort-BoabStable -Items $candidates -Compare {
+        param($x, $y)
+        $c = ([int]$x.Score.triage_tier).CompareTo([int]$y.Score.triage_tier)
+        if ($c -ne 0) { return $c }
+        $c = ([double]$y.Score.priority).CompareTo([double]$x.Score.priority)
+        if ($c -ne 0) { return $c }
+        $c = [System.StringComparer]::Ordinal.Compare([string]$x.FingerprintKey, [string]$y.FingerprintKey)
+        if ($c -ne 0) { return $c }
+        [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
+    }
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $results = New-BoabList
+        foreach ($c in $sorted) {
+            $a = $c.Asset; $s = $c.Score
+            $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($c.FingerprintKey))
+            $fp = [System.Convert]::ToHexString($hashBytes).ToLowerInvariant()
+            $uri = $c.Uri
+            $bits = Get-BoabJsonU64 (Get-BoabJsonField $a.parameter_set 'key_size_bits')
+            $bitsSuffix = if ($null -ne $bits) { " ($bits-bit)" } else { '' }
+            $sysSuffix = if ($null -ne $c.System) { " on system '$($c.System.name)'" } else { '' }
+            $brokenNote = if ($c.Broken) { ' [classically broken]' } else { '' }
+            $msg = "{0} uses {1}{2}{3} (pqc_status={4}, tier {5}, priority {6}){7}. Recommended action: {8}" -f `
+                $a.name, $a.algorithm_name, $bitsSuffix, $brokenNote, $a.pqc_status, $s.triage_tier, `
+                (Format-BoabFixed -Value ([double]$s.priority) -Decimals 1), $sysSuffix, $s.recommended_action
+            $priority = [Math]::Round(([double]$s.priority) * 10.0, [System.MidpointRounding]::AwayFromZero) / 10.0
+
+            $results.Add([ordered]@{
+                    ruleId              = $c.RuleId
+                    level               = $c.Level
+                    message             = [ordered]@{ text = $msg }
+                    locations           = (New-BoabList @([ordered]@{
+                                physicalLocation = [ordered]@{
+                                    artifactLocation = [ordered]@{ uri = $uri }
+                                }
+                                logicalLocations = (New-BoabList @([ordered]@{
+                                            name = $a.name
+                                            kind = $a.asset_type
+                                        }))
+                            }))
+                    partialFingerprints = [ordered]@{
+                        'boab/snapshotKey/v1' = $fp
+                    }
+                    properties          = [ordered]@{
+                        assetId           = $a.id
+                        assetType         = $a.asset_type
+                        algorithm         = $a.algorithm_name
+                        pqcStatus         = $a.pqc_status
+                        triageTier        = $s.triage_tier
+                        priority          = $priority
+                        system            = if ($null -ne $c.System) { $c.System.name } else { $null }
+                        migrationStatus   = $a.migration_status
+                        recommendedAction = $s.recommended_action
+                        classicallyBroken = [bool]$c.Broken
+                        fingerprintKey    = $c.FingerprintKey
+                    }
+                })
+        }
+    }
+    finally {
+        $sha.Dispose()
+    }
+
+    $rules = New-BoabList @(
+        [ordered]@{
+            id                   = 'BOAB-PQC-001'
+            name                 = 'ClassicallyBrokenCryptography'
+            shortDescription     = [ordered]@{ text = 'Classically broken or prohibited cryptographic primitive' }
+            fullDescription      = [ordered]@{ text = 'Algorithms such as MD5, SHA-1, RC4, 3DES, DES, and RSA or DSA keys of 1024 bits or smaller are broken today and prohibited under the ASD Information Security Manual (ISM) and NIST SP 800-131A.' }
+            helpUri              = 'https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography'
+            defaultConfiguration = [ordered]@{ level = 'error' }
+            properties           = [ordered]@{ 'security-severity' = '9.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism')) }
+        }
+        [ordered]@{
+            id                   = 'BOAB-PQC-002'
+            name                 = 'ExpiredOrPost2030Certificate'
+            shortDescription     = [ordered]@{ text = 'Expired or post-2030 quantum-vulnerable certificate' }
+            fullDescription      = [ordered]@{ text = 'X.509 certificates that are already expired or use quantum-vulnerable cryptography with validity extending past the end of 2030 violate ASD ISM transition milestones and require remediation or replacement planning.' }
+            helpUri              = 'https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography'
+            defaultConfiguration = [ordered]@{ level = 'error' }
+            properties           = [ordered]@{ 'security-severity' = '8.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'certificates', 'asd-ism')) }
+        }
+        [ordered]@{
+            id                   = 'BOAB-PQC-003'
+            name                 = 'HighPriorityQuantumVulnerableAsset'
+            shortDescription     = [ordered]@{ text = 'High-priority quantum-vulnerable cryptographic asset (Tier 1 or 2)' }
+            fullDescription      = [ordered]@{ text = 'Quantum-vulnerable public-key cryptography protecting high-value, long-lived, or mission-critical systems faces harvest-now-decrypt-later risk and should be prioritised for the ASD 2028 implementation milestone using NIST FIPS 203, 204, or 205.' }
+            helpUri              = 'https://csrc.nist.gov/pubs/ir/8547/ipd'
+            defaultConfiguration = [ordered]@{ level = 'error' }
+            properties           = [ordered]@{ 'security-severity' = '7.5'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'nist-ir-8547')) }
+        }
+        [ordered]@{
+            id                   = 'BOAB-PQC-004'
+            name                 = 'QuantumVulnerableAsset'
+            shortDescription     = [ordered]@{ text = 'Quantum-vulnerable cryptographic asset requiring migration by 2030' }
+            fullDescription      = [ordered]@{ text = 'Traditional asymmetric cryptography (RSA, ECDSA, EdDSA, ECDH, DH) is vulnerable to cryptanalytically relevant quantum computers and must be ceased by the end of 2030 under ASD ISM guidance.' }
+            helpUri              = 'https://csrc.nist.gov/pubs/ir/8547/ipd'
+            defaultConfiguration = [ordered]@{ level = 'warning' }
+            properties           = [ordered]@{ 'security-severity' = '5.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'nist-ir-8547')) }
+        }
+        [ordered]@{
+            id                   = 'BOAB-PQC-005'
+            name                 = 'TransitionalOrUnclassifiedCryptoAsset'
+            shortDescription     = [ordered]@{ text = 'Transitional PQ/T hybrid or unclassified cryptographic asset' }
+            fullDescription      = [ordered]@{ text = 'Cryptographic libraries, unclassified assets, or transitional post-quantum hybrid configurations require vendor confirmation or ongoing tracking through to finalised FIPS 203, 204, or 205 deployment.' }
+            helpUri              = 'https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors'
+            defaultConfiguration = [ordered]@{ level = 'note' }
+            properties           = [ordered]@{ 'security-severity' = '3.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism')) }
+        }
+    )
+
+    [ordered]@{
+        '$schema' = 'https://json.schemastore.org/sarif-2.1.0.json'
+        version   = '2.1.0'
+        runs      = (New-BoabList @([ordered]@{
+                    tool        = [ordered]@{
+                        driver = [ordered]@{
+                            name            = 'Boab'
+                            informationUri  = 'https://github.com/jusso-dev/Boab'
+                            semanticVersion = $script:BoabVersion
+                            rules           = $rules
+                        }
+                    }
+                    invocations = (New-BoabList @([ordered]@{
+                                executionSuccessful = $true
+                                endTimeUtc          = (Format-BoabRfc3339 -Value $now)
+                            }))
+                    properties  = [ordered]@{
+                        coverage          = (Get-BoabCoverageLabel $coverage)
+                        assessedTargets   = $coverage.assessed
+                        incompleteTargets = $coverage.incomplete
+                    }
+                    results     = $results
+                }))
+    }
+}
+
+function Export-BoabSarifReport {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][string]$Path)
+    $sarif = New-BoabSarifReport -Workspace $Workspace
+    Write-BoabReportFile -Path $Path -Content (ConvertTo-BoabJson -InputObject $sarif)
+}

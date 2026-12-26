@@ -21,7 +21,8 @@ Commands:
   diff        Compare two snapshots, JSON reports, or a baseline against the current workspace
   plan        Generate and inspect transition plans
   vendor      Inspect the bundled vendor PQC registry and customer overrides
-  report      Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF
+  report      Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, styled PDF, or
+              SARIF 2.1.0
   push        Upload a CycloneDX CBOM to an HTTPS endpoint you configure
   config      Get or set workspace configuration values
   help        Print this message or the help of the given subcommand(s)
@@ -951,13 +952,13 @@ Options:
     'report' = @{
         Usage = 'boab report [OPTIONS] --format <FORMAT>'
         Help  = @'
-Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, or styled PDF
+Export the workspace state as JSON, CycloneDX 1.6 CBOM, Markdown, HTML, styled PDF, or SARIF 2.1.0
 
 Usage: boab report [OPTIONS]
 
 Options:
       --format <FORMAT>
-          Output format: json, cbom, md, html, or pdf (default: reporting.default_format)
+          Output format: json, cbom, md, html, pdf, or sarif (default: reporting.default_format)
       --workspace <WORKSPACE>
           Workspace root directory (default: current directory) [default: .]
   -o, --output <OUTPUT>

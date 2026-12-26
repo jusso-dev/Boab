@@ -1050,6 +1050,7 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
         "md" => "readiness.md",
         "html" => "readiness.html",
         "pdf" => "readiness.pdf",
+        "sarif" => "boab.sarif.json",
         other => return Err(anyhow!("unknown report format: {}", other)),
     };
     let out_path = args
@@ -1070,6 +1071,7 @@ fn cmd_report(workspace_root: &std::path::Path, args: &crate::cli::ReportArgs) -
             };
             crate::report::pdf::write(&ws, &out_path, &pdf_opts)?;
         }
+        "sarif" => crate::report::sarif::write(&ws, &out_path)?,
         _ => unreachable!(),
     }
     println!("wrote {} report to {}", format, out_path.display());

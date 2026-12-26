@@ -479,7 +479,7 @@ function Set-BoabConfigValue {
             return
         }
         'reporting.default_format' {
-            if ($Value -cnotin @('json', 'md', 'cbom', 'html', 'pdf')) { throw (New-BoabException 'default_format must be one of: json, md, cbom, html, pdf') }
+            if ($Value -cnotin @('json', 'md', 'cbom', 'html', 'pdf', 'sarif')) { throw (New-BoabException 'default_format must be one of: json, md, cbom, html, pdf, sarif') }
             $Config.reporting.default_format = $Value
             return
         }
