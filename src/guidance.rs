@@ -1,10 +1,17 @@
-//! Guidance profiles: map the inventory onto published government actions.
+//! Guidance profiles: map the inventory onto published government PQC guidance.
 //!
-//! `nsa-pqc-2026` follows NSA Cybersecurity Advisory PP-26-4956, "Immediate
-//! Actions to Push Toward Post-Quantum" (December 2026). Each inventory asset
-//! is assigned to one of the advisory's six actions and rated against the
-//! CNSA 2.0 suite (ML-KEM-1024, ML-DSA-87, LMS/XMSS, AES-256, SHA-384/512),
-//! with CNSA 1.0 (RSA-3072+, P-384, AES-256, SHA-384) as the interim floor.
+//! Supported profiles:
+//! - `nsa-pqc-2026`: NSA Cybersecurity Advisory PP-26-4956, "Immediate Actions
+//!   to Push Toward Post-Quantum" (December 2026), aligned to CNSA 2.0 with
+//!   CNSA 1.0 as the interim floor.
+//! - `asd-pqc`: Australian Signals Directorate (ASD) Information Security Manual
+//!   (ISM) *Guidelines for Cryptography* and the LATICE transition framework
+//!   (2026 plan, 2028 implementation, end of 2030 traditional asymmetric
+//!   cessation).
+//! - `nist-ir-8547`: NIST IR 8547 *Transition to Post-Quantum Cryptography
+//!   Standards* (2030 deprecation, 2035 disallowance) with FIPS 203, 204, 205
+//!   and SP 800-208.
+//!
 //! Pure logic over the stored workspace; no I/O beyond reading it.
 
 use anyhow::{bail, Result};
@@ -21,9 +28,173 @@ use crate::scoring;
 use crate::storage::ScanSummary;
 
 pub const NSA_PQC_2026: &str = "nsa-pqc-2026";
+pub const ASD_PQC: &str = "asd-pqc";
+pub const NIST_IR_8547: &str = "nist-ir-8547";
+
 pub const SOURCE_URL: &str = "https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF";
-/// 2031-01-01T00:00:00Z: anything valid past this outlives the ASD 2030 milestone.
+pub const ASD_ISM_CRYPTO_URL: &str = "https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography";
+pub const ASD_PLANNING_PQC_URL: &str = "https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography";
+pub const ASD_VENDOR_QUESTIONS_URL: &str =
+    "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors";
+pub const NIST_IR_8547_URL: &str = "https://csrc.nist.gov/pubs/ir/8547/ipd";
+pub const NIST_FIPS_203_URL: &str = "https://csrc.nist.gov/pubs/fips/203/final";
+pub const NIST_FIPS_204_URL: &str = "https://csrc.nist.gov/pubs/fips/204/final";
+pub const NIST_FIPS_205_URL: &str = "https://csrc.nist.gov/pubs/fips/205/final";
+pub const NIST_SP_800_208_URL: &str = "https://csrc.nist.gov/pubs/sp/800/208/final";
+
+/// 2031-01-01T00:00:00Z: anything valid past this outlives the 2030 milestone.
 const END_OF_2030_UNIX: i64 = 1_924_992_000;
+/// 2036-01-01T00:00:00Z: anything valid past this outlives the NIST 2035 disallowance milestone.
+const END_OF_2035_UNIX: i64 = 2_082_758_400;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuidanceProfile {
+    NsaPqc2026,
+    AsdPqc,
+    NistIr8547,
+}
+
+impl GuidanceProfile {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NsaPqc2026 => NSA_PQC_2026,
+            Self::AsdPqc => ASD_PQC,
+            Self::NistIr8547 => NIST_IR_8547,
+        }
+    }
+
+    pub fn parse(name: &str) -> Result<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "nsa-pqc-2026" | "nsa" | "pp-26-4956" => Ok(Self::NsaPqc2026),
+            "asd-pqc" | "asd" | "asd-ism" | "acsc" | "latice" => Ok(Self::AsdPqc),
+            "nist-ir-8547" | "nist" | "nist-pqc" | "ir-8547" => Ok(Self::NistIr8547),
+            other => bail!(
+                "unknown guidance profile: {other} (available: nsa-pqc-2026, asd-pqc, nist-ir-8547)"
+            ),
+        }
+    }
+
+    fn heading(self) -> &'static str {
+        match self {
+            Self::NsaPqc2026 => "NSA post-quantum immediate actions check",
+            Self::AsdPqc => "ASD post-quantum cryptography readiness check",
+            Self::NistIr8547 => "NIST IR 8547 post-quantum transition check",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::NsaPqc2026 => {
+                "NSA CSA PP-26-4956: Immediate Actions to Push Toward Post-Quantum (December 2026)"
+            }
+            Self::AsdPqc => {
+                "ASD ISM Guidelines for Cryptography & LATICE PQC Transition (2026/2028/2030)"
+            }
+            Self::NistIr8547 => {
+                "NIST IR 8547: Transition to Post-Quantum Cryptography Standards (2030/2035)"
+            }
+        }
+    }
+
+    fn target_profile(self) -> &'static str {
+        match self {
+            Self::NsaPqc2026 => {
+                "CNSA 2.0: ML-KEM-1024, ML-DSA-87, LMS/XMSS (firmware), AES-256, SHA-384/512"
+            }
+            Self::AsdPqc => {
+                "ASD ISM / FIPS 203-205: ML-KEM-768/1024 (or PQ/T hybrids), ML-DSA-65/87, SLH-DSA, AES-256, SHA-256/384/512; cease traditional asymmetric crypto by end of 2030"
+            }
+            Self::NistIr8547 => {
+                "NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA), SP 800-208 (LMS/XMSS); deprecate quantum-vulnerable public-key crypto after 2030, disallow after 2035"
+            }
+        }
+    }
+
+    fn summary_target_label(self) -> &'static str {
+        match self {
+            Self::NsaPqc2026 => "CNSA 2.0",
+            Self::AsdPqc => "ASD PQC guidance",
+            Self::NistIr8547 => "NIST IR 8547",
+        }
+    }
+
+    fn actions(self) -> &'static [(&'static str, &'static str); 6] {
+        match self {
+            Self::NsaPqc2026 => &ACTIONS,
+            Self::AsdPqc => &ASD_ACTIONS,
+            Self::NistIr8547 => &NIST_ACTIONS,
+        }
+    }
+
+    fn sources(self) -> Vec<GuidanceSource> {
+        match self {
+            Self::NsaPqc2026 => vec![
+                GuidanceSource {
+                    title: "NSA CSA PP-26-4956: Immediate Actions to Push Toward Post-Quantum (December 2026)",
+                    url: SOURCE_URL,
+                },
+                GuidanceSource {
+                    title: "ASD, CISA, NSA: Post-quantum questions to ask your vendors",
+                    url: ASD_VENDOR_QUESTIONS_URL,
+                },
+            ],
+            Self::AsdPqc => vec![
+                GuidanceSource {
+                    title: "ASD Information Security Manual (ISM): Guidelines for Cryptography",
+                    url: ASD_ISM_CRYPTO_URL,
+                },
+                GuidanceSource {
+                    title: "ASD: Planning for post-quantum cryptography (LATICE framework)",
+                    url: ASD_PLANNING_PQC_URL,
+                },
+                GuidanceSource {
+                    title: "ASD, CISA, NSA: Post-quantum questions to ask your vendors",
+                    url: ASD_VENDOR_QUESTIONS_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 203 (ML-KEM)",
+                    url: NIST_FIPS_203_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 204 (ML-DSA)",
+                    url: NIST_FIPS_204_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 205 (SLH-DSA)",
+                    url: NIST_FIPS_205_URL,
+                },
+            ],
+            Self::NistIr8547 => vec![
+                GuidanceSource {
+                    title: "NIST IR 8547: Transition to Post-Quantum Cryptography Standards",
+                    url: NIST_IR_8547_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)",
+                    url: NIST_FIPS_203_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 204: Module-Lattice-Based Digital Signature Standard (ML-DSA)",
+                    url: NIST_FIPS_204_URL,
+                },
+                GuidanceSource {
+                    title: "NIST FIPS 205: Stateless Hash-Based Digital Signature Standard (SLH-DSA)",
+                    url: NIST_FIPS_205_URL,
+                },
+                GuidanceSource {
+                    title: "NIST SP 800-208: Stateful Hash-Based Signature Schemes (LMS/XMSS)",
+                    url: NIST_SP_800_208_URL,
+                },
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GuidanceSource {
+    pub title: &'static str,
+    pub url: &'static str,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,7 +225,7 @@ impl Severity {
     }
 }
 
-/// The advisory's six actions, in its order ("quick wins with the broadest reach first").
+/// The NSA advisory's six actions, in its order ("quick wins with the broadest reach first").
 pub const ACTIONS: [(&str, &str); 6] = [
     (
         "Inventory where cryptography is currently used",
@@ -79,6 +250,62 @@ pub const ACTIONS: [(&str, &str); 6] = [
     (
         "Triage non-upgradable systems and add live detection for residual weak cryptography",
         "Put systems that cannot be upgraded in a mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh; CNSA 1.0 as an interim), isolate them, and deploy live traffic detection for legacy cryptography.",
+    ),
+];
+
+/// ASD ISM & LATICE framework actions aligned to the 2026/2028/2030 milestones.
+pub const ASD_ACTIONS: [(&str, &str); 6] = [
+    (
+        "Locate: build and maintain the cryptographic inventory",
+        "Discover TLS endpoints, certificates, SSH/OpenSSL configs, KMS keys and source code across all systems; register mission-critical, essential and SOCI assets to support the 2026 transition plan.",
+    ),
+    (
+        "Assess: move TLS services to TLS 1.3 with ASD-approved PQC or hybrid key exchange",
+        "Adopt TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrids (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024) and AES-256 where supported; retire TLS below 1.2 and weak DH immediately.",
+    ),
+    (
+        "Triage: prepare PQC Certificate Authorities and roots of trust for 2030",
+        "Plan replacement of classical root CAs and trust anchors so no traditional asymmetric root outlives the end of 2030; prepare ML-DSA-65/87 or SLH-DSA issuing hierarchies.",
+    ),
+    (
+        "Implement: replace certificates, keystores, SSH host keys and signing keys",
+        "Eliminate classically broken and expired credentials immediately; schedule migration of RSA, ECDSA and EdDSA keys to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030.",
+    ),
+    (
+        "Implement: upgrade libraries, host policies and application cryptography",
+        "Enable PQC-capable TLS/SSH/OpenSSL builds and crypto-policies, prioritise internet-facing and harvest-now-decrypt-later workloads, and remove classically broken primitives in code.",
+    ),
+    (
+        "Communicate and contain: triage hardware-locked systems and engage vendors",
+        "Document non-upgradable systems in a risk-managed transition plan, isolate legacy cryptographic paths, and ask vendors for ASD-aligned PQC roadmaps (`boab vendor search`).",
+    ),
+];
+
+/// NIST IR 8547 transition actions aligned to the 2030 deprecation and 2035 disallowance milestones.
+pub const NIST_ACTIONS: [(&str, &str); 6] = [
+    (
+        "Inventory cryptographic assets and discovery coverage",
+        "Catalog all public-key algorithms (RSA, ECDSA, EdDSA, DH, ECDH), certificates, protocols, libraries and signing keys to plan migration before 2030 deprecation.",
+    ),
+    (
+        "Transition TLS and network protocols to FIPS 203 ML-KEM",
+        "Enable TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrids (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024); remove TLS below 1.2 and weak DH immediately.",
+    ),
+    (
+        "Establish FIPS 204/205 post-quantum Certificate Authorities and roots of trust",
+        "Prepare ML-DSA or SLH-DSA Certificate Authorities and roots of trust before classical roots expire or cross the 2030 deprecation and 2035 disallowance boundaries.",
+    ),
+    (
+        "Replace quantum-vulnerable certificates, keystores and signing keys",
+        "Retire disallowed algorithms (DSA, RSA below 2048, SHA-1, expired certificates) now; migrate RSA-2048+, ECDSA and EdDSA to FIPS 204 ML-DSA, FIPS 205 SLH-DSA, or SP 800-208 LMS/XMSS.",
+    ),
+    (
+        "Upgrade software libraries, SSH, OpenSSL and application code to FIPS 203/204/205",
+        "Update libraries and host configurations to finalised FIPS 203/204/205 standards (replacing pre-standard drafts) and prioritise long-lived confidential data.",
+    ),
+    (
+        "Contain hardware-locked systems and plan refresh before 2035 disallowance",
+        "Record non-upgradable assets with compensating network controls and hardware refresh schedules so no quantum-vulnerable public-key system remains exposed past 2035.",
     ),
 ];
 
@@ -136,6 +363,7 @@ pub struct CheckReport {
     pub guidance: &'static str,
     pub title: &'static str,
     pub source: &'static str,
+    pub sources: Vec<GuidanceSource>,
     pub target_profile: &'static str,
     pub systems: usize,
     pub high_value_systems: usize,
@@ -144,7 +372,7 @@ pub struct CheckReport {
     pub totals: Counts,
     /// Assets the user marked migrated or not applicable.
     pub accepted: usize,
-    /// Symmetric primitives outside the advisory's scope (it targets key establishment and signatures).
+    /// Symmetric primitives outside the profile's asymmetric migration scope.
     pub not_in_scope: usize,
 }
 
@@ -160,20 +388,35 @@ impl CheckReport {
 }
 
 pub fn resolve_profile(name: &str) -> Result<&'static str> {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "nsa-pqc-2026" | "nsa" | "pp-26-4956" => Ok(NSA_PQC_2026),
-        other => bail!("unknown guidance profile: {other} (available: nsa-pqc-2026)"),
-    }
+    GuidanceProfile::parse(name).map(GuidanceProfile::as_str)
 }
 
-/// Assess the inventory against the NSA PQC immediate actions.
+/// Assess the inventory against the default NSA PQC immediate actions profile.
 pub fn check(
     inventory: &[CryptoAsset],
     systems: &[System],
     scans: &[ScanSummary],
     today: OffsetDateTime,
 ) -> CheckReport {
-    let mut actions: Vec<ActionResult> = ACTIONS
+    check_with_profile(
+        GuidanceProfile::NsaPqc2026,
+        inventory,
+        systems,
+        scans,
+        today,
+    )
+}
+
+/// Assess the inventory against a selected published PQC guidance profile.
+pub fn check_with_profile(
+    profile: GuidanceProfile,
+    inventory: &[CryptoAsset],
+    systems: &[System],
+    scans: &[ScanSummary],
+    today: OffsetDateTime,
+) -> CheckReport {
+    let mut actions: Vec<ActionResult> = profile
+        .actions()
         .iter()
         .enumerate()
         .map(|(i, (title, guidance))| ActionResult {
@@ -195,7 +438,7 @@ pub fn check(
             accepted += 1;
             continue;
         }
-        let Some(mut a) = assess(asset) else {
+        let Some(mut a) = assess_for_profile(profile, asset, today) else {
             not_in_scope += 1;
             continue;
         };
@@ -203,7 +446,11 @@ pub fn check(
             && a.severity >= Severity::Medium
         {
             a.action = 6;
-            a.recommendation = "Cannot be upgraded now: add it to the mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh), move to CNSA 1.0 as an interim if possible, segment it or restrict its traffic path, and watch for its legacy crypto with live traffic detection.".into();
+            a.recommendation = match profile {
+                GuidanceProfile::NsaPqc2026 => "Cannot be upgraded now: add it to the mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh), move to CNSA 1.0 as an interim if possible, segment it or restrict its traffic path, and watch for its legacy crypto with live traffic detection.".into(),
+                GuidanceProfile::AsdPqc => "Cannot be upgraded now: document it in the ASD 2026/2028/2030 transition risk register, isolate or proxy its network path behind a PQC-capable gateway, and record a vendor roadmap or hardware refresh milestone.".into(),
+                GuidanceProfile::NistIr8547 => "Cannot be upgraded now: add compensating network controls and schedule hardware replacement before the NIST IR 8547 2030 deprecation and 2035 disallowance milestones.".into(),
+            };
         }
         let system = asset
             .system_id
@@ -245,12 +492,15 @@ pub fn check(
         totals.ok += action.counts.ok;
     }
 
+    let sources = profile.sources();
+    let primary_source = sources.first().map(|s| s.url).unwrap_or(SOURCE_URL);
+
     CheckReport {
-        guidance: NSA_PQC_2026,
-        title: "NSA CSA PP-26-4956: Immediate Actions to Push Toward Post-Quantum (December 2026)",
-        source: SOURCE_URL,
-        target_profile:
-            "CNSA 2.0: ML-KEM-1024, ML-DSA-87, LMS/XMSS (firmware), AES-256, SHA-384/512",
+        guidance: profile.as_str(),
+        title: profile.title(),
+        source: primary_source,
+        sources,
+        target_profile: profile.target_profile(),
         systems: systems.len(),
         high_value_systems: systems.iter().filter(|s| is_high_value_system(s)).count(),
         coverage: coverage(scans),
@@ -390,6 +640,14 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
         return (Ok, "ML-DSA-87 meets CNSA 2.0".into());
     }
     if n.contains("ml-dsa") || n.contains("mldsa") || n.contains("dilithium") {
+        if n.contains("dilithium") {
+            return (
+                Medium,
+                format!(
+                    "{name} is pre-standard Dilithium; CNSA 2.0 requires finalised FIPS 204 ML-DSA-87"
+                ),
+            );
+        }
         return if n.contains("44") || n.contains("65") {
             (
                 Medium,
@@ -429,7 +687,7 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
     }
     if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
         let curve = bits.or_else(|| {
-            [384u64, 521, 256]
+            [521u64, 384, 256, 224, 192]
                 .into_iter()
                 .find(|b| n.contains(&format!("p{b}")) || n.contains(&format!("p-{b}")))
         });
@@ -441,9 +699,9 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
                 Medium,
                 format!("{name} meets CNSA 1.0 only; quantum-vulnerable"),
             ),
-            Some(_) => (
+            Some(b) => (
                 High,
-                format!("{name} uses P-256, below the CNSA minimum of P-384"),
+                format!("{name} uses P-{b}, below the CNSA minimum of P-384"),
             ),
             None => (
                 Medium,
@@ -476,19 +734,43 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
     )
 }
 
-/// (severity, issue) for a key establishment algorithm or TLS/SSH group.
+/// (severity, issue) for a key establishment algorithm or TLS/SSH group against CNSA 2.0.
 pub fn rate_key_exchange(name: &str, bits: Option<u64>) -> (Severity, String) {
     use Severity::*;
     let n = norm(name).replace('-', "");
     let n = n.as_str();
-    let pq =
-        n.contains("mlkem") || n.contains("kyber") || n.contains("sntrup") || n.contains("xwing");
-    if pq {
+    let is_draft = n.contains("kyber") || n.contains("sntrup");
+    let is_final_mlkem = n.contains("mlkem");
+    let is_hybrid = n.contains("x25519")
+        || n.contains("25519")
+        || n.contains("secp")
+        || n.contains("p256")
+        || n.contains("p384")
+        || n.contains("xwing");
+    if is_final_mlkem || is_draft || n.contains("xwing") {
+        if is_draft {
+            return (
+                Medium,
+                format!(
+                    "{name} uses a pre-standard PQ draft; CNSA 2.0 requires finalised FIPS 203 ML-KEM-1024"
+                ),
+            );
+        }
         let p384 = n.contains("384") || !(n.contains("25519") || n.contains("256"));
         return if n.contains("1024") && p384 {
             (Ok, format!("{name} meets CNSA 2.0"))
+        } else if is_hybrid {
+            (
+                Medium,
+                format!(
+                    "{name} is post-quantum hybrid but not CNSA 2.0 (SecP384r1MLKEM1024 or ML-KEM-1024)"
+                ),
+            )
         } else {
-            (Medium, format!("{name} is post-quantum hybrid but not CNSA 2.0 (SecP384r1MLKEM1024 or ML-KEM-1024)"))
+            (
+                Medium,
+                format!("{name} is post-quantum but below CNSA 2.0 (ML-KEM-1024)"),
+            )
         };
     }
     if n.contains("384") || n.contains("521") {
@@ -531,6 +813,428 @@ pub fn rate_key_exchange(name: &str, bits: Option<u64>) -> (Severity, String) {
     )
 }
 
+fn rate_signature_for_profile(
+    profile: GuidanceProfile,
+    name: &str,
+    bits: Option<u64>,
+) -> (Severity, String) {
+    match profile {
+        GuidanceProfile::NsaPqc2026 => rate_signature(name, bits),
+        GuidanceProfile::AsdPqc => rate_signature_asd(name, bits),
+        GuidanceProfile::NistIr8547 => rate_signature_nist(name, bits),
+    }
+}
+
+fn rate_key_exchange_for_profile(
+    profile: GuidanceProfile,
+    name: &str,
+    bits: Option<u64>,
+) -> (Severity, String) {
+    match profile {
+        GuidanceProfile::NsaPqc2026 => rate_key_exchange(name, bits),
+        GuidanceProfile::AsdPqc => rate_key_exchange_asd(name, bits),
+        GuidanceProfile::NistIr8547 => rate_key_exchange_nist(name, bits),
+    }
+}
+
+fn rate_symmetric_for_profile(profile: GuidanceProfile, name: &str) -> (Severity, String) {
+    match profile {
+        GuidanceProfile::NsaPqc2026 => rate_symmetric(name),
+        GuidanceProfile::AsdPqc => rate_symmetric_asd(name),
+        GuidanceProfile::NistIr8547 => rate_symmetric_nist(name),
+    }
+}
+
+fn rate_signature_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
+    use Severity::*;
+    let n = norm(name);
+    let n = n.as_str();
+    if n.contains("ml-dsa-65")
+        || n.contains("mldsa65")
+        || n.contains("ml-dsa-87")
+        || n.contains("mldsa87")
+    {
+        return (Ok, format!("{name} meets ASD ISM post-quantum guidance"));
+    }
+    if n.contains("ml-dsa-44") || n.contains("mldsa44") {
+        return (
+            Low,
+            format!(
+                "{name} is FIPS 204 Category 2; ASD recommends ML-DSA-65 or ML-DSA-87 for high-value systems"
+            ),
+        );
+    }
+    if n.contains("ml-dsa") || n.contains("mldsa") {
+        return (
+            Low,
+            "ML-DSA parameter set not recorded; confirm ML-DSA-65 or ML-DSA-87 under ASD ISM"
+                .into(),
+        );
+    }
+    if n.contains("slh-dsa") || n.contains("slhdsa") {
+        return (
+            Ok,
+            format!("{name} (FIPS 205) meets ASD ISM post-quantum guidance"),
+        );
+    }
+    if n.starts_with("lms") || n.starts_with("hss") || n.contains("xmss") {
+        return (
+            Ok,
+            "LMS/XMSS (SP 800-208) is approved for stateful software and firmware signing".into(),
+        );
+    }
+    if n.contains("dilithium") || n.contains("sphincs") {
+        return (
+            Medium,
+            format!("{name} is a pre-standard draft; upgrade to finalised FIPS 204 ML-DSA or FIPS 205 SLH-DSA"),
+        );
+    }
+    if n.contains("falcon") || n.contains("fn-dsa") {
+        return (
+            Low,
+            format!("{name} is not yet finalised as a FIPS standard; prefer FIPS 204 ML-DSA-65/87"),
+        );
+    }
+    if n.contains("dsa") && !n.contains("ecdsa") && !n.contains("eddsa") {
+        return (
+            High,
+            format!("{name} (DSA) is not an ASD-approved cryptographic algorithm"),
+        );
+    }
+    if n.contains("ed25519") || n.contains("ed448") || n.contains("eddsa") {
+        return (
+            Medium,
+            format!(
+                "{name} is quantum-vulnerable; ASD ISM requires ceasing traditional asymmetric crypto by end of 2030"
+            ),
+        );
+    }
+    if n.contains("ecdsa") || n == "ec" || n.contains("secp") {
+        let curve = bits.or_else(|| {
+            [521u64, 384, 256, 224, 192]
+                .into_iter()
+                .find(|b| n.contains(&format!("p{b}")) || n.contains(&format!("p-{b}")))
+        });
+        return match curve {
+            Some(b) if b < 256 => (
+                High,
+                format!("{name} (P-{b}) is below ASD ISM minimum classical curve strength (P-256)"),
+            ),
+            Some(b) => (
+                Medium,
+                format!(
+                    "{name} (P-{b}) is classically approved today but quantum-vulnerable; cease by end of 2030"
+                ),
+            ),
+            None => (
+                Medium,
+                format!("{name} is quantum-vulnerable; cease traditional asymmetric crypto by end of 2030"),
+            ),
+        };
+    }
+    if n.contains("rsa") {
+        return match bits {
+            Some(b) if b < 2048 => (
+                High,
+                format!("RSA-{b} is below the ASD ISM minimum classical key size of 2048 bits"),
+            ),
+            Some(b) => (
+                Medium,
+                format!(
+                    "RSA-{b} is classically approved today but quantum-vulnerable; cease by end of 2030"
+                ),
+            ),
+            None => (
+                Medium,
+                format!("{name} is quantum-vulnerable; verify key size >= 2048 now and cease by end of 2030"),
+            ),
+        };
+    }
+    (
+        Low,
+        format!("{name}: could not classify against ASD ISM; review manually"),
+    )
+}
+
+fn rate_key_exchange_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
+    use Severity::*;
+    let n = norm(name).replace('-', "");
+    let n = n.as_str();
+    if n.contains("mlkem768") || n.contains("mlkem1024") {
+        return (
+            Ok,
+            format!("{name} meets ASD ISM post-quantum key establishment guidance"),
+        );
+    }
+    if n.contains("mlkem512") {
+        return (
+            Low,
+            format!("{name} is FIPS 203 Category 1; ASD recommends ML-KEM-768 or ML-KEM-1024"),
+        );
+    }
+    if n.contains("mlkem") {
+        return (
+            Low,
+            "ML-KEM parameter set not recorded; confirm ML-KEM-768 or ML-KEM-1024 under ASD ISM"
+                .into(),
+        );
+    }
+    if n.contains("xwing") {
+        return (
+            Ok,
+            format!("{name} provides ML-KEM-768 hybrid key establishment"),
+        );
+    }
+    if n.contains("kyber") || n.contains("sntrup") {
+        return (
+            Medium,
+            format!("{name} is a pre-standard PQ draft; upgrade to finalised FIPS 203 ML-KEM-768 or ML-KEM-1024"),
+        );
+    }
+    if n.contains("ffdhe") || n.starts_with("dh") || n.contains("diffiehellman") {
+        let size = bits.or_else(|| n.trim_start_matches("ffdhe").parse().ok());
+        return match size {
+            Some(b) if b >= 2048 && !n.contains("sha1") => (
+                Medium,
+                format!(
+                    "{name} ({b}-bit) is quantum-vulnerable; migrate to ML-KEM hybrid by end of 2030"
+                ),
+            ),
+            _ => (
+                High,
+                format!("{name} is a weak Diffie-Hellman group (below 2048 bits or SHA-1)"),
+            ),
+        };
+    }
+    if n.contains("rsa") {
+        return match bits {
+            Some(b) if b < 2048 => (
+                High,
+                format!("RSA-{b} key transport is below ASD ISM minimum 2048 bits"),
+            ),
+            _ => (
+                Medium,
+                format!(
+                    "{name} key transport is quantum-vulnerable; migrate to ML-KEM by end of 2030"
+                ),
+            ),
+        };
+    }
+    if n.contains("25519")
+        || n.contains("448")
+        || n.contains("256")
+        || n.contains("384")
+        || n.contains("521")
+        || n.contains("ecdh")
+    {
+        return (
+            Medium,
+            format!(
+                "{name} is quantum-vulnerable; transition to ML-KEM-768/1024 hybrid by end of 2030"
+            ),
+        );
+    }
+    (
+        Low,
+        format!("{name}: could not classify against ASD ISM; review manually"),
+    )
+}
+
+fn rate_symmetric_asd(name: &str) -> (Severity, String) {
+    let n = norm(name);
+    if [
+        "aes-256", "aes256", "chacha20", "sha-256", "sha256", "sha-384", "sha384", "sha-512",
+        "sha512", "sha3-256", "sha3-384", "sha3-512",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+    {
+        (
+            Severity::Ok,
+            format!("{name} meets ASD ISM symmetric guidance"),
+        )
+    } else if n.contains("aes-128") || n.contains("aes128") || n.contains("aes-192") {
+        (
+            Severity::Low,
+            format!("{name} is acceptable today; ASD ISM recommends AES-256 for post-2030 quantum margin"),
+        )
+    } else {
+        (
+            Severity::Low,
+            format!("{name}: review symmetric strength against ASD ISM (AES-256, SHA-256/384/512)"),
+        )
+    }
+}
+
+fn rate_signature_nist(name: &str, bits: Option<u64>) -> (Severity, String) {
+    use Severity::*;
+    let n = norm(name);
+    let n = n.as_str();
+    if n.contains("ml-dsa") || n.contains("mldsa") {
+        return (
+            Ok,
+            format!("{name} meets NIST FIPS 204 / IR 8547 post-quantum signature guidance"),
+        );
+    }
+    if n.contains("slh-dsa") || n.contains("slhdsa") {
+        return (
+            Ok,
+            format!("{name} meets NIST FIPS 205 / IR 8547 post-quantum signature guidance"),
+        );
+    }
+    if n.starts_with("lms") || n.starts_with("hss") || n.contains("xmss") {
+        return (
+            Ok,
+            "LMS/XMSS meets NIST SP 800-208 for stateful software and firmware signing".into(),
+        );
+    }
+    if n.contains("dilithium") || n.contains("sphincs") {
+        return (
+            Medium,
+            format!("{name} is a pre-standard draft; migrate to finalised FIPS 204 ML-DSA or FIPS 205 SLH-DSA"),
+        );
+    }
+    if n.contains("falcon") || n.contains("fn-dsa") {
+        return (
+            Low,
+            format!("{name} (draft FIPS 206) is not yet finalised; prefer FIPS 204 ML-DSA or FIPS 205 SLH-DSA"),
+        );
+    }
+    if n.contains("dsa") && !n.contains("ecdsa") && !n.contains("eddsa") {
+        return (
+            High,
+            format!("{name} (DSA) is disallowed by NIST SP 800-131A / IR 8547"),
+        );
+    }
+    if n.contains("ed25519") || n.contains("ed448") || n.contains("eddsa") {
+        return (
+            Medium,
+            format!("{name} is quantum-vulnerable; NIST IR 8547 deprecates EdDSA after 2030 and disallows it after 2035"),
+        );
+    }
+    if n.contains("ecdsa") || n == "ec" || n.contains("secp") {
+        let curve = bits.or_else(|| {
+            [521u64, 384, 256, 224, 192]
+                .into_iter()
+                .find(|b| n.contains(&format!("p{b}")) || n.contains(&format!("p-{b}")))
+        });
+        return match curve {
+            Some(b) if b < 224 => (
+                High,
+                format!("{name} (P-{b}) is disallowed by NIST SP 800-131A"),
+            ),
+            Some(b) => (
+                Medium,
+                format!("{name} (P-{b}) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+            None => (
+                Medium,
+                format!("{name} is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+        };
+    }
+    if n.contains("rsa") {
+        return match bits {
+            Some(b) if b < 2048 => (
+                High,
+                format!("RSA-{b} is disallowed by NIST SP 800-131A (minimum 2048 bits)"),
+            ),
+            Some(b) => (
+                Medium,
+                format!("RSA-{b} is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+            None => (
+                Medium,
+                format!("{name} is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+        };
+    }
+    (
+        Low,
+        format!("{name}: could not classify against NIST IR 8547; review manually"),
+    )
+}
+
+fn rate_key_exchange_nist(name: &str, bits: Option<u64>) -> (Severity, String) {
+    use Severity::*;
+    let n = norm(name).replace('-', "");
+    let n = n.as_str();
+    if n.contains("mlkem") || n.contains("xwing") {
+        return (
+            Ok,
+            format!("{name} meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance"),
+        );
+    }
+    if n.contains("kyber") || n.contains("sntrup") {
+        return (
+            Medium,
+            format!("{name} is a pre-standard PQ draft; migrate to finalised FIPS 203 ML-KEM"),
+        );
+    }
+    if n.contains("ffdhe") || n.starts_with("dh") || n.contains("diffiehellman") {
+        let size = bits.or_else(|| n.trim_start_matches("ffdhe").parse().ok());
+        return match size {
+            Some(b) if b >= 2048 && !n.contains("sha1") => (
+                Medium,
+                format!("{name} ({b}-bit) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+            _ => (
+                High,
+                format!("{name} is disallowed by NIST SP 800-131A (below 2048 bits or SHA-1)"),
+            ),
+        };
+    }
+    if n.contains("rsa") {
+        return match bits {
+            Some(b) if b < 2048 => (
+                High,
+                format!("RSA-{b} key transport is disallowed by NIST SP 800-131A"),
+            ),
+            _ => (
+                Medium,
+                format!("{name} key transport is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+        };
+    }
+    if n.contains("25519")
+        || n.contains("448")
+        || n.contains("256")
+        || n.contains("384")
+        || n.contains("521")
+        || n.contains("ecdh")
+    {
+        return (
+            Medium,
+            format!("{name} is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+        );
+    }
+    (
+        Low,
+        format!("{name}: could not classify against NIST IR 8547; review manually"),
+    )
+}
+
+fn rate_symmetric_nist(name: &str) -> (Severity, String) {
+    let n = norm(name);
+    if [
+        "aes-128", "aes128", "aes-192", "aes192", "aes-256", "aes256", "sha-256", "sha256",
+        "sha-384", "sha384", "sha-512", "sha512", "sha3-",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+    {
+        (
+            Severity::Ok,
+            format!("{name} meets NIST symmetric guidance"),
+        )
+    } else {
+        (
+            Severity::Low,
+            format!("{name}: review symmetric algorithm against NIST FIPS 197/180-4/202"),
+        )
+    }
+}
+
 fn rate_symmetric(name: &str) -> (Severity, String) {
     let n = norm(name);
     if n.contains("sha3-") {
@@ -565,6 +1269,8 @@ fn is_key_exchange_name(n: &str) -> bool {
         "kyber",
         "kem",
         "ffdhe",
+        "x-wing",
+        "xwing",
     ]
     .iter()
     .any(|k| n.contains(k))
@@ -572,21 +1278,27 @@ fn is_key_exchange_name(n: &str) -> bool {
 }
 
 fn tls_group_name(codepoint: u64) -> Option<&'static str> {
-    Some(match codepoint {
-        0x0200 => "MLKEM512",
-        0x0201 => "MLKEM768",
-        0x0202 => "MLKEM1024",
-        0x11EB => "SecP256r1MLKEM768",
-        0x11EC => "X25519MLKEM768",
-        0x11ED => "SecP384r1MLKEM1024",
-        c => match crate::scanners::tls::group_name(u16::try_from(c).ok()?) {
-            "unknown" => return None,
-            n => n,
-        },
-    })
+    let code = u16::try_from(codepoint).ok()?;
+    match crate::scanners::tls::group_name(code) {
+        "unknown" => None,
+        n => Some(n),
+    }
 }
 
+#[cfg(test)]
 fn assess(asset: &CryptoAsset) -> Option<Assessment> {
+    assess_for_profile(
+        GuidanceProfile::NsaPqc2026,
+        asset,
+        OffsetDateTime::now_utc(),
+    )
+}
+
+fn assess_for_profile(
+    profile: GuidanceProfile,
+    asset: &CryptoAsset,
+    today: OffsetDateTime,
+) -> Option<Assessment> {
     let a = |action: u8, (severity, issue): (Severity, String), rec: &str| Assessment {
         action,
         severity,
@@ -597,53 +1309,68 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
     let name = asset.algorithm_name.as_str();
 
     if scoring::is_tls_endpoint(asset) {
-        return Some(assess_tls(asset));
+        return Some(assess_tls(profile, asset));
     }
 
     match kind(asset) {
         Some(crate::scanners::KIND_SSH_CONFIG_ALGORITHM) => {
-            let rec = "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.";
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+                GuidanceProfile::AsdPqc => "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+                GuidanceProfile::NistIr8547 => "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            };
             let rating = match param_str(asset, "directive") {
-                Some("KexAlgorithms") => rate_key_exchange(name, bits(asset)),
-                Some("HostKeyAlgorithms") => rate_signature(name, bits(asset)),
+                Some("KexAlgorithms") => rate_key_exchange_for_profile(profile, name, bits(asset)),
+                Some("HostKeyAlgorithms") => rate_signature_for_profile(profile, name, bits(asset)),
                 _ if broken(asset) => (Severity::High, format!("{name} is classically broken")),
-                _ => rate_symmetric(name),
+                _ => rate_symmetric_for_profile(profile, name),
             };
             return Some(a(5, rating, rec));
         }
         Some(crate::scanners::KIND_SSH_HOST_KEY) => {
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Replace SSH host keys with ECDSA P-384 now and post-quantum host keys when your SSH implementation supports them; drop DSA, RSA below 3072 and Ed25519.",
+                GuidanceProfile::AsdPqc => "Retire DSA and weak RSA SSH host keys immediately; plan migration of classical SSH host keys to FIPS 204 ML-DSA when supported by your SSH implementation before end of 2030.",
+                GuidanceProfile::NistIr8547 => "Retire disallowed DSA and RSA < 2048 SSH host keys now; plan migration of classical SSH host keys to FIPS 204 ML-DSA before 2030 deprecation / 2035 disallowance.",
+            };
             return Some(a(
                 4,
-                rate_signature(name, bits(asset)),
-                "Replace SSH host keys with ECDSA P-384 now and post-quantum host keys when your SSH implementation supports them; drop DSA, RSA below 3072 and Ed25519.",
+                rate_signature_for_profile(profile, name, bits(asset)),
+                rec,
             ));
         }
         Some(crate::scanners::KIND_OS_CRYPTO_POLICY | crate::scanners::KIND_OPENSSL_CONFIG) => {
-            return Some(assess_tls_config(asset));
+            return Some(assess_tls_config(profile, asset));
         }
         Some(crate::scanners::KIND_KEYSTORE_ENTRY) => {
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+                GuidanceProfile::AsdPqc => "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+                GuidanceProfile::NistIr8547 => "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            };
             return Some(a(
                 4,
-                rate_signature(name, bits(asset)),
-                "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+                rate_signature_for_profile(profile, name, bits(asset)),
+                rec,
             ));
         }
         Some(crate::scanners::KIND_KMS_KEY) => {
             let rating = match asset.primitive {
                 _ if broken(asset) => (Severity::High, format!("{name} is classically broken")),
                 Some(Primitive::BlockCipher | Primitive::Mac | Primitive::Hash) => {
-                    rate_symmetric(name)
+                    rate_symmetric_for_profile(profile, name)
                 }
                 Some(Primitive::Kem | Primitive::KeyAgreement | Primitive::Pke) => {
-                    rate_key_exchange(name, bits(asset))
+                    rate_key_exchange_for_profile(profile, name, bits(asset))
                 }
-                _ => rate_signature(name, bits(asset)),
+                _ => rate_signature_for_profile(profile, name, bits(asset)),
             };
-            return Some(a(
-                4,
-                rating,
-                "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
-            ));
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+                GuidanceProfile::AsdPqc => "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+                GuidanceProfile::NistIr8547 => "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            };
+            return Some(a(4, rating, rec));
         }
         _ => {}
     }
@@ -654,19 +1381,30 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
             (Severity::Low, "file found by the code scan; it is recorded again with its algorithms if a certificate scan covers it".into()),
             "Make sure `boab scan certs <dir>` covers this file's directory so its algorithms and expiry are recorded, then mark this entry `--status not_applicable`.",
         )),
-        AssetType::Certificate => Some(assess_certificate(asset)),
+        AssetType::Certificate => Some(assess_certificate(profile, asset, today)),
         AssetType::Key => Some(a(
             4,
-            rate_signature(name, bits(asset)),
+            rate_signature_for_profile(profile, name, bits(asset)),
             "Reissue the credential on approved algorithms and record an owner.",
         )),
-        AssetType::LibraryDependency => Some(a(
-            5,
-            (Severity::Low, format!("cryptographic library {name} in use")),
-            "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
-        )),
+        AssetType::LibraryDependency => {
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
+                GuidanceProfile::AsdPqc => "Confirm the library version supports FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87, plan upgrades ahead of the 2028 ASD implementation milestone, and consult `boab vendor search`.",
+                GuidanceProfile::NistIr8547 => "Confirm the library version supports finalised FIPS 203, 204 and 205 algorithms, upgrade from pre-standard drafts, and configure crypto-agility ahead of 2030 deprecation.",
+            };
+            Some(a(
+                5,
+                (Severity::Low, format!("cryptographic library {name} in use")),
+                rec,
+            ))
+        }
         AssetType::Algorithm => {
-            let rec = "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.";
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+                GuidanceProfile::AsdPqc => "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+                GuidanceProfile::NistIr8547 => "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            };
             if broken(asset) {
                 return Some(a(5, (Severity::High, format!("{name} is classically broken today")), rec));
             }
@@ -680,9 +1418,9 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
             let kex = matches!(asset.primitive, Some(Primitive::Kem | Primitive::KeyAgreement))
                 || (asset.primitive.is_none() && is_key_exchange_name(name));
             let (sev, issue) = if kex {
-                rate_key_exchange(name, bits(asset))
+                rate_key_exchange_for_profile(profile, name, bits(asset))
             } else {
-                rate_signature(name, bits(asset))
+                rate_signature_for_profile(profile, name, bits(asset))
             };
             // Code references are pattern matches, so lower confidence than parsed config.
             Some(a(5, (sev.min(Severity::Medium), issue), rec))
@@ -695,7 +1433,7 @@ fn assess(asset: &CryptoAsset) -> Option<Assessment> {
     }
 }
 
-fn assess_tls(asset: &CryptoAsset) -> Assessment {
+fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
     let version = param_str(asset, "tls_version").unwrap_or("unknown");
     let suite = asset.algorithm_name.as_str();
     let group = asset
@@ -709,25 +1447,70 @@ fn assess_tls(asset: &CryptoAsset) -> Assessment {
         "TLSv1.3" => {}
         "TLSv1.2" => {
             severity = Severity::Medium;
-            issues.push(
-                "negotiated TLS 1.2: acceptable under CNSA 1.0 only where TLS 1.3 is not possible"
-                    .to_string(),
-            );
+            issues.push(match profile {
+                GuidanceProfile::NsaPqc2026 => {
+                    "negotiated TLS 1.2: acceptable under CNSA 1.0 only where TLS 1.3 is not possible"
+                        .to_string()
+                }
+                GuidanceProfile::AsdPqc => {
+                    "negotiated TLS 1.2: TLS 1.3 is required to adopt ML-KEM hybrid key exchange under ASD ISM"
+                        .to_string()
+                }
+                GuidanceProfile::NistIr8547 => {
+                    "negotiated TLS 1.2: upgrade to TLS 1.3 to enable FIPS 203 ML-KEM key establishment"
+                        .to_string()
+                }
+            });
         }
         _ => {
             severity = Severity::High;
             issues.push(format!("negotiated {version}, below TLS 1.2"));
         }
     }
-    // CNSA 1.0 and 2.0 both require AES-256 and SHA-384.
-    if !(suite.contains("AES_256") && suite.contains("SHA384")) {
-        severity = severity.max(Severity::Medium);
-        issues.push(format!("suite {suite} is not AES-256 with SHA-384"));
+
+    match profile {
+        GuidanceProfile::NsaPqc2026 => {
+            // CNSA 1.0 and 2.0 both require AES-256 and SHA-384.
+            if !(suite.contains("AES_256") && suite.contains("SHA384")) {
+                severity = severity.max(Severity::Medium);
+                issues.push(format!("suite {suite} is not AES-256 with SHA-384"));
+            }
+        }
+        GuidanceProfile::AsdPqc => {
+            let suite_upper = suite.to_ascii_uppercase();
+            if suite_upper.contains("RC4")
+                || suite_upper.contains("3DES")
+                || suite_upper.contains("CBC_SHA")
+                || suite_upper.contains("_NULL_")
+            {
+                severity = Severity::High;
+                issues.push(format!(
+                    "suite {suite} uses deprecated or broken cryptography"
+                ));
+            } else if suite_upper.contains("AES_128") {
+                severity = severity.max(Severity::Low);
+                issues.push(format!(
+                    "suite {suite} uses AES-128; ASD ISM prefers AES-256 post-2030"
+                ));
+            }
+        }
+        GuidanceProfile::NistIr8547 => {
+            let suite_upper = suite.to_ascii_uppercase();
+            if suite_upper.contains("RC4")
+                || suite_upper.contains("3DES")
+                || suite_upper.contains("CBC_SHA")
+                || suite_upper.contains("_NULL_")
+            {
+                severity = Severity::High;
+                issues.push(format!("suite {suite} uses disallowed cryptography"));
+            }
+        }
     }
+
     let mut probe_note = false;
     match group {
         Some(g) => {
-            let (s, issue) = rate_key_exchange(g, None);
+            let (s, issue) = rate_key_exchange_for_profile(profile, g, None);
             if s != Severity::Ok {
                 // Boab's probe offers only x25519, secp256r1 and secp384r1, so a
                 // classical result does not prove the server lacks PQC groups.
@@ -746,15 +1529,35 @@ fn assess_tls(asset: &CryptoAsset) -> Assessment {
             issues.push("key exchange group not recorded".into());
         }
     }
-    let mut recommendation = "Move to TLS 1.3 with PQC key establishment (ML-KEM-1024; hybrids such as SecP384r1MLKEM1024 per RFC 10024) and TLS_AES_256_GCM_SHA384; remove weaker curves and deprecated DH; validate and document the change. If neither TLS 1.3 nor TLS 1.2 is possible, add the server to the mitigation plan.".to_string();
+    let mut recommendation = match profile {
+        GuidanceProfile::NsaPqc2026 => "Move to TLS 1.3 with PQC key establishment (ML-KEM-1024; hybrids such as SecP384r1MLKEM1024 per RFC 10024) and TLS_AES_256_GCM_SHA384; remove weaker curves and deprecated DH; validate and document the change. If neither TLS 1.3 nor TLS 1.2 is possible, add the server to the mitigation plan.".to_string(),
+        GuidanceProfile::AsdPqc => "Move to TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) and prefer TLS_AES_256_GCM_SHA384 before end of 2030.".to_string(),
+        GuidanceProfile::NistIr8547 => "Move to TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) ahead of 2030 deprecation.".to_string(),
+    };
     if probe_note {
-        recommendation.push_str(" Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups SecP384r1MLKEM1024`).");
+        let sample_group = match profile {
+            GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024",
+            GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768",
+        };
+        recommendation.push_str(&format!(
+            " Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups {sample_group}`)."
+        ));
     }
     Assessment {
         action: 2,
         severity,
         issue: if issues.is_empty() {
-            "TLS 1.3, CNSA suite and CNSA 2.0 key exchange".into()
+            match profile {
+                GuidanceProfile::NsaPqc2026 => {
+                    "TLS 1.3, CNSA suite and CNSA 2.0 key exchange".into()
+                }
+                GuidanceProfile::AsdPqc => {
+                    "TLS 1.3 with ASD-approved post-quantum key exchange".into()
+                }
+                GuidanceProfile::NistIr8547 => {
+                    "TLS 1.3 with FIPS 203 post-quantum key exchange".into()
+                }
+            }
         } else {
             issues.join("; ")
         },
@@ -763,7 +1566,7 @@ fn assess_tls(asset: &CryptoAsset) -> Assessment {
     }
 }
 
-fn assess_tls_config(asset: &CryptoAsset) -> Assessment {
+fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
     let groups: Vec<&str> = asset
         .parameter_set
         .get("groups")
@@ -774,17 +1577,27 @@ fn assess_tls_config(asset: &CryptoAsset) -> Assessment {
     let mut issues = Vec::new();
     if groups
         .iter()
-        .any(|g| rate_key_exchange(g, None).0 == Severity::Ok)
+        .any(|g| rate_key_exchange_for_profile(profile, g, None).0 == Severity::Ok)
     {
         severity = Severity::Ok;
     } else if asset.pqc_status == PqcStatus::Hybrid {
-        severity = Severity::Medium;
-        issues.push(
-            "post-quantum hybrid enabled but not at CNSA 2.0 level (SecP384r1MLKEM1024)"
-                .to_string(),
-        );
+        match profile {
+            GuidanceProfile::NsaPqc2026 => {
+                severity = Severity::Medium;
+                issues.push(
+                    "post-quantum hybrid enabled but not at CNSA 2.0 level (SecP384r1MLKEM1024)"
+                        .to_string(),
+                );
+            }
+            GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => {
+                severity = Severity::Ok;
+            }
+        }
     } else {
-        severity = Severity::High;
+        severity = match profile {
+            GuidanceProfile::NsaPqc2026 => Severity::High,
+            GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => Severity::Medium,
+        };
         issues.push("no post-quantum key exchange group configured".to_string());
     }
     if let Some(min) = param_str(asset, "min_protocol") {
@@ -793,46 +1606,133 @@ fn assess_tls_config(asset: &CryptoAsset) -> Assessment {
             issues.push(format!("MinProtocol {min} allows deprecated TLS versions"));
         }
     }
+    let rec = match profile {
+        GuidanceProfile::NsaPqc2026 => "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.",
+        GuidanceProfile::AsdPqc => "Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+        GuidanceProfile::NistIr8547 => "Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+    };
     Assessment {
         action: 5,
         severity,
         issue: if issues.is_empty() {
-            "CNSA 2.0 key exchange group configured".into()
+            match profile {
+                GuidanceProfile::NsaPqc2026 => "CNSA 2.0 key exchange group configured".into(),
+                GuidanceProfile::AsdPqc => {
+                    "ASD-approved post-quantum key exchange group configured".into()
+                }
+                GuidanceProfile::NistIr8547 => {
+                    "FIPS 203 post-quantum key exchange group configured".into()
+                }
+            }
         } else {
             issues.join("; ")
         },
-        recommendation: "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.".into(),
+        recommendation: rec.into(),
         root: false,
     }
 }
 
-fn assess_certificate(asset: &CryptoAsset) -> Assessment {
+fn assess_certificate(
+    profile: GuidanceProfile,
+    asset: &CryptoAsset,
+    today: OffsetDateTime,
+) -> Assessment {
     let subject = param_str(asset, "subject").unwrap_or("");
     let root = !subject.is_empty() && param_str(asset, "issuer") == Some(subject);
-    let (severity, mut issue) = if broken(asset) {
+    let (mut severity, mut issue) = if broken(asset) {
         (
             Severity::High,
             format!("{} is classically broken today", asset.algorithm_name),
         )
     } else {
-        rate_signature(&asset.algorithm_name, bits(asset))
+        rate_signature_for_profile(profile, &asset.algorithm_name, bits(asset))
     };
     let expiry = asset
         .parameter_set
         .get("not_after_unix")
         .and_then(Value::as_i64);
-    if let Some(t) = expiry.filter(|t| *t >= END_OF_2030_UNIX && severity > Severity::Ok) {
-        if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
-            issue.push_str(&format!(
-                "; valid until {}, past the ASD 2030 completion milestone",
-                dt.year()
-            ));
+    if let Some(t) = expiry {
+        if t < today.unix_timestamp() {
+            severity = Severity::High;
+            if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
+                issue.push_str(&format!(
+                    "; certificate expired on {:04}-{:02}-{:02}",
+                    dt.year(),
+                    u8::from(dt.month()),
+                    dt.day()
+                ));
+            } else {
+                issue.push_str("; certificate is expired");
+            }
+        } else if severity > Severity::Ok {
+            match profile {
+                GuidanceProfile::NsaPqc2026 => {
+                    if t >= END_OF_2030_UNIX {
+                        if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
+                            issue.push_str(&format!(
+                                "; valid until {}, past the ASD 2030 completion milestone",
+                                dt.year()
+                            ));
+                        }
+                    }
+                }
+                GuidanceProfile::AsdPqc => {
+                    if t >= END_OF_2030_UNIX {
+                        severity = Severity::High;
+                        if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
+                            issue.push_str(&format!(
+                                "; valid until {}, past the ASD 2030 cessation deadline",
+                                dt.year()
+                            ));
+                        }
+                    }
+                }
+                GuidanceProfile::NistIr8547 => {
+                    if t >= END_OF_2035_UNIX {
+                        severity = Severity::High;
+                        if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
+                            issue.push_str(&format!(
+                                "; valid until {}, past the NIST IR 8547 2035 disallowance deadline",
+                                dt.year()
+                            ));
+                        }
+                    } else if t >= END_OF_2030_UNIX {
+                        if let Ok(dt) = OffsetDateTime::from_unix_timestamp(t) {
+                            issue.push_str(&format!(
+                                "; valid until {}, past the NIST IR 8547 2030 deprecation milestone",
+                                dt.year()
+                            ));
+                        }
+                    }
+                }
+            }
         }
     }
-    let (action, recommendation) = if root {
-        (3, "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.")
-    } else {
-        (4, "Reissue on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), retire the old chain and record an owner.")
+    let (action, recommendation) = match (profile, root) {
+        (GuidanceProfile::NsaPqc2026, true) => (
+            3,
+            "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.",
+        ),
+        (GuidanceProfile::NsaPqc2026, false) => (
+            4,
+            "Reissue on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), retire the old chain and record an owner.",
+        ),
+        (GuidanceProfile::AsdPqc, true) => (
+            3,
+            "Root of trust: plan an ML-DSA-65/87 or SLH-DSA issuing hierarchy so classical roots are retired by end of 2030; record an owner.",
+        ),
+        (GuidanceProfile::AsdPqc, false) => (
+            4,
+            "Replace expired or weak certificates immediately; plan reissuance on FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA before end of 2030 and record an owner.",
+        ),
+        (GuidanceProfile::NistIr8547, true) => (
+            3,
+            "Root of trust: stand up FIPS 204 ML-DSA or FIPS 205 SLH-DSA roots ahead of the 2030 deprecation and 2035 disallowance milestones.",
+        ),
+        (GuidanceProfile::NistIr8547, false) => (
+            4,
+            "Replace expired or disallowed certificates immediately; transition leaf and intermediate certificates to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+        ),
     };
     Assessment {
         action,
@@ -846,8 +1746,9 @@ fn assess_certificate(asset: &CryptoAsset) -> Assessment {
 /// Human-readable report. `limit` caps listed items per action (0 = all).
 pub fn render_text(report: &CheckReport, limit: usize) -> String {
     use std::fmt::Write;
+    let profile = GuidanceProfile::parse(report.guidance).unwrap_or(GuidanceProfile::NsaPqc2026);
     let mut out = String::new();
-    let _ = writeln!(out, "NSA post-quantum immediate actions check");
+    let _ = writeln!(out, "{}", profile.heading());
     let _ = writeln!(out, "Guidance:  {}", report.title);
     let _ = writeln!(out, "Target:    {}", report.target_profile);
     let _ = writeln!(
@@ -910,10 +1811,22 @@ pub fn render_text(report: &CheckReport, limit: usize) -> String {
     let t = &report.totals;
     let _ = writeln!(
         out,
-        "\nSummary: {} high, {} medium, {} low; {} asset(s) meet CNSA 2.0; {} migrated or accepted; {} symmetric asset(s) outside the advisory's scope.",
-        t.high, t.medium, t.low, t.ok, report.accepted, report.not_in_scope
+        "\nSummary: {} high, {} medium, {} low; {} asset(s) meet {}; {} migrated or accepted; {} symmetric asset(s) outside the profile's scope.",
+        t.high,
+        t.medium,
+        t.low,
+        t.ok,
+        profile.summary_target_label(),
+        report.accepted,
+        report.not_in_scope
     );
     let _ = writeln!(out, "Source:  {}", report.source);
+    if report.sources.len() > 1 {
+        let _ = writeln!(out, "Sources:");
+        for src in &report.sources {
+            let _ = writeln!(out, "  - {}: {}", src.title, src.url);
+        }
+    }
     out
 }
 
@@ -939,9 +1852,13 @@ mod tests {
     fn signature_ratings_follow_cnsa() {
         assert_eq!(rate_signature("ML-DSA-87", None).0, Severity::Ok);
         assert_eq!(rate_signature("ML-DSA-65", None).0, Severity::Medium);
+        assert_eq!(rate_signature("Dilithium5", None).0, Severity::Medium);
         assert_eq!(rate_signature("RSA", Some(2048)).0, Severity::High);
         assert_eq!(rate_signature("RSA", Some(3072)).0, Severity::Medium);
         assert_eq!(rate_signature("ECDSA-P256", Some(256)).0, Severity::High);
+        let (p224_sev, p224_msg) = rate_signature("ECDSA", Some(224));
+        assert_eq!(p224_sev, Severity::High);
+        assert!(p224_msg.contains("P-224"));
         assert_eq!(rate_signature("ECDSA-P384", Some(384)).0, Severity::Medium);
         assert_eq!(
             rate_signature("ecdsa-with-SHA384", Some(384)).0,
@@ -966,6 +1883,13 @@ mod tests {
             Severity::Ok
         );
         assert_eq!(rate_key_exchange("ML-KEM-1024", None).0, Severity::Ok);
+        let (mlkem768_sev, mlkem768_msg) = rate_key_exchange("ML-KEM-768", None);
+        assert_eq!(mlkem768_sev, Severity::Medium);
+        assert!(
+            !mlkem768_msg.contains("hybrid"),
+            "pure ML-KEM-768 should not be described as hybrid: {mlkem768_msg}"
+        );
+        assert_eq!(rate_key_exchange("Kyber1024", None).0, Severity::Medium);
         assert_eq!(
             rate_key_exchange("X25519MLKEM768", None).0,
             Severity::Medium
@@ -983,6 +1907,54 @@ mod tests {
         assert_eq!(rate_key_exchange("DH-SHA-1", Some(2048)).0, Severity::High);
         assert_eq!(rate_key_exchange("DH", Some(4096)).0, Severity::Medium);
         assert_eq!(rate_key_exchange("ffdhe2048", None).0, Severity::High);
+    }
+
+    #[test]
+    fn asd_and_nist_profiles_reflect_published_guidance() {
+        assert_eq!(resolve_profile("asd").unwrap(), ASD_PQC);
+        assert_eq!(resolve_profile("asd-ism").unwrap(), ASD_PQC);
+        assert_eq!(resolve_profile("nist").unwrap(), NIST_IR_8547);
+        assert_eq!(resolve_profile("ir-8547").unwrap(), NIST_IR_8547);
+
+        // ASD accepts ML-DSA-65, SLH-DSA, X25519MLKEM768; treats RSA-2048 as Medium transition debt.
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::AsdPqc, "ML-DSA-65", None).0,
+            Severity::Ok
+        );
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::AsdPqc, "SLH-DSA-SHA2-128s", None).0,
+            Severity::Ok
+        );
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::AsdPqc, "RSA", Some(2048)).0,
+            Severity::Medium
+        );
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::AsdPqc, "RSA", Some(1024)).0,
+            Severity::High
+        );
+        assert_eq!(
+            rate_key_exchange_for_profile(GuidanceProfile::AsdPqc, "X25519MLKEM768", None).0,
+            Severity::Ok
+        );
+
+        // NIST IR 8547 accepts FIPS 203/204/205; flags DSA as High and RSA-2048 as Medium (2030/2035).
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::NistIr8547, "ML-DSA-44", None).0,
+            Severity::Ok
+        );
+        assert_eq!(
+            rate_signature_for_profile(GuidanceProfile::NistIr8547, "DSA", Some(2048)).0,
+            Severity::High
+        );
+        let (nist_rsa_sev, nist_rsa_msg) =
+            rate_signature_for_profile(GuidanceProfile::NistIr8547, "RSA", Some(2048));
+        assert_eq!(nist_rsa_sev, Severity::Medium);
+        assert!(nist_rsa_msg.contains("2030") && nist_rsa_msg.contains("2035"));
+        assert_eq!(
+            rate_key_exchange_for_profile(GuidanceProfile::NistIr8547, "ML-KEM-512", None).0,
+            Severity::Ok
+        );
     }
 
     #[test]
@@ -1008,18 +1980,56 @@ mod tests {
             json!({"tls_version":"TLSv1.3","negotiated_group_codepoint":0x11ED}),
         );
         assert_eq!(assess(&good).unwrap().severity, Severity::Ok);
+
+        let asd_hybrid = asset(
+            AssetType::ProtocolEndpoint,
+            "TLS13_AES_256_GCM_SHA384",
+            json!({"tls_version":"TLSv1.3","negotiated_group_codepoint":0x11EC}),
+        );
+        assert_eq!(
+            assess_for_profile(
+                GuidanceProfile::AsdPqc,
+                &asd_hybrid,
+                OffsetDateTime::now_utc()
+            )
+            .unwrap()
+            .severity,
+            Severity::Ok
+        );
     }
 
     #[test]
-    fn self_signed_certificate_is_a_root_of_trust() {
+    fn self_signed_and_expired_certificates_flagged() {
+        let now = OffsetDateTime::from_unix_timestamp(1_780_000_000).unwrap();
         let a = asset(
             AssetType::Certificate,
             "sha256WithRSAEncryption",
             json!({"subject":"CN=Root","issuer":"CN=Root","key_size_bits":2048,"not_after_unix":2_000_000_000i64}),
         );
-        let r = assess(&a).unwrap();
+        let r = assess_for_profile(GuidanceProfile::NsaPqc2026, &a, now).unwrap();
         assert_eq!((r.action, r.severity, r.root), (3, Severity::High, true));
         assert!(r.issue.contains("past the ASD 2030"));
+
+        // Under ASD PQC, a classical cert valid past 2030 elevates to High.
+        let r_asd = assess_for_profile(GuidanceProfile::AsdPqc, &a, now).unwrap();
+        assert_eq!(r_asd.severity, Severity::High);
+        assert!(r_asd.issue.contains("2030"));
+
+        // An expired certificate elevates to High under every profile.
+        let expired = asset(
+            AssetType::Certificate,
+            "sha256WithRSAEncryption",
+            json!({"subject":"CN=Leaf","issuer":"CN=CA","key_size_bits":4096,"not_after_unix":1_700_000_000i64}),
+        );
+        for prof in [
+            GuidanceProfile::NsaPqc2026,
+            GuidanceProfile::AsdPqc,
+            GuidanceProfile::NistIr8547,
+        ] {
+            let res = assess_for_profile(prof, &expired, now).unwrap();
+            assert_eq!(res.severity, Severity::High);
+            assert!(res.issue.contains("certificate expired on 2023-11-14"));
+        }
     }
 
     #[test]
@@ -1039,6 +2049,7 @@ mod tests {
         assert_eq!(r.accepted, 1);
         assert_eq!(r.not_in_scope, 1);
         assert_eq!(r.worst(), Severity::High);
+        assert!(!r.sources.is_empty());
     }
 
     #[test]

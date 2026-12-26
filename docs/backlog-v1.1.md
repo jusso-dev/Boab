@@ -10,11 +10,8 @@ Items explicitly deferred from v1, captured here so they are not lost.
 - GPG key inventory, and SSH user keys (`authorized_keys`). (SSH host
   keys and sshd_config ship as `boab scan host`.)
 
-## NSA PQC immediate actions (`boab check`)
+## PQC guidance checks (`boab check`)
 
-- Record RSA key size on `boab scan certs` certificates so RSA-2048
-  certificates rate HIGH instead of "key size not recorded". Changes
-  scoring, so regenerate the PowerShell golden fixtures with it.
 - Offer ML-KEM groups in the TLS probe (rustls `aws-lc-rs` provider) so
   a classical result means the server really lacks PQ support.
 - IPsec/IKE and Wi-Fi configuration scanners.

@@ -41,7 +41,7 @@ pub enum Command {
     Quickstart(QuickstartArgs),
     /// Show a quick summary of workspace posture and next steps.
     Status(StatusArgs),
-    /// Check the inventory against the NSA PQC immediate actions (PP-26-4956).
+    /// Check the inventory against published PQC guidance (nsa-pqc-2026, asd-pqc, or nist-ir-8547).
     Check(CheckArgs),
     /// Manage business systems.
     #[command(subcommand)]
@@ -102,7 +102,7 @@ pub struct QuickstartArgs {
 
 #[derive(Debug, Args)]
 pub struct CheckArgs {
-    /// Guidance profile to check against.
+    /// Guidance profile to check against: nsa-pqc-2026, asd-pqc, or nist-ir-8547.
     #[arg(long, default_value = "nsa-pqc-2026")]
     pub guidance: String,
     /// Output format: text or json.

@@ -1633,14 +1633,15 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
 }
 
 fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> Result<i32> {
-    crate::guidance::resolve_profile(&args.guidance)?;
+    let profile = crate::guidance::GuidanceProfile::parse(&args.guidance)?;
     let fail_on = args
         .fail_on
         .as_deref()
         .map(crate::guidance::Severity::parse)
         .transpose()?;
     let ws = Workspace::open_locked(workspace_root)?;
-    let report = crate::guidance::check(
+    let report = crate::guidance::check_with_profile(
+        profile,
         &storage::load_inventory(&ws)?,
         &storage::load_systems(&ws)?,
         &storage::list_scan_summaries(&ws)?,

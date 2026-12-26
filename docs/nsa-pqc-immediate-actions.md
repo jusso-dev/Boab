@@ -1,10 +1,12 @@
-# NSA PQC immediate actions check
+# PQC guidance checks (`boab check`)
 
-`boab check` maps your inventory onto the six actions in NSA Cybersecurity
-Advisory PP-26-4956, *Immediate Actions to Push Toward Post-Quantum*
-(December 2026, Ver 1.0,
-[PDF](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)).
-The advisory orders its actions "to emphasize quick wins with the broadest reach
+`boab check` maps your workspace inventory onto published government post-quantum cryptography guidance with cited primary sources. Three profiles are built in:
+
+- `nsa-pqc-2026` (default; aliases `nsa`, `pp-26-4956`): NSA Cybersecurity Advisory PP-26-4956, *Immediate Actions to Push Toward Post-Quantum* (December 2026, Ver 1.0, [PDF](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)), rated against CNSA 2.0 with CNSA 1.0 as the interim floor.
+- `asd-pqc` (aliases `asd`, `asd-ism`, `acsc`, `latice`): Australian Signals Directorate (ASD) Information Security Manual (ISM) *Guidelines for Cryptography* and the LATICE transition framework (2026 transition plan, 2028 implementation, end of 2030 traditional asymmetric cessation).
+- `nist-ir-8547` (aliases `nist`, `nist-pqc`, `ir-8547`): NIST IR 8547 *Transition to Post-Quantum Cryptography Standards* (2030 deprecation, 2035 disallowance) with FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA), and SP 800-208 (LMS/XMSS).
+
+The NSA advisory orders its actions "to emphasize quick wins with the broadest reach
 first": gain visibility, update TLS and trust/signing dependencies, enable
 capabilities through updates, then contain what cannot yet be remediated.
 
@@ -43,10 +45,12 @@ the check. It is safe to re-run. Only `--endpoint` opens network connections.
 On an existing workspace, run the check directly:
 
 ```sh
-boab check                    # top 5 items per action
-boab check --limit 0          # everything
-boab check --format json      # for dashboards and tickets
-boab check --fail-on high     # CI gate: exit 1 on any HIGH item
+boab check                                # NSA PP-26-4956 (top 5 items per action)
+boab check --guidance asd-pqc             # ASD ISM & LATICE (2026/2028/2030)
+boab check --guidance nist-ir-8547        # NIST IR 8547 (2030/2035)
+boab check --limit 0                      # everything
+boab check --format json                  # for dashboards and tickets (includes sources)
+boab check --fail-on high                 # CI gate: exit 1 on any HIGH item
 ```
 
 ## How assets map to the actions
@@ -109,10 +113,9 @@ less certain than parsed configuration.
   only, so a classical result does not prove the server lacks post-quantum
   groups. Confirm with a PQ-capable client, for example
   `openssl s_client -groups SecP384r1MLKEM1024 -connect host:443` (OpenSSL 3.5+).
-- **Certificate key sizes.** Certificates from `boab scan certs` do not yet
-  record RSA key size, so RSA certificates show as MEDIUM ("key size not
-  recorded") rather than HIGH for RSA-2048. Certificates from `boab scan tls`
-  do record it.
+- **Certificate key sizes and expiry.** Both `boab scan certs` and `boab scan tls`
+  record RSA, EC, DSA, Ed25519 and Ed448 key sizes plus certificate validity
+  timestamps, so expired certificates and undersized keys are flagged directly.
 - **Not covered:** IPsec/IKE, Wi-Fi, firmware images and HSMs. Add these to
   your inventory by hand (`boab inventory edit` notes and tags) or from vendor
   CBOMs. For products without PQC updates, the advisory points to ASD's ACSC,
@@ -128,11 +131,15 @@ less certain than parsed configuration.
 - `quickstart` and `check` are not yet in the PowerShell port; they exit 64
   there.
 
-## References (from the advisory)
+## References
 
+- ASD, *Information Security Manual (ISM): Guidelines for Cryptography*, <https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography>.
+- ASD, *Planning for post-quantum cryptography (LATICE framework)*, <https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography>.
+- ASD's ACSC, CISA, NSA, *Post-quantum questions to ask your vendors*, <https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors>.
+- NIST IR 8547, *Transition to Post-Quantum Cryptography Standards*, <https://csrc.nist.gov/pubs/ir/8547/ipd>.
+- NIST FIPS 203 (*ML-KEM*), FIPS 204 (*ML-DSA*), FIPS 205 (*SLH-DSA*), and SP 800-208 (*LMS/XMSS*).
 - CNSS Policy 15, *Use of Public Standards for Secure Information Sharing*, March 2025.
 - NSA, *CNSA 2.0 and Quantum Computing FAQ*, October 2026.
 - CISA, NSA, NIST, *Strategy for Migrating to Automated Post-Quantum Cryptography Discovery and Inventory Tools*, 2023.
 - IETF Internet-Draft, *CNSA Suite 2.0 Profile for TLS 1.3* (draft-becker-cnsa2-tls-profile), 2026.
 - IETF RFC 10024, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*.
-- ASD's ACSC, CISA, NSA, *Post-quantum questions to ask your vendors*, 2026.

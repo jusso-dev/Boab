@@ -11,7 +11,8 @@ Commands:
   init        Initialise a Boab workspace in the current directory
   quickstart  One command to get started: init, discover targets, scan, report, and check
   status      Show a quick summary of workspace posture and next steps
-  check       Check the inventory against the NSA PQC immediate actions (PP-26-4956)
+  check       Check the inventory against published PQC guidance (nsa-pqc-2026, asd-pqc, or
+              nist-ir-8547)
   system      Manage business systems
   target      Manage saved scan targets in boab.toml or .boab/targets.toml
   inventory   Manage the deduplicated cryptographic inventory
@@ -99,12 +100,13 @@ Options:
     'check' = @{
         Usage = 'boab check [OPTIONS]'
         Help  = @'
-Check the inventory against the NSA PQC immediate actions (PP-26-4956)
+Check the inventory against published PQC guidance (nsa-pqc-2026, asd-pqc, or nist-ir-8547)
 
 Usage: boab check [OPTIONS]
 
 Options:
-      --guidance <GUIDANCE>    Guidance profile to check against [default: nsa-pqc-2026]
+      --guidance <GUIDANCE>    Guidance profile to check against: nsa-pqc-2026, asd-pqc, or
+                               nist-ir-8547 [default: nsa-pqc-2026]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --format <FORMAT>        Output format: text or json [default: text]
       --verbose                Increase log verbosity to DEBUG

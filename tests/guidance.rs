@@ -176,6 +176,70 @@ fn check_maps_inventory_to_the_six_nsa_actions() {
 }
 
 #[test]
+fn check_supports_asd_and_nist_profiles_with_cited_sources() {
+    let tmp = fixture_tree();
+    let ws = tmp.path();
+    boab(ws)
+        .args([
+            "quickstart",
+            "--system",
+            "Payments",
+            "--criticality",
+            "mission_critical",
+        ])
+        .args(["--host-root", "rhel9"])
+        .assert()
+        .success();
+
+    // ASD ISM / LATICE profile
+    let asd_out = boab(ws)
+        .args(["check", "--guidance", "asd-pqc", "--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let asd: Value = serde_json::from_slice(&asd_out).unwrap();
+    assert_eq!(asd["guidance"], "asd-pqc");
+    assert!(asd["source"].as_str().unwrap().contains("cyber.gov.au"));
+    assert!(asd["sources"].as_array().unwrap().len() >= 3);
+    assert_eq!(asd["actions"].as_array().unwrap().len(), 6);
+    // Expired demo cert and classical cert valid past 2030 should both rate high under ASD.
+    let asd_roots = asd["actions"][2]["items"].as_array().unwrap();
+    assert!(asd_roots
+        .iter()
+        .any(|i| i["issue"].as_str().unwrap().contains("certificate expired")));
+    assert!(asd_roots
+        .iter()
+        .any(|i| i["issue"].as_str().unwrap().contains("2030") && i["severity"] == "high"));
+
+    // NIST IR 8547 profile (also via alias `nist`)
+    let nist_out = boab(ws)
+        .args(["check", "--guidance", "nist", "--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let nist: Value = serde_json::from_slice(&nist_out).unwrap();
+    assert_eq!(nist["guidance"], "nist-ir-8547");
+    assert!(nist["source"].as_str().unwrap().contains("csrc.nist.gov"));
+    assert!(nist["sources"].as_array().unwrap().len() >= 4);
+    assert_eq!(nist["actions"].as_array().unwrap().len(), 6);
+
+    // Human-readable output includes cited sources.
+    boab(ws)
+        .args(["check", "--guidance", "asd"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "ASD post-quantum cryptography readiness check",
+        ))
+        .stdout(predicate::str::contains("Sources:"))
+        .stdout(predicate::str::contains("cyber.gov.au"));
+}
+
+#[test]
 fn check_rejects_unknown_profile_and_needs_a_workspace() {
     let tmp = TempDir::new().unwrap();
     boab(tmp.path())
@@ -188,7 +252,9 @@ fn check_rejects_unknown_profile_and_needs_a_workspace() {
         .args(["check", "--guidance", "nope"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("nsa-pqc-2026"));
+        .stderr(predicate::str::contains("nsa-pqc-2026"))
+        .stderr(predicate::str::contains("asd-pqc"))
+        .stderr(predicate::str::contains("nist-ir-8547"));
     boab(tmp.path())
         .args(["check", "--fail-on", "high"])
         .assert()
