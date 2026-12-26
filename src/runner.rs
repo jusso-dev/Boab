@@ -480,13 +480,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             let system_id = resolve_optional_system(&ws, args.system.as_deref())?;
             let mut targets = args.targets.clone();
             if let Some(file) = &args.targets_file {
-                let raw = std::fs::read_to_string(file)?;
-                targets.extend(
-                    raw.lines()
-                        .map(|l| l.trim())
-                        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                        .map(str::to_string),
-                );
+                targets.extend(tls::read_targets_file(file)?);
             }
             if targets.is_empty() {
                 return Err(anyhow!(
@@ -777,14 +771,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 let mut endpoints = target.endpoints.clone();
                 if let Some(tf) = target.targets_file.as_deref() {
                     let resolved = targets::resolve_relative(&base_dir, tf);
-                    let raw = std::fs::read_to_string(&resolved)
-                        .with_context(|| format!("read {}", resolved.display()))?;
-                    endpoints.extend(
-                        raw.lines()
-                            .map(str::trim)
-                            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                            .map(str::to_string),
-                    );
+                    endpoints.extend(crate::scanners::tls::read_targets_file(&resolved)?);
                 }
                 let opts = crate::scanners::tls::TlsOptions {
                     rate_limit: target

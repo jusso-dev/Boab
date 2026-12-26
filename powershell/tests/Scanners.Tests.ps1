@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+﻿#Requires -Version 7.2
 <#
     Pester 5 tests for the Boab PowerShell scanners (codebase, certificate
     store, TLS).
@@ -710,8 +710,20 @@ Describe 'TLS scanner (offline)' {
         $scans.Count | Should -Be 0
     }
 
+    It 'classifies IETF PQ and hybrid TLS groups' {
+        Get-BoabTlsGroupName -Codepoint 0x11EB | Should -BeExactly 'SecP256r1MLKEM768'
+        Get-BoabTlsGroupName -Codepoint 0x11EC | Should -BeExactly 'X25519MLKEM768'
+        Get-BoabTlsGroupName -Codepoint 0x11ED | Should -BeExactly 'SecP384r1MLKEM1024'
+        Get-BoabTlsGroupName -Codepoint 0x0200 | Should -BeExactly 'MLKEM512'
+        Get-BoabTlsGroupName -Codepoint 0x0201 | Should -BeExactly 'MLKEM768'
+        Get-BoabTlsGroupName -Codepoint 0x0202 | Should -BeExactly 'MLKEM1024'
+        Test-BoabTlsHybridGroup -Codepoint 0x11ED | Should -BeTrue
+        Test-BoabTlsPqGroup -Codepoint 0x0202 | Should -BeTrue
+        Test-BoabTlsPqGroup -Codepoint 0x11EC | Should -BeFalse
+    }
+
     It 'records failures with the Rust error text and keeps going' {
-        $scans = Invoke-BoabTlsScan -Targets @('no-port', 'bad:port', '[::1:443', '127.0.0.1:1') -RateLimit '1000/second' -TimeoutSeconds 3
+        $scans = Invoke-BoabTlsScan -Targets @('no-port', 'no-port', 'bad:port', '[::1:443', '127.0.0.1:1') -RateLimit '1000/second' -TimeoutSeconds 3
         $scans.Count | Should -Be 4
         foreach ($s in $scans) {
             $s.status | Should -BeExactly 'failed'
@@ -721,11 +733,13 @@ Describe 'TLS scanner (offline)' {
             (ConvertTo-TestJson $s.config) | Should -BeExactly '{"coverage_complete":false}'
         }
         $scans[0].name | Should -BeExactly 'tls:no-port'
-        $scans[0].error_message | Should -BeExactly 'TLS handshake failed: tls13=target must be host:port, got no-port tls12=target must be host:port, got no-port'
-        $scans[1].error_message | Should -BeExactly 'TLS handshake failed: tls13=invalid port in target bad:port tls12=invalid port in target bad:port'
-        $scans[2].error_message | Should -BeExactly 'TLS handshake failed: tls13=target must be host:port, got [::1:443 tls12=target must be host:port, got [::1:443'
-        $scans[3].error_message | Should -BeLike 'TLS handshake failed: tls13=TCP connect* tls12=TCP connect*'
+        $scans[0].error_message | Should -BeExactly 'TLS handshake failed: target must be host:port, got no-port'
+        $scans[1].error_message | Should -BeExactly 'TLS handshake failed: invalid port in target bad:port'
+        $scans[2].error_message | Should -BeExactly 'TLS handshake failed: target must be host:port, got [::1:443'
+        $scans[3].error_message | Should -BeLike 'TLS handshake failed: TCP connect*'
         @(Split-BoabTlsTarget '[::1]:443') | Should -Be @('::1', 443)
+        { Split-BoabTlsTarget 'example.com:0' } | Should -Throw -ExpectedMessage 'invalid port in target example.com:0'
+        { Invoke-BoabTlsScan -Targets @('a:1') -TimeoutSeconds 0 } | Should -Throw -ExpectedMessage 'invalid timeout_seconds*'
         { Invoke-BoabTlsScan -Targets @('a:1') -RateLimit '1/hour' } | Should -Throw -ExpectedMessage "invalid rate limit '1/hour'*"
     }
 }

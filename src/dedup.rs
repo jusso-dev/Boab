@@ -354,16 +354,11 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                 dedup_key: format!("tls_endpoint:{}:{}", finding.source_location, suite),
                 asset_type: AssetType::ProtocolEndpoint,
                 algorithm_name: suite.to_string(),
-                pqc_status: match finding.evidence["negotiated_group_codepoint"]
-                    .as_u64()
-                    .and_then(|v| u16::try_from(v).ok())
-                {
-                    Some(v) if crate::scanners::tls::is_hybrid_group(v) => PqcStatus::Hybrid,
-                    Some(v) if crate::scanners::tls::group_name(v) != "unknown" => {
-                        PqcStatus::Vulnerable
-                    }
-                    _ => PqcStatus::Unknown,
-                },
+                pqc_status: crate::scanners::tls::group_pqc_status(
+                    finding.evidence["negotiated_group_codepoint"]
+                        .as_u64()
+                        .and_then(|v| u16::try_from(v).ok()),
+                ),
                 primitive: None,
                 key_size_bits: None,
                 source_root: source_root.clone(),
@@ -626,6 +621,8 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
         "tls_version",
         "negotiated_group",
         "negotiated_group_codepoint",
+        "hsts_present",
+        "hsts_header",
         "subject",
         "issuer",
         "not_before_unix",
@@ -686,11 +683,14 @@ mod tests {
 
     #[test]
     fn endpoint_safety_uses_negotiated_group_even_when_relay_claims_symmetric_ok() {
-        for (group, expected) in [
-            (None, PqcStatus::Unknown),
-            (Some(29), PqcStatus::Vulnerable),
-            (Some(0x11ec), PqcStatus::Hybrid),
-            (Some(0xffff), PqcStatus::Unknown),
+        for (group, expected, expected_min_score) in [
+            (None, PqcStatus::Unknown, 7),
+            (Some(29), PqcStatus::Vulnerable, 8),
+            (Some(0x11eb), PqcStatus::Hybrid, 5),
+            (Some(0x11ec), PqcStatus::Hybrid, 5),
+            (Some(0x11ed), PqcStatus::Hybrid, 5),
+            (Some(0x0202), PqcStatus::Resistant, 1),
+            (Some(0xffff), PqcStatus::Unknown, 7),
         ] {
             let mut scan = Scan::new("endpoint".into(), ScanType::TlsEndpoint, "test:443".into());
             scan.findings.push(Finding::new(
@@ -706,7 +706,11 @@ mod tests {
             ));
             let inventory = promote_findings(&mut scan, vec![]).unwrap();
             assert_eq!(inventory[0].pqc_status, expected);
-            assert!(crate::scoring::algo_vuln_score(&inventory[0]) > 0);
+            if expected == PqcStatus::Resistant {
+                assert_eq!(crate::scoring::algo_vuln_score(&inventory[0]), 1);
+            } else {
+                assert!(crate::scoring::algo_vuln_score(&inventory[0]) >= expected_min_score);
+            }
         }
     }
 

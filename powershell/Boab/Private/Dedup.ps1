@@ -168,7 +168,9 @@ function Get-BoabFindingKey {
             $key.AssetType = 'protocol_endpoint'
             $key.AlgorithmName = $suite
             $group=Get-BoabJsonU64 (Get-BoabJsonField $ev 'negotiated_group_codepoint')
-            $key.PqcStatus=if ($null -eq $group -or $group -gt 65535) {'unknown'} elseif (Test-BoabTlsHybridGroup $group) {'hybrid'}
+            $key.PqcStatus=if ($null -eq $group -or $group -gt 65535) {'unknown'}
+                elseif (Test-BoabTlsPqGroup $group) {'resistant'}
+                elseif (Test-BoabTlsHybridGroup $group) {'hybrid'}
                 elseif ((Get-BoabTlsGroupName $group) -ne 'unknown') {'vulnerable'} else {'unknown'}
             return $key
         }
@@ -280,7 +282,7 @@ function New-BoabAssetFromFinding {
     if ($evKind -ceq 'tls_supported_group' -and -not $params.Contains('kind')) {
         $params['kind'] = $evKind
     }
-    foreach ($field in @('tls_version', 'negotiated_group', 'negotiated_group_codepoint', 'subject', 'issuer', 'not_before_unix', 'not_after_unix')) {
+    foreach ($field in @('tls_version', 'negotiated_group', 'negotiated_group_codepoint', 'hsts_present', 'hsts_header', 'subject', 'issuer', 'not_before_unix', 'not_after_unix')) {
         if (Test-BoabJsonHasField $ev $field) {
             $fv = Get-BoabJsonField $ev $field
             if ($null -ne $fv -and -not $params.Contains($field)) {

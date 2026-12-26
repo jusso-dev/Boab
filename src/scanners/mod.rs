@@ -309,17 +309,36 @@ pub(crate) fn certificate_pqc_status(sig_name: &str, pk_name: &str) -> PqcStatus
     }
 }
 
-/// Public key size recorded on certificate findings.
+/// Public key size recorded on certificate and keystore findings.
 pub(crate) fn certificate_key_bits(
     cert: &x509_parser::certificate::X509Certificate<'_>,
 ) -> Option<u64> {
     use x509_parser::public_key::PublicKey;
+    match cert
+        .public_key()
+        .algorithm
+        .algorithm
+        .to_id_string()
+        .as_str()
+    {
+        "1.3.101.112" => return Some(256), // Ed25519
+        "1.3.101.113" => return Some(456), // Ed448
+        _ => {}
+    }
     match cert.public_key().parsed().ok()? {
-        PublicKey::RSA(rsa) => Some(rsa.key_size() as u64),
+        PublicKey::RSA(rsa) => Some(rsa.key_size() as u64).filter(|b| *b > 0),
         // The named curve gives the real size; the point width does not for
         // P-521 (it is byte-aligned to 528 bits).
         PublicKey::EC(ec) => {
-            ec_curve_bits(cert).or_else(|| Some((ec.data().len().saturating_sub(1) * 8 / 2) as u64))
+            ec_curve_bits(cert).or_else(|| Some(ec.key_size() as u64).filter(|b| *b > 0))
+        }
+        PublicKey::DSA(y) => {
+            let trimmed = y
+                .iter()
+                .position(|&b| b != 0)
+                .map(|i| &y[i..])
+                .unwrap_or(&[]);
+            (!trimmed.is_empty()).then_some((trimmed.len() * 8) as u64)
         }
         _ => None,
     }

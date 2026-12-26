@@ -32,8 +32,8 @@ use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 use crate::scanners::{
-    certificate_key_bits, certificate_pqc_status, classify_public_key, ec_curve_bits,
-    friendly_pk_oid, friendly_sig_oid, pqc_status_str, HostAsset, KIND_KEYSTORE_ENTRY,
+    certificate_key_bits, certificate_pqc_status, classify_public_key, friendly_pk_oid,
+    friendly_sig_oid, pqc_status_str, HostAsset, KIND_KEYSTORE_ENTRY,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -587,7 +587,7 @@ fn keystore_entry_finding(
     if let Some(Ok((_, cert))) = certs.first().map(|d| X509Certificate::from_der(d)) {
         let pk_oid = cert.public_key().algorithm.algorithm.to_id_string();
         let pk_name = friendly_pk_oid(&pk_oid);
-        bits = public_key_bits(&cert);
+        bits = certificate_key_bits(&cert);
         let (name, st, prim) = classify_public_key(&pk_name, bits);
         algorithm = name;
         status = st;
@@ -626,27 +626,6 @@ fn keystore_entry_finding(
         extra,
     }
     .into_finding(scan_id, SourceType::File, Confidence::High)
-}
-
-fn public_key_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Option<u64> {
-    use x509_parser::public_key::PublicKey;
-    match cert.public_key().parsed().ok()? {
-        PublicKey::RSA(rsa) => Some(rsa.key_size() as u64).filter(|b| *b > 0),
-        // The named curve gives the real size; the point width does not for
-        // P-521 (it is byte-aligned to 528 bits).
-        PublicKey::EC(ec) => ec_curve_bits(cert).or(Some(ec.key_size() as u64).filter(|b| *b > 0)),
-        _ => match cert
-            .public_key()
-            .algorithm
-            .algorithm
-            .to_id_string()
-            .as_str()
-        {
-            "1.3.101.112" => Some(256),
-            "1.3.101.113" => Some(456),
-            _ => None,
-        },
-    }
 }
 
 fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {

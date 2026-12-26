@@ -1,10 +1,14 @@
 //! TLS endpoint scanner. Uses rustls + tokio-rustls.
 //!
 //! Performs a TLS handshake against each target and records the negotiated
-//! cipher suite, certificate chain, and the supported_groups extension where
-//! it can be inferred from a key share retry. Air-gapped by default: no
-//! outbound calls other than the configured targets.
+//! cipher suite, certificate chain, and the negotiated key-exchange group.
+//! Air-gapped by default: no outbound calls other than the configured targets,
+//! and no HTTP data is sent unless `--probe-hsts` is explicitly enabled with
+//! `scanner.air_gapped = false`.
 
+use std::collections::HashSet;
+use std::io::Read;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,11 +18,12 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme, SupportedProtocolVersion};
-use serde_json::json;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::time::timeout;
+use tokio::time::{timeout_at, Instant};
 use tokio_rustls::TlsConnector;
 use uuid::Uuid;
 
@@ -28,6 +33,15 @@ use crate::model::scan::{Scan, ScanStatus, ScanType};
 use crate::scanners::{
     certificate_key_bits, certificate_pqc_status, friendly_pk_oid, friendly_sig_oid, pqc_status_str,
 };
+
+/// Upper bound on `--timeout-seconds` to prevent unbounded hangs in CI or batch runs.
+pub const MAX_TIMEOUT_SECONDS: u64 = 600;
+/// Maximum size of a `--targets-file` input (4 MiB).
+pub const MAX_TARGETS_FILE_BYTES: u64 = 4 * 1024 * 1024;
+/// Maximum HTTP response header bytes read when `--probe-hsts` is enabled.
+const MAX_HSTS_RESPONSE_BYTES: usize = 16 * 1024;
+/// Maximum length recorded for a sanitised Strict-Transport-Security header value.
+const MAX_HSTS_HEADER_LEN: usize = 256;
 
 #[derive(Debug, Clone)]
 pub struct TlsOptions {
@@ -58,8 +72,8 @@ pub enum TlsVersionPolicy {
     Tls12Only,
 }
 
-/// Map a TLS 1.3 supported-group codepoint to a friendly name. Includes the
-/// PQ hybrid groups standardised by the IETF.
+/// Map a TLS 1.3 supported-group codepoint to a friendly IANA name. Includes
+/// classical ECDHE/FFDHE groups, IETF PQ/T hybrids and pure ML-KEM groups.
 pub fn group_name(codepoint: u16) -> &'static str {
     match codepoint {
         0x0017 => "secp256r1",
@@ -70,20 +84,78 @@ pub fn group_name(codepoint: u16) -> &'static str {
         0x0100 => "ffdhe2048",
         0x0101 => "ffdhe3072",
         0x0102 => "ffdhe4096",
+        0x0103 => "ffdhe6144",
+        0x0104 => "ffdhe8192",
+        0x0200 => "MLKEM512",
+        0x0201 => "MLKEM768",
+        0x0202 => "MLKEM1024",
+        0x11EB => "SecP256r1MLKEM768",
         0x11EC => "X25519MLKEM768",
+        0x11ED => "SecP384r1MLKEM1024",
         0x6399 => "X25519Kyber768Draft00",
         _ => "unknown",
     }
 }
 
+/// True for IETF post-quantum/traditional hybrid key-exchange groups.
 pub fn is_hybrid_group(codepoint: u16) -> bool {
-    matches!(codepoint, 0x11EC | 0x6399)
+    matches!(codepoint, 0x11EB..=0x11ED | 0x6399)
 }
 
-/// Scan a list of TLS targets in sequence. Returns one Scan per target.
+/// True for pure post-quantum ML-KEM key-exchange groups (IANA 0x0200-0x0202).
+pub fn is_pq_group(codepoint: u16) -> bool {
+    matches!(codepoint, 0x0200..=0x0202)
+}
+
+/// Classify a negotiated TLS key-exchange group codepoint into its PQC status.
+pub fn group_pqc_status(group: Option<u16>) -> PqcStatus {
+    match group {
+        Some(code) if is_pq_group(code) => PqcStatus::Resistant,
+        Some(code) if is_hybrid_group(code) => PqcStatus::Hybrid,
+        Some(code) if group_name(code) != "unknown" => PqcStatus::Vulnerable,
+        _ => PqcStatus::Unknown,
+    }
+}
+
+/// Read newline-separated TLS targets from `path`, ignoring blank lines and
+/// `#` comments, with a hard size bound of [`MAX_TARGETS_FILE_BYTES`].
+pub fn read_targets_file(path: &Path) -> Result<Vec<String>> {
+    let file = std::fs::File::open(path)
+        .with_context(|| format!("open TLS targets file {}", path.display()))?;
+    let mut limited = file.take(MAX_TARGETS_FILE_BYTES + 1);
+    let mut bytes = Vec::new();
+    limited
+        .read_to_end(&mut bytes)
+        .with_context(|| format!("read TLS targets file {}", path.display()))?;
+    if bytes.len() as u64 > MAX_TARGETS_FILE_BYTES {
+        return Err(anyhow!(
+            "TLS targets file {} exceeds maximum size of {} bytes",
+            path.display(),
+            MAX_TARGETS_FILE_BYTES
+        ));
+    }
+    let raw = String::from_utf8(bytes)
+        .with_context(|| format!("TLS targets file {} is not valid UTF-8", path.display()))?;
+    Ok(raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect())
+}
+
+/// Scan a list of TLS targets in sequence. Returns one Scan per unique
+/// non-excluded target.
 pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Vec<Scan>> {
     if options.probe_hsts && options.air_gapped {
         return Err(anyhow!("--probe-hsts is not allowed in air-gapped mode"));
+    }
+    if options.timeout_seconds == 0 || options.timeout_seconds > MAX_TIMEOUT_SECONDS {
+        return Err(anyhow!(
+            "invalid timeout_seconds {} (expected 1..={})",
+            options.timeout_seconds,
+            MAX_TIMEOUT_SECONDS
+        ));
     }
 
     // Simple sequential rate limit: 1 host/sec by default unless overridden. A
@@ -95,9 +167,17 @@ pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Ve
         None => Duration::from_secs(1),
     };
 
+    let mut seen = HashSet::new();
     let mut scans = Vec::new();
-    for target in targets {
-        if options.exclude.iter().any(|x| x == target) {
+    for raw_target in targets {
+        let target = raw_target.trim();
+        if target.is_empty() {
+            continue;
+        }
+        if options.exclude.iter().any(|x| x.trim() == target) {
+            continue;
+        }
+        if !seen.insert(target.to_string()) {
             continue;
         }
         if !scans.is_empty() {
@@ -121,6 +201,23 @@ fn parse_rate_limit(s: &str) -> Option<Duration> {
     }
 }
 
+enum HandshakeError {
+    /// Failed before TLS negotiation (bad target syntax, invalid host, DNS or
+    /// TCP connect failure/timeout). Retrying with TLS 1.2 cannot succeed.
+    PreTls(anyhow::Error),
+    /// Failed during TLS negotiation; retrying with TLS 1.2 only may succeed
+    /// against servers intolerant of TLS 1.3 extensions.
+    Tls(anyhow::Error),
+}
+
+impl HandshakeError {
+    fn into_error(self) -> anyhow::Error {
+        match self {
+            Self::PreTls(e) | Self::Tls(e) => e,
+        }
+    }
+}
+
 async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
     let mut scan = Scan::new(
         options
@@ -136,6 +233,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
         target,
         options.timeout_seconds,
         TlsVersionPolicy::PreferTls13,
+        options.probe_hsts,
     )
     .await
     {
@@ -143,8 +241,19 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
             populate_findings(&mut scan, target, &result);
             scan.status = ScanStatus::Completed;
         }
-        Err(e_first) => {
-            match handshake(target, options.timeout_seconds, TlsVersionPolicy::Tls12Only).await {
+        Err(HandshakeError::PreTls(e_first)) => {
+            scan.status = ScanStatus::Failed;
+            scan.error_message = Some(format!("TLS handshake failed: {:#}", e_first));
+        }
+        Err(HandshakeError::Tls(e_first)) => {
+            match handshake(
+                target,
+                options.timeout_seconds,
+                TlsVersionPolicy::Tls12Only,
+                options.probe_hsts,
+            )
+            .await
+            {
                 Ok(result) => {
                     populate_findings(&mut scan, target, &result);
                     scan.status = ScanStatus::Completed;
@@ -153,16 +262,22 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
                     scan.status = ScanStatus::Failed;
                     scan.error_message = Some(format!(
                         "TLS handshake failed: tls13={:#} tls12={:#}",
-                        e_first, e_second
+                        e_first,
+                        e_second.into_error()
                     ));
                 }
             }
         }
     }
 
-    scan.config = json!({"coverage_complete": scan.status==ScanStatus::Completed});
+    scan.config = json!({"coverage_complete": scan.status == ScanStatus::Completed});
     scan.completed_at = Some(OffsetDateTime::now_utc());
     scan
+}
+
+struct HstsProbeResult {
+    present: bool,
+    header: Option<String>,
 }
 
 struct HandshakeResult {
@@ -172,6 +287,7 @@ struct HandshakeResult {
     cert_chain: Vec<Vec<u8>>,
     alpn: Option<String>,
     certificate_trusted: bool,
+    hsts: Option<HstsProbeResult>,
 }
 
 /// Records whether the server certificate verifies, without aborting the
@@ -251,8 +367,9 @@ async fn handshake(
     target: &str,
     timeout_seconds: u64,
     policy: TlsVersionPolicy,
-) -> Result<HandshakeResult> {
-    let (host, port) = parse_target(target)?;
+    probe_hsts: bool,
+) -> std::result::Result<HandshakeResult, HandshakeError> {
+    let (host, port) = parse_target(target).map_err(HandshakeError::PreTls)?;
 
     let mut root_store = rustls::RootCertStore::empty();
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -269,12 +386,14 @@ async fn handshake(
     let verifier = Arc::new(RecordingVerifier {
         inner: WebPkiServerVerifier::builder_with_provider(Arc::new(root_store), provider.clone())
             .build()
-            .context("configure certificate verifier")?,
+            .context("configure certificate verifier")
+            .map_err(HandshakeError::PreTls)?,
         untrusted: AtomicBool::new(false),
     });
     let mut cfg = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(versions)
-        .context("configure TLS protocol versions")?
+        .context("configure TLS protocol versions")
+        .map_err(HandshakeError::PreTls)?
         .dangerous()
         .with_custom_certificate_verifier(verifier.clone())
         .with_no_client_auth();
@@ -282,63 +401,158 @@ async fn handshake(
     let connector = TlsConnector::from(Arc::new(cfg));
 
     let server_name = ServerName::try_from(host.clone())
-        .with_context(|| format!("invalid server name: {}", host))?;
+        .with_context(|| format!("invalid server name: {}", host))
+        .map_err(HandshakeError::PreTls)?;
 
     let connect_addr = if host.contains(':') {
         format!("[{}]:{}", host, port)
     } else {
         format!("{}:{}", host, port)
     };
-    let stream = timeout(
-        Duration::from_secs(timeout_seconds),
-        TcpStream::connect(&connect_addr),
-    )
-    .await
-    .map_err(|_| anyhow!("TCP connect timeout"))?
-    .context("TCP connect")?;
-    let tls = timeout(
-        Duration::from_secs(timeout_seconds),
-        connector.connect(server_name, stream),
-    )
-    .await
-    .map_err(|_| anyhow!("TLS handshake timeout"))?
-    .context("TLS handshake")?;
+    let deadline = Instant::now() + Duration::from_secs(timeout_seconds);
+    let stream = timeout_at(deadline, TcpStream::connect(&connect_addr))
+        .await
+        .map_err(|_| HandshakeError::PreTls(anyhow!("TCP connect timeout")))?
+        .context("TCP connect")
+        .map_err(HandshakeError::PreTls)?;
+    let mut tls = timeout_at(deadline, connector.connect(server_name, stream))
+        .await
+        .map_err(|_| HandshakeError::Tls(anyhow!("TLS handshake timeout")))?
+        .context("TLS handshake")
+        .map_err(HandshakeError::Tls)?;
 
-    let (_, session) = tls.get_ref();
-    let proto = session
-        .protocol_version()
-        .ok_or_else(|| anyhow!("no negotiated TLS version"))?;
-    let suite = session
-        .negotiated_cipher_suite()
-        .ok_or_else(|| anyhow!("no negotiated cipher suite"))?;
-    let cipher_name = format!("{:?}", suite.suite());
-    let cert_chain: Vec<Vec<u8>> = session
-        .peer_certificates()
-        .map(|cs| cs.iter().map(|c| c.as_ref().to_vec()).collect())
-        .unwrap_or_default();
-    let alpn = session
-        .alpn_protocol()
-        .map(|b| String::from_utf8_lossy(b).into_owned());
+    let (version_name, cipher_name, group, cert_chain, alpn) = {
+        let (_, session) = tls.get_ref();
+        let proto = session
+            .protocol_version()
+            .ok_or_else(|| HandshakeError::Tls(anyhow!("no negotiated TLS version")))?;
+        let suite = session
+            .negotiated_cipher_suite()
+            .ok_or_else(|| HandshakeError::Tls(anyhow!("no negotiated cipher suite")))?;
+        let cipher_name = format!("{:?}", suite.suite());
+        let cert_chain: Vec<Vec<u8>> = session
+            .peer_certificates()
+            .map(|cs| cs.iter().map(|c| c.as_ref().to_vec()).collect())
+            .unwrap_or_default();
+        let alpn = session
+            .alpn_protocol()
+            .map(|b| String::from_utf8_lossy(b).into_owned());
+        let version_name = match proto {
+            rustls::ProtocolVersion::TLSv1_3 => "TLSv1.3",
+            rustls::ProtocolVersion::TLSv1_2 => "TLSv1.2",
+            _ => "TLS",
+        };
+        let group = session
+            .negotiated_key_exchange_group()
+            .map(|g| u16::from(g.name()));
+        (version_name, cipher_name, group, cert_chain, alpn)
+    };
 
-    let version_name = match proto {
-        rustls::ProtocolVersion::TLSv1_3 => "TLSv1.3",
-        rustls::ProtocolVersion::TLSv1_2 => "TLSv1.2",
-        _ => "TLS",
+    let hsts = if probe_hsts {
+        Some(probe_hsts_header(&mut tls, &host, port, deadline).await)
+    } else {
+        None
     };
 
     Ok(HandshakeResult {
         negotiated_version: version_name,
         cipher_suite: cipher_name,
-        group: session
-            .negotiated_key_exchange_group()
-            .map(|g| u16::from(g.name())),
+        group,
         cert_chain,
         alpn,
         certificate_trusted: !verifier.untrusted.load(Ordering::Relaxed),
+        hsts,
     })
 }
 
+async fn probe_hsts_header(
+    tls: &mut tokio_rustls::client::TlsStream<TcpStream>,
+    host: &str,
+    port: u16,
+    deadline: Instant,
+) -> HstsProbeResult {
+    let host_header = match (host.contains(':'), port) {
+        (true, 443) => format!("[{host}]"),
+        (true, p) => format!("[{host}]:{p}"),
+        (false, 443) => host.to_string(),
+        (false, p) => format!("{host}:{p}"),
+    };
+    let req = format!(
+        "HEAD / HTTP/1.1\r\nHost: {host_header}\r\nUser-Agent: boab\r\nConnection: close\r\n\r\n"
+    );
+    if timeout_at(deadline, tls.write_all(req.as_bytes()))
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .is_none()
+    {
+        return HstsProbeResult {
+            present: false,
+            header: None,
+        };
+    }
+    let _ = timeout_at(deadline, tls.flush()).await;
+
+    let mut buf = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 1024];
+    while buf.len() < MAX_HSTS_RESPONSE_BYTES {
+        let remaining = MAX_HSTS_RESPONSE_BYTES - buf.len();
+        let to_read = remaining.min(chunk.len());
+        match timeout_at(deadline, tls.read(&mut chunk[..to_read])).await {
+            Ok(Ok(0)) => break,
+            Ok(Ok(n)) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.windows(2).any(|w| w == b"\n\n")
+                {
+                    break;
+                }
+            }
+            Ok(Err(_)) | Err(_) => break,
+        }
+    }
+
+    let header = parse_hsts_header(&buf);
+    HstsProbeResult {
+        present: header.is_some(),
+        header,
+    }
+}
+
+fn parse_hsts_header(response: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(response);
+    let mut lines = text.lines();
+    let status = lines.next()?;
+    if !status.starts_with("HTTP/") {
+        return None;
+    }
+    for line in lines {
+        if line.trim().is_empty() {
+            break;
+        }
+        if let Some((name, val)) = line.split_once(':') {
+            if name
+                .trim()
+                .eq_ignore_ascii_case("strict-transport-security")
+            {
+                let cleaned: String = val
+                    .trim()
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(MAX_HSTS_HEADER_LEN)
+                    .collect();
+                if !cleaned.is_empty() {
+                    return Some(cleaned);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn parse_target(target: &str) -> Result<(String, u16)> {
+    if target.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(anyhow!("target must be host:port, got {}", target));
+    }
     let (host, port) = if let Some(rest) = target.strip_prefix('[') {
         let (h, p) = rest
             .split_once("]:")
@@ -355,17 +569,16 @@ fn parse_target(target: &str) -> Result<(String, u16)> {
     let port: u16 = port
         .parse()
         .with_context(|| format!("invalid port in target {}", target))?;
+    if port == 0 {
+        return Err(anyhow!("invalid port in target {}", target));
+    }
     Ok((host.to_string(), port))
 }
 
 fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
     let scan_id = scan.id;
-    let endpoint_pqc_status = match result.group {
-        Some(group) if is_hybrid_group(group) => PqcStatus::Hybrid,
-        Some(group) if group_name(group) != "unknown" => PqcStatus::Vulnerable,
-        _ => PqcStatus::Unknown,
-    };
-    let endpoint_ev = json!({
+    let endpoint_pqc_status = group_pqc_status(result.group);
+    let mut endpoint_ev = json!({
         "kind": "tls_endpoint",
         "target": target,
         "tls_version": result.negotiated_version,
@@ -376,6 +589,10 @@ fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
         "certificate_trusted": result.certificate_trusted,
         "pqc_status": pqc_status_str(endpoint_pqc_status),
     });
+    if let (Some(hsts), Some(obj)) = (&result.hsts, endpoint_ev.as_object_mut()) {
+        obj.insert("hsts_present".to_string(), Value::from(hsts.present));
+        obj.insert("hsts_header".to_string(), json!(hsts.header));
+    }
     scan.findings.push(Finding::new(
         scan_id,
         SourceType::Host,
@@ -458,17 +675,76 @@ mod tests {
         let (h, p) = parse_target("example.com:443").unwrap();
         assert_eq!(h, "example.com");
         assert_eq!(p, 443);
+        let (h6, p6) = parse_target("[::1]:8443").unwrap();
+        assert_eq!(h6, "::1");
+        assert_eq!(p6, 8443);
         assert!(parse_target("no-port").is_err());
         assert!(parse_target("bad:port").is_err());
+        assert!(parse_target("example.com:0").is_err());
+        assert!(parse_target("bad host:443").is_err());
+        assert!(parse_target("example.com:443\n").is_err());
     }
 
     #[test]
-    fn hybrid_groups_classified() {
+    fn pq_and_hybrid_groups_classified() {
+        assert!(is_hybrid_group(0x11EB));
         assert!(is_hybrid_group(0x11EC));
+        assert!(is_hybrid_group(0x11ED));
         assert!(is_hybrid_group(0x6399));
         assert!(!is_hybrid_group(0x001D));
+        assert!(!is_hybrid_group(0x0202));
+
+        assert!(is_pq_group(0x0200));
+        assert!(is_pq_group(0x0201));
+        assert!(is_pq_group(0x0202));
+        assert!(!is_pq_group(0x11EC));
+
+        assert_eq!(group_name(0x11EB), "SecP256r1MLKEM768");
         assert_eq!(group_name(0x11EC), "X25519MLKEM768");
+        assert_eq!(group_name(0x11ED), "SecP384r1MLKEM1024");
+        assert_eq!(group_name(0x0200), "MLKEM512");
+        assert_eq!(group_name(0x0201), "MLKEM768");
+        assert_eq!(group_name(0x0202), "MLKEM1024");
         assert_eq!(group_name(0x001D), "x25519");
+        assert_eq!(group_name(0x0103), "ffdhe6144");
+        assert_eq!(group_name(0x0104), "ffdhe8192");
+
+        assert_eq!(group_pqc_status(Some(0x0202)), PqcStatus::Resistant);
+        assert_eq!(group_pqc_status(Some(0x11ED)), PqcStatus::Hybrid);
+        assert_eq!(group_pqc_status(Some(0x001D)), PqcStatus::Vulnerable);
+        assert_eq!(group_pqc_status(Some(0xFFFF)), PqcStatus::Unknown);
+        assert_eq!(group_pqc_status(None), PqcStatus::Unknown);
+    }
+
+    #[test]
+    fn timeout_bounds_validated() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let zero = TlsOptions {
+            timeout_seconds: 0,
+            ..Default::default()
+        };
+        assert!(rt
+            .block_on(scan_targets(&["example.com:443".to_string()], &zero))
+            .is_err());
+
+        let huge = TlsOptions {
+            timeout_seconds: MAX_TIMEOUT_SECONDS + 1,
+            ..Default::default()
+        };
+        assert!(rt
+            .block_on(scan_targets(&["example.com:443".to_string()], &huge))
+            .is_err());
+    }
+
+    #[test]
+    fn hsts_header_parser_extracts_and_sanitises() {
+        let resp = b"HTTP/1.1 200 OK\r\nServer: test\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\n\r\n";
+        assert_eq!(
+            parse_hsts_header(resp).as_deref(),
+            Some("max-age=31536000; includeSubDomains")
+        );
+        assert_eq!(parse_hsts_header(b"HTTP/1.1 200 OK\r\n\r\n"), None);
+        assert_eq!(parse_hsts_header(b"not-http\r\n\r\n"), None);
     }
 
     #[test]

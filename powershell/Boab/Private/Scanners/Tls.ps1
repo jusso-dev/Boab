@@ -42,7 +42,14 @@ function Get-BoabTlsGroupName {
         0x0100 { return 'ffdhe2048' }
         0x0101 { return 'ffdhe3072' }
         0x0102 { return 'ffdhe4096' }
+        0x0103 { return 'ffdhe6144' }
+        0x0104 { return 'ffdhe8192' }
+        0x0200 { return 'MLKEM512' }
+        0x0201 { return 'MLKEM768' }
+        0x0202 { return 'MLKEM1024' }
+        0x11EB { return 'SecP256r1MLKEM768' }
         0x11EC { return 'X25519MLKEM768' }
+        0x11ED { return 'SecP384r1MLKEM1024' }
         0x6399 { return 'X25519Kyber768Draft00' }
     }
     return 'unknown'
@@ -53,7 +60,15 @@ function Test-BoabTlsHybridGroup {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)] [int] $Codepoint)
-    return ($Codepoint -eq 0x11EC -or $Codepoint -eq 0x6399)
+    return ($Codepoint -in 0x11EB, 0x11EC, 0x11ED, 0x6399)
+}
+
+function Test-BoabTlsPqGroup {
+    <# Port of `is_pq_group`. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)] [int] $Codepoint)
+    return ($Codepoint -in 0x0200, 0x0201, 0x0202)
 }
 
 function Get-BoabTlsCipherSuiteName {
@@ -117,6 +132,7 @@ function Split-BoabTlsTarget {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Target)
+    if ($Target -match '[\s\p{Cc}]') { throw "target must be host:port, got $Target" }
     $idx = $Target.LastIndexOf([char]':')
     if ($idx -lt 0) { throw "target must be host:port, got $Target" }
     $hostPart = $Target.Substring(0, $idx)
@@ -128,7 +144,7 @@ function Split-BoabTlsTarget {
     $portText = $Target.Substring($idx + 1)
     if ($portText -notmatch '^\+?[0-9]+$') { throw "invalid port in target $Target" }
     $digits = $portText.TrimStart('+')
-    if ($digits.Length -gt 5 -or [int]$digits -gt 65535) { throw "invalid port in target $Target" }
+    if ($digits.Length -gt 5 -or [int]$digits -lt 1 -or [int]$digits -gt 65535) { throw "invalid port in target $Target" }
     return @($hostPart, [int]$digits)
 }
 
@@ -1082,6 +1098,7 @@ function Get-BoabTlsPopulatedFindings {
     $group = $Result.KeyExchangeGroup
     $groupName = if ($null -ne $group) { Get-BoabTlsGroupName $group }
     $endpointPqc = if ($null -eq $group -or $groupName -eq 'unknown') { 'unknown' }
+        elseif (Test-BoabTlsPqGroup $group) { 'resistant' }
         elseif (Test-BoabTlsHybridGroup $group) { 'hybrid' } else { 'vulnerable' }
     $endpoint = [ordered]@{
         kind         = 'tls_endpoint'
@@ -1165,6 +1182,9 @@ function Invoke-BoabTlsScan {
     if ($ProbeHsts -and $AirGapped) {
         throw '--probe-hsts is not allowed in air-gapped mode'
     }
+    if ($TimeoutSeconds -lt 1 -or $TimeoutSeconds -gt 600) {
+        throw "invalid timeout_seconds $TimeoutSeconds (expected 1..=600)"
+    }
     if ($null -eq $Exclude) { $Exclude = @() }
     $hasName = $PSBoundParameters.ContainsKey('Name') -and $null -ne $Name
     $hasRate = $PSBoundParameters.ContainsKey('RateLimit') -and $null -ne $RateLimit
@@ -1173,28 +1193,42 @@ function Invoke-BoabTlsScan {
         $delay = ConvertFrom-BoabRateLimit -Value $RateLimit
         if ($null -eq $delay) { throw "invalid rate limit '$RateLimit' (expected N/second or N/minute, N at least 1)" }
     }
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $scans = [System.Collections.Generic.List[object]]::new()
-    foreach ($target in $Targets) {
+    foreach ($rawTarget in $Targets) {
+        $target = $rawTarget.Trim()
+        if ($target.Length -eq 0) { continue }
         if ($Exclude -ccontains $target) { continue }
+        if (-not $seen.Add($target)) { continue }
         if ($scans.Count -gt 0) { Start-Sleep -Milliseconds ([int]$delay.TotalMilliseconds) }
         $scanName = if ($hasName) { $Name } else { "tls:$target" }
         $scan = New-BoabScan -Name $scanName -ScanType 'tls_endpoint' -Target $target
         $scan.status = 'running'
         $result = $null
         $err13 = $null
+        $preTls = $false
         try {
             $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'PreferTls13'
         }
         catch {
             $err13 = Get-BoabTlsErrorText $_.Exception
+            if ($err13.StartsWith('target must be host:port,') -or $err13.StartsWith('invalid port in target ') -or $err13.StartsWith('invalid server name: ') -or $err13.StartsWith('TCP connect')) {
+                $preTls = $true
+            }
         }
         if ($null -eq $result) {
-            try {
-                $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'Tls12Only'
-            }
-            catch {
+            if ($preTls) {
                 $scan.status = 'failed'
-                $scan.error_message = "TLS handshake failed: tls13=$err13 tls12=$(Get-BoabTlsErrorText $_.Exception)"
+                $scan.error_message = "TLS handshake failed: $err13"
+            }
+            else {
+                try {
+                    $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'Tls12Only'
+                }
+                catch {
+                    $scan.status = 'failed'
+                    $scan.error_message = "TLS handshake failed: tls13=$err13 tls12=$(Get-BoabTlsErrorText $_.Exception)"
+                }
             }
         }
         if ($null -ne $result) {
