@@ -799,6 +799,7 @@ Commands:
   generate    Generate a transition plan for a milestone
   list        List plans in the workspace
   show        Show a plan by id
+  edit        Edit a transition plan item (edits are preserved on regenerate)
   regenerate  Regenerate a plan, preserving user edits where assets are unchanged
   help        Print this message or the help of the given subcommand(s)
 
@@ -857,12 +858,41 @@ Arguments:
   <ID>  
 
 Options:
+      --format <FORMAT>        Output format: json, table, or md [default: json]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
   -V, --version                Print version
+'@
+    }
+    'plan edit' = @{
+        Usage = 'boab plan edit [OPTIONS] <PLAN_ID> <ITEM_ID>'
+        Help  = @'
+Edit a transition plan item (edits are preserved on regenerate)
+
+Usage: boab plan edit [OPTIONS] <PLAN_ID> <ITEM_ID>
+
+Arguments:
+  <PLAN_ID>  Plan UUID
+  <ITEM_ID>  Plan item UUID or crypto_asset_id UUID
+
+Options:
+      --status <STATUS>            Status: pending, in_progress, complete, deferred, or
+                                   not_applicable
+      --workspace <WORKSPACE>      Workspace root directory (default: current directory) [default:
+                                   .]
+      --assignee <ASSIGNEE>        Assignee owner or team (pass empty string "" to clear)
+      --verbose                    Increase log verbosity to DEBUG
+      --quiet                      Reduce log verbosity to ERROR
+      --target-date <TARGET_DATE>  Target completion date as YYYY-MM-DD (pass empty string "" to
+                                   clear)
+      --action <ACTION>            Custom target action text
+      --no-progress                Disable progress bars and spinners
+      --notes <NOTES>              Notes for this plan item (pass empty string "" to clear)
+  -h, --help                       Print help
+  -V, --version                    Print version
 '@
     }
     'plan regenerate' = @{

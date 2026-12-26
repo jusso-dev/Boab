@@ -199,6 +199,10 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         }
         Invoke-ParityStep @('plan', 'regenerate', '{plan2030}')
         Invoke-ParityStep @('plan', 'show', '{plan2030}')
+        Invoke-ParityStep @('plan', 'edit', '{plan2030}', '{asset0}', '--status', 'in_progress', '--assignee', 'crypto-team', '--target-date', '2027-06-15', '--notes', 'Tracked via CLI')
+        Invoke-ParityStep @('plan', 'regenerate', '{plan2030}')
+        Invoke-ParityStep @('plan', 'show', '{plan2030}', '--format', 'table') -Table
+        Invoke-ParityStep @('plan', 'show', '{plan2030}', '--format', 'md')
         Invoke-ParityStep @('plan', 'show', '00000000-0000-0000-0000-000000000000')
         foreach ($m in '2028', '2030') {
             $rel = '.boab/plans/' + (Get-SideToken -Ws $script:RustWs -Token "{plan$m}") + '.json'
@@ -251,6 +255,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('push', '--help')
         Invoke-ParityStep @('quickstart', '--help')
         Invoke-ParityStep @('check', '--help')
+        Invoke-ParityStep @('plan', '--help')
+        Invoke-ParityStep @('plan', 'show', '--help')
+        Invoke-ParityStep @('plan', 'edit', '--help')
         Invoke-ParityStep @('help', 'vendor', 'add')
         Invoke-ParityStep @('frob')
         Invoke-ParityStep @('system', 'lst')

@@ -136,6 +136,148 @@ fn plan_regenerate_preserves_user_edits() {
 }
 
 #[test]
+fn plan_edit_and_show_formats_work_and_survive_regenerate() {
+    let tmp = init_and_scan();
+    let ws = tmp.path().to_str().unwrap();
+
+    bin()
+        .args(["--workspace", ws, "plan", "generate", "--milestone", "2030"])
+        .assert()
+        .success();
+
+    let plans_dir = tmp.path().join(".boab/plans");
+    let plan_path = std::fs::read_dir(&plans_dir)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&plan_path).unwrap()).unwrap();
+    let plan_id = plan["id"].as_str().unwrap().to_string();
+    let item_id = plan["items"][0]["id"].as_str().unwrap().to_string();
+    let asset_id = plan["items"][0]["crypto_asset_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Edit using the plan item UUID.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "plan",
+            "edit",
+            &plan_id,
+            &item_id,
+            "--status",
+            "in_progress",
+            "--assignee",
+            "platform-sec",
+            "--target-date",
+            "2027-09-30",
+            "--action",
+            "Upgrade to ML-DSA-65",
+            "--notes",
+            "Scheduled for Q3 release",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("updated plan item"));
+
+    // Table and Markdown formats render updated fields.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "plan",
+            "show",
+            &plan_id,
+            "--format",
+            "table",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("in_progress"))
+        .stdout(predicate::str::contains("2027-09-30"))
+        .stdout(predicate::str::contains("platform-sec"));
+
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "plan",
+            "show",
+            &plan_id,
+            "--format",
+            "md",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("| Status | Tier |"))
+        .stdout(predicate::str::contains("Upgrade to ML-DSA-65"));
+
+    // Regenerate preserves every CLI-edited field.
+    bin()
+        .args(["--workspace", ws, "plan", "regenerate", &plan_id])
+        .assert()
+        .success();
+
+    let after_regen: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&plan_path).unwrap()).unwrap();
+    assert_eq!(after_regen["items"][0]["status"], "in_progress");
+    assert_eq!(after_regen["items"][0]["assignee"], "platform-sec");
+    assert_eq!(after_regen["items"][0]["notes"], "Scheduled for Q3 release");
+    assert_eq!(
+        after_regen["items"][0]["target_action"],
+        "Upgrade to ML-DSA-65"
+    );
+
+    // Can also edit by crypto_asset_id and clear optional fields with empty strings.
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "plan",
+            "edit",
+            &plan_id,
+            &asset_id,
+            "--status",
+            "complete",
+            "--notes",
+            "",
+        ])
+        .assert()
+        .success();
+
+    let after_complete: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&plan_path).unwrap()).unwrap();
+    assert_eq!(after_complete["items"][0]["status"], "complete");
+    assert!(after_complete["items"][0]["notes"].is_null());
+
+    // Empty edit and invalid target date both fail cleanly with exit code 1.
+    bin()
+        .args(["--workspace", ws, "plan", "edit", &plan_id, &item_id])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("no changes specified"));
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "plan",
+            "edit",
+            &plan_id,
+            &item_id,
+            "--target-date",
+            "2027-02-30",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("invalid target_date"));
+}
+
+#[test]
 fn vendor_list_shows_bundled_entries() {
     let tmp = TempDir::new().unwrap();
     bin()

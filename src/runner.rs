@@ -1154,7 +1154,127 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
         }
         PlanCommand::Show(args) => {
             let plan = storage::load_plan(&ws, args.id)?;
-            println!("{}", serde_json::to_string_pretty(&plan)?);
+            match args.format.to_ascii_lowercase().as_str() {
+                "json" => {
+                    println!("{}", serde_json::to_string_pretty(&plan)?);
+                    Ok(0)
+                }
+                "table" => {
+                    let complete = plan
+                        .items
+                        .iter()
+                        .filter(|i| i.status == crate::model::plan::PlanItemStatus::Complete)
+                        .count();
+                    println!(
+                        "Plan: {} (milestone {}, {}/{} complete)",
+                        plan.name,
+                        plan.milestone.year(),
+                        complete,
+                        plan.items.len()
+                    );
+                    if plan.items.is_empty() {
+                        println!("(no items)");
+                        return Ok(0);
+                    }
+                    let mut t = Table::new();
+                    t.load_style(presets::UTF8_FULL);
+                    t.set_header(vec![
+                        "ITEM ID",
+                        "ASSET",
+                        "ALGORITHM",
+                        "TIER",
+                        "PRIORITY",
+                        "STATUS",
+                        "TARGET DATE",
+                        "ASSIGNEE",
+                    ]);
+                    for item in &plan.items {
+                        let date = item
+                            .target_date
+                            .map(|d| {
+                                format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+                            })
+                            .unwrap_or_else(|| "-".to_string());
+                        t.add_row(vec![
+                            Cell::new(item.id),
+                            Cell::new(&item.asset_name),
+                            Cell::new(&item.algorithm_name),
+                            Cell::new(item.triage_tier),
+                            Cell::new(format!("{:.1}", item.priority)),
+                            Cell::new(crate::plan::item_status_str(item.status)),
+                            Cell::new(date),
+                            Cell::new(item.assignee.as_deref().unwrap_or("-")),
+                        ]);
+                    }
+                    println!("{}", t);
+                    Ok(0)
+                }
+                "md" | "markdown" => {
+                    let complete = plan
+                        .items
+                        .iter()
+                        .filter(|i| i.status == crate::model::plan::PlanItemStatus::Complete)
+                        .count();
+                    println!("# {} (ASD {} milestone)", plan.name, plan.milestone.year());
+                    println!();
+                    println!(
+                        "- **Plan ID:** `{}`\n- **Progress:** {}/{} complete",
+                        plan.id,
+                        complete,
+                        plan.items.len()
+                    );
+                    println!();
+                    if plan.items.is_empty() {
+                        println!("_No items in this transition plan._");
+                        return Ok(0);
+                    }
+                    println!(
+                        "| Status | Tier | Priority | Asset | Algorithm | Target Date | Assignee | Action |"
+                    );
+                    println!("| --- | ---: | ---: | --- | --- | --- | --- | --- |");
+                    for item in &plan.items {
+                        let date = item
+                            .target_date
+                            .map(|d| {
+                                format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+                            })
+                            .unwrap_or_else(|| "-".to_string());
+                        let esc = |s: &str| s.replace('|', "\\|").replace(['\r', '\n'], " ");
+                        println!(
+                            "| `{}` | {} | {:.1} | {} | {} | {} | {} | {} |",
+                            crate::plan::item_status_str(item.status),
+                            item.triage_tier,
+                            item.priority,
+                            esc(&item.asset_name),
+                            esc(&item.algorithm_name),
+                            date,
+                            esc(item.assignee.as_deref().unwrap_or("-")),
+                            esc(&item.target_action),
+                        );
+                    }
+                    Ok(0)
+                }
+                other => Err(anyhow!(
+                    "unknown plan show format: {} (expected json, table, or md)",
+                    other
+                )),
+            }
+        }
+        PlanCommand::Edit(args) => {
+            let status = args
+                .status
+                .as_deref()
+                .map(crate::plan::parse_item_status)
+                .transpose()?;
+            let edit = crate::plan::PlanItemEdit {
+                status,
+                assignee: args.assignee.as_deref(),
+                target_date: args.target_date.as_deref(),
+                action: args.action.as_deref(),
+                notes: args.notes.as_deref(),
+            };
+            let (_, matched_id) = crate::plan::edit_item(&ws, args.plan_id, args.item_id, &edit)?;
+            println!("updated plan item {} in plan {}", matched_id, args.plan_id);
             Ok(0)
         }
         PlanCommand::Regenerate(args) => {

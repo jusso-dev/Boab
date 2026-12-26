@@ -149,14 +149,56 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
     {
         return 5;
     }
-    if algo.contains("ml-dsa-44") || algo.contains("dilithium2") {
+    if algo.contains("ml-dsa-44")
+        || algo.contains("mldsa-44")
+        || algo.contains("mldsa44")
+        || algo.contains("dilithium2")
+    {
         return 2;
     }
-    if algo.contains("ml-dsa-65") || algo.contains("dilithium3") {
+    if algo.contains("ml-dsa-65")
+        || algo.contains("mldsa-65")
+        || algo.contains("mldsa65")
+        || algo.contains("dilithium3")
+    {
         return 3;
     }
-    if algo.contains("ml-dsa-87") || algo.contains("dilithium5") {
+    if algo.contains("ml-dsa-87")
+        || algo.contains("mldsa-87")
+        || algo.contains("mldsa87")
+        || algo.contains("dilithium5")
+    {
         return 5;
+    }
+    if algo.contains("slh-dsa") || algo.contains("slhdsa") || algo.contains("sphincs") {
+        if algo.contains("256") {
+            return 5;
+        }
+        if algo.contains("192") {
+            return 3;
+        }
+        if algo.contains("128") {
+            return 1;
+        }
+    }
+    if algo.contains("fn-dsa") || algo.contains("fndsa") || algo.contains("falcon") {
+        if algo.contains("1024") {
+            return 5;
+        }
+        if algo.contains("512") {
+            return 1;
+        }
+    }
+    if algo.contains("hqc") {
+        if algo.contains("256") {
+            return 5;
+        }
+        if algo.contains("192") {
+            return 3;
+        }
+        if algo.contains("128") {
+            return 1;
+        }
     }
     if matches!(asset.pqc_status, PqcStatus::SymmetricOk) {
         return 1;
@@ -509,4 +551,57 @@ fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
         }
     }
     Value::Array(props)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn algo_asset(name: &str, status: PqcStatus) -> CryptoAsset {
+        CryptoAsset::new(
+            AssetType::Algorithm,
+            name.to_string(),
+            name.to_string(),
+            status,
+            matches!(status, PqcStatus::Vulnerable | PqcStatus::Unknown),
+            crate::model::asset::MigrationDifficulty::Medium,
+        )
+    }
+
+    #[test]
+    fn nist_quantum_security_levels_match_standards() {
+        let cases = [
+            ("RSA-2048", PqcStatus::Vulnerable, 0),
+            ("unknown", PqcStatus::Unknown, 0),
+            ("ML-KEM-512", PqcStatus::Resistant, 1),
+            ("ML-KEM-768", PqcStatus::Resistant, 3),
+            ("X25519MLKEM768", PqcStatus::Hybrid, 3),
+            ("SecP256r1MLKEM768", PqcStatus::Hybrid, 3),
+            ("ML-KEM-1024", PqcStatus::Resistant, 5),
+            ("SecP384r1MLKEM1024", PqcStatus::Hybrid, 5),
+            ("ML-DSA-44", PqcStatus::Resistant, 2),
+            ("mldsa44", PqcStatus::Resistant, 2),
+            ("ML-DSA-65", PqcStatus::Resistant, 3),
+            ("ML-DSA-87", PqcStatus::Resistant, 5),
+            ("SLH-DSA-SHA2-128s", PqcStatus::Resistant, 1),
+            ("SLH-DSA-SHAKE-192f", PqcStatus::Resistant, 3),
+            ("SLH-DSA-SHA2-256f", PqcStatus::Resistant, 5),
+            ("SPHINCS+-256s", PqcStatus::Resistant, 5),
+            ("FN-DSA-512", PqcStatus::Resistant, 1),
+            ("FN-DSA-1024", PqcStatus::Resistant, 5),
+            ("Falcon-1024", PqcStatus::Resistant, 5),
+            ("HQC-128", PqcStatus::Resistant, 1),
+            ("HQC-192", PqcStatus::Resistant, 3),
+            ("HQC-256", PqcStatus::Resistant, 5),
+            ("AES-256-GCM", PqcStatus::SymmetricOk, 1),
+        ];
+        for (name, status, expected) in cases {
+            let asset = algo_asset(name, status);
+            assert_eq!(
+                nist_quantum_security_level(&asset),
+                expected,
+                "unexpected NIST quantum security level for {name}"
+            );
+        }
+    }
 }

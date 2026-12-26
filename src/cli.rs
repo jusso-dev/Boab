@@ -541,6 +541,8 @@ pub enum PlanCommand {
     List(ListFormatArgs),
     /// Show a plan by id.
     Show(PlanShowArgs),
+    /// Edit a transition plan item (edits are preserved on regenerate).
+    Edit(PlanEditArgs),
     /// Regenerate a plan, preserving user edits where assets are unchanged.
     Regenerate(PlanRegenerateArgs),
 }
@@ -558,6 +560,32 @@ pub struct PlanGenerateArgs {
 #[derive(Debug, Args)]
 pub struct PlanShowArgs {
     pub id: uuid::Uuid,
+    /// Output format: json, table, or md.
+    #[arg(long, default_value = "json")]
+    pub format: String,
+}
+
+#[derive(Debug, Args)]
+pub struct PlanEditArgs {
+    /// Plan UUID.
+    pub plan_id: uuid::Uuid,
+    /// Plan item UUID or crypto_asset_id UUID.
+    pub item_id: uuid::Uuid,
+    /// Status: pending, in_progress, complete, deferred, or not_applicable.
+    #[arg(long)]
+    pub status: Option<String>,
+    /// Assignee owner or team (pass empty string "" to clear).
+    #[arg(long)]
+    pub assignee: Option<String>,
+    /// Target completion date as YYYY-MM-DD (pass empty string "" to clear).
+    #[arg(long)]
+    pub target_date: Option<String>,
+    /// Custom target action text.
+    #[arg(long)]
+    pub action: Option<String>,
+    /// Notes for this plan item (pass empty string "" to clear).
+    #[arg(long)]
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Args)]

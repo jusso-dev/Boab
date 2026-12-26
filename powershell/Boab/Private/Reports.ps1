@@ -112,9 +112,23 @@ function Get-BoabNistQuantumSecurityLevel {
     if ((& $has 'ml-kem-512') -or (& $has 'mlkem-512') -or (& $has 'mlkem512') -or (& $has 'kyber512')) { return [long]1 }
     if ((& $has 'ml-kem-768') -or (& $has 'mlkem-768') -or (& $has 'mlkem768') -or (& $has 'kyber768')) { return [long]3 }
     if ((& $has 'ml-kem-1024') -or (& $has 'mlkem-1024') -or (& $has 'mlkem1024') -or (& $has 'kyber1024')) { return [long]5 }
-    if ((& $has 'ml-dsa-44') -or (& $has 'dilithium2')) { return [long]2 }
-    if ((& $has 'ml-dsa-65') -or (& $has 'dilithium3')) { return [long]3 }
-    if ((& $has 'ml-dsa-87') -or (& $has 'dilithium5')) { return [long]5 }
+    if ((& $has 'ml-dsa-44') -or (& $has 'mldsa-44') -or (& $has 'mldsa44') -or (& $has 'dilithium2')) { return [long]2 }
+    if ((& $has 'ml-dsa-65') -or (& $has 'mldsa-65') -or (& $has 'mldsa65') -or (& $has 'dilithium3')) { return [long]3 }
+    if ((& $has 'ml-dsa-87') -or (& $has 'mldsa-87') -or (& $has 'mldsa87') -or (& $has 'dilithium5')) { return [long]5 }
+    if ((& $has 'slh-dsa') -or (& $has 'slhdsa') -or (& $has 'sphincs')) {
+        if (& $has '256') { return [long]5 }
+        if (& $has '192') { return [long]3 }
+        if (& $has '128') { return [long]1 }
+    }
+    if ((& $has 'fn-dsa') -or (& $has 'fndsa') -or (& $has 'falcon')) {
+        if (& $has '1024') { return [long]5 }
+        if (& $has '512') { return [long]1 }
+    }
+    if (& $has 'hqc') {
+        if (& $has '256') { return [long]5 }
+        if (& $has '192') { return [long]3 }
+        if (& $has '128') { return [long]1 }
+    }
     if ($Asset.pqc_status -ceq 'symmetric_ok') { return [long]1 }
     if ($Asset.pqc_status -ceq 'resistant') { return [long]1 }
     [long]0

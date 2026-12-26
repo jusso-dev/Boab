@@ -177,16 +177,20 @@ pretty-printed JSON.
 boab plan generate --milestone 2028
 boab plan generate --milestone 2030 --name "Long tail rollout"
 boab plan list
-boab plan show <plan-id>
+boab plan show <plan-id> --format table
+boab plan show <plan-id> --format md
+boab plan edit <plan-id> <item-or-asset-id> --status in_progress --assignee "Payments" --target-date 2027-06-30
 boab plan regenerate <plan-id>
 ```
 
 The 2028 plan only contains tier 1 and tier 2 assets. The 2030 plan
-extends to tier 3 and tier 4.
+extends to tier 3 and tier 4. `boab plan show` defaults to JSON and also
+supports `--format table` and `--format md`.
 
 User edits to `target_action`, `target_date`, `assignee`, `notes`, and
-`status` are preserved across `boab plan regenerate <id>`, provided the
-underlying `crypto_asset_id` is unchanged.
+`status` (made via `boab plan edit` or in JSON) are preserved across
+`boab plan regenerate <id>`, provided the underlying `crypto_asset_id` is
+unchanged.
 
 ## 6. Inspect vendor PQC roadmaps
 

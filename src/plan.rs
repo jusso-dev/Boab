@@ -155,6 +155,134 @@ pub fn parse_milestone(value: &str) -> Result<TargetMilestone> {
         .ok_or_else(|| anyhow!("milestone must be one of 2026, 2028, 2030"))
 }
 
+pub fn parse_item_status(value: &str) -> Result<PlanItemStatus> {
+    match value.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+        "pending" => Ok(PlanItemStatus::Pending),
+        "in_progress" => Ok(PlanItemStatus::InProgress),
+        "complete" => Ok(PlanItemStatus::Complete),
+        "deferred" => Ok(PlanItemStatus::Deferred),
+        "not_applicable" => Ok(PlanItemStatus::NotApplicable),
+        other => Err(anyhow!(
+            "unknown plan item status: {} (expected pending|in_progress|complete|deferred|not_applicable)",
+            other
+        )),
+    }
+}
+
+pub fn item_status_str(status: PlanItemStatus) -> &'static str {
+    match status {
+        PlanItemStatus::Pending => "pending",
+        PlanItemStatus::InProgress => "in_progress",
+        PlanItemStatus::Complete => "complete",
+        PlanItemStatus::Deferred => "deferred",
+        PlanItemStatus::NotApplicable => "not_applicable",
+    }
+}
+
+/// Parse a `YYYY-MM-DD` date as `00:00:00Z`.
+pub fn parse_target_date(value: &str) -> Result<OffsetDateTime> {
+    let trimmed = value.trim();
+    let parts: Vec<&str> = trimmed.split('-').collect();
+    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
+        return Err(anyhow!(
+            "invalid target_date '{}': expected YYYY-MM-DD",
+            value
+        ));
+    }
+    let year: i32 = parts[0]
+        .parse()
+        .map_err(|_| anyhow!("invalid target_date '{}': expected YYYY-MM-DD", value))?;
+    let month_num: u8 = parts[1]
+        .parse()
+        .map_err(|_| anyhow!("invalid target_date '{}': expected YYYY-MM-DD", value))?;
+    let day: u8 = parts[2]
+        .parse()
+        .map_err(|_| anyhow!("invalid target_date '{}': expected YYYY-MM-DD", value))?;
+    let month = time::Month::try_from(month_num)
+        .map_err(|_| anyhow!("invalid target_date '{}': invalid month", value))?;
+    let date = time::Date::from_calendar_date(year, month, day)
+        .map_err(|_| anyhow!("invalid target_date '{}': invalid calendar date", value))?;
+    Ok(date
+        .with_hms(0, 0, 0)
+        .context("compose target datetime")?
+        .assume_utc())
+}
+
+#[derive(Debug, Default)]
+pub struct PlanItemEdit<'a> {
+    pub status: Option<PlanItemStatus>,
+    pub assignee: Option<&'a str>,
+    pub target_date: Option<&'a str>,
+    pub action: Option<&'a str>,
+    pub notes: Option<&'a str>,
+}
+
+/// Edit a single item in a saved plan, matching by item UUID or `crypto_asset_id`.
+/// Returns the updated plan and the matched item's UUID.
+pub fn edit_item(
+    ws: &Workspace,
+    plan_id: Uuid,
+    item_or_asset_id: Uuid,
+    edit: &PlanItemEdit<'_>,
+) -> Result<(Plan, Uuid)> {
+    if edit.status.is_none()
+        && edit.assignee.is_none()
+        && edit.target_date.is_none()
+        && edit.action.is_none()
+        && edit.notes.is_none()
+    {
+        return Err(anyhow!(
+            "no changes specified; pass at least one of --status, --assignee, --target-date, --action, or --notes"
+        ));
+    }
+    let mut plan = storage::load_plan(ws, plan_id)?;
+    let item = plan
+        .items
+        .iter_mut()
+        .find(|i| i.id == item_or_asset_id || i.crypto_asset_id == item_or_asset_id)
+        .ok_or_else(|| {
+            anyhow!(
+                "no item or asset {} found in plan {}",
+                item_or_asset_id,
+                plan_id
+            )
+        })?;
+    if let Some(status) = edit.status {
+        item.status = status;
+    }
+    if let Some(assignee) = edit.assignee {
+        item.assignee = if assignee.is_empty() {
+            None
+        } else {
+            Some(assignee.to_string())
+        };
+    }
+    if let Some(date_str) = edit.target_date {
+        item.target_date = if date_str.trim().is_empty() {
+            None
+        } else {
+            Some(parse_target_date(date_str)?)
+        };
+    }
+    if let Some(action) = edit.action {
+        let trimmed = action.trim();
+        if trimmed.is_empty() {
+            return Err(anyhow!("--action cannot be empty"));
+        }
+        item.target_action = trimmed.to_string();
+    }
+    if let Some(notes) = edit.notes {
+        item.notes = if notes.is_empty() {
+            None
+        } else {
+            Some(notes.to_string())
+        };
+    }
+    let matched_id = item.id;
+    save(ws, &plan)?;
+    Ok((plan, matched_id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

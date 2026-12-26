@@ -181,7 +181,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
             (New-BoabArgSpec -Name 'fail_on_regression' -Kind flag -Long 'fail-on-regression'))
     }
-    'plan'            = @{ Subcommands = @('generate', 'list', 'show', 'regenerate'); Args = @() }
+    'plan'            = @{ Subcommands = @('generate', 'list', 'show', 'edit', 'regenerate'); Args = @() }
     'plan generate'   = @{ Args = @(
             (New-BoabArgSpec -Name 'milestone' -Kind option -Long 'milestone' -ValueName 'MILESTONE' -Required)
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
@@ -189,7 +189,19 @@ $script:BoabCommandSpec = @{
     'plan list'       = @{ Args = @(
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
     }
-    'plan show'       = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
+    'plan show'       = @{ Args = @(
+            (New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'json'))
+    }
+    'plan edit'       = @{ Args = @(
+            (New-BoabArgSpec -Name 'plan_id' -Kind pos -ValueName 'PLAN_ID' -Type uuid -Required)
+            (New-BoabArgSpec -Name 'item_id' -Kind pos -ValueName 'ITEM_ID' -Type uuid -Required)
+            (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
+            (New-BoabArgSpec -Name 'assignee' -Kind option -Long 'assignee' -ValueName 'ASSIGNEE')
+            (New-BoabArgSpec -Name 'target_date' -Kind option -Long 'target-date' -ValueName 'TARGET_DATE')
+            (New-BoabArgSpec -Name 'action' -Kind option -Long 'action' -ValueName 'ACTION')
+            (New-BoabArgSpec -Name 'notes' -Kind option -Long 'notes' -ValueName 'NOTES'))
+    }
     'plan regenerate' = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
     'vendor'          = @{ Subcommands = @('list', 'add', 'search'); Args = @() }
     'vendor list'     = @{ Args = @(

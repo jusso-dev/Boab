@@ -435,7 +435,64 @@ function Invoke-BoabRunPlan {
         }
         'show' {
             $plan = Get-BoabStoredPlan -Workspace $ws -Id $v.id
-            Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $plan)
+            $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'json'))
+            if ($fmt -ceq 'json') {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $plan)
+                return 0
+            }
+            if ($fmt -ceq 'table') {
+                $complete = @($plan.items | Where-Object { $_.status -ceq 'complete' }).Count
+                Write-BoabStdout $Context ("Plan: {0} (milestone {1}, {2}/{3} complete)" -f $plan.name, (Get-BoabMilestoneYear $plan.milestone), $complete, $plan.items.Count)
+                if ($plan.items.Count -eq 0) { Write-BoabStdout $Context '(no items)'; return 0 }
+                $rows = New-BoabList
+                foreach ($item in $plan.items) {
+                    $rows.Add(@(
+                        [string]$item.id,
+                        [string]$item.asset_name,
+                        [string]$item.algorithm_name,
+                        [string]$item.triage_tier,
+                        (Format-BoabFixed ([single]$item.priority) 1),
+                        [string]$item.status,
+                        (Format-BoabPlanDateShort $item.target_date),
+                        $(if ($null -ne $item.assignee) { [string]$item.assignee } else { '-' })
+                    ))
+                }
+                Write-BoabStdout $Context (Format-BoabTable -Header @('ITEM ID', 'ASSET', 'ALGORITHM', 'TIER', 'PRIORITY', 'STATUS', 'TARGET DATE', 'ASSIGNEE') -Rows $rows)
+                return 0
+            }
+            if ($fmt -ceq 'md' -or $fmt -ceq 'markdown') {
+                $complete = @($plan.items | Where-Object { $_.status -ceq 'complete' }).Count
+                Write-BoabStdout $Context ("# {0} (ASD {1} milestone)" -f $plan.name, (Get-BoabMilestoneYear $plan.milestone))
+                Write-BoabStdout $Context ''
+                Write-BoabStdout $Context ("- **Plan ID:** ``{0}```n- **Progress:** {1}/{2} complete" -f $plan.id, $complete, $plan.items.Count)
+                Write-BoabStdout $Context ''
+                if ($plan.items.Count -eq 0) {
+                    Write-BoabStdout $Context '_No items in this transition plan._'
+                    return 0
+                }
+                Write-BoabStdout $Context '| Status | Tier | Priority | Asset | Algorithm | Target Date | Assignee | Action |'
+                Write-BoabStdout $Context '| --- | ---: | ---: | --- | --- | --- | --- | --- |'
+                $esc = { param([string]$s) $s.Replace('|', '\|').Replace("`r", ' ').Replace("`n", ' ') }
+                foreach ($item in $plan.items) {
+                    $assignee = if ($null -ne $item.assignee) { [string]$item.assignee } else { '-' }
+                    Write-BoabStdout $Context ("| ``{0}`` | {1} | {2} | {3} | {4} | {5} | {6} | {7} |" -f `
+                        [string]$item.status,
+                        [string]$item.triage_tier,
+                        (Format-BoabFixed ([single]$item.priority) 1),
+                        (& $esc ([string]$item.asset_name)),
+                        (& $esc ([string]$item.algorithm_name)),
+                        (Format-BoabPlanDateShort $item.target_date),
+                        (& $esc $assignee),
+                        (& $esc ([string]$item.target_action)))
+                }
+                return 0
+            }
+            throw (New-BoabException ("unknown plan show format: {0} (expected json, table, or md)" -f $v.format))
+        }
+        'edit' {
+            $res = Edit-BoabTransitionPlanItem -Workspace $ws -PlanId $v.plan_id -ItemOrAssetId $v.item_id `
+                -Status $v.status -Assignee $v.assignee -TargetDate $v.target_date -Action $v.action -Notes $v.notes
+            Write-BoabStdout $Context ("updated plan item {0} in plan {1}" -f $res.ItemId, $v.plan_id)
             return 0
         }
         'regenerate' {

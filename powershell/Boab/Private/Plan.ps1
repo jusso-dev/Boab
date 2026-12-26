@@ -110,3 +110,87 @@ function Update-BoabTransitionPlan {
     }
     $regenerated
 }
+
+function ConvertFrom-BoabPlanTargetDate {
+    param([Parameter(Mandatory)][string]$Value)
+    $trimmed = $Value.Trim()
+    if ($trimmed -notmatch '^(\d{4})-(\d{2})-(\d{2})$') {
+        throw (New-BoabException ("invalid target_date '{0}': expected YYYY-MM-DD" -f $Value))
+    }
+    $y = [int]$Matches[1]; $m = [int]$Matches[2]; $d = [int]$Matches[3]
+    if ($m -lt 1 -or $m -gt 12) {
+        throw (New-BoabException ("invalid target_date '{0}': invalid month" -f $Value))
+    }
+    try {
+        [void][datetime]::new($y, $m, $d, 0, 0, 0, [System.DateTimeKind]::Utc)
+    }
+    catch {
+        throw (New-BoabException ("invalid target_date '{0}': invalid calendar date" -f $Value))
+    }
+    Format-BoabIso8601Parts -Parts @{
+        Year = $y; Month = $m; Day = $d
+        Hour = 0; Minute = 0; Second = 0; Nanosecond = 0; OffsetMinutes = 0
+    }
+}
+
+function Format-BoabPlanDateShort {
+    param($IsoValue)
+    if ($null -eq $IsoValue -or [string]$IsoValue -eq '') { return '-' }
+    $s = [string]$IsoValue
+    if ($s -match '^[+-]?0*(\d{4})-(\d{2})-(\d{2})') {
+        return ('{0}-{1}-{2}' -f $Matches[1], $Matches[2], $Matches[3])
+    }
+    $s
+}
+
+function Edit-BoabTransitionPlanItem {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][hashtable]$Workspace,
+        [Parameter(Mandatory)][string]$PlanId,
+        [Parameter(Mandatory)][string]$ItemOrAssetId,
+        [AllowNull()]$Status,
+        [AllowNull()]$Assignee,
+        [AllowNull()]$TargetDate,
+        [AllowNull()]$Action,
+        [AllowNull()]$Notes
+    )
+    if ($null -eq $Status -and $null -eq $Assignee -and $null -eq $TargetDate -and $null -eq $Action -and $null -eq $Notes) {
+        throw (New-BoabException 'no changes specified; pass at least one of --status, --assignee, --target-date, --action, or --notes')
+    }
+    $normStatus = $null
+    if ($null -ne $Status) {
+        $normStatus = (ConvertTo-BoabAsciiLower ([string]$Status).Trim()).Replace('-', '_')
+        if ($normStatus -notin @('pending', 'in_progress', 'complete', 'deferred', 'not_applicable')) {
+            throw (New-BoabException ("unknown plan item status: {0} (expected pending|in_progress|complete|deferred|not_applicable)" -f $normStatus))
+        }
+    }
+    $plan = Get-BoabStoredPlan -Workspace $Workspace -Id $PlanId
+    $matched = $null
+    foreach ($item in $plan.items) {
+        if ([string]$item.id -ceq $ItemOrAssetId -or [string]$item.crypto_asset_id -ceq $ItemOrAssetId) {
+            $matched = $item
+            break
+        }
+    }
+    if ($null -eq $matched) {
+        throw (New-BoabException ("no item or asset {0} found in plan {1}" -f $ItemOrAssetId, $PlanId))
+    }
+    if ($null -ne $normStatus) { $matched.status = $normStatus }
+    if ($null -ne $Assignee) {
+        $matched.assignee = if ([string]$Assignee -ceq '') { $null } else { [string]$Assignee }
+    }
+    if ($null -ne $TargetDate) {
+        $matched.target_date = if (([string]$TargetDate).Trim() -ceq '') { $null } else { ConvertFrom-BoabPlanTargetDate -Value ([string]$TargetDate) }
+    }
+    if ($null -ne $Action) {
+        $trimmed = ([string]$Action).Trim()
+        if ($trimmed -ceq '') { throw (New-BoabException '--action cannot be empty') }
+        $matched.target_action = $trimmed
+    }
+    if ($null -ne $Notes) {
+        $matched.notes = if ([string]$Notes -ceq '') { $null } else { [string]$Notes }
+    }
+    Save-BoabStoredPlan -Workspace $Workspace -Plan $plan
+    [pscustomobject]@{ Plan = $plan; ItemId = [string]$matched.id }
+}
