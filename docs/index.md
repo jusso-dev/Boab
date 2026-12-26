@@ -6,13 +6,13 @@ hide:
 
 <div class="boab-hero" markdown="1">
   <div class="boab-hero-logo">
-    <img src="assets/boab-logo.png" alt="Boab — Transitioning to Post-Quantum Security">
+    <img src="assets/boab-logo.png" alt="Boab - Transitioning to Post-Quantum Security">
   </div>
   <h1>Post-Quantum Cryptography Readiness, Air-Gapped by Default</h1>
   <p>
     Scan codebases, TLS endpoints, certificate stores, host crypto configs, and cloud KMS exports.
     Score risk against ASD's 2026 / 2028 / 2030 milestones, gate regressions in CI, and export
-    CycloneDX 1.6 CBOMs, themed HTML, and styled executive PDF reports — with zero telemetry.
+    CycloneDX 1.6 CBOMs, OASIS SARIF 2.1.0, themed HTML, and styled executive PDF reports, with zero telemetry.
   </p>
   <div class="boab-hero-actions">
     <a href="https://jusso-dev.github.io/Boab/app/" class="md-button md-button--primary">Launch Browser Cert Scanner</a>
@@ -39,11 +39,11 @@ hide:
   </div>
   <div class="boab-card">
     <h3>ASD &amp; SOCI Risk Rubric</h3>
-    <p>Scores every asset on algorithm vulnerability, Harvest-Now-Decrypt-Later horizon, protective marking, SOCI criticality, and migration difficulty — immediately flagging classically broken primitives.</p>
+    <p>Scores every asset on algorithm vulnerability, Harvest-Now-Decrypt-Later horizon, protective marking, SOCI criticality, and migration difficulty, immediately flagging classically broken primitives.</p>
   </div>
   <div class="boab-card">
     <h3>Built for Sensitive Enclaves</h3>
-    <p>Zero telemetry, zero phone-home, read-only target scanning, private keys never recorded or opened, atomic workspace writes, memory zeroization, and air-gapped relay import via <code>boab scan import</code>.</p>
+    <p>Zero telemetry, zero phone-home, read-only target scanning, private keys never recorded or opened, atomic workspace writes, memory zeroisation, and air-gapped relay import via <code>boab scan import</code>.</p>
   </div>
   <div class="boab-card">
     <h3>Repeatable Iteration &amp; CI Gates</h3>
@@ -59,7 +59,7 @@ hide:
   </div>
   <div class="boab-card">
     <h3>Rust, PowerShell 7, or .NET 11 C#</h3>
-    <p>Deploy the compiled Rust CLI, the standalone PowerShell 7.2+ module, or the zero-NuGet self-contained .NET 11 single-file C# binary — all three read and write the same <code>.boab/</code> workspace.</p>
+    <p>Deploy the compiled Rust CLI, the standalone PowerShell 7.2+ module, or the zero-NuGet self-contained .NET 11 single-file C# binary; all three read and write the same <code>.boab/</code> workspace.</p>
   </div>
 </div>
 
@@ -115,14 +115,14 @@ hide:
 
 ## See Boab in Action
 
-### Executive HTML Reports — 6 Self-Contained Offline Themes
+### Executive HTML Reports: 6 Self-Contained Offline Themes
 
 Every HTML report is a single self-contained file with inline CSS and SVG, a strict `Content-Security-Policy`, automatic Australian Government protective markings, and clean A4 PDF print pagination.
 
 <figure markdown="1">
-  ![Boab HTML Executive Report — Kimberley Theme](assets/screenshots/report-theme-kimberley.png){ .boab-shot }
+  ![Boab HTML Executive Report - Kimberley Theme](assets/screenshots/report-theme-kimberley.png){ .boab-shot }
   <figcaption>
-    <strong>Kimberley theme</strong> (<code>boab report --format html --theme kimberley</code>) —
+    <strong>Kimberley theme</strong> (<code>boab report --format html --theme kimberley</code>):
     <a href="assets/demos/readiness-kimberley.html" target="_blank">Open interactive demo report &rarr;</a>
     &nbsp;&middot;&nbsp;
     <a href="reports/">Compare all 6 themes &rarr;</a>

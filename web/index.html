@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.certspotter.com https://cloudflare-dns.com https://dns.google; frame-src 'self' blob:; object-src 'none'; base-uri 'self';">
-  <title>Boab Web — TLS Certificate &amp; PQC Readiness Scanner</title>
+  <title>Boab Web - TLS Certificate &amp; PQC Readiness Scanner</title>
   <meta name="description" content="Browser-based Post-Quantum Cryptography (PQC) certificate scanner for Australian organisations aligned to ASD 2026, 2028, and 2030 milestones. Passive Certificate Transparency, DNS-over-HTTPS, X.509 inspection, and branded A4 PDF reports.">
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="styles.css">
@@ -14,7 +14,7 @@
     <header class="site-header">
       <div class="brand-row">
         <a class="brand-link" href="../" title="Back to Boab documentation">
-          <img id="boabLogoImg" class="brand-logo" src="assets/boab-logo-banner.png" alt="Boab — Transitioning to Post-Quantum Security">
+          <img id="boabLogoImg" class="brand-logo" src="assets/boab-logo-banner.png" alt="Boab - Transitioning to Post-Quantum Security">
         </a>
         <div class="header-controls">
           <label class="theme-picker" for="themeSelect">
@@ -102,7 +102,7 @@
             <strong>How browser discovery works:</strong> Queries SSLMate&rsquo;s CORS-enabled
             <strong>CertSpotter CT API</strong> (returning full X.509 certificates) and public
             <strong>DNS-over-HTTPS</strong> (Cloudflare / Google) directly from your browser.
-            <code>crt.sh</code> does not send browser CORS headers &mdash; use the
+            <code>crt.sh</code> does not send browser CORS headers; use the
             <button type="button" class="inline-link" id="jumpToCrtshBtn">Import <code>crt.sh</code> JSON</button>
             tab to combine <code>crt.sh</code> exports with CertSpotter.
           </p>
@@ -177,7 +177,7 @@
           <div class="dropzone" id="pemDropzone">
             <input type="file" id="pemFileInput" accept=".pem,.crt,.cer,.der,application/x-x509-ca-cert,application/pkix-cert" multiple hidden>
             <p><strong>Drop <code>.pem</code>, <code>.crt</code>, <code>.cer</code>, or <code>.der</code> certificates here</strong> or <button type="button" class="inline-link" id="browsePemBtn">choose files</button></p>
-            <p class="drop-sub">100% offline &mdash; zero network calls. Any private key blocks are automatically stripped and never stored.</p>
+            <p class="drop-sub">100% offline, with zero network calls. Any private key blocks are automatically stripped and never stored.</p>
           </div>
 
           <textarea
@@ -230,9 +230,9 @@
               <span>Migration difficulty</span>
               <select id="ctxMigDiff">
                 <option value="trivial">Trivial (1)</option>
-                <option value="low" selected>Low — ACME / managed CA (3)</option>
-                <option value="medium">Medium — manual renewal (6)</option>
-                <option value="high">High — pinned / legacy (8)</option>
+                <option value="low" selected>Low: ACME / managed CA (3)</option>
+                <option value="medium">Medium: manual renewal (6)</option>
+                <option value="high">High: pinned / legacy (8)</option>
                 <option value="hardware_locked">Hardware-locked / HSM (10)</option>
               </select>
             </label>
@@ -345,7 +345,7 @@
     </main>
 
     <footer class="site-footer">
-      <span>Boab &mdash; Air-gapped Post-Quantum Cryptography Readiness for Australian organisations</span>
+      <span>Boab &middot; Air-gapped Post-Quantum Cryptography Readiness for Australian organisations</span>
       <span>Zero telemetry &middot; Zero backend &middot; <a href="https://github.com/jusso-dev/Boab" target="_blank" rel="noopener noreferrer">github.com/jusso-dev/Boab</a></span>
     </footer>
   </div>

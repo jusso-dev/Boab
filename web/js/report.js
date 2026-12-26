@@ -38,12 +38,12 @@ export function humanDate(date) {
 }
 
 export function shortDate(isoOrUnix) {
-  if (!isoOrUnix) return "—";
+  if (!isoOrUnix) return "-";
   const d =
     typeof isoOrUnix === "number"
       ? new Date(isoOrUnix * 1000)
       : new Date(isoOrUnix);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   const dd = String(d.getUTCDate()).padStart(2, "0");
   return `${dd} ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
@@ -300,7 +300,7 @@ export function renderReportHtml(assessment, { theme = "kimberley", logoDataUri 
   const t1 = summary.tierCounts[0];
   const t2 = summary.tierCounts[1];
 
-  const docTitle = `${assessment.subjectTitle} — Post-Quantum Cryptography Readiness`;
+  const docTitle = `${assessment.subjectTitle} - Post-Quantum Cryptography Readiness`;
   const subtitle = domain
     ? "External Certificate Transparency & PQC Readiness"
     : "X.509 Certificate PQC Readiness";
@@ -341,7 +341,7 @@ export function renderReportHtml(assessment, { theme = "kimberley", logoDataUri 
   }
 
   const logoHtml = logoDataUri
-    ? `<a href="${REPO_URL}"><img class="brand-logo" src="${logoDataUri}" alt="Boab — Transitioning to Post-Quantum Security"></a>`
+    ? `<a href="${REPO_URL}"><img class="brand-logo" src="${logoDataUri}" alt="Boab - Transitioning to Post-Quantum Security"></a>`
     : `<div style="font-weight:800;font-size:20px;color:var(--brand)">Boab</div>`;
 
   // Stacked status bar
@@ -437,10 +437,10 @@ export function renderReportHtml(assessment, { theme = "kimberley", logoDataUri 
             return `<tr>
   <td><span class="an-host">${esc(h.host)}${h.hasWildcardCert ? ' <span class="tag">wildcard</span>' : ""}</span></td>
   <td>${dnsCell}</td>
-  <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="aa">${esc(c.signatureAlgorithm)}</span>` : "—"}</td>
-  <td>${c ? `${esc(c.issuerCn)}<span class="aa">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "—"}</td>
-  <td>${c ? statusBadge(c.pqcStatus) : "—"}</td>
-  <td>${c ? tierBadge(c.scores.triageTier) : "—"}</td>
+  <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="aa">${esc(c.signatureAlgorithm)}</span>` : "-"}</td>
+  <td>${c ? `${esc(c.issuerCn)}<span class="aa">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "-"}</td>
+  <td>${c ? statusBadge(c.pqcStatus) : "-"}</td>
+  <td>${c ? tierBadge(c.scores.triageTier) : "-"}</td>
 </tr>`;
           })
           .join("\n")
@@ -688,7 +688,7 @@ ${certTableSection}
     </div>
   </div>
   <div class="repo-footer">
-    <span>Boab &mdash; Air-gapped Post-Quantum Cryptography Readiness</span>
+    <span>Boab &middot; Air-gapped Post-Quantum Cryptography Readiness</span>
     <span><a href="${REPO_URL}">${REPO_LABEL}</a> &middot; Prepared ${dateStr}</span>
   </div>
 </section>

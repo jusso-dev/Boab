@@ -74,7 +74,7 @@ public static class PdfReport
         var dateStr = today.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
         var titlePrefix = string.IsNullOrWhiteSpace(options.Title) ? null : options.Title.Trim();
         var docTitle = titlePrefix != null
-            ? $"{titlePrefix} — Post-Quantum Cryptography Readiness Report"
+            ? $"{titlePrefix} - Post-Quantum Cryptography Readiness Report"
             : "Post-Quantum Cryptography Readiness Report";
 
         var sb = new StringBuilder(32 * 1024);
@@ -96,7 +96,7 @@ public static class PdfReport
         // Header shell with official Boab tree banner + clickable repo link
         sb.AppendLine("<div class=\"header-shell\">");
         sb.AppendLine("  <div class=\"brand-bar\">");
-        sb.AppendLine($"    <a href=\"{ReportWriters.RepoUrl}\"><img class=\"brand-logo\" src=\"{LogoDataUri.Value}\" alt=\"Boab — Transitioning to Post-Quantum Security\"></a>");
+        sb.AppendLine($"    <a href=\"{ReportWriters.RepoUrl}\"><img class=\"brand-logo\" src=\"{LogoDataUri.Value}\" alt=\"Boab - Transitioning to Post-Quantum Security\"></a>");
         sb.AppendLine("    <div class=\"brand-meta\">");
         sb.AppendLine($"      <strong>{(isTlsFocused ? "External TLS &amp; PQC Assessment" : "Post-Quantum Readiness Assessment")}</strong>");
         sb.AppendLine($"      Prepared {dateStr} &middot; Aligned to ASD 2026, 2028 &amp; 2030<br>");
@@ -214,17 +214,17 @@ public static class PdfReport
                 if (sc.Status == ScanStatus.Completed && ep != null)
                 {
                     var ver = ep.Evidence["tls_version"]?.GetValue<string>() ?? "TLS";
-                    var suite = ep.Evidence["cipher_suite"]?.GetValue<string>() ?? "—";
+                    var suite = ep.Evidence["cipher_suite"]?.GetValue<string>() ?? "-";
                     var grp = ep.Evidence["negotiated_group"]?.GetValue<string>() ?? "classical";
                     var pqc = ep.Evidence["pqc_status"]?.GetValue<string>() ?? "vulnerable";
                     var kexBadge = pqc == "hybrid"
                         ? $"<span class=\"badge b-hybrid\"><span class=\"pip\"></span>{Esc(grp)}</span>"
                         : $"<span class=\"badge b-vulnerable\"><span class=\"pip\"></span>Classical ({Esc(grp)})</span>";
-                    var pk = leaf?.Evidence["public_key_algorithm"]?.GetValue<string>() ?? "—";
+                    var pk = leaf?.Evidence["public_key_algorithm"]?.GetValue<string>() ?? "-";
                     var bits = leaf?.Evidence["public_key_bits"]?.ToJsonString();
                     var iss = leaf?.Evidence["issuer"]?.GetValue<string>() ?? "";
                     var expTs = leaf?.Evidence["not_after_unix"]?.GetValue<long>();
-                    var exp = expTs.HasValue ? DateTimeOffset.FromUnixTimeSeconds(expTs.Value).ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "—";
+                    var exp = expTs.HasValue ? DateTimeOffset.FromUnixTimeSeconds(expTs.Value).ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "-";
                     sb.AppendLine($"  <tr><td class=\"num\">{i + 1}</td><td><span class=\"an-host\">{Esc(sc.Target)}</span></td><td><span class=\"an\">{Esc(ver)}</span><span class=\"aa\">{Esc(suite)}</span></td><td>{kexBadge}</td><td><span class=\"an\">{Esc(bits != null ? $"{pk}-{bits}" : pk)}</span><span class=\"aa\">{Esc(iss)}</span></td><td class=\"nowrap\">{Esc(exp)}</td></tr>");
                 }
                 else
@@ -256,7 +256,7 @@ public static class PdfReport
         sb.AppendLine("  <div><h3>1. Non-intrusive collection</h3><p>Boab operates air-gapped by default. Only <code>boab scan tls</code> opens network sockets, performing standard sequential TLS 1.3/1.2 handshakes (rate-limited, zero HTTP payloads). Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p><h3>2. Risk scoring &amp; triage</h3><p>Assets are scored 0&ndash;10 across algorithm vulnerability (30%), HNDL exposure (30%), data sensitivity (15%), system criticality (15%), and migration difficulty (10%).</p></div>");
         sb.AppendLine($"  <div><h3>3. Vendor &amp; PQ verification notes</h3><p>This build embeds {registry.Entries.Count} vendor PQC registry entries directly inside the self-contained .NET binary. Confirm hybrid ML-KEM support (such as <code>X25519MLKEM768</code>) with OpenSSL 3.5+ where OS TLS stacks differ.</p><h3>4. Point-in-time snapshot</h3><p>Findings reflect observations recorded in the Boab workspace on <strong>{dateStr}</strong>.</p></div>");
         sb.AppendLine("</div>");
-        sb.AppendLine($"<div class=\"repo-footer\"><span>Generated with <strong>Boab {ReportWriters.Version} (.NET)</strong> &mdash; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span><a href=\"{ReportWriters.RepoUrl}\">{ReportWriters.RepoUrl}</a></div>");
+        sb.AppendLine($"<div class=\"repo-footer\"><span>Generated with <strong>Boab {ReportWriters.Version} (.NET)</strong> &middot; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span><a href=\"{ReportWriters.RepoUrl}\">{ReportWriters.RepoUrl}</a></div>");
         sb.AppendLine("</section></main></body></html>");
 
         return sb.ToString();

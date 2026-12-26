@@ -5,7 +5,7 @@ A zero-NuGet-dependency **.NET 11 (`net11.0`) C#** implementation of Boab that c
 ## Why a .NET 11 Single-File Edition?
 
 - **Zero external NuGet dependencies:** Built 100% on the .NET 11 Base Class Library (`System.Text.Json`, `System.Security.Cryptography`, `System.Net.Security`), so it builds cleanly in air-gapped or strictly audited enterprise environments.
-- **Self-contained single-file binary:** Publish a standalone executable with the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`) baked inside — no runtime installation required on target servers.
+- **Self-contained single-file binary:** Publish a standalone executable with the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`) baked inside, with no runtime installation required on target servers.
 - **Full workspace interoperability:** Workspaces (`.boab/config.toml`, `systems.json`, `inventory.json`, `scans/*.json`, `plans/*.json`, `snapshots/*.json`) interoperate directly with the Rust binary and PowerShell module.
 - **All 5 report formats included:** `json`, `cbom` (CycloneDX 1.6), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
 

@@ -1,13 +1,14 @@
 # Reports &amp; HTML Themes
 
-Boab exports your workspace into five complementary formats so engineers, supply-chain tools, and executive boards all work from the same canonical cryptographic inventory.
+Boab exports your workspace into six complementary formats so engineers, CI pipelines, supply-chain tools, and executive boards all work from the same canonical cryptographic inventory.
 
 ```sh
-boab report --format pdf  --title "example.gov.au" -o readiness.pdf   # Styled executive A4 PDF
-boab report --format html --theme kimberley -o readiness.html         # Board-ready interactive HTML
-boab report --format cbom -o bom.cdx.json                             # CycloneDX 1.6 CBOM
-boab report --format md   -o readiness.md                             # GitHub-flavoured Markdown
-boab report --format json -o report.json                              # Native Boab JSON (for diffing)
+boab report --format pdf   --title "example.gov.au" -o readiness.pdf   # Styled executive A4 PDF
+boab report --format html  --theme kimberley -o readiness.html         # Board-ready interactive HTML
+boab report --format cbom  -o bom.cdx.json                             # CycloneDX 1.6 CBOM
+boab report --format sarif -o boab.sarif.json                          # OASIS SARIF 2.1.0 for CI
+boab report --format md    -o readiness.md                             # GitHub-flavoured Markdown
+boab report --format json  -o report.json                              # Native Boab JSON (for diffing)
 ```
 
 Or generate the core reports right after scanning:
@@ -40,7 +41,7 @@ Every HTML report is **100% self-contained** (inline CSS and SVG, zero external 
 | **Kimberley** | `--theme kimberley` | Signature Boab editorial palette: warm sandstone, ochre &amp; eucalyptus teal | [Open Kimberley Demo](assets/demos/readiness-kimberley.html){ target="_blank" } |
 | **Ocean** | `--theme ocean` | Executive Australian Government / cyber-navy briefing pack | [Open Ocean Demo](assets/demos/readiness-ocean.html){ target="_blank" } |
 | **Light** | `--theme light` | Always-daylight crisp white paper (ignores OS dark mode) | [Open Light Demo](assets/demos/readiness-light.html){ target="_blank" } |
-| **Dark** | `--theme dark` | Deep midnight command-center slate (resets cleanly to white when printed) | [Open Dark Demo](assets/demos/readiness-dark.html){ target="_blank" } |
+| **Dark** | `--theme dark` | Deep midnight command-centre slate (resets cleanly to white when printed) | [Open Dark Demo](assets/demos/readiness-dark.html){ target="_blank" } |
 | **High Contrast** | `--theme high-contrast` | WCAG AAA maximum-contrast accessibility &amp; monochrome printouts | [Open High-Contrast Demo](assets/demos/readiness-high-contrast.html){ target="_blank" } |
 
 ### Theme Gallery
@@ -117,9 +118,13 @@ Scrolling down any themed HTML report surfaces ASD's 2026 / 2028 / 2030 mileston
 
 Machine-readable supply-chain exchange format conforming to CycloneDX 1.6 `cryptographic-asset` components with `nistQuantumSecurityLevel`. See [CycloneDX 1.6 CBOM Reference](cbom.md) and [Pushing CBOMs](push.md).
 
+### OASIS SARIF 2.1.0 (`--format sarif`)
+
+Static Analysis Results Interchange Format (`boab.sarif.json`) for GitHub Code Scanning and CI security dashboards. Emits structured results for classically broken (`BOAB-PQC-001`), quantum-vulnerable (`BOAB-PQC-002`), unknown-status (`BOAB-PQC-003`), transitional PQ/T hybrid (`BOAB-PQC-004`), and unassigned/remediation-gap (`BOAB-PQC-005`) assets with collector-independent SHA-256 `partialFingerprints` (`boab/snapshotKey/v1`) and byte-identical output between the Rust CLI and PowerShell 7 module.
+
 ### Board-Ready Markdown (`--format md`)
 
-GitHub-flavoured Markdown designed to paste directly into pull requests, Confluence, or SteerCo briefs — including executive summary, ASD LATICE phase status, top 25 assets, tier/status distributions, vendor dependencies, and methodology.
+GitHub-flavoured Markdown designed to paste directly into pull requests, Confluence, or SteerCo briefs, including executive summary, ASD LATICE phase status, top 25 assets, tier/status distributions, vendor dependencies, and methodology.
 
 ### Native JSON (`--format json`)
 

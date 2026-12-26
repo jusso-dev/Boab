@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/boab-logo.png" alt="Boab — Transitioning to Post-Quantum Security" width="480">
+  <img src="assets/boab-logo.png" alt="Boab - Transitioning to Post-Quantum Security" width="480">
 </p>
 
 # Boab
@@ -10,10 +10,10 @@ prepare for and execute the transition to post-quantum cryptography
 produces a deduplicated cryptographic inventory; scores assets against
 a published risk rubric aligned to ASD guidance; generates transition
 plans against the 2026, 2028, and 2030 milestones; and exports the
-result as JSON, CycloneDX 1.6 CBOM, Markdown, self-contained HTML, and
-styled A4 PDF executive reports. Available as a compiled Rust CLI, a
-PowerShell 7 module ([`powershell/`](powershell/README.md)), and a
-self-contained single-file .NET 11 C# binary ([`dotnet/`](dotnet/README.md)).
+result as JSON, CycloneDX 1.6 CBOM, OASIS SARIF 2.1.0, Markdown,
+self-contained HTML, and styled A4 PDF executive reports. Available as
+a compiled Rust CLI, a PowerShell 7 module ([`powershell/`](powershell/README.md)),
+and a self-contained single-file .NET 11 C# binary ([`dotnet/`](dotnet/README.md)).
 
 Boab is air-gapped by default. The only outbound network connections
 it makes are TLS handshakes against targets you supply, and, only if
@@ -133,12 +133,13 @@ organisations:
    plan preserves user edits (target dates, assignees, notes,
    status) when the underlying asset is unchanged.
 5. **Report.** Exports the workspace state as native JSON, CycloneDX
-   1.6 CBOM, a board-ready Markdown readiness report, or a
-   self-contained HTML report themed for executives.
-6. **Check.** `boab check` maps every asset to the six actions in the
-   December 2026 NSA advisory *Immediate Actions to Push Toward
-   Post-Quantum*, rates it against CNSA 2.0, and lists high-value
-   assets first. See [docs/nsa-pqc-immediate-actions.md](docs/nsa-pqc-immediate-actions.md).
+   1.6 CBOM, OASIS SARIF 2.1.0 (for GitHub Code Scanning and CI), a
+   board-ready Markdown readiness report, a self-contained HTML report
+   themed for executives, or a styled A4 PDF.
+6. **Check.** `boab check` evaluates every asset against published PQC
+   guidance profiles (`--profile nsa-pqc-2026`, `asd-pqc`, or
+   `nist-ir-8547`) with official sources cited and high-value assets
+   ranked first. See [docs/nsa-pqc-immediate-actions.md](docs/nsa-pqc-immediate-actions.md).
 
 ## Scoring rubric
 
@@ -250,9 +251,10 @@ boab target add --name payments-code --kind codebase --value . --system "Payment
 boab scan run --snapshot baseline --report
 
 # 4. Inspect posture, triage assets, and diff progress as you iterate.
-boab status
-boab inventory list --tier 1
+boab status --fail-on high
+boab inventory list --tier 1 --sort priority --format json
 boab inventory edit <asset-id> --status in_progress --notes "Migrating to ML-DSA-65"
+boab check --profile asd-pqc --fail-on high
 boab snapshot verify baseline
 boab diff baseline --fail-on-regression
 
@@ -262,6 +264,7 @@ boab plan generate --milestone 2028
 # 6. Produce individual reports on demand.
 boab report --format json   --output board-pack.json
 boab report --format cbom   --output bom.cdx.json
+boab report --format sarif  --output boab.sarif.json
 boab report --format md     --output readiness.md
 boab report --format html   --output readiness.html
 ```
@@ -288,13 +291,13 @@ exercises every scanner against intentionally-weak material:
 The committed [`examples/demo/reports/`](./examples/demo/reports/)
 directory is the output of one such run:
 
-- [`inventory.json`](./examples/demo/reports/inventory.json) — native
+- [`inventory.json`](./examples/demo/reports/inventory.json): native
   Boab schema (18 assets, 12 quantum-vulnerable).
-- [`cbom.cdx.json`](./examples/demo/reports/cbom.cdx.json) — CycloneDX
+- [`cbom.cdx.json`](./examples/demo/reports/cbom.cdx.json): CycloneDX
   1.6 CBOM, each entry tagged with `nistQuantumSecurityLevel`.
-- [`readiness.md`](./examples/demo/reports/readiness.md) — the
+- [`readiness.md`](./examples/demo/reports/readiness.md): the
   board-ready Markdown readiness report, ranked by LATICE priority.
-- [`readiness.html`](./examples/demo/reports/readiness.html) — the
+- [`readiness.html`](./examples/demo/reports/readiness.html): the
   self-contained executive HTML report (download and open it in a
   browser).
 

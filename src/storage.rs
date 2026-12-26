@@ -1,10 +1,10 @@
 //! JSON file-backed storage for workspace artefacts.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use uuid::Uuid;
@@ -182,8 +182,29 @@ pub fn lock_workspace(root: &Path) -> Result<fs::File> {
     }
 }
 
+/// Maximum workspace JSON file size read into memory (64 MiB).
+pub const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Read a file up to `max_bytes` using a bounded reader (avoiding TOCTOU size
+/// races or unbounded reads from special files).
+pub fn read_bytes_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+    let file = fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .with_context(|| format!("read {}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        bail!(
+            "{} exceeds maximum size of {} bytes",
+            path.display(),
+            max_bytes
+        );
+    }
+    Ok(buf)
+}
+
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let bytes = read_bytes_bounded(path, MAX_JSON_BYTES)?;
     serde_json::from_slice(&bytes).with_context(|| format!("parse JSON from {}", path.display()))
 }
 
@@ -614,5 +635,19 @@ mod tests {
         .unwrap();
         forget_removed_targets(&ws, &manifest, &[]).unwrap();
         assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 0);
+    }
+
+    #[test]
+    fn read_bytes_bounded_enforces_exact_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.json");
+        fs::write(&path, b"0123456789").unwrap();
+
+        assert_eq!(read_bytes_bounded(&path, 10).unwrap(), b"0123456789");
+        let err = read_bytes_bounded(&path, 9).unwrap_err();
+        assert!(
+            err.to_string().contains("exceeds maximum size of 9 bytes"),
+            "unexpected error: {err}"
+        );
     }
 }

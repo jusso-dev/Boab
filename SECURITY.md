@@ -1,7 +1,7 @@
 # Security Policy
 
 Boab is built to run inside sensitive, regulated, and air-gapped Australian
-environments — including networks handling OFFICIAL: Sensitive and PROTECTED
+environments, including networks handling OFFICIAL: Sensitive and PROTECTED
 material. Security and auditability are primary design requirements, not
 afterthoughts.
 
@@ -69,7 +69,7 @@ Boab enforces the following invariants by design:
    - **CBOM push (`boab push`):** Push tokens are accepted via `BOAB_PUSH_TOKEN`
      (preferred over `--token` to keep them out of shell history and `ps`),
      redacted from `{:?}` debug output, redacted if echoed in server error
-     bodies, stripped of control characters, and zeroized in the assembled
+     bodies, stripped of control characters, and zeroised in the assembled
      request head buffer on drop. Plain `http://` is rejected unless
      `--insecure` is explicitly passed for local testing.
 
@@ -77,9 +77,10 @@ Boab enforces the following invariants by design:
    - `scan host` resolves all symlinks inside the supplied root directory so
      scanning a mounted disk image or copied `/etc` tree can never escape into
      the scanning host's filesystem.
-   - `scan codebase`, `scan certs`, `scan kms`, target manifests, snapshots,
-     and `boab push` enforce explicit maximum file-size limits to prevent
-     memory exhaustion on unexpected or adversarial inputs.
+   - `scan codebase`, `scan certs`, `scan kms`, `scan tls --targets-file`,
+     workspace JSON/config files, target manifests, snapshots, and `boab push`
+     enforce explicit maximum file-size limits to prevent memory exhaustion on
+     unexpected or adversarial inputs.
    - Snapshot labels are strictly validated against path traversal characters.
 
 5. **Tamper-evident snapshots and self-contained HTML reports.**

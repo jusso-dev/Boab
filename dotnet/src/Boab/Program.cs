@@ -612,7 +612,7 @@ public static class Program
             {
                 var reg = VendorRegistry.LoadMerged(ws);
                 foreach (var e in reg.Entries)
-                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "—"}");
+                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
                 return 0;
             }
             case "search":
@@ -625,7 +625,7 @@ public static class Program
                     (e.SourceNote?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
                 if (hits.Count == 0) { Console.WriteLine($"(no matches for {term})"); return 0; }
                 foreach (var e in hits)
-                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "—"}");
+                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
                 return 0;
             }
             case "add":

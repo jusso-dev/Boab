@@ -2,9 +2,9 @@
 
 Boab ships a standalone **PowerShell 7.2+** port under [`powershell/`](https://github.com/jusso-dev/Boab/tree/main/powershell) for Windows, macOS, and Linux environments where installing a Rust compiler or running unsigned native binaries is restricted.
 
-- **Zero external dependencies** — runs on stock `pwsh` 7.2+.
-- **Shared workspace** — reads and writes the exact same `.boab/` directory as the Rust `boab` binary.
-- **Byte-identical outputs** — produces identical JSON, CycloneDX 1.6 CBOM, Markdown, and themed HTML reports (verified on every commit by `Parity.Tests.ps1` across Linux, macOS, and Windows).
+- **Zero external dependencies:** runs on stock `pwsh` 7.2+.
+- **Shared workspace:** reads and writes the exact same `.boab/` directory as the Rust `boab` binary.
+- **Byte-identical outputs:** produces identical JSON, CycloneDX 1.6 CBOM, OASIS SARIF 2.1.0, Markdown, and themed HTML reports (verified on every commit by `Parity.Tests.ps1` across Linux, macOS, and Windows).
 
 ## Install &amp; Load
 

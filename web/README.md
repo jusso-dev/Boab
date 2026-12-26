@@ -1,4 +1,4 @@
-# Boab Web — Browser TLS Certificate & Subdomain PQC Checker
+# Boab Web - Browser TLS Certificate & Subdomain PQC Checker
 
 A 100% static, zero-dependency GitHub Pages web app deployed at **`https://jusso-dev.github.io/Boab/app/`** alongside the Boab documentation site.
 

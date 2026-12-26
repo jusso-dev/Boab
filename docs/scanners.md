@@ -24,11 +24,16 @@ replaced with `[REDACTED PRIVATE KEY]`.
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The packs detect both:
 
-- Algorithm names in literal strings (`"RSA-2048"`, `"sha1"`, JWT `alg`
-  tokens such as `"RS256"`).
+- Algorithm names in literal strings (`"RSA-2048"`, `"ECDSA-P-521"`,
+  `"Ed448"`, `"X448"`, `"DSA-2048"`, `"SHA3-256"`, `"sha1"`, PQC/hybrid
+  names such as `"ML-KEM"`, `"ML-DSA"`, `"SLH-DSA"`, `"FN-DSA"`, `"XMSS"`,
+  `"X25519MLKEM768"`, `"SecP256r1MLKEM768"`, `"SecP384r1MLKEM1024"`, and JWT
+  `alg` tokens `RS256/384/512`, `PS256/384/512`, `ES256/384/512`,
+  `HS256/384/512`).
 - Crypto library imports (`use ring`, `from cryptography`, `"crypto/sha256"`,
   `require('node:crypto')`, `import javax.crypto`,
-  `using System.Security.Cryptography`).
+  `using System.Security.Cryptography`) and certificate/keystore extensions
+  (`.pem`, `.crt`, `.cer`, `.der`, `.p12`, `.pfx`, `.jks`, `.jceks`, `.key`).
 
 Confidence rubric:
 
@@ -55,15 +60,24 @@ Per target:
 - Rate limit from `scanner.default_rate_limit` (1 host/second) or
   `--rate-limit`, as `N/second` or `N/minute`. Anything else is an error.
 - Connection timeout from `scanner.tls_timeout_seconds` (10) or
-  `--timeout-seconds`.
+  `--timeout-seconds` (validated in `1..=600`, enforced as one shared
+  deadline across TCP connect, TLS handshake, and optional HSTS probe).
+- `--targets-file` reads are bounded to 4 MiB, duplicate endpoints are
+  deduplicated before probing, and pre-TLS failures (DNS, TCP refused,
+  timeouts) skip the TLS 1.2 retry.
 
-Hybrid PQ groups are recognised by codepoint:
+Hybrid and pure PQ groups are recognised by IANA codepoint:
 
-- `0x11EC` -> `X25519MLKEM768`
-- `0x6399` -> `X25519Kyber768Draft00`
+- `0x11EC` -> `X25519MLKEM768` (`hybrid`)
+- `0x11EB` -> `SecP256r1MLKEM768` (`hybrid`)
+- `0x11ED` -> `SecP384r1MLKEM1024` (`hybrid`)
+- `0x6399` -> `X25519Kyber768Draft00` (`hybrid`)
+- `0x0200` / `0x0201` / `0x0202` -> `MLKEM512` / `MLKEM768` / `MLKEM1024` (`resistant`)
 
 HSTS probing requires `--probe-hsts` and is forbidden when
-`scanner.air_gapped = true` in `.boab/config.toml`.
+`scanner.air_gapped = true` in `.boab/config.toml` (when enabled, Boab sends
+a single `HEAD /` request over the verified TLS connection and records a
+sanitised `Strict-Transport-Security` header).
 
 ## Certificate store scanner
 

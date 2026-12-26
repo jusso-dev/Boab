@@ -178,7 +178,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let doc_title = match custom_title {
-        Some(t) => format!("{} — Post-Quantum Cryptography Readiness Report", t),
+        Some(t) => format!("{} - Post-Quantum Cryptography Readiness Report", t),
         None => "Post-Quantum Cryptography Readiness Report".to_string(),
     };
     let assessment_subtitle = if is_tls_focused {
@@ -262,7 +262,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
     h.push_str("<div class=\"header-shell\">\n");
     h.push_str("  <div class=\"brand-bar\">\n");
     h.push_str(&format!(
-        "    <a href=\"{}\"><img class=\"brand-logo\" src=\"{}\" alt=\"Boab — Transitioning to Post-Quantum Security\"></a>\n",
+        "    <a href=\"{}\"><img class=\"brand-logo\" src=\"{}\" alt=\"Boab - Transitioning to Post-Quantum Security\"></a>\n",
         REPO_URL, *LOGO_DATA_URI
     ));
     h.push_str("    <div class=\"brand-meta\">\n");
@@ -711,7 +711,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 let cipher_short = ep
                     .cipher_suite
                     .as_deref()
-                    .unwrap_or("—")
+                    .unwrap_or("-")
                     .trim_start_matches("TLS13_")
                     .trim_start_matches("TLS_");
                 let cert_cell = match (&ep.leaf_key, &ep.leaf_issuer) {
@@ -721,18 +721,18 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                         esc(iss),
                         ep.chain_len
                     ),
-                    _ => "<span class=\"aa\">&mdash;</span>".to_string(),
+                    _ => "<span class=\"aa\">-</span>".to_string(),
                 };
                 let exp_cell = ep
                     .leaf_expiry
                     .map(short_date)
-                    .unwrap_or_else(|| "—".to_string());
+                    .unwrap_or_else(|| "-".to_string());
                 h.push_str(&format!(
                     "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}</span><span class=\"aa\">{}</span></td><td><span class=\"an\">{}</span><span class=\"aa\">{}</span></td><td>{}</td><td>{}</td><td class=\"nowrap\">{}</td></tr>\n",
                     idx + 1,
                     esc(&ep.target),
                     esc(sys_lbl),
-                    esc(ep.tls_version.as_deref().unwrap_or("—")),
+                    esc(ep.tls_version.as_deref().unwrap_or("-")),
                     esc(cipher_short),
                     kex_badge,
                     cert_cell,
@@ -742,7 +742,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 let err_short =
                     shorten_tls_error(ep.error.as_deref().unwrap_or("Handshake failed"));
                 h.push_str(&format!(
-                    "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}</span><span class=\"aa\">{}</span></td><td><span class=\"aa\">Failed</span></td><td>{}</td><td><span class=\"aa\">{}</span></td><td class=\"nowrap\">&mdash;</td></tr>\n",
+                    "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}</span><span class=\"aa\">{}</span></td><td><span class=\"aa\">Failed</span></td><td>{}</td><td><span class=\"aa\">{}</span></td><td class=\"nowrap\">-</td></tr>\n",
                     idx + 1,
                     esc(&ep.target),
                     esc(sys_lbl),
@@ -845,7 +845,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
     ));
     h.push_str("  </div>\n");
     h.push_str(&format!(
-        "  <div class=\"repo-footer\">\n    <span>Generated with <strong>Boab {}</strong> &mdash; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span>\n    <a href=\"{}\">{}</a>\n  </div>\n",
+        "  <div class=\"repo-footer\">\n    <span>Generated with <strong>Boab {}</strong> &middot; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span>\n    <a href=\"{}\">{}</a>\n  </div>\n",
         version, REPO_URL, REPO_URL
     ));
     h.push_str("</section>\n</main>\n</body>\n</html>\n");
@@ -928,7 +928,8 @@ fn run_chromium_print(
     profile_dir: &Path,
 ) -> Result<()> {
     let file_url = path_to_file_url(html_path)?;
-    for headless_flag in ["--headless=new", "--headless"] {
+    for (attempt, headless_flag) in ["--headless=new", "--headless"].into_iter().enumerate() {
+        let attempt_profile = profile_dir.join(format!("attempt-{}", attempt));
         let mut cmd = Command::new(browser);
         cmd.arg(headless_flag)
             .arg("--disable-gpu")
@@ -938,7 +939,7 @@ fn run_chromium_print(
             .arg("--disable-extensions")
             .arg("--disable-sync")
             .arg("--no-pdf-header-footer")
-            .arg(format!("--user-data-dir={}", profile_dir.display()))
+            .arg(format!("--user-data-dir={}", attempt_profile.display()))
             .arg(format!("--print-to-pdf={}", pdf_path.display()))
             .arg(&file_url);
         if cfg!(target_os = "linux") {
@@ -1259,7 +1260,7 @@ fn collect_tls_data(
                         Some(b) => format!("{}-{}", pk, b),
                         None => pk.to_string(),
                     };
-                    let iss_full = leaf.get("issuer").and_then(|v| v.as_str()).unwrap_or("—");
+                    let iss_full = leaf.get("issuer").and_then(|v| v.as_str()).unwrap_or("-");
                     let iss_short = extract_cn(iss_full).unwrap_or(iss_full).to_string();
                     *leaf_ca_counts.entry(iss_short.clone()).or_insert(0) += 1;
                     let exp_date = leaf
@@ -1635,7 +1636,7 @@ fn short_date(d: Date) -> String {
 fn unix_to_short_date(ts: i64) -> String {
     OffsetDateTime::from_unix_timestamp(ts)
         .map(|dt| short_date(dt.date()))
-        .unwrap_or_else(|_| "—".to_string())
+        .unwrap_or_else(|_| "-".to_string())
 }
 
 fn plural(n: usize, singular: &str, plural: &str) -> String {

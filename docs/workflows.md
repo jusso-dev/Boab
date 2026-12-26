@@ -58,7 +58,7 @@ artefacts**:
 | Workspace state | `.boab/systems.json`, `.boab/inventory.json`, `.boab/plans/*.json`, `.boab/vendor-overrides.json` | Commit to a dedicated governance/security repo (or your app repo) to keep triage notes, system links, and plan edits under version control. |
 | Raw scan records | `.boab/scans/*.json` | Keep internal / CI artefacts; codebase scans include 3-line source snippets. |
 | Point-in-time baselines | `.boab/snapshots/<label>.json` | Commit milestone baselines (`baseline`, `2026-q4`, `release-2.0`) to Git or attach as CI artefacts. Each file carries a verifiable `content_sha256` digest. |
-| Exchange & board packs | `.boab/reports/bom.cdx.json`, `readiness.html`, `readiness.md`, `report.json` | Share CBOMs with supply-chain / GRC platforms (`boab push`) and `readiness.html` with executives. |
+| Exchange & board packs | `.boab/reports/bom.cdx.json`, `boab.sarif.json`, `readiness.html`, `readiness.md`, `report.json` | Upload SARIF to CI code scanning, share CBOMs with supply-chain / GRC platforms (`boab push`), and share `readiness.html` with executives. |
 
 ### Recommended `.gitignore` when tracking workspace state in a public repo
 
@@ -82,14 +82,15 @@ replacement files have owner-only permissions and retain stricter owner bits.
 ### Inspect posture at a glance
 
 ```sh
-boab status                 # human-readable dashboard + suggested next steps
-boab status --format json   # machine-readable summary for scripts
-boab check                  # NSA PQC immediate actions, high-value assets first
+boab status                              # human-readable dashboard + suggested next steps
+boab status --format json --fail-on high # machine-readable posture summary + CI gate
+boab check --profile asd-pqc             # ASD ISM / 2026-2030 roadmap check (or nsa-pqc-2026 / nist-ir-8547)
+boab inventory list --format csv         # spreadsheet-ready export (formula-injection safe)
 ```
 
-`boab check` rates each asset against CNSA 2.0 and groups it under one of the
-six actions in the December 2026 NSA advisory. See
-[NSA PQC immediate actions](nsa-pqc-immediate-actions.md).
+`boab check` supports three guidance profiles (`nsa-pqc-2026`, `asd-pqc`, and
+`nist-ir-8547`) with official sources cited and high-value assets ranked first.
+See [PQC guidance checks](nsa-pqc-immediate-actions.md).
 
 ### Triage and annotate assets (preserved on rescan)
 
@@ -165,11 +166,13 @@ since the baseline:
   `vulnerable` or `unknown`, or
 - an asset became classically broken.
 
-To also fail on any asset that is outside CNSA or below CNSA 1.0 (not just new
-regressions), add:
+To also fail on workspace posture severity or any asset that is outside your
+chosen guidance profile (not just new regressions), add:
 
 ```sh
-boab check --fail-on high
+boab status --fail-on high
+boab check --profile asd-pqc --fail-on high
+boab report --format sarif --output boab.sarif.json
 ```
 
 Ready-to-use CI templates live in [Examples & CI Templates](examples.md)
@@ -181,7 +184,7 @@ and [`examples/ci/gitlab-ci.yml`](https://github.com/jusso-dev/Boab/blob/main/ex
 ## 5. Air-gapped relay import workflow
 
 Collection time orders observations from the same source. Keep relay clocks
-synchronized and retain the collector ID across runs. Reimporting an older
+synchronised and retain the collector ID across runs. Reimporting an older
 record preserves its history. A retry with the same scan ID must carry the same
 evidence. Legacy codebase certificate records without a digest use a
 target-and-path identity until collected again.

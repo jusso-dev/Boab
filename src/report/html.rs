@@ -19,7 +19,7 @@ pub enum HtmlTheme {
     Auto,
     /// Crisp daylight executive theme (always light on screen).
     Light,
-    /// Deep midnight command-center slate (always dark on screen, white on print).
+    /// Deep midnight command-centre slate (always dark on screen, white on print).
     Dark,
     /// Warm Kimberley ochre, terracotta, and eucalyptus teal inspired by the Boab brand.
     Kimberley,

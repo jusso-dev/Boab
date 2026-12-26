@@ -85,7 +85,7 @@ boab status
 ```
 
 Generate a public-styled executive A4 PDF or self-contained HTML report in your preferred theme
-(`auto`, `light`, `dark`, `kimberley`, `ocean`, or `high-contrast` — see
+(`auto`, `light`, `dark`, `kimberley`, `ocean`, or `high-contrast`; see
 [Reports & HTML Themes](reports.md)):
 
 ```sh
@@ -93,12 +93,12 @@ boab report --format pdf  --title "Payments" --output readiness.pdf
 boab report --format html --theme kimberley  --output readiness.html
 ```
 
-![Boab HTML Executive Report — Kimberley Theme](assets/screenshots/report-theme-kimberley.png){ .boab-shot }
+![Boab HTML Executive Report - Kimberley Theme](assets/screenshots/report-theme-kimberley.png){ .boab-shot }
 
 ## 4. Save scan targets so re-running is one command
 
 Instead of remembering multiple `boab scan ...` flags every week, save your
-targets once — either with the CLI or by committing a `boab.toml` file in your
+targets once, either with the CLI or by committing a `boab.toml` file in your
 repo root.
 
 Using the CLI (writes `.boab/targets.toml`, or updates `boab.toml` if present):
@@ -154,13 +154,13 @@ As your team migrates algorithms and certificates:
 
 ## Next reading
 
-- [NSA PQC immediate actions check](nsa-pqc-immediate-actions.md) — `boab check`,
-  CNSA 2.0 ratings and how high-value assets are ranked.
-- [Workflows and iteration playbooks](workflows.md) — Git storage, CI gates,
+- [PQC guidance checks](nsa-pqc-immediate-actions.md): `boab check`
+  (`nsa-pqc-2026`, `asd-pqc`, and `nist-ir-8547` profiles) and high-value asset ranking.
+- [Workflows and iteration playbooks](workflows.md): Git storage, CI gates,
   air-gapped relay imports, and recurring schedules.
-- [Security assurance & verification](security-assurance.md) — Threat model,
+- [Security assurance & verification](security-assurance.md): Threat model,
   network boundaries, private-key guarantees, and assessor checklist.
-- [Scanner reference](scanners.md) — Exact coverage of codebase, TLS, certs,
+- [Scanner reference](scanners.md): Exact coverage of codebase, TLS, certs,
   host crypto, and KMS scanners.
-- [Usage guide](usage.md) — Complete command reference.
-- [Pushing CBOMs](push.md) — Opt-in CBOM upload to an HTTPS collector.
+- [Usage guide](usage.md): Complete command reference.
+- [Pushing CBOMs](push.md): Opt-in CBOM upload to an HTTPS collector.

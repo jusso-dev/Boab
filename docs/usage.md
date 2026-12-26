@@ -65,8 +65,8 @@ boab scan codebase ./services/payments
 Boab walks the path with `.gitignore` semantics, applies per-language
 pattern packs (Rust, Go, Python, JavaScript/TypeScript, Java/Kotlin,
 .NET) plus generic algorithm-name patterns, and records every match as a
-Finding. Cert and key files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,
-`.pfx`, `.jks`, `.key`) are also picked up.
+Finding. Cert and keystore files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,
+`.pfx`, `.jks`, `.jceks`, `.key`) are also picked up.
 
 Use `--exclude` to skip more files or directories, and `--include` to scan
 only matching files. These directories are skipped by default
@@ -80,7 +80,10 @@ boab scan tls www.example.com:443 api.example.com:443
 
 Boab runs a TLS 1.3 handshake (falling back to 1.2), records the
 negotiated cipher suite, certificate chain, and ALPN, and detects PQ
-hybrid groups by codepoint (`0x11EC` for `X25519MLKEM768`).
+hybrid and pure PQ key exchange groups by IANA codepoint (`0x11EC`
+`X25519MLKEM768`, `0x11EB` `SecP256r1MLKEM768`, `0x11ED`
+`SecP384r1MLKEM1024`, `0x0200..=0x0202` `MLKEM512/768/1024`, and `0x6399`
+`X25519Kyber768Draft00`).
 
 Rate limit is 1 host/second by default. Override with `--rate-limit`.
 HSTS probing (`--probe-hsts`) is forbidden when the workspace is in
@@ -115,26 +118,30 @@ For air-gapped relays, import exported scan records into an offline workspace:
 boab scan import ./relay-scans/*.json --system "Perimeter"
 ```
 
-## Quickstart and the NSA PQC check
+## Quickstart and PQC guidance checks
 
 ```sh
 boab quickstart [PATH] --system "Payments" --criticality mission_critical \
   [--endpoint host:443 ...] [--host-root /]
-boab check [--format text|json] [--limit N] [--fail-on high|medium|low]
+boab check [--profile nsa-pqc-2026|asd-pqc|nist-ir-8547] [--format text|json] [--limit N] [--fail-on high|medium|low]
 ```
 
 `quickstart` runs init, system registration, target setup, `scan run --report`
-and `check` in one go. `check` maps the inventory to the six actions of NSA
-advisory PP-26-4956 and rates each asset against CNSA 2.0. See
-[NSA PQC immediate actions](nsa-pqc-immediate-actions.md).
+and `check` in one go. `check` evaluates the inventory against published PQC
+guidance with official sources cited: `nsa-pqc-2026` (NSA PP-26-4956 and
+CNSA 2.0, default), `asd-pqc` (ASD ISM and 2026/2028/2030 transition roadmap),
+or `nist-ir-8547` (NIST IR 8547 ipd and FIPS 203/204/205). See
+[PQC guidance checks](nsa-pqc-immediate-actions.md).
 
 ## 4. Inspect, triage, snapshot, and diff
 
 ```sh
 boab status
+boab status --format json --fail-on high
 boab inventory list
-boab inventory list --tier 1
-boab inventory list --pqc-status vulnerable
+boab inventory list --tier 1 --system "Payments" --sort priority
+boab inventory list --pqc-status vulnerable --broken-only --format csv
+boab inventory list --asset-type certificate --status not_started --format json
 boab inventory show <asset-id>
 boab inventory edit <asset-id> --system "Payments" --status in_progress --notes "Migrating to ML-DSA-65"
 ```
@@ -144,7 +151,7 @@ time:
 
 ```sh
 boab snapshot save baseline
-boab snapshot list
+boab snapshot list --format json
 boab snapshot verify baseline
 boab diff baseline
 boab diff baseline --fail-on-regression
@@ -153,9 +160,13 @@ boab diff baseline --fail-on-regression
 See [workflows.md](./workflows.md) for CI gating and Git storage patterns, and
 [security-assurance.md](./security-assurance.md) for security verification.
 
-`inventory list` renders a Unicode table with priority, tier, PQC status,
-and the system the asset is attached to. Filter by `--tier`, `--system`,
-`--algorithm`, or `--pqc-status`.
+`inventory list` renders a Unicode table (or `--format json` / `--format csv`
+with CSV formula-injection neutralisation) with priority, tier, PQC status,
+and the system the asset is attached to. Filter by `--tier`, `--system` (name
+or UUID), `--algorithm`, `--pqc-status`, `--status`, `--asset-type`, or
+`--broken-only`, and order results with `--sort priority|tier|name|algorithm|last_seen`.
+`system list`, `plan list`, `vendor list`, `vendor search`, `target list`, and
+`snapshot list` also support `--format json`.
 
 `inventory show <id>` prints the full record and its scored values as
 pretty-printed JSON.
@@ -195,6 +206,7 @@ of the bundled registry. There is no outbound fetching.
 boab report --format pdf --title "Example Organisation" --output readiness.pdf
 boab report --format json --output board-pack.json
 boab report --format cbom --output bom.cdx.json
+boab report --format sarif --output boab.sarif.json
 boab report --format md --output readiness.md
 boab report --format html --output readiness.html
 boab report --format html --theme kimberley --output readiness-kimberley.html
@@ -205,7 +217,7 @@ HTML and PDF reports support six built-in themes via `--theme`: `auto`
 `dark`, `kimberley`, `ocean`, and `high-contrast`. See
 [Reports & HTML Themes](reports.md) for previews.
 
-The five formats:
+The six formats:
 
 - `pdf`: public-styled A4 executive PDF report featuring the embedded Boab
   tree logo, Kimberley default aesthetic, zero protective markings, clean
@@ -215,6 +227,10 @@ The five formats:
   (Chrome, Edge, Chromium, Brave) or WeasyPrint.
 - `json`: native Boab schema. Best for diffing across runs.
 - `cbom`: CycloneDX 1.6 cryptographic BOM, JSON-encoded.
+- `sarif`: OASIS SARIF 2.1.0 for CI code scanning platforms (such as GitHub
+  Code Scanning), mapping non-compliant and unknown assets to rules
+  `BOAB-PQC-001` through `BOAB-PQC-005` with deterministic
+  `partialFingerprints`.
 - `md`: board-ready Markdown readiness report.
 - `html`: a self-contained HTML report for executives and boards.
   It has an overall posture verdict, key figures, recommended actions,

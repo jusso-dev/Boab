@@ -1,6 +1,6 @@
 # Security Policy
 
-Boab is built to run inside sensitive, regulated, and air-gapped Australian environments — including networks handling OFFICIAL: Sensitive and PROTECTED material.
+Boab is built to run inside sensitive, regulated, and air-gapped Australian environments, including networks handling OFFICIAL: Sensitive and PROTECTED material.
 
 ## Reporting a Vulnerability
 

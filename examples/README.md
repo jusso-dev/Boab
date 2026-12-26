@@ -47,10 +47,10 @@ at your own systems.
    (expired, self-signed, RSA-2048, RSA-4096, SHA-1 chain,
    TLS 1.0, TLS 1.1, plus the healthy baseline).
 6. Generate a 2030 transition plan and emit four reports:
-   - `demo/reports/inventory.json` — native Boab schema
-   - `demo/reports/cbom.cdx.json` — CycloneDX 1.6 CBOM
-   - `demo/reports/readiness.md` — board-ready Markdown
-   - `demo/reports/readiness.html` — self-contained executive HTML
+   - `demo/reports/inventory.json`: native Boab schema
+   - `demo/reports/cbom.cdx.json`: CycloneDX 1.6 CBOM
+   - `demo/reports/readiness.md`: board-ready Markdown
+   - `demo/reports/readiness.html`: self-contained executive HTML
      report (open it in any browser, or print it to PDF)
 
 The committed `demo/reports/` directory is the output of one such run,
@@ -75,7 +75,7 @@ offline.
 
 Eighteen inventory items, twelve flagged `vulnerable`, three
 `symmetric_ok`, three `unknown`. The Markdown readiness report ranks
-the assets by LATICE priority — MD5/SHA-1 from the sample code, the
+the assets by LATICE priority: MD5/SHA-1 from the sample code, the
 weak certs, then the badssl.com server-leaf certificates. Top of the
 list is the RSA-1024 + SHA-1 cert which the rubric flags as priority
 5.7, triage tier 1 (classically broken).
@@ -94,5 +94,5 @@ snippet.
   them anywhere outside this demo.
 - TLS handshakes to known-broken endpoints (`expired`, `self-signed`,
   `sha1-intermediate`, `tls-v1-0`, `tls-v1-1`) are expected to fail.
-  Boab records the scan as `Failed` and continues — that is the
+  Boab records the scan as `Failed` and continues; that is the
   correct behaviour, not a bug.

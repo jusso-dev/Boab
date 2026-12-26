@@ -93,7 +93,7 @@ function ConvertTo-BoabPublicPdfHtml {
     $html = New-BoabHtmlReport -Workspace $Workspace -Theme $pdfTheme
     $logoUri = Get-BoabPdfLogoDataUri
     $today = [datetime]::UtcNow.ToString('d MMMM yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
-    $titleText = if ($Title -and $Title.Trim()) { "{0} — Post-Quantum Cryptography Readiness Report" -f $Title.Trim() } else { 'Post-Quantum Cryptography Readiness Report' }
+    $titleText = if ($Title -and $Title.Trim()) { "{0} - Post-Quantum Cryptography Readiness Report" -f $Title.Trim() } else { 'Post-Quantum Cryptography Readiness Report' }
     $titleEsc = [System.Net.WebUtility]::HtmlEncode($titleText)
 
     # Strip protective markings on screen and in @page print rules.
@@ -105,7 +105,7 @@ function ConvertTo-BoabPublicPdfHtml {
 
     # Replace masthead with the crisp white Boab tree banner + themed title strip.
     $brandBar = @"
-<div class="boab-pdf-brand"><a href="$script:BoabPdfRepoUrl"><img class="boab-pdf-logo" src="$logoUri" alt="Boab — Transitioning to Post-Quantum Security"></a><div class="boab-pdf-meta"><strong>Post-Quantum Readiness Assessment</strong>Prepared $today &middot; Aligned to ASD 2026, 2028 &amp; 2030<br>Generated with Boab 0.1.0 &middot; <a href="$script:BoabPdfRepoUrl">$script:BoabPdfRepoLabel</a></div></div>
+<div class="boab-pdf-brand"><a href="$script:BoabPdfRepoUrl"><img class="boab-pdf-logo" src="$logoUri" alt="Boab - Transitioning to Post-Quantum Security"></a><div class="boab-pdf-meta"><strong>Post-Quantum Readiness Assessment</strong>Prepared $today &middot; Aligned to ASD 2026, 2028 &amp; 2030<br>Generated with Boab 0.1.0 &middot; <a href="$script:BoabPdfRepoUrl">$script:BoabPdfRepoLabel</a></div></div>
 "@
     $html = [regex]::Replace($html, '<div class="brand">.*?</div>\n', '')
     $html = $html.Replace('<header class="masthead">', $brandBar + '<header class="masthead">')
@@ -158,7 +158,10 @@ function Export-BoabPdfReport {
         else {
             $fileUri = ([System.Uri]$htmlPath).AbsoluteUri
             $ok = $false
+            $attempt = 0
             foreach ($flag in @('--headless=new', '--headless')) {
+                $attemptProfile = Join-Path $profileDir ("attempt-$attempt")
+                $attempt++
                 $argsList = @(
                     $flag,
                     '--disable-gpu',
@@ -168,7 +171,7 @@ function Export-BoabPdfReport {
                     '--disable-extensions',
                     '--disable-sync',
                     '--no-pdf-header-footer',
-                    "--user-data-dir=$profileDir",
+                    "--user-data-dir=$attemptProfile",
                     "--print-to-pdf=$pdfPath",
                     $fileUri
                 )

@@ -4,7 +4,7 @@ Runnable offline examples, starter target manifests, and copy-paste CI pipelines
 
 ## 1. 30-Second Offline Quickstart
 
-[`examples/quickstart/`](https://github.com/jusso-dev/Boab/tree/main/examples/quickstart) requires **no internet access** and **no OpenSSL** — only a built `boab` binary:
+[`examples/quickstart/`](https://github.com/jusso-dev/Boab/tree/main/examples/quickstart) requires **no internet access** and **no OpenSSL**, only a built `boab` binary:
 
 ```sh
 cargo build --release

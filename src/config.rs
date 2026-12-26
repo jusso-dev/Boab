@@ -1,11 +1,12 @@
 //! Workspace configuration: `.boab/config.toml`.
 
-use std::fs;
-
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::workspace::Workspace;
+
+/// Maximum `.boab/config.toml` size read into memory (1 MiB).
+const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -59,7 +60,9 @@ impl Default for ReportingConfig {
 
 pub fn load(ws: &Workspace) -> Result<Config> {
     let path = ws.config_path();
-    let text = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+    let bytes = crate::storage::read_bytes_bounded(&path, MAX_CONFIG_BYTES)?;
+    let text = String::from_utf8(bytes)
+        .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
     Ok(cfg)

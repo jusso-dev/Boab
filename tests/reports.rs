@@ -373,12 +373,12 @@ fn pdf_html_template_uses_boab_tree_logo_no_markings_and_repo_link() {
 
     // Uses the embedded Boab tree PNG banner, not external URLs.
     assert!(html.contains("data:image/png;base64,"));
-    assert!(html.contains("alt=\"Boab — Transitioning to Post-Quantum Security\""));
+    assert!(html.contains("alt=\"Boab - Transitioning to Post-Quantum Security\""));
     // Defaults to Kimberley aesthetic for PDF.
     assert!(html.contains("--brand:#3d1b10"));
     assert!(html.contains("--accent:#e88d2a"));
     // Includes custom title and GitHub repository links.
-    assert!(html.contains("example.gov.au — Post-Quantum Cryptography Readiness Report"));
+    assert!(html.contains("example.gov.au - Post-Quantum Cryptography Readiness Report"));
     assert!(html.contains("https://github.com/jusso-dev/Boab"));
     assert!(html.contains("github.com/jusso-dev/Boab"));
     // Never emits protective marking banners.

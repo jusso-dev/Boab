@@ -436,7 +436,7 @@ async function handlePemScan(e) {
       const parsed = await parsePemCertificates(pemText, "pasted-pem");
       if (parsed.privateKeyDetected) {
         warnings.push(
-          "Private key block detected in pasted input — Boab stripped it immediately and never parsed or retained private key material."
+          "Private key block detected in pasted input; Boab stripped it immediately and never parsed or retained private key material."
         );
       }
       for (const err of parsed.errors) warnings.push(err);
@@ -536,7 +536,7 @@ function renderResults() {
   const t1 = summary.tierCounts[0];
   const t2 = summary.tierCounts[1];
 
-  resTitle.textContent = `${a.subjectTitle} — PQC Readiness`;
+  resTitle.textContent = `${a.subjectTitle} - PQC Readiness`;
   resMeta.textContent = `Sources: ${a.sourcesUsed.join(" · ")} · ${plural(summary.totalCerts, "certificate", "certificates")}${domain ? ` · ${plural(summary.totalHosts, "hostname", "hostnames")}` : ""}`;
 
   // Warnings
@@ -781,10 +781,10 @@ function renderInventoryTable() {
         return `<tr data-cert-index="${certIdx}">
           <td><span class="host-name">${esc(h.host)}${h.hasWildcardCert ? ' <span class="tag">wildcard</span>' : ""}</span><span class="cell-sub">${plural(h.certCount, "cert", "certs")}</span></td>
           <td>${dnsCell}</td>
-          <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="cell-sub">${esc(c.signatureAlgorithm)}</span>` : "—"}</td>
-          <td>${c ? `${esc(c.issuerCn)}<span class="cell-sub">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "—"}</td>
-          <td>${c ? statusBadgeHtml(c.pqcStatus) : "—"}</td>
-          <td>${c ? `${tierBadgeHtml(c.scores.triageTier)}<span class="cell-sub">Score ${c.scores.priority.toFixed(1)}</span>` : "—"}</td>
+          <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="cell-sub">${esc(c.signatureAlgorithm)}</span>` : "-"}</td>
+          <td>${c ? `${esc(c.issuerCn)}<span class="cell-sub">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "-"}</td>
+          <td>${c ? statusBadgeHtml(c.pqcStatus) : "-"}</td>
+          <td>${c ? `${tierBadgeHtml(c.scores.triageTier)}<span class="cell-sub">Score ${c.scores.priority.toFixed(1)}</span>` : "-"}</td>
         </tr>`;
       })
       .join("");
@@ -847,12 +847,12 @@ function openCertModal(cert) {
       <dt>Signature algorithm</dt><dd><code>${esc(cert.signatureAlgorithm)}</code></dd>
       <dt>Validity</dt><dd>${shortDate(cert.notBefore)} &rarr; ${shortDate(cert.notAfter)} ${cert.expired ? '<span class="tag tag-broken">EXPIRED</span>' : cert.daysToExpiry !== null ? `(${cert.daysToExpiry} days remaining)` : ""}</dd>
       <dt>SHA-256 fingerprint</dt><dd><code>${esc(cert.fingerprintSha256)}</code></dd>
-      <dt>Serial (hex)</dt><dd><code>${esc(cert.serialHex || "—")}</code></dd>
+      <dt>Serial (hex)</dt><dd><code>${esc(cert.serialHex || "-")}</code></dd>
       <dt>PQC status</dt><dd>${statusBadgeHtml(cert.pqcStatus)} ${tierBadgeHtml(s.triageTier)}</dd>
       <dt>LATICE score</dt><dd><strong>${s.priority.toFixed(1)} / 10</strong> (Algo ${s.algorithmVulnerability} · HNDL ${s.harvestNowDecryptLater} · Data ${s.dataSensitivity} · Crit ${s.systemCriticality} · Mig ${s.migrationDifficulty})</dd>
       <dt>Recommended action</dt><dd>${esc(cert.recommendedAction)}</dd>
       <dt>SANs (${cert.sans.length})</dt>
-      <dd><div class="san-pills">${cert.sans.map((n) => `<span class="san-pill">${esc(n)}</span>`).join("") || "—"}</div></dd>
+      <dd><div class="san-pills">${cert.sans.map((n) => `<span class="san-pill">${esc(n)}</span>`).join("") || "-"}</div></dd>
     </dl>
   `;
   certModal.showModal();
@@ -1026,7 +1026,7 @@ copyCrtshCmdBtn.addEventListener("click", async () => {
       copyCrtshCmdBtn.innerHTML = "Copy <code>curl</code> command";
     }, 1500);
   } catch {
-    showAlert("Clipboard permission denied — copy the curl command manually.");
+    showAlert("Clipboard permission denied; copy the curl command manually.");
   }
 });
 
@@ -1076,7 +1076,7 @@ btnCopyCli.addEventListener("click", async () => {
       btnCopyCli.textContent = "Copy CLI commands";
     }, 1500);
   } catch {
-    showAlert("Clipboard permission denied — select and copy the CLI block manually.");
+    showAlert("Clipboard permission denied; select and copy the CLI block manually.");
   }
 });
 

@@ -276,7 +276,7 @@ public static class Program
             var pdfHtml = PdfReport.RenderHtml(ws, new PdfOptions { Theme = HtmlTheme.Auto, Title = "example.gov.au" });
             Assert(pdfHtml.Contains("data:image/png;base64,"), "PDF HTML missing embedded Boab tree PNG");
             Assert(pdfHtml.Contains("--brand:#3d1b10"), "PDF HTML should default to Kimberley palette");
-            Assert(pdfHtml.Contains("example.gov.au — Post-Quantum Cryptography Readiness Report"), "PDF HTML missing custom title");
+            Assert(pdfHtml.Contains("example.gov.au - Post-Quantum Cryptography Readiness Report"), "PDF HTML missing custom title");
             Assert(pdfHtml.Contains("https://github.com/jusso-dev/Boab"), "PDF HTML missing Boab repo link");
             Assert(!pdfHtml.Contains("<div class=\"marking\">"), "PDF HTML must NOT contain protective marking banners");
             Assert(!pdfHtml.Contains("PROTECTED"), "PDF HTML must NOT contain PROTECTED header");

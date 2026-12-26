@@ -1,4 +1,4 @@
-// Pure ASD LATICE scoring engine — mirrors src/scoring.rs and
+// Pure ASD LATICE scoring engine; mirrors src/scoring.rs and
 // src/scanners/mod.rs (classify_public_key) verbatim.
 
 export const CLASSICALLY_BROKEN = 10;

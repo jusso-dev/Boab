@@ -5,7 +5,6 @@
 //! alongside their code (or store it in `.boab/targets.toml`), and re-run
 //! everything with `boab scan run`.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -247,15 +246,9 @@ pub fn resolve_relative(base_dir: &Path, path: &Path) -> PathBuf {
 }
 
 pub fn load(path: &Path) -> Result<TargetManifest> {
-    let meta = fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
-    if meta.len() > MAX_MANIFEST_BYTES {
-        bail!(
-            "target manifest {} exceeds {} bytes limit",
-            path.display(),
-            MAX_MANIFEST_BYTES
-        );
-    }
-    let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let bytes = storage::read_bytes_bounded(path, MAX_MANIFEST_BYTES)?;
+    let text = String::from_utf8(bytes)
+        .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
     let manifest: TargetManifest =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
     if manifest.schema_version != 1 {

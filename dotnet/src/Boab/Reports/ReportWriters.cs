@@ -147,7 +147,7 @@ public static class ReportWriters
         var sb = new StringBuilder();
         sb.AppendLine("# Boab PQC Readiness Report");
         sb.AppendLine();
-        sb.AppendLine($"Generated {today:d MMMM yyyy} by Boab {Version} (.NET) — {RepoUrl}");
+        sb.AppendLine($"Generated {today:d MMMM yyyy} by Boab {Version} (.NET) | {RepoUrl}");
         sb.AppendLine();
         sb.AppendLine("## Executive summary");
         sb.AppendLine();
