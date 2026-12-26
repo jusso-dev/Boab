@@ -21,7 +21,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -127,6 +127,8 @@ fn host_label_for(rootfs: &RootFs) -> String {
 }
 
 const MAX_SYMLINK_HOPS: usize = 40;
+/// Maximum host crypto config or public key file size read into memory (4 MiB).
+const MAX_HOST_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Filesystem access confined to the scanned root.
 ///
@@ -244,13 +246,60 @@ impl RootFs {
         }
     }
 
-    /// Read a text file. A missing file is `None` without a diagnostic; any
-    /// other failure is recorded.
+    /// Read a regular text file up to `MAX_HOST_FILE_BYTES`. A missing file is
+    /// `None` without a diagnostic; oversized, non-regular, non-UTF-8, or
+    /// unreadable files are recorded in `collection_errors`.
     fn read_text(&self, logical: &Path) -> Option<String> {
-        match self.resolve(logical).and_then(fs::read_to_string) {
-            Ok(s) => Some(s),
+        let real = match self.resolve(logical) {
+            Ok(p) => p,
             Err(e) => {
                 self.note(logical, &e);
+                return None;
+            }
+        };
+        match fs::metadata(&real) {
+            Ok(meta) if !meta.is_file() => {
+                self.note(
+                    logical,
+                    &io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"),
+                );
+                return None;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                self.note(logical, &e);
+                return None;
+            }
+        }
+        let file = match fs::File::open(&real) {
+            Ok(f) => f,
+            Err(e) => {
+                self.note(logical, &e);
+                return None;
+            }
+        };
+        let mut buf = Vec::new();
+        if let Err(e) = file
+            .take(MAX_HOST_FILE_BYTES.saturating_add(1))
+            .read_to_end(&mut buf)
+        {
+            self.note(logical, &e);
+            return None;
+        }
+        if (buf.len() as u64) > MAX_HOST_FILE_BYTES {
+            self.note(
+                logical,
+                &io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("file exceeds {} byte limit", MAX_HOST_FILE_BYTES),
+                ),
+            );
+            return None;
+        }
+        match String::from_utf8(buf) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                self.note(logical, &io::Error::new(io::ErrorKind::InvalidData, e));
                 None
             }
         }
@@ -1122,7 +1171,7 @@ impl OpenSslSettings {
     pub fn has_hybrid_group(&self) -> bool {
         self.groups.iter().any(|g| {
             let g = g.to_ascii_lowercase();
-            g.contains("mlkem") || g.contains("kyber")
+            g.contains("mlkem") || g.contains("ml-kem") || g.contains("kyber")
         })
     }
 
@@ -1307,5 +1356,39 @@ mod tests {
         );
         assert!(s.has_hybrid_group());
         assert_eq!(OpenSslSettings::default().allowed_protocols(), None);
+    }
+
+    #[test]
+    fn openssl_detects_hyphenated_and_optional_pq_groups() {
+        for groups in [
+            "Groups = ?X25519MLKEM768:X25519",
+            "Groups = SecP384r1MLKEM1024:P-384",
+            "Groups = ML-KEM-768:X25519",
+        ] {
+            let s = OpenSslSettings::parse_text(groups);
+            assert!(s.has_hybrid_group(), "expected PQ group in `{groups}`");
+        }
+        let classical = OpenSslSettings::parse_text("Groups = X25519:P-256:P-384");
+        assert!(!classical.has_hybrid_group());
+    }
+
+    #[test]
+    fn rootfs_read_text_enforces_size_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let etc_ssh = dir.path().join("etc/ssh");
+        std::fs::create_dir_all(&etc_ssh).unwrap();
+        let big = etc_ssh.join("sshd_config");
+        std::fs::write(&big, vec![b'A'; (MAX_HOST_FILE_BYTES as usize) + 16]).unwrap();
+
+        let rootfs = RootFs::new(dir.path().canonicalize().unwrap());
+        let target = rootfs.root.join("etc/ssh/sshd_config");
+        assert!(rootfs.read_text(&target).is_none());
+        let errors = rootfs.errors.into_inner();
+        assert_eq!(errors.len(), 1);
+        assert!(
+            errors[0].contains("exceeds") && errors[0].contains("byte limit"),
+            "unexpected error: {:?}",
+            errors
+        );
     }
 }

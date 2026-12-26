@@ -230,20 +230,7 @@ pub fn load_cbom(source: &Path) -> Result<(Vec<u8>, String)> {
         }
         buf
     } else {
-        let meta = std::fs::metadata(source).with_context(|| {
-            format!(
-                "read CBOM {} (run `boab report --format cbom` first, or pass --file)",
-                source.display()
-            )
-        })?;
-        if meta.len() > MAX_CBOM_BYTES {
-            bail!(
-                "CBOM {} exceeds {} byte limit",
-                source.display(),
-                MAX_CBOM_BYTES
-            );
-        }
-        std::fs::read(source).with_context(|| {
+        crate::storage::read_bytes_bounded(source, MAX_CBOM_BYTES).with_context(|| {
             format!(
                 "read CBOM {} (run `boab report --format cbom` first, or pass --file)",
                 source.display()

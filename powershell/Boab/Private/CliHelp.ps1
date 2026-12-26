@@ -777,7 +777,7 @@ Arguments:
   [TO]    Target snapshot label, file, or report. Omit to compare against the live workspace
 
 Options:
-      --format <FORMAT>        Output format: text or json [default: text]
+      --format <FORMAT>        Output format: text, json, or md [default: text]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --fail-on-regression     Exit with code 1 if any new exposed/broken assets or tier regressions
                                are found

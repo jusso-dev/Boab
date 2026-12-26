@@ -232,7 +232,7 @@ pub struct DiffArgs {
     pub from: String,
     /// Target snapshot label, file, or report. Omit to compare against the live workspace.
     pub to: Option<String>,
-    /// Output format: text or json.
+    /// Output format: text, json, or md.
     #[arg(long, default_value = "text")]
     pub format: String,
     /// Exit with code 1 if any new exposed/broken assets or tier regressions are found.

@@ -168,7 +168,7 @@ fn target_manifest_scan_run_status_snapshot_and_diff_workflow() {
         .stdout(predicate::str::contains("MD5"))
         .stderr(predicate::str::contains("regression(s) detected"));
 
-    // Diff also works directly against a native report.json file.
+    // Diff also works directly against a native report.json file (json and md).
     let report_path = ws.path().join(".boab/reports/report.json");
     boab()
         .args([
@@ -183,6 +183,21 @@ fn target_manifest_scan_run_status_snapshot_and_diff_workflow() {
         .success()
         .stdout(predicate::str::contains("\"classically_broken\": 1"))
         .stdout(predicate::str::contains("\"regression_count\": 2"));
+
+    boab()
+        .args([
+            "--workspace",
+            ws.path().to_str().unwrap(),
+            "diff",
+            "baseline",
+            "--format",
+            "md",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("## Boab PQC Diff:"))
+        .stdout(predicate::str::contains("| Metric | Delta |"))
+        .stdout(predicate::str::contains("### Added"));
 
     // Tampering with snapshot fails verify.
     let snap_path = ws.path().join(".boab/snapshots/baseline.json");

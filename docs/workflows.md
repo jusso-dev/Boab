@@ -137,6 +137,7 @@ boab diff baseline
 # Compare two snapshots (or two native report.json files)
 boab diff baseline 2026-q4
 boab diff ./old/report.json ./new/report.json --format json
+boab diff baseline --format md   # Markdown summary for pull request comments
 ```
 
 ## 4. CI regression gate

@@ -37,6 +37,9 @@ const CERT_KEY_EXTS: &[&str] = &[
     "pem", "crt", "cer", "der", "p7b", "p12", "pfx", "jks", "jceks", "key",
 ];
 
+/// Maximum source text file size read into memory (4 MiB).
+const MAX_CODEBASE_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
 /// Options for the codebase scanner.
 #[derive(Debug, Clone, Default)]
 pub struct CodebaseOptions {
@@ -207,13 +210,19 @@ fn scan_file(
         }
     }
 
-    // Skip binaries above a sane threshold: avoid huge memory spikes.
-    let metadata = fs::metadata(file).context("metadata")?;
-    if metadata.len() > 4 * 1024 * 1024 {
+    // Skip files above a sane threshold using a bounded reader (avoids TOCTOU
+    // size races and huge memory spikes).
+    let mut raw = Vec::new();
+    fs::File::open(file)
+        .context("open")?
+        .take(MAX_CODEBASE_FILE_BYTES.saturating_add(1))
+        .read_to_end(&mut raw)
+        .context("read")?;
+    if (raw.len() as u64) > MAX_CODEBASE_FILE_BYTES {
         return Ok(out);
     }
 
-    let Some(content) = decode_text(fs::read(file)?) else {
+    let Some(content) = decode_text(raw) else {
         return Ok(out);
     };
 
@@ -498,5 +507,22 @@ mod tests {
         std::fs::write(inner.join("index.js"), "const md5 = require('crypto');\n").unwrap();
         let scan = scan_path(dir.path(), &CodebaseOptions::default()).unwrap();
         assert!(scan.findings.is_empty(), "node_modules should be excluded");
+    }
+
+    #[test]
+    fn skips_source_files_above_max_size_without_error() {
+        let dir = TempDir::new().unwrap();
+        let mut big = vec![b' '; (MAX_CODEBASE_FILE_BYTES as usize) + 64];
+        big[..10].copy_from_slice(b"// MD5    ");
+        std::fs::write(dir.path().join("huge.rs"), &big).unwrap();
+        std::fs::write(dir.path().join("small.rs"), "// SHA-1\n").unwrap();
+
+        let scan = scan_path(dir.path(), &CodebaseOptions::default()).unwrap();
+        assert!(scan.error_message.is_none());
+        assert_eq!(scan.findings.len(), 1);
+        assert_eq!(
+            scan.findings[0].evidence["algorithm_name"].as_str(),
+            Some("SHA-1")
+        );
     }
 }

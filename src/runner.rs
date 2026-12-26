@@ -2123,9 +2123,97 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 }
             }
         }
+        "md" | "markdown" => {
+            let fmt_delta = |n: isize| {
+                if n > 0 {
+                    format!("+{}", n)
+                } else {
+                    n.to_string()
+                }
+            };
+            let esc = |s: &str| s.replace('|', "\\|").replace(['\r', '\n'], " ");
+            println!(
+                "## Boab PQC Diff: `{}` -> `{}`\n",
+                esc(&diff.from_label),
+                esc(&diff.to_label)
+            );
+            println!(
+                "- **Posture:** `{}` -> `{}`\n- **Changes:** +{} added, -{} removed, ~{} changed (**{} regression(s)**)\n",
+                diff.from_posture.to_ascii_uppercase(),
+                diff.to_posture.to_ascii_uppercase(),
+                diff.added.len(),
+                diff.removed.len(),
+                diff.changed.len(),
+                diff.regression_count
+            );
+            println!("| Metric | Delta |");
+            println!("| --- | ---: |");
+            println!(
+                "| Total assets | {} |",
+                fmt_delta(diff.summary_delta.total_assets)
+            );
+            println!(
+                "| Quantum-vulnerable | {} |",
+                fmt_delta(diff.summary_delta.vulnerable)
+            );
+            println!("| Tier 1 | {} |", fmt_delta(diff.summary_delta.tier_1));
+            println!(
+                "| Classically broken | {} |",
+                fmt_delta(diff.summary_delta.classically_broken)
+            );
+            println!("| Migrated | {} |", fmt_delta(diff.summary_delta.migrated));
+            if !diff.added.is_empty() {
+                println!("\n### Added ({})\n", diff.added.len());
+                println!("| Asset | Algorithm | PQC Status | Tier | Priority |");
+                println!("| --- | --- | --- | ---: | ---: |");
+                for a in &diff.added {
+                    println!(
+                        "| {} | {} | `{}` | {} | {:.1} |",
+                        esc(&a.name),
+                        esc(&a.algorithm_name),
+                        crate::scanners::pqc_status_str(a.pqc_status),
+                        a.triage_tier,
+                        a.priority
+                    );
+                }
+            }
+            if !diff.removed.is_empty() {
+                println!("\n### Removed ({})\n", diff.removed.len());
+                println!("| Asset | Algorithm | PQC Status | Tier |");
+                println!("| --- | --- | --- | ---: |");
+                for a in &diff.removed {
+                    println!(
+                        "| {} | {} | `{}` | {} |",
+                        esc(&a.name),
+                        esc(&a.algorithm_name),
+                        crate::scanners::pqc_status_str(a.pqc_status),
+                        a.triage_tier
+                    );
+                }
+            }
+            if !diff.changed.is_empty() {
+                println!("\n### Changed ({})\n", diff.changed.len());
+                println!("| Asset | Algorithm | Tier | Priority | PQC Status | Regression |");
+                println!("| --- | --- | --- | --- | --- | --- |");
+                for c in &diff.changed {
+                    println!(
+                        "| {} | {} | {} -> {} | {:.1} -> {:.1} | `{}` -> `{}` | {} |",
+                        esc(&c.name),
+                        esc(&c.algorithm_name),
+                        c.from_tier,
+                        c.to_tier,
+                        c.from_priority,
+                        c.to_priority,
+                        crate::scanners::pqc_status_str(c.from_pqc_status),
+                        crate::scanners::pqc_status_str(c.to_pqc_status),
+                        if c.regression { "**YES**" } else { "no" }
+                    );
+                }
+            }
+        }
         other => {
             return Err(anyhow!(
-                "unknown diff format: {} (expected text or json)",
+                "unknown diff format: {} (expected text, json, or md)",
                 other
             ));
         }
