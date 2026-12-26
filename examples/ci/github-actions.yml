@@ -35,30 +35,43 @@ jobs:
         run: boab init
 
       - name: Run targets and generate reports
-        run: boab scan run --report
+        run: |
+          boab scan run --report
+          boab report --format sarif --output .boab/reports/boab.sarif.json
 
       - name: Show posture summary
+        # Add `--fail-on high` (or `critical`) to gate builds on overall posture.
         run: boab status
 
-      - name: NSA PQC immediate actions check
-        # Informational. Use `boab check --fail-on high` to fail the build on CNSA gaps.
-        run: boab check --limit 0
+      - name: PQC guidance check (ASD ISM / 2026-2030 roadmap)
+        # Informational. Use `--fail-on high` to fail the build on guidance gaps,
+        # or switch to `--profile nsa-pqc-2026` / `--profile nist-ir-8547`.
+        run: boab check --profile asd-pqc --limit 0
 
       - name: Gate against regressions
         run: |
           boab snapshot verify .boab-baselines/baseline.json
           boab diff .boab-baselines/baseline.json --fail-on-regression
 
-      - name: Upload CBOM and executive reports
+      - name: Upload CBOM, SARIF, and executive reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: boab-reports
           path: |
             .boab/reports/bom.cdx.json
+            .boab/reports/boab.sarif.json
             .boab/reports/readiness.html
             .boab/reports/readiness.md
             .boab/reports/report.json
+
+      # Optional: upload SARIF findings to GitHub Code Scanning
+      # (requires `security-events: write` under `permissions:` above).
+      # - name: Upload SARIF to GitHub Code Scanning
+      #   if: always()
+      #   uses: github/codeql-action/upload-sarif@v3
+      #   with:
+      #     sarif_file: .boab/reports/boab.sarif.json
 
       - name: Push CBOM to collector (opt-in)
         if: ${{ github.ref == 'refs/heads/main' && vars.CBOM_PUSH_URL != '' }}

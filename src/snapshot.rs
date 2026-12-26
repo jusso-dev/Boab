@@ -435,15 +435,7 @@ pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
 }
 
 fn read_bounded(path: &Path) -> Result<Vec<u8>> {
-    let meta = fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
-    if meta.len() > MAX_SNAPSHOT_BYTES {
-        bail!(
-            "{} exceeds maximum snapshot size ({} bytes)",
-            path.display(),
-            MAX_SNAPSHOT_BYTES
-        );
-    }
-    fs::read(path).with_context(|| format!("read {}", path.display()))
+    storage::read_bytes_bounded(path, MAX_SNAPSHOT_BYTES)
 }
 
 pub fn load_snapshot_file(path: &Path) -> Result<Snapshot> {

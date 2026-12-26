@@ -8,8 +8,9 @@ pqc-readiness:
     - cargo install --git https://github.com/jusso-dev/Boab --locked
     - boab init
     - boab scan run --report
+    - boab report --format sarif --output .boab/reports/boab.sarif.json
     - boab status
-    - boab check --limit 0   # add --fail-on high to fail on CNSA gaps
+    - boab check --profile asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
     - |
       boab snapshot verify .boab-baselines/baseline.json
       boab diff .boab-baselines/baseline.json --fail-on-regression
@@ -22,6 +23,7 @@ pqc-readiness:
     expire_in: 30 days
     paths:
       - .boab/reports/bom.cdx.json
+      - .boab/reports/boab.sarif.json
       - .boab/reports/readiness.html
       - .boab/reports/readiness.md
       - .boab/reports/report.json

@@ -14,10 +14,9 @@
 //! size and are then dropped. Descriptions, tags and labels are not recorded.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use time::OffsetDateTime;
@@ -119,15 +118,9 @@ pub fn scan_files(files: &[PathBuf], options: &KmsOptions) -> Result<Scan> {
     let mut keys: BTreeMap<(String, String), KmsKey> = BTreeMap::new();
     let mut per_file = Vec::new();
     for file in files {
-        let meta = fs::metadata(file).with_context(|| format!("stat {}", file.display()))?;
-        if meta.len() > MAX_KMS_FILE_BYTES {
-            bail!(
-                "KMS listing {} exceeds {} byte limit",
-                file.display(),
-                MAX_KMS_FILE_BYTES
-            );
-        }
-        let raw = fs::read_to_string(file).with_context(|| format!("read {}", file.display()))?;
+        let bytes = crate::storage::read_bytes_bounded(file, MAX_KMS_FILE_BYTES)?;
+        let raw = String::from_utf8(bytes)
+            .with_context(|| format!("KMS listing {} is not valid UTF-8", file.display()))?;
         let parsed = parse_listing(&raw, options.provider)
             .with_context(|| format!("parse KMS listing {}", file.display()))?;
         per_file.push(json!({ "file": file.display().to_string(), "keys": parsed.len() }));

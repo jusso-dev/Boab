@@ -1484,6 +1484,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
     let mut summary = crate::snapshot::summarize_scored(&scored, &systems);
     crate::snapshot::apply_coverage(&mut summary, storage::coverage(&ws, &scans)?);
     let soci_count = systems.iter().filter(|s| s.is_soci).count();
+    let certs = summarize_certificate_health(&scored, today);
 
     let mut next_steps: Vec<String> = Vec::new();
     if systems.is_empty() {
@@ -1502,6 +1503,18 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             );
         }
     } else {
+        if certs.expired > 0 {
+            next_steps.push(format!(
+                "Replace or retire {} expired certificate(s) recorded in this inventory",
+                certs.expired
+            ));
+        }
+        if certs.valid_past_2030 > 0 {
+            next_steps.push(format!(
+                "Plan rotation for {} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline",
+                certs.valid_past_2030
+            ));
+        }
         if summary.unassigned_assets > 0 && !systems.is_empty() {
             next_steps.push(format!(
                 "Link {} unassigned asset(s) to a system with `boab inventory edit <id> --system <name>` or re-scan with `--system`",
@@ -1522,7 +1535,8 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             );
         }
         next_steps.push(
-            "Check high-value assets against the NSA PQC immediate actions: boab check".into(),
+            "Check high-value assets against published PQC guidance: boab check --profile asd-pqc (or nsa-pqc-2026 / nist-ir-8547)"
+                .into(),
         );
         next_steps.push("Generate executive report: boab report --format html".into());
     }
@@ -1541,6 +1555,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                     "plans": plans.len(),
                     "snapshots": snapshots,
                     "summary": summary,
+                    "certificates": certs,
                     "next_steps": next_steps,
                 }))?
             );
@@ -1574,6 +1589,15 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                 summary.tier_4,
                 summary.classically_broken
             );
+            if certs.total > 0 {
+                println!(
+                    "Certs:      {} total | {} expired | {} expiring <=30d | {} quantum-vulnerable valid past 2030",
+                    certs.total,
+                    certs.expired,
+                    certs.expiring_30d,
+                    certs.valid_past_2030
+                );
+            }
             println!(
                 "Progress:   {} migrated | {} in_progress | {} planned | {} not_started ({} unassigned)",
                 summary.migrated,
@@ -1625,6 +1649,59 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
         }
     }
     Ok(0)
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+struct CertificateHealth {
+    total: usize,
+    expired: usize,
+    expiring_30d: usize,
+    valid_past_2030: usize,
+    missing_expiry: usize,
+}
+
+/// 2031-01-01T00:00:00Z (immediately after ASD's end-of-2030 PQC deadline).
+const ASD_2030_DEADLINE_UNIX: i64 = 1_924_992_000;
+
+fn summarize_certificate_health(
+    scored: &[(
+        crate::model::asset::CryptoAsset,
+        crate::model::score::RiskScore,
+    )],
+    now: time::OffsetDateTime,
+) -> CertificateHealth {
+    let now_ts = now.unix_timestamp();
+    let soon_ts = now_ts + 30 * 86_400;
+    let mut health = CertificateHealth::default();
+    for (asset, _) in scored {
+        if asset.asset_type != crate::model::asset::AssetType::Certificate {
+            continue;
+        }
+        health.total += 1;
+        let Some(not_after) = asset
+            .parameter_set
+            .get("not_after_unix")
+            .and_then(|v| v.as_i64())
+        else {
+            health.missing_expiry += 1;
+            continue;
+        };
+        if not_after < now_ts {
+            health.expired += 1;
+        } else if not_after <= soon_ts {
+            health.expiring_30d += 1;
+        }
+        if not_after >= ASD_2030_DEADLINE_UNIX
+            && matches!(
+                asset.pqc_status,
+                crate::model::asset::PqcStatus::Vulnerable
+                    | crate::model::asset::PqcStatus::Unknown
+            )
+        {
+            health.valid_past_2030 += 1;
+        }
+    }
+    health
 }
 
 fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i32> {

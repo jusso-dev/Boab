@@ -15,10 +15,9 @@
 //!   function. Use a certificate-only truststore, or JKS, where even in-memory
 //!   decryption is not acceptable.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -75,6 +74,7 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
         .clone()
         .unwrap_or_else(crate::scanners::local_host_label);
     let scan_id = scan.id;
+    let mut collection_errors: Vec<String> = Vec::new();
     let walked = walk_files(&root, |file| {
         let ext = file
             .extension()
@@ -101,15 +101,29 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
             Err(e) => Some(e.to_string()),
         };
         if let Some(e) = error {
-            scan.error_message = Some(format!(
-                "incomplete certificate collection: {}: {e}",
-                file.display()
-            ));
+            let msg = format!("{}: {e}", file.display());
+            tracing::warn!("certificate collection error: {msg}");
+            collection_errors.push(msg);
         }
     });
 
     if !walked {
-        scan.error_message = Some("incomplete certificate collection".into());
+        collection_errors.push("directory walk encountered unreadable entries".into());
+    }
+    if !collection_errors.is_empty() {
+        scan.error_message = Some(if collection_errors.len() == 1 {
+            format!(
+                "incomplete certificate collection: {}",
+                collection_errors[0]
+            )
+        } else {
+            format!(
+                "incomplete certificate collection ({} errors; first: {})",
+                collection_errors.len(),
+                collection_errors[0]
+            )
+        });
+        scan.config["collection_errors"] = json!(collection_errors);
     }
     if let Some(label) = options.host.as_deref() {
         scan.config["host"] = json!(label);
@@ -124,7 +138,7 @@ fn load_password(path: &Path) -> Result<Zeroizing<String>> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(path) {
+        if let Ok(meta) = std::fs::metadata(path) {
             let mode = meta.permissions().mode();
             if mode & 0o077 != 0 {
                 tracing::warn!(
@@ -135,12 +149,17 @@ fn load_password(path: &Path) -> Result<Zeroizing<String>> {
             }
         }
     }
-    let meta = fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
-    if meta.len() > 64 * 1024 {
-        bail!("password file {} is unexpectedly large", path.display());
-    }
+    let bytes = Zeroizing::new(
+        crate::storage::read_bytes_bounded(path, 64 * 1024).with_context(|| {
+            format!(
+                "password file {} is unreadable or too large",
+                path.display()
+            )
+        })?,
+    );
     let raw = Zeroizing::new(
-        fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?,
+        String::from_utf8(bytes.to_vec())
+            .with_context(|| format!("password file {} is not valid UTF-8", path.display()))?,
     );
     Ok(Zeroizing::new(raw.trim().to_string()))
 }
@@ -172,16 +191,7 @@ fn parse_cert_file(
     _password: Option<&str>,
     _host: &str,
 ) -> Result<Parsed> {
-    let meta = fs::metadata(file).with_context(|| format!("stat {}", file.display()))?;
-    if meta.len() > MAX_CERT_FILE_BYTES {
-        bail!(
-            "skipping {}: file size {} exceeds {} byte limit",
-            file.display(),
-            meta.len(),
-            MAX_CERT_FILE_BYTES
-        );
-    }
-    let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
+    let bytes = crate::storage::read_bytes_bounded(file, MAX_CERT_FILE_BYTES)?;
     let findings = match ext {
         "pem" | "crt" | "cer" | "p7b" => return Ok(parse_pem_or_der(scan_id, file, &bytes)),
         "der" => parse_der(scan_id, file, &bytes),
