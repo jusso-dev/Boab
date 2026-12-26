@@ -141,8 +141,10 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('system', 'add', '--name', 'Demo Payments', '--classification', 'protected', '--criticality', 'mission_critical', '--soci', '--lifetime-years', '25')
         Invoke-ParityStep @('system', 'add', '--name', 'HR | People', '--description', 'a "quoted" thing', '--classification', 'official-sensitive', '--criticality', 'essential')
         Invoke-ParityStep @('system', 'list') -Table
+        Invoke-ParityStep @('system', 'list', '--format', 'json')
         Invoke-ParityStep @('system', 'edit', '--id', '{system1}', '--soci', 'true', '--lifetime-years', '7')
         Invoke-ParityStep @('system', 'list') -Table
+        Invoke-ParityStep @('system', 'list', '--format', 'json')
         Invoke-ParityStep @('system', 'add', '--name', 'x', '--classification', 'nope')
         Invoke-ParityStep @('system', 'delete', '00000000-0000-0000-0000-000000000000')
         Assert-ParityFile '.boab/systems.json'
@@ -172,6 +174,8 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('inventory', 'list', '--pqc-status', 'vulnerable', '--algorithm', 'rsa') -Table
         Invoke-ParityStep @('inventory', 'list', '--pqc-status', 'symmetricok') -Table
         Invoke-ParityStep @('inventory', 'list', '--system', '{system0}')
+        Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'csv')
         Invoke-ParityStep @('inventory', 'show', '{asset0}')
         Invoke-ParityStep @('inventory', 'show', '{asset40}')
         Invoke-ParityStep @('inventory', 'show', '00000000-0000-0000-0000-000000000000')
@@ -208,6 +212,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
     It 'vendors' {
         Invoke-ParityStep @('vendor', 'list') -Table
         Invoke-ParityStep @('vendor', 'search', 'azure') -Table
+        Invoke-ParityStep @('vendor', 'search', 'azure', '--format', 'json')
         Invoke-ParityStep @('vendor', 'add', '--vendor', 'Microsoft', '--product', 'Azure', '--pqc-status', 'resistant', '--target-date', '2026-Q4')
         Invoke-ParityStep @('vendor', 'add', '--vendor', 'Acme', '--product', 'Widget', '--pqc-status', 'HYBRID', '--source-url', 'https://example.com')
         Invoke-ParityStep @('vendor', 'add', '--vendor', '<b>Evil</b> & "co"', '--product', "it's", '--pqc-status', 'unknown', '--source-url', 'javascript:alert(1)', '--source-note', '</td><script>x</script>')

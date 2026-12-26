@@ -82,6 +82,14 @@ function Invoke-BoabRunSystem {
         }
         'list' {
             $systems = Get-BoabStoredSystem -Workspace $ws
+            $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+            if ($fmt -ceq 'json') {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $systems)
+                return 0
+            }
+            if ($fmt -cne 'table') {
+                throw (New-BoabException ("unknown list format: {0} (expected table or json)" -f $v.format))
+            }
             if ($systems.Count -eq 0) { Write-BoabStdout $Context '(no systems)'; return 0 }
             $rows = New-BoabList
             foreach ($s in $systems) {
@@ -126,17 +134,45 @@ function Invoke-BoabRunSystem {
     }
 }
 
+function Format-BoabCsvCell {
+    param([AllowEmptyString()][string]$Value, [bool]$NeutraliseFormula = $true)
+    $safe = $Value
+    if ($NeutraliseFormula -and $safe.Length -gt 0 -and $safe[0] -in @([char]'=', [char]'+', [char]'-', [char]'@', [char]"`t", [char]"`r")) {
+        $safe = "'" + $safe
+    }
+    if ($safe.IndexOfAny([char[]]@(',', '"', "`n", "`r")) -ge 0) {
+        return '"' + $safe.Replace('"', '""') + '"'
+    }
+    $safe
+}
+
+function Resolve-BoabSystemFilterId {
+    param($Systems, [string]$Spec)
+    $trimmed = $Spec.Trim()
+    try { return (ConvertFrom-BoabUuidText -Text $trimmed) } catch { $null = $_ }
+    $matches = @($Systems | Where-Object { Test-BoabAsciiEqualIgnoreCase $_.name $trimmed })
+    if ($matches.Count -eq 0) { throw (New-BoabException ("no system named '{0}' (run ``boab system list`` to view registered systems)" -f $trimmed)) }
+    if ($matches.Count -gt 1) { throw (New-BoabException ("multiple systems match '{0}'; pass the system UUID instead" -f $trimmed)) }
+    [string]$matches[0].id
+}
+
 function Select-BoabInventoryRow {
     # The `inventory list` filters. Returns a list of @{ Asset; System; Score }.
-    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm)
+    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false)
     $rows = New-BoabList
     foreach ($a in $Inventory) {
         if ($null -ne $PqcStatus -and -not (Test-BoabAsciiEqualIgnoreCase (Get-BoabDebugName $a.pqc_status) ([string]$PqcStatus)) -and -not (Test-BoabAsciiEqualIgnoreCase ([string]$a.pqc_status) ([string]$PqcStatus))) { continue }
         if ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
+        if ($null -ne $MigrationStatus -and $a.migration_status -cne $MigrationStatus) { continue }
+        if ($null -ne $AssetType -and $a.asset_type -cne $AssetType) { continue }
         if ($null -ne $Algorithm -and -not (ConvertTo-BoabAsciiLower $a.algorithm_name).Contains((ConvertTo-BoabAsciiLower ([string]$Algorithm)))) { continue }
         $sys = Find-BoabSystemById -Systems $Systems -Id $a.system_id
         $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $Year
         if ($null -ne $Tier -and [int]$score.triage_tier -ne [int]$Tier) { continue }
+        if ($BrokenOnly) {
+            $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
+            if ($isTls -or [int]$score.algorithm_vulnerability -lt 10) { continue }
+        }
         $rows.Add(@{ Asset = $a; System = $sys; Score = $score })
     }
     , $rows
@@ -150,11 +186,118 @@ function Invoke-BoabRunInventory {
     $year = (Get-BoabNow).UtcDateTime.Year
     $v = $Parsed.Values
     if ($Sub -eq 'list') {
+        $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+        if ($fmt -cnotin @('table', 'json', 'csv')) {
+            throw (New-BoabException ("unknown inventory format: {0} (expected table, json, or csv)" -f $v.format))
+        }
         $known = 'vulnerable', 'hybrid', 'resistant', 'symmetric_ok', 'unknown'
         if ($null -ne $v.pqc_status -and $v.pqc_status -notin $known -and $v.pqc_status -ne 'symmetricok') {
             throw (New-BoabException ("unknown pqc_status: {0} (expected {1})" -f $v.pqc_status, ($known -join '|')))
         }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $v.system -Algorithm $v.algorithm
+        $sysId = if ($null -ne $v.system) { Resolve-BoabSystemFilterId -Systems $systems -Spec ([string]$v.system) } else { $null }
+        $migStatus = $null
+        if ($null -ne $v.status) {
+            $normStatus = (ConvertTo-BoabAsciiLower ([string]$v.status).Trim()).Replace('-', '_')
+            if ($normStatus -cnotin @('not_started', 'planned', 'in_progress', 'migrated', 'not_applicable')) {
+                throw (New-BoabException ("unknown migration status: {0} (expected not_started|planned|in_progress|migrated|not_applicable)" -f $normStatus))
+            }
+            $migStatus = $normStatus
+        }
+        $assetType = $null
+        if ($null -ne $v.asset_type) {
+            $normType = (ConvertTo-BoabAsciiLower ([string]$v.asset_type).Trim()).Replace('-', '_')
+            $assetType = switch ($normType) {
+                'algorithm' { 'algorithm' }
+                { $_ -in 'certificate', 'cert' } { 'certificate' }
+                'key' { 'key' }
+                { $_ -in 'library_dependency', 'library', 'lib' } { 'library_dependency' }
+                { $_ -in 'protocol_endpoint', 'endpoint', 'tls' } { 'protocol_endpoint' }
+                default { throw (New-BoabException ("unknown asset_type: {0} (expected algorithm, certificate, key, library_dependency, or protocol_endpoint)" -f $normType)) }
+            }
+        }
+        $sortKey = $null
+        if ($null -ne $v.sort) {
+            $normSort = (ConvertTo-BoabAsciiLower ([string]$v.sort).Trim()).Replace('-', '_')
+            $sortKey = switch ($normSort) {
+                'priority' { 'priority' }
+                { $_ -in 'tier', 'triage_tier' } { 'tier' }
+                'name' { 'name' }
+                { $_ -in 'algorithm', 'algo' } { 'algorithm' }
+                { $_ -in 'last_seen', 'lastseen' } { 'last_seen' }
+                default { throw (New-BoabException ("unknown sort field: {0} (expected priority, tier, name, algorithm, or last_seen)" -f $normSort)) }
+            }
+        }
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only)
+        if ($null -ne $sortKey) {
+            $rows = Sort-BoabStable -Items $rows -Compare {
+                param($x, $y)
+                switch ($sortKey) {
+                    'priority' {
+                        $c = ([double]$y.Score.priority).CompareTo([double]$x.Score.priority)
+                        if ($c -ne 0) { return $c }
+                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
+                    }
+                    'tier' {
+                        $c = ([int]$x.Score.triage_tier).CompareTo([int]$y.Score.triage_tier)
+                        if ($c -ne 0) { return $c }
+                        $c = ([double]$y.Score.priority).CompareTo([double]$x.Score.priority)
+                        if ($c -ne 0) { return $c }
+                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
+                    }
+                    'name' {
+                        $c = [System.StringComparer]::Ordinal.Compare((ConvertTo-BoabAsciiLower $x.Asset.name), (ConvertTo-BoabAsciiLower $y.Asset.name))
+                        if ($c -ne 0) { return $c }
+                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.id, [string]$y.Asset.id)
+                    }
+                    'algorithm' {
+                        $c = [System.StringComparer]::Ordinal.Compare((ConvertTo-BoabAsciiLower $x.Asset.algorithm_name), (ConvertTo-BoabAsciiLower $y.Asset.algorithm_name))
+                        if ($c -ne 0) { return $c }
+                        return ([double]$y.Score.priority).CompareTo([double]$x.Score.priority)
+                    }
+                    'last_seen' {
+                        $c = [System.StringComparer]::Ordinal.Compare((Get-BoabRfc3339Key $y.Asset.last_seen_at), (Get-BoabRfc3339Key $x.Asset.last_seen_at))
+                        if ($c -ne 0) { return $c }
+                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
+                    }
+                }
+                0
+            }
+        }
+        if ($fmt -ceq 'json') {
+            $items = New-BoabList
+            foreach ($r in $rows) {
+                $sc = Copy-BoabJsonValue $r.Score
+                $sc.priority = [double]$sc.priority
+                $items.Add([ordered]@{
+                        asset  = $r.Asset
+                        system = if ($null -ne $r.System) { $r.System.name } else { $null }
+                        score  = $sc
+                    })
+            }
+            Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $items)
+            return 0
+        }
+        if ($fmt -ceq 'csv') {
+            Write-BoabStdout $Context 'id,name,asset_type,algorithm,pqc_status,priority,triage_tier,migration_status,system,last_seen'
+            foreach ($r in $rows) {
+                $a = $r.Asset
+                $sysName = if ($null -ne $r.System) { $r.System.name } else { '' }
+                $fields = @(
+                    [string]$a.id,
+                    (Format-BoabCsvCell $a.name $true),
+                    [string]$a.asset_type,
+                    (Format-BoabCsvCell $a.algorithm_name $true),
+                    [string]$a.pqc_status,
+                    (Format-BoabFixed -Value ([double]$r.Score.priority) -Decimals 1),
+                    [string]$r.Score.triage_tier,
+                    [string]$a.migration_status,
+                    (Format-BoabCsvCell $sysName $true),
+                    (ConvertTo-BoabCanonicalRfc3339 -Text $a.last_seen_at)
+                )
+                Write-BoabStdout $Context ($fields -join ',')
+            }
+            return 0
+        }
         if ($rows.Count -eq 0) { Write-BoabStdout $Context '(no inventory entries)'; return 0 }
         $table = New-BoabList
         foreach ($r in $rows) {
@@ -274,6 +417,14 @@ function Invoke-BoabRunPlan {
         }
         'list' {
             $plans = Get-BoabStoredPlan -Workspace $ws
+            $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+            if ($fmt -ceq 'json') {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $plans)
+                return 0
+            }
+            if ($fmt -cne 'table') {
+                throw (New-BoabException ("unknown list format: {0} (expected table or json)" -f $v.format))
+            }
             if ($plans.Count -eq 0) { Write-BoabStdout $Context '(no plans)'; return 0 }
             $rows = New-BoabList
             foreach ($p in $plans) {
@@ -303,6 +454,14 @@ function Invoke-BoabRunVendor {
     switch ($Sub) {
         'list' {
             $merged = Get-BoabMergedVendorRegistry -Workspace $ws
+            $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+            if ($fmt -ceq 'json') {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $merged.entries)
+                return 0
+            }
+            if ($fmt -cne 'table') {
+                throw (New-BoabException ("unknown list format: {0} (expected table or json)" -f $v.format))
+            }
             if ($merged.entries.Count -eq 0) { Write-BoabStdout $Context '(no vendor entries)'; return 0 }
             $rows = New-BoabList
             foreach ($e in $merged.entries) {
@@ -316,6 +475,14 @@ function Invoke-BoabRunVendor {
         'search' {
             $merged = Get-BoabMergedVendorRegistry -Workspace $ws
             $results = Find-BoabVendorEntry -Registry $merged -Term $v.term
+            $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+            if ($fmt -ceq 'json') {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $results)
+                return 0
+            }
+            if ($fmt -cne 'table') {
+                throw (New-BoabException ("unknown list format: {0} (expected table or json)" -f $v.format))
+            }
             if ($results.Count -eq 0) { Write-BoabStdout $Context ("(no matches for {0})" -f $v.term); return 0 }
             $rows = New-BoabList
             foreach ($e in $results) {

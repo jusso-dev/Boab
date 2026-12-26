@@ -42,7 +42,8 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'SEVERITY'))
     }
     'status'          = @{ Args = @(
-            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text'))
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
+            (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'POSTURE'))
     }
     'system'          = @{ Subcommands = @('add', 'list', 'edit', 'delete'); Args = @() }
     'system add'      = @{ Args = @(
@@ -53,7 +54,9 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'soci' -Kind flag -Long 'soci')
             (New-BoabArgSpec -Name 'lifetime_years' -Kind option -Long 'lifetime-years' -ValueName 'LIFETIME_YEARS' -Type u16))
     }
-    'system list'     = @{ Args = @() }
+    'system list'     = @{ Args = @(
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
     'system edit'     = @{ Args = @(
             (New-BoabArgSpec -Name 'id' -Kind option -Long 'id' -ValueName 'ID' -Type uuid -Required)
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
@@ -82,7 +85,8 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
     }
     'target list'     = @{ Args = @(
-            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
+            (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path)
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
     }
     'target remove'   = @{ Args = @(
             (New-BoabArgSpec -Name 'name' -Kind pos -ValueName 'NAME' -Required)
@@ -92,8 +96,13 @@ $script:BoabCommandSpec = @{
     'inventory list'  = @{ Args = @(
             (New-BoabArgSpec -Name 'pqc_status' -Kind option -Long 'pqc-status' -ValueName 'PQC_STATUS')
             (New-BoabArgSpec -Name 'tier' -Kind option -Long 'tier' -ValueName 'TIER' -Type u8)
-            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM' -Type uuid)
-            (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM'))
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
+            (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM')
+            (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
+            (New-BoabArgSpec -Name 'asset_type' -Kind option -Long 'asset-type' -ValueName 'ASSET_TYPE')
+            (New-BoabArgSpec -Name 'broken_only' -Kind flag -Long 'broken-only')
+            (New-BoabArgSpec -Name 'sort' -Kind option -Long 'sort' -ValueName 'SORT')
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
     }
     'inventory show'  = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
     'inventory edit'  = @{ Args = @(
@@ -162,7 +171,9 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'label' -Kind pos -ValueName 'LABEL')
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path))
     }
-    'snapshot list'   = @{ Args = @() }
+    'snapshot list'   = @{ Args = @(
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
     'snapshot verify' = @{ Args = @((New-BoabArgSpec -Name 'target' -Kind pos -ValueName 'TARGET' -Required)) }
     'diff'            = @{ Args = @(
             (New-BoabArgSpec -Name 'from' -Kind pos -ValueName 'FROM' -Required)
@@ -175,11 +186,15 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'milestone' -Kind option -Long 'milestone' -ValueName 'MILESTONE' -Required)
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME'))
     }
-    'plan list'       = @{ Args = @() }
+    'plan list'       = @{ Args = @(
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
     'plan show'       = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
     'plan regenerate' = @{ Args = @((New-BoabArgSpec -Name 'id' -Kind pos -ValueName 'ID' -Type uuid -Required)) }
     'vendor'          = @{ Subcommands = @('list', 'add', 'search'); Args = @() }
-    'vendor list'     = @{ Args = @() }
+    'vendor list'     = @{ Args = @(
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
     'vendor add'      = @{ Args = @(
             (New-BoabArgSpec -Name 'vendor' -Kind option -Long 'vendor' -ValueName 'VENDOR' -Required)
             (New-BoabArgSpec -Name 'product' -Kind option -Long 'product' -ValueName 'PRODUCT' -Required)
@@ -188,7 +203,10 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'source_url' -Kind option -Long 'source-url' -ValueName 'SOURCE_URL')
             (New-BoabArgSpec -Name 'source_note' -Kind option -Long 'source-note' -ValueName 'SOURCE_NOTE'))
     }
-    'vendor search'   = @{ Args = @((New-BoabArgSpec -Name 'term' -Kind pos -ValueName 'TERM' -Required)) }
+    'vendor search'   = @{ Args = @(
+            (New-BoabArgSpec -Name 'term' -Kind pos -ValueName 'TERM' -Required)
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
     'report'          = @{ Args = @(
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT')
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'OUTPUT' -Type path)

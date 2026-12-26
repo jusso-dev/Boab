@@ -380,3 +380,222 @@ fn codebase_scan_distinct_cert_files_do_not_collapse() {
         arr[1]["parameter_set"]["fingerprint_sha256"]
     );
 }
+
+#[test]
+fn machine_readable_list_outputs_filters_sorting_csv_safety_and_status_gate() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+    let app = ws.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(
+        app.join("crypto.py"),
+        "import hashlib\n# RSA-2048 and MD5\nh1 = hashlib.md5(b'a')\nh2 = hashlib.sha256(b'b')\n",
+    )
+    .unwrap();
+
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+    // Register a system whose name begins with '=' to verify CSV formula neutralisation.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "=Payments",
+            "--classification",
+            "protected",
+            "--criticality",
+            "mission_critical",
+        ])
+        .assert()
+        .success();
+
+    // `system list --format json`
+    let sys_out = boab()
+        .args(["--workspace", ws_str, "system", "list", "--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let sys_json: Value = serde_json::from_slice(&sys_out).unwrap();
+    assert_eq!(sys_json.as_array().unwrap().len(), 1);
+    assert_eq!(sys_json[0]["name"], "=Payments");
+
+    // Scan codebase linked to "=Payments"
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            app.to_str().unwrap(),
+            "--system",
+            "=Payments",
+        ])
+        .assert()
+        .success();
+
+    // `inventory list --system =Payments --broken-only --format json`
+    let broken_out = boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "inventory",
+            "list",
+            "--system",
+            "=Payments",
+            "--broken-only",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let broken_json: Value = serde_json::from_slice(&broken_out).unwrap();
+    let broken_arr = broken_json.as_array().unwrap();
+    assert_eq!(broken_arr.len(), 1);
+    assert_eq!(broken_arr[0]["asset"]["algorithm_name"], "MD5");
+    assert_eq!(broken_arr[0]["system"], "=Payments");
+
+    // `inventory list --format csv --sort priority` neutralises formula prefix `=Payments` -> `'=Payments`
+    let csv_out = boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "inventory",
+            "list",
+            "--format",
+            "csv",
+            "--sort",
+            "priority",
+            "--asset-type",
+            "algorithm",
+            "--status",
+            "not_started",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let csv = String::from_utf8(csv_out).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert!(lines[0].starts_with("id,name,asset_type,algorithm,pqc_status,priority,"));
+    assert!(lines.len() >= 3);
+    // First data row (sorted by priority desc) should be MD5 and have `'=Payments` neutralised.
+    assert!(lines[1].contains(",MD5,"));
+    assert!(lines[1].contains(",'=Payments,"));
+
+    // `vendor list --format json` and `vendor search azure --format json`
+    let v_out = boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "vendor",
+            "search",
+            "azure",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v_json: Value = serde_json::from_slice(&v_out).unwrap();
+    assert!(!v_json.as_array().unwrap().is_empty());
+
+    // `plan list --format json` on empty plans returns `[]`.
+    let p_out = boab()
+        .args(["--workspace", ws_str, "plan", "list", "--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&p_out).unwrap(),
+        serde_json::json!([])
+    );
+
+    // `target list --format json` and `snapshot list --format json` return `[]` when empty.
+    let t_out = boab()
+        .args(["--workspace", ws_str, "target", "list", "--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&t_out).unwrap(),
+        serde_json::json!([])
+    );
+
+    let s_out = boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "snapshot",
+            "list",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&s_out).unwrap(),
+        serde_json::json!([])
+    );
+
+    // `status --fail-on critical` fails because MD5 produces Tier 1 (critical posture).
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "status",
+            "--format",
+            "json",
+            "--fail-on",
+            "critical",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "meets or exceeds --fail-on 'critical'",
+        ));
+
+    // Clean workspace with only SHA-256 passes `status --fail-on moderate`.
+    let clean_ws = TempDir::new().unwrap();
+    let clean_str = clean_ws.path().to_str().unwrap();
+    let clean_app = clean_ws.path().join("app");
+    std::fs::create_dir_all(&clean_app).unwrap();
+    std::fs::write(clean_app.join("safe.rs"), "let _ = \"SHA-256\";\n").unwrap();
+    boab()
+        .args(["--workspace", clean_str, "init"])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            clean_str,
+            "scan",
+            "codebase",
+            clean_app.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    boab()
+        .args(["--workspace", clean_str, "status", "--fail-on", "moderate"])
+        .assert()
+        .success();
+}

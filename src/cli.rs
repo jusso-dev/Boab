@@ -80,6 +80,9 @@ pub struct StatusArgs {
     /// Output format: text or json.
     #[arg(long, default_value = "text")]
     pub format: String,
+    /// Exit with code 1 if workspace posture meets or exceeds this threshold (or coverage is incomplete): critical, high, moderate, or low.
+    #[arg(long, value_name = "POSTURE")]
+    pub fail_on: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -177,6 +180,9 @@ pub struct TargetListArgs {
     /// Manifest file to read (defaults to boab.toml, then .boab/targets.toml).
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
+    /// Output format: table or json.
+    #[arg(long, default_value = "table")]
+    pub format: String,
 }
 
 #[derive(Debug, Args)]
@@ -193,9 +199,16 @@ pub enum SnapshotCommand {
     /// Save a tamper-evident snapshot of the current inventory.
     Save(SnapshotSaveArgs),
     /// List saved snapshots in .boab/snapshots/.
-    List,
+    List(ListFormatArgs),
     /// Verify the SHA-256 content digest of a snapshot.
     Verify(SnapshotVerifyArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ListFormatArgs {
+    /// Output format: table or json.
+    #[arg(long, default_value = "table")]
+    pub format: String,
 }
 
 #[derive(Debug, Args)]
@@ -242,7 +255,7 @@ pub enum SystemCommand {
     /// Add a new system.
     Add(SystemAddArgs),
     /// List all systems.
-    List,
+    List(ListFormatArgs),
     /// Edit fields on an existing system.
     Edit(SystemEditArgs),
     /// Delete a system by id.
@@ -341,14 +354,33 @@ pub struct InventoryEditArgs {
 
 #[derive(Debug, Args)]
 pub struct InventoryListArgs {
+    /// Filter by PQC status: vulnerable, hybrid, resistant, symmetric_ok, unknown.
     #[arg(long)]
     pub pqc_status: Option<String>,
+    /// Filter by triage tier (1-4).
     #[arg(long)]
     pub tier: Option<u8>,
+    /// Filter by business system UUID or name.
     #[arg(long)]
-    pub system: Option<uuid::Uuid>,
+    pub system: Option<String>,
+    /// Filter by substring match on algorithm name.
     #[arg(long)]
     pub algorithm: Option<String>,
+    /// Filter by migration status: not_started, planned, in_progress, migrated, not_applicable.
+    #[arg(long)]
+    pub status: Option<String>,
+    /// Filter by asset type: algorithm, certificate, key, library_dependency, protocol_endpoint.
+    #[arg(long)]
+    pub asset_type: Option<String>,
+    /// Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES, RSA/DSA <= 1024).
+    #[arg(long)]
+    pub broken_only: bool,
+    /// Sort rows by: priority, tier, name, algorithm, or last_seen.
+    #[arg(long)]
+    pub sort: Option<String>,
+    /// Output format: table, json, or csv.
+    #[arg(long, default_value = "table")]
+    pub format: String,
 }
 
 #[derive(Debug, Args)]
@@ -506,7 +538,7 @@ pub enum PlanCommand {
     /// Generate a transition plan for a milestone.
     Generate(PlanGenerateArgs),
     /// List plans in the workspace.
-    List,
+    List(ListFormatArgs),
     /// Show a plan by id.
     Show(PlanShowArgs),
     /// Regenerate a plan, preserving user edits where assets are unchanged.
@@ -536,7 +568,7 @@ pub struct PlanRegenerateArgs {
 #[derive(Debug, Subcommand)]
 pub enum VendorCommand {
     /// List the merged vendor registry.
-    List,
+    List(ListFormatArgs),
     /// Add or override a vendor entry.
     Add(VendorAddArgs),
     /// Search the vendor registry.
@@ -562,6 +594,9 @@ pub struct VendorAddArgs {
 #[derive(Debug, Args)]
 pub struct VendorSearchArgs {
     pub term: String,
+    /// Output format: table or json.
+    #[arg(long, default_value = "table")]
+    pub format: String,
 }
 
 #[derive(Debug, Args)]

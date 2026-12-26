@@ -91,6 +91,8 @@ Usage: boab status [OPTIONS]
 Options:
       --format <FORMAT>        Output format: text or json [default: text]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --fail-on <POSTURE>      Exit with code 1 if workspace posture meets or exceeds this threshold
+                               (or coverage is incomplete): critical, high, moderate, or low
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
@@ -186,6 +188,7 @@ List all systems
 Usage: boab system list [OPTIONS]
 
 Options:
+      --format <FORMAT>        Output format: table or json [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -332,6 +335,7 @@ Options:
   -f, --file <FILE>            Manifest file to read (defaults to boab.toml, then
                                .boab/targets.toml)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --format <FORMAT>        Output format: table or json [default: table]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
@@ -390,14 +394,23 @@ List inventory entries with optional filters
 Usage: boab inventory list [OPTIONS]
 
 Options:
-      --pqc-status <PQC_STATUS>  
+      --pqc-status <PQC_STATUS>  Filter by PQC status: vulnerable, hybrid, resistant, symmetric_ok,
+                                 unknown
       --workspace <WORKSPACE>    Workspace root directory (default: current directory) [default: .]
-      --tier <TIER>              
+      --tier <TIER>              Filter by triage tier (1-4)
       --verbose                  Increase log verbosity to DEBUG
       --quiet                    Reduce log verbosity to ERROR
-      --system <SYSTEM>          
-      --algorithm <ALGORITHM>    
+      --system <SYSTEM>          Filter by business system UUID or name
+      --algorithm <ALGORITHM>    Filter by substring match on algorithm name
       --no-progress              Disable progress bars and spinners
+      --status <STATUS>          Filter by migration status: not_started, planned, in_progress,
+                                 migrated, not_applicable
+      --asset-type <ASSET_TYPE>  Filter by asset type: algorithm, certificate, key,
+                                 library_dependency, protocol_endpoint
+      --broken-only              Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES,
+                                 RSA/DSA <= 1024)
+      --sort <SORT>              Sort rows by: priority, tier, name, algorithm, or last_seen
+      --format <FORMAT>          Output format: table, json, or csv [default: table]
   -h, --help                     Print help
   -V, --version                  Print version
 '@
@@ -724,6 +737,7 @@ List saved snapshots in .boab/snapshots/
 Usage: boab snapshot list [OPTIONS]
 
 Options:
+      --format <FORMAT>        Output format: table or json [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -823,6 +837,7 @@ List plans in the workspace
 Usage: boab plan list [OPTIONS]
 
 Options:
+      --format <FORMAT>        Output format: table or json [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -899,6 +914,7 @@ List the merged vendor registry
 Usage: boab vendor list [OPTIONS]
 
 Options:
+      --format <FORMAT>        Output format: table or json [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -941,6 +957,7 @@ Arguments:
   <TERM>  
 
 Options:
+      --format <FORMAT>        Output format: table or json [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR

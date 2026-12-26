@@ -105,31 +105,43 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
             storage::save_systems(&ws, &systems)?;
             Ok(0)
         }
-        SystemCommand::List => {
+        SystemCommand::List(args) => {
             let systems = storage::load_systems(&ws)?;
-            if systems.is_empty() {
-                println!("(no systems)");
-                return Ok(0);
+            match args.format.to_ascii_lowercase().as_str() {
+                "json" => {
+                    println!("{}", serde_json::to_string_pretty(&systems)?);
+                    Ok(0)
+                }
+                "table" => {
+                    if systems.is_empty() {
+                        println!("(no systems)");
+                        return Ok(0);
+                    }
+                    let mut table = Table::new();
+                    table.load_style(presets::UTF8_FULL);
+                    table.set_header(vec!["ID", "NAME", "CLASS", "CRIT", "SOCI", "LIFETIME"]);
+                    for s in &systems {
+                        table.add_row(vec![
+                            Cell::new(s.id),
+                            Cell::new(&s.name),
+                            Cell::new(s.classification.as_str()),
+                            Cell::new(s.criticality.as_str()),
+                            Cell::new(if s.is_soci { "yes" } else { "no" }),
+                            Cell::new(
+                                s.expected_data_lifetime_years
+                                    .map(|y| format!("{}y", y))
+                                    .unwrap_or_else(|| "-".to_string()),
+                            ),
+                        ]);
+                    }
+                    println!("{}", table);
+                    Ok(0)
+                }
+                other => Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    other
+                )),
             }
-            let mut table = Table::new();
-            table.load_style(presets::UTF8_FULL);
-            table.set_header(vec!["ID", "NAME", "CLASS", "CRIT", "SOCI", "LIFETIME"]);
-            for s in &systems {
-                table.add_row(vec![
-                    Cell::new(s.id),
-                    Cell::new(&s.name),
-                    Cell::new(s.classification.as_str()),
-                    Cell::new(s.criticality.as_str()),
-                    Cell::new(if s.is_soci { "yes" } else { "no" }),
-                    Cell::new(
-                        s.expected_data_lifetime_years
-                            .map(|y| format!("{}y", y))
-                            .unwrap_or_else(|| "-".to_string()),
-                    ),
-                ]);
-            }
-            println!("{}", table);
-            Ok(0)
         }
         SystemCommand::Edit(args) => {
             let mut systems = storage::load_systems(&ws)?;
@@ -206,6 +218,13 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
 
     match sub {
         InventoryCommand::List(args) => {
+            let format = args.format.to_ascii_lowercase();
+            if !matches!(format.as_str(), "table" | "json" | "csv") {
+                return Err(anyhow!(
+                    "unknown inventory format: {} (expected table, json, or csv)",
+                    args.format
+                ));
+            }
             if let Some(v) = args.pqc_status.as_deref() {
                 let known = [
                     "vulnerable",
@@ -224,6 +243,29 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                     ));
                 }
             }
+            let filter_system_id = match args.system.as_deref() {
+                Some(spec) => {
+                    let trimmed = spec.trim();
+                    if let Ok(id) = uuid::Uuid::parse_str(trimmed) {
+                        Some(id)
+                    } else {
+                        Some(resolve_system_id(&systems, trimmed)?)
+                    }
+                }
+                None => None,
+            };
+            let filter_status = args
+                .status
+                .as_deref()
+                .map(parse_migration_status)
+                .transpose()?;
+            let filter_asset_type = args
+                .asset_type
+                .as_deref()
+                .map(parse_asset_type)
+                .transpose()?;
+            let sort_by = args.sort.as_deref().map(parse_inventory_sort).transpose()?;
+
             let mut rows: Vec<_> = inventory
                 .iter()
                 .filter(|a| {
@@ -236,7 +278,17 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         })
                         .unwrap_or(true)
                 })
-                .filter(|a| args.system.map(|s| a.system_id == Some(s)).unwrap_or(true))
+                .filter(|a| {
+                    filter_system_id
+                        .map(|s| a.system_id == Some(s))
+                        .unwrap_or(true)
+                })
+                .filter(|a| {
+                    filter_status
+                        .map(|s| a.migration_status == s)
+                        .unwrap_or(true)
+                })
+                .filter(|a| filter_asset_type.map(|t| a.asset_type == t).unwrap_or(true))
                 .filter(|a| {
                     args.algorithm
                         .as_deref()
@@ -247,58 +299,132 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         })
                         .unwrap_or(true)
                 })
-                .collect();
-
-            if let Some(tier) = args.tier {
-                rows.retain(|a| {
+                .map(|a| {
                     let sys = a
                         .system_id
                         .and_then(|id| systems.iter().find(|s| s.id == id));
-                    scoring::score_asset(a, sys, today).triage_tier == tier
-                });
+                    let score = scoring::score_asset(a, sys, today);
+                    (a, sys, score)
+                })
+                .filter(|(_, _, score)| args.tier.map(|t| score.triage_tier == t).unwrap_or(true))
+                .filter(|(a, _, score)| {
+                    !args.broken_only
+                        || (!scoring::is_tls_endpoint(a)
+                            && score.algorithm_vulnerability >= scoring::CLASSICALLY_BROKEN)
+                })
+                .collect();
+
+            if let Some(sort) = sort_by {
+                match sort {
+                    InventorySort::Priority => rows.sort_by(|a, b| {
+                        b.2.priority
+                            .total_cmp(&a.2.priority)
+                            .then_with(|| a.0.name.cmp(&b.0.name))
+                    }),
+                    InventorySort::Tier => rows.sort_by(|a, b| {
+                        a.2.triage_tier
+                            .cmp(&b.2.triage_tier)
+                            .then_with(|| b.2.priority.total_cmp(&a.2.priority))
+                            .then_with(|| a.0.name.cmp(&b.0.name))
+                    }),
+                    InventorySort::Name => rows.sort_by(|a, b| {
+                        a.0.name
+                            .to_ascii_lowercase()
+                            .cmp(&b.0.name.to_ascii_lowercase())
+                            .then_with(|| a.0.id.cmp(&b.0.id))
+                    }),
+                    InventorySort::Algorithm => rows.sort_by(|a, b| {
+                        a.0.algorithm_name
+                            .to_ascii_lowercase()
+                            .cmp(&b.0.algorithm_name.to_ascii_lowercase())
+                            .then_with(|| b.2.priority.total_cmp(&a.2.priority))
+                    }),
+                    InventorySort::LastSeen => rows.sort_by(|a, b| {
+                        b.0.last_seen_at
+                            .cmp(&a.0.last_seen_at)
+                            .then_with(|| a.0.name.cmp(&b.0.name))
+                    }),
+                }
             }
 
-            if rows.is_empty() {
-                println!("(no inventory entries)");
-                return Ok(0);
-            }
-            let mut table = Table::new();
-            table.load_style(presets::UTF8_FULL);
-            table.set_header(vec![
-                "ID",
-                "NAME",
-                "ALGORITHM",
-                "PQC",
-                "PRIORITY",
-                "TIER",
-                "SYSTEM",
-                "LAST_SEEN",
-            ]);
-            for a in &rows {
-                let sys = a
-                    .system_id
-                    .and_then(|id| systems.iter().find(|s| s.id == id));
-                let score = scoring::score_asset(a, sys, today);
-                table.add_row(vec![
-                    Cell::new(a.id),
-                    Cell::new(&a.name),
-                    Cell::new(&a.algorithm_name),
-                    Cell::new(format!("{:?}", a.pqc_status).to_ascii_lowercase()),
-                    Cell::new(format!("{:.1}", score.priority)),
-                    Cell::new(score.triage_tier),
-                    Cell::new(
-                        sys.map(|s| s.name.clone())
-                            .unwrap_or_else(|| "-".to_string()),
-                    ),
-                    Cell::new(
-                        a.last_seen_at
+            match format.as_str() {
+                "json" => {
+                    let items: Vec<serde_json::Value> = rows
+                        .iter()
+                        .map(|(a, sys, score)| {
+                            serde_json::json!({
+                                "asset": a,
+                                "system": sys.map(|s| s.name.as_str()),
+                                "score": score,
+                            })
+                        })
+                        .collect();
+                    println!("{}", serde_json::to_string_pretty(&items)?);
+                    Ok(0)
+                }
+                "csv" => {
+                    println!("id,name,asset_type,algorithm,pqc_status,priority,triage_tier,migration_status,system,last_seen");
+                    for (a, sys, score) in &rows {
+                        let last_seen = a
+                            .last_seen_at
                             .format(&time::format_description::well_known::Rfc3339)
-                            .unwrap_or_default(),
-                    ),
-                ]);
+                            .unwrap_or_default();
+                        let fields = [
+                            a.id.to_string(),
+                            csv_cell(&a.name, true),
+                            asset_type_label(a.asset_type).to_string(),
+                            csv_cell(&a.algorithm_name, true),
+                            crate::scanners::pqc_status_str(a.pqc_status).to_string(),
+                            format!("{:.1}", score.priority),
+                            score.triage_tier.to_string(),
+                            migration_status_label(a.migration_status).to_string(),
+                            csv_cell(sys.map(|s| s.name.as_str()).unwrap_or(""), true),
+                            last_seen,
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
+                _ => {
+                    if rows.is_empty() {
+                        println!("(no inventory entries)");
+                        return Ok(0);
+                    }
+                    let mut table = Table::new();
+                    table.load_style(presets::UTF8_FULL);
+                    table.set_header(vec![
+                        "ID",
+                        "NAME",
+                        "ALGORITHM",
+                        "PQC",
+                        "PRIORITY",
+                        "TIER",
+                        "SYSTEM",
+                        "LAST_SEEN",
+                    ]);
+                    for (a, sys, score) in &rows {
+                        table.add_row(vec![
+                            Cell::new(a.id),
+                            Cell::new(&a.name),
+                            Cell::new(&a.algorithm_name),
+                            Cell::new(format!("{:?}", a.pqc_status).to_ascii_lowercase()),
+                            Cell::new(format!("{:.1}", score.priority)),
+                            Cell::new(score.triage_tier),
+                            Cell::new(
+                                sys.map(|s| s.name.clone())
+                                    .unwrap_or_else(|| "-".to_string()),
+                            ),
+                            Cell::new(
+                                a.last_seen_at
+                                    .format(&time::format_description::well_known::Rfc3339)
+                                    .unwrap_or_default(),
+                            ),
+                        ]);
+                    }
+                    println!("{}", table);
+                    Ok(0)
+                }
             }
-            println!("{}", table);
-            Ok(0)
         }
         InventoryCommand::Show(args) => {
             let asset = inventory
@@ -425,6 +551,108 @@ fn parse_migration_status(value: &str) -> Result<MigrationStatus> {
             "unknown migration status: {} (expected not_started|planned|in_progress|migrated|not_applicable)",
             other
         )),
+    }
+}
+
+fn migration_status_label(status: MigrationStatus) -> &'static str {
+    match status {
+        MigrationStatus::NotStarted => "not_started",
+        MigrationStatus::Planned => "planned",
+        MigrationStatus::InProgress => "in_progress",
+        MigrationStatus::Migrated => "migrated",
+        MigrationStatus::NotApplicable => "not_applicable",
+    }
+}
+
+fn parse_asset_type(value: &str) -> Result<crate::model::asset::AssetType> {
+    use crate::model::asset::AssetType;
+    match value.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+        "algorithm" => Ok(AssetType::Algorithm),
+        "certificate" | "cert" => Ok(AssetType::Certificate),
+        "key" => Ok(AssetType::Key),
+        "library_dependency" | "library" | "lib" => Ok(AssetType::LibraryDependency),
+        "protocol_endpoint" | "endpoint" | "tls" => Ok(AssetType::ProtocolEndpoint),
+        other => Err(anyhow!(
+            "unknown asset_type: {} (expected algorithm, certificate, key, library_dependency, or protocol_endpoint)",
+            other
+        )),
+    }
+}
+
+fn asset_type_label(t: crate::model::asset::AssetType) -> &'static str {
+    use crate::model::asset::AssetType;
+    match t {
+        AssetType::Algorithm => "algorithm",
+        AssetType::Certificate => "certificate",
+        AssetType::Key => "key",
+        AssetType::LibraryDependency => "library_dependency",
+        AssetType::ProtocolEndpoint => "protocol_endpoint",
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum InventorySort {
+    Priority,
+    Tier,
+    Name,
+    Algorithm,
+    LastSeen,
+}
+
+fn parse_inventory_sort(value: &str) -> Result<InventorySort> {
+    match value.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+        "priority" => Ok(InventorySort::Priority),
+        "tier" | "triage_tier" => Ok(InventorySort::Tier),
+        "name" => Ok(InventorySort::Name),
+        "algorithm" | "algo" => Ok(InventorySort::Algorithm),
+        "last_seen" | "lastseen" => Ok(InventorySort::LastSeen),
+        other => Err(anyhow!(
+            "unknown sort field: {} (expected priority, tier, name, algorithm, or last_seen)",
+            other
+        )),
+    }
+}
+
+/// Format an RFC 4180 CSV field, neutralising spreadsheet formula prefixes
+/// (`=`, `+`, `-`, `@`, `\t`, `\r`) on untrusted string cells.
+fn csv_cell(raw: &str, neutralise_formula: bool) -> String {
+    let safe = if neutralise_formula
+        && raw
+            .chars()
+            .next()
+            .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@' | '\t' | '\r'))
+    {
+        format!("'{raw}")
+    } else {
+        raw.to_string()
+    };
+    if safe.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}
+
+fn parse_posture_threshold(value: &str) -> Result<(&'static str, u8)> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "low" => Ok(("low", 0)),
+        "moderate" => Ok(("moderate", 1)),
+        "high" => Ok(("high", 2)),
+        "critical" => Ok(("critical", 3)),
+        other => Err(anyhow!(
+            "unknown posture threshold: {} (expected critical, high, moderate, or low)",
+            other
+        )),
+    }
+}
+
+fn posture_rank(posture: &str) -> Option<u8> {
+    match posture {
+        "low" => Some(0),
+        "moderate" => Some(1),
+        "high" => Some(2),
+        "critical" => Some(3),
+        _ => None,
     }
 }
 
@@ -887,30 +1115,42 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
             );
             Ok(0)
         }
-        PlanCommand::List => {
+        PlanCommand::List(args) => {
             let plans = storage::list_plans(&ws)?;
-            if plans.is_empty() {
-                println!("(no plans)");
-                return Ok(0);
+            match args.format.to_ascii_lowercase().as_str() {
+                "json" => {
+                    println!("{}", serde_json::to_string_pretty(&plans)?);
+                    Ok(0)
+                }
+                "table" => {
+                    if plans.is_empty() {
+                        println!("(no plans)");
+                        return Ok(0);
+                    }
+                    let mut t = Table::new();
+                    t.load_style(presets::UTF8_FULL);
+                    t.set_header(vec!["ID", "NAME", "MILESTONE", "ITEMS", "GENERATED"]);
+                    for p in &plans {
+                        t.add_row(vec![
+                            Cell::new(p.id),
+                            Cell::new(&p.name),
+                            Cell::new(p.milestone.year()),
+                            Cell::new(p.items.len()),
+                            Cell::new(
+                                p.generated_at
+                                    .format(&time::format_description::well_known::Rfc3339)
+                                    .unwrap_or_default(),
+                            ),
+                        ]);
+                    }
+                    println!("{}", t);
+                    Ok(0)
+                }
+                other => Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    other
+                )),
             }
-            let mut t = Table::new();
-            t.load_style(presets::UTF8_FULL);
-            t.set_header(vec!["ID", "NAME", "MILESTONE", "ITEMS", "GENERATED"]);
-            for p in &plans {
-                t.add_row(vec![
-                    Cell::new(p.id),
-                    Cell::new(&p.name),
-                    Cell::new(p.milestone.year()),
-                    Cell::new(p.items.len()),
-                    Cell::new(
-                        p.generated_at
-                            .format(&time::format_description::well_known::Rfc3339)
-                            .unwrap_or_default(),
-                    ),
-                ]);
-            }
-            println!("{}", t);
-            Ok(0)
         }
         PlanCommand::Show(args) => {
             let plan = storage::load_plan(&ws, args.id)?;
@@ -933,47 +1173,71 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
 fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i32> {
     let ws = Workspace::open_locked(workspace_root)?;
     match sub {
-        VendorCommand::List => {
+        VendorCommand::List(args) => {
             let merged = crate::vendor::load_merged(&ws)?;
-            if merged.entries.is_empty() {
-                println!("(no vendor entries)");
-                return Ok(0);
+            match args.format.to_ascii_lowercase().as_str() {
+                "json" => {
+                    println!("{}", serde_json::to_string_pretty(&merged.entries)?);
+                    Ok(0)
+                }
+                "table" => {
+                    if merged.entries.is_empty() {
+                        println!("(no vendor entries)");
+                        return Ok(0);
+                    }
+                    let mut t = Table::new();
+                    t.load_style(presets::UTF8_FULL);
+                    t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET", "SOURCE"]);
+                    for e in &merged.entries {
+                        t.add_row(vec![
+                            Cell::new(&e.vendor),
+                            Cell::new(&e.product),
+                            Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
+                            Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
+                            Cell::new(e.source_url.clone().unwrap_or_else(|| "-".into())),
+                        ]);
+                    }
+                    println!("{}", t);
+                    Ok(0)
+                }
+                other => Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    other
+                )),
             }
-            let mut t = Table::new();
-            t.load_style(presets::UTF8_FULL);
-            t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET", "SOURCE"]);
-            for e in &merged.entries {
-                t.add_row(vec![
-                    Cell::new(&e.vendor),
-                    Cell::new(&e.product),
-                    Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
-                    Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
-                    Cell::new(e.source_url.clone().unwrap_or_else(|| "-".into())),
-                ]);
-            }
-            println!("{}", t);
-            Ok(0)
         }
         VendorCommand::Search(args) => {
             let merged = crate::vendor::load_merged(&ws)?;
             let results = merged.search(&args.term);
-            if results.is_empty() {
-                println!("(no matches for {})", args.term);
-                return Ok(0);
+            match args.format.to_ascii_lowercase().as_str() {
+                "json" => {
+                    println!("{}", serde_json::to_string_pretty(&results)?);
+                    Ok(0)
+                }
+                "table" => {
+                    if results.is_empty() {
+                        println!("(no matches for {})", args.term);
+                        return Ok(0);
+                    }
+                    let mut t = Table::new();
+                    t.load_style(presets::UTF8_FULL);
+                    t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET"]);
+                    for e in results {
+                        t.add_row(vec![
+                            Cell::new(&e.vendor),
+                            Cell::new(&e.product),
+                            Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
+                            Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
+                        ]);
+                    }
+                    println!("{}", t);
+                    Ok(0)
+                }
+                other => Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    other
+                )),
             }
-            let mut t = Table::new();
-            t.load_style(presets::UTF8_FULL);
-            t.set_header(vec!["VENDOR", "PRODUCT", "PQC", "TARGET"]);
-            for e in results {
-                t.add_row(vec![
-                    Cell::new(&e.vendor),
-                    Cell::new(&e.product),
-                    Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
-                    Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
-                ]);
-            }
-            println!("{}", t);
-            Ok(0)
         }
         VendorCommand::Add(args) => {
             use crate::model::asset::PqcStatus;
@@ -1188,6 +1452,11 @@ fn cmd_config(workspace_root: &std::path::Path, sub: &ConfigCommand) -> Result<i
 }
 
 fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32> {
+    let fail_on = args
+        .fail_on
+        .as_deref()
+        .map(parse_posture_threshold)
+        .transpose()?;
     let ws = Workspace::open_locked(workspace_root)?;
     let cfg = config::load(&ws)?;
     let systems = storage::load_systems(&ws)?;
@@ -1275,7 +1544,6 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                     "next_steps": next_steps,
                 }))?
             );
-            Ok(0)
         }
         "text" => {
             println!("Workspace:  {}", ws.root().display());
@@ -1327,13 +1595,36 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                     println!("  - {}", step);
                 }
             }
-            Ok(0)
         }
-        other => Err(anyhow!(
-            "unknown status format: {} (expected text or json)",
-            other
-        )),
+        other => {
+            return Err(anyhow!(
+                "unknown status format: {} (expected text or json)",
+                other
+            ));
+        }
     }
+
+    if let Some((threshold_label, threshold_rank)) = fail_on {
+        if summary
+            .coverage
+            .as_ref()
+            .is_none_or(|c| c.label() != "assessed")
+        {
+            eprintln!(
+                "error: status gate requires complete scan coverage (posture: {})",
+                summary.posture
+            );
+            return Ok(1);
+        }
+        if posture_rank(&summary.posture).is_none_or(|r| r >= threshold_rank) {
+            eprintln!(
+                "error: workspace posture '{}' meets or exceeds --fail-on '{}'",
+                summary.posture, threshold_label
+            );
+            return Ok(1);
+        }
+    }
+    Ok(0)
 }
 
 fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i32> {
@@ -1401,19 +1692,29 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
             Ok(0)
         }
         TargetCommand::List(args) => {
-            let Some(manifest_path) = targets::resolve_read_path(&ws, args.file.as_deref()) else {
-                println!("(no scan targets configured)");
-                return Ok(0);
+            let format = args.format.to_ascii_lowercase();
+            if !matches!(format.as_str(), "table" | "json") {
+                return Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    args.format
+                ));
+            }
+            let targets_vec = match targets::resolve_read_path(&ws, args.file.as_deref()) {
+                Some(manifest_path) => targets::load(&manifest_path)?.targets,
+                None => Vec::new(),
             };
-            let manifest = targets::load(&manifest_path)?;
-            if manifest.targets.is_empty() {
+            if format == "json" {
+                println!("{}", serde_json::to_string_pretty(&targets_vec)?);
+                return Ok(0);
+            }
+            if targets_vec.is_empty() {
                 println!("(no scan targets configured)");
                 return Ok(0);
             }
             let mut table = Table::new();
             table.load_style(presets::UTF8_FULL);
             table.set_header(vec!["NAME", "KIND", "TARGET", "SYSTEM"]);
-            for t in &manifest.targets {
+            for t in &targets_vec {
                 table.add_row(vec![
                     Cell::new(&t.name),
                     Cell::new(t.kind.as_str()),
@@ -1460,8 +1761,35 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
             );
             Ok(0)
         }
-        SnapshotCommand::List => {
+        SnapshotCommand::List(args) => {
+            let format = args.format.to_ascii_lowercase();
+            if !matches!(format.as_str(), "table" | "json") {
+                return Err(anyhow!(
+                    "unknown list format: {} (expected table or json)",
+                    args.format
+                ));
+            }
             let snaps = crate::snapshot::list(&ws)?;
+            if format == "json" {
+                let items: Vec<serde_json::Value> = snaps
+                    .iter()
+                    .map(|(_, s)| {
+                        let ok = crate::snapshot::verify(s).unwrap_or(false);
+                        serde_json::json!({
+                            "label": s.label,
+                            "created_at": s
+                                .created_at
+                                .format(&time::format_description::well_known::Rfc3339)
+                                .unwrap_or_default(),
+                            "summary": s.summary,
+                            "integrity_ok": ok,
+                            "content_sha256": s.content_sha256,
+                        })
+                    })
+                    .collect();
+                println!("{}", serde_json::to_string_pretty(&items)?);
+                return Ok(0);
+            }
             if snaps.is_empty() {
                 println!("(no snapshots)");
                 return Ok(0);
