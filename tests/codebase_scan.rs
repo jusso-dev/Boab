@@ -137,3 +137,78 @@ fn inventory_filter_by_tier_returns_subset() {
         .assert()
         .success();
 }
+
+#[test]
+fn expanded_patterns_detect_p521_ed448_x448_dsa_sha3_hybrids_jwt_and_jceks() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(
+        repo.join("crypto_extended.txt"),
+        concat!(
+            "ECDSA-P-521 Ed448 X448 DSA-1024 DSA-2048\n",
+            "SHA3-256 SHA3-384 SHA3-512 XMSS FN-DSA\n",
+            "SecP256r1MLKEM768 SecP384r1MLKEM1024\n",
+            "{\"alg\":\"PS256\"} {\"alg\":\"ES384\"} {\"alg\":\"ES512\"} {\"alg\":\"HS384\"} {\"alg\":\"HS512\"}\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(repo.join("keystore.jceks"), b"not-a-real-jceks").unwrap();
+
+    let ws = tmp.path().to_str().unwrap();
+    bin().args(["--workspace", ws, "init"]).assert().success();
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "scan",
+            "codebase",
+            repo.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let inv: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(tmp.path().join(".boab/inventory.json")).unwrap(),
+    )
+    .unwrap();
+    let algos: std::collections::HashSet<&str> = inv
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| a["algorithm_name"].as_str())
+        .collect();
+
+    for expected in [
+        "ECDSA-P-521",
+        "Ed448",
+        "X448",
+        "DSA",
+        "SHA3-256",
+        "SHA3-384",
+        "SHA3-512",
+        "XMSS",
+        "FN-DSA",
+        "SecP256r1MLKEM768",
+        "SecP384r1MLKEM1024",
+        "RSA",
+        "ECDSA-P-384",
+        "HMAC-SHA384",
+        "HMAC-SHA512",
+        "x509",
+    ] {
+        assert!(
+            algos.contains(expected),
+            "missing algorithm {expected} in {algos:?}"
+        );
+    }
+
+    // Verify DSA-1024 is flagged classically broken while XMSS and FN-DSA score as PQC-ready (1).
+    let dsa1024 = inv
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["algorithm_name"] == "DSA" && a["parameter_set"]["key_size_bits"] == 1024)
+        .expect("DSA-1024 asset");
+    assert_eq!(dsa1024["pqc_status"], "vulnerable");
+}

@@ -245,7 +245,7 @@ Describe 'Scan model' {
 
 Describe 'Pattern packs' {
     It 'has every Rust pattern' {
-        (Get-BoabGenericPatterns).Count | Should -Be 28
+        (Get-BoabGenericPatterns).Count | Should -Be 44
         (Get-BoabLibraryPatterns).Count | Should -Be 20
     }
 

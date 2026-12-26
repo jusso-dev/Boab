@@ -667,7 +667,7 @@ function Get-BoabDefaultExcludes {
 }
 
 function Get-BoabCodebaseCertKeyExtensions {
-    return @('pem', 'crt', 'cer', 'der', 'p7b', 'p12', 'pfx', 'jks', 'key')
+    return @('pem', 'crt', 'cer', 'der', 'p7b', 'p12', 'pfx', 'jks', 'jceks', 'key')
 }
 
 function Get-BoabRelativePath {

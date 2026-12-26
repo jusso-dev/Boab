@@ -50,6 +50,12 @@ Describe 'algo_vuln_score' {
         @{ Name = 'kyber768'; Bits = $null; Expected = 1 }
         @{ Name = 'hqc-128'; Bits = $null; Expected = 1 }
         @{ Name = 'sphincs+'; Bits = $null; Expected = 1 }
+        @{ Name = 'FN-DSA-512'; Bits = $null; Expected = 1 }
+        @{ Name = 'LMS'; Bits = $null; Expected = 1 }
+        @{ Name = 'XMSS'; Bits = $null; Expected = 1 }
+        @{ Name = 'X25519MLKEM768'; Bits = $null; Expected = 5 }
+        @{ Name = 'SecP256r1MLKEM768'; Bits = $null; Expected = 5 }
+        @{ Name = 'SecP384r1MLKEM1024'; Bits = $null; Expected = 5 }
         @{ Name = 'AES-256-GCM'; Bits = $null; Expected = 0 }
         @{ Name = 'AES256'; Bits = $null; Expected = 0 }
         @{ Name = 'SHA-256'; Bits = $null; Expected = 0 }

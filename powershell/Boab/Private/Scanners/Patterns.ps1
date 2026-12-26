@@ -135,8 +135,14 @@ function New-BoabGenericPatternTable {
     # Elliptic.
     (New-BoabAlgorithmPattern '(?i)\bECDSA[-_]?P[-_]?256\b' 'ECDSA-P-256' 'vulnerable' 'high' 'signature' 256)
     (New-BoabAlgorithmPattern '(?i)\bECDSA[-_]?P[-_]?384\b' 'ECDSA-P-384' 'vulnerable' 'high' 'signature' 384)
+    (New-BoabAlgorithmPattern '(?i)\bECDSA[-_]?P[-_]?521\b' 'ECDSA-P-521' 'vulnerable' 'high' 'signature' 521)
     (New-BoabAlgorithmPattern '(?i)\bED25519\b' 'Ed25519' 'vulnerable' 'high' 'signature' 255)
+    (New-BoabAlgorithmPattern '(?i)\bED448\b' 'Ed448' 'vulnerable' 'high' 'signature' 456)
     (New-BoabAlgorithmPattern '(?i)\bX25519\b' 'X25519' 'vulnerable' 'high' 'key_agreement' 255)
+    (New-BoabAlgorithmPattern '(?i)\bX448\b' 'X448' 'vulnerable' 'high' 'key_agreement' 448)
+    # DSA sizes.
+    (New-BoabAlgorithmPattern '(?i)\bDSA[-_]?1024\b' 'DSA' 'vulnerable' 'high' 'signature' 1024)
+    (New-BoabAlgorithmPattern '(?i)\bDSA[-_]?2048\b' 'DSA' 'vulnerable' 'high' 'signature' 2048)
     # Symmetric ok.
     (New-BoabAlgorithmPattern '(?i)\bAES[-_]?256(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b' 'AES-256' 'symmetric_ok' 'high' 'block_cipher' 256)
     (New-BoabAlgorithmPattern '(?i)\bAES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b' 'AES-128' 'symmetric_ok' 'high' 'block_cipher' 128)
@@ -144,22 +150,33 @@ function New-BoabGenericPatternTable {
     (New-BoabAlgorithmPattern '(?i)\bSHA[-_]?256\b' 'SHA-256' 'symmetric_ok' 'high' 'hash' $null)
     (New-BoabAlgorithmPattern '(?i)\bSHA[-_]?384\b' 'SHA-384' 'symmetric_ok' 'high' 'hash' $null)
     (New-BoabAlgorithmPattern '(?i)\bSHA[-_]?512\b' 'SHA-512' 'symmetric_ok' 'high' 'hash' $null)
+    (New-BoabAlgorithmPattern '(?i)\bSHA3[-_]?256\b' 'SHA3-256' 'symmetric_ok' 'high' 'hash' $null)
+    (New-BoabAlgorithmPattern '(?i)\bSHA3[-_]?384\b' 'SHA3-384' 'symmetric_ok' 'high' 'hash' $null)
+    (New-BoabAlgorithmPattern '(?i)\bSHA3[-_]?512\b' 'SHA3-512' 'symmetric_ok' 'high' 'hash' $null)
     # PQC.
     (New-BoabAlgorithmPattern '(?i)\bML[-_]?KEM[-_]?(?:512|768|1024)?\b' 'ML-KEM' 'resistant' 'high' 'kem' $null)
     (New-BoabAlgorithmPattern '(?i)\bML[-_]?DSA[-_]?(?:44|65|87)?\b' 'ML-DSA' 'resistant' 'high' 'signature' $null)
     (New-BoabAlgorithmPattern '(?i)\bSLH[-_]?DSA\b' 'SLH-DSA' 'resistant' 'high' 'signature' $null)
     (New-BoabAlgorithmPattern '(?i)\bKyber(?:512|768|1024)?\b' 'Kyber' 'resistant' 'high' 'kem' $null)
     (New-BoabAlgorithmPattern '(?i)\bDilithium[2-5]?\b' 'Dilithium' 'resistant' 'high' 'signature' $null)
+    (New-BoabAlgorithmPattern '(?i)\bXMSS\b' 'XMSS' 'resistant' 'high' 'signature' $null)
+    (New-BoabAlgorithmPattern '(?i)\bFN[-_]?DSA\b' 'FN-DSA' 'resistant' 'high' 'signature' $null)
     # Hybrid signal.
     (New-BoabAlgorithmPattern '(?i)\bX25519MLKEM768\b' 'X25519MLKEM768' 'hybrid' 'high' 'kem' $null)
+    (New-BoabAlgorithmPattern '(?i)\bSecP256r1MLKEM768\b' 'SecP256r1MLKEM768' 'hybrid' 'high' 'kem' $null)
+    (New-BoabAlgorithmPattern '(?i)\bSecP384r1MLKEM1024\b' 'SecP384r1MLKEM1024' 'hybrid' 'high' 'kem' $null)
     # Other broken or weak primitives.
     (New-BoabAlgorithmPattern '(?i)\b3DES\b|\bTripleDES\b|\bDES[-_]EDE3?\b' '3DES' 'vulnerable' 'high' 'block_cipher' 168)
     (New-BoabAlgorithmPattern '(?i)\bRC4\b' 'RC4' 'vulnerable' 'high' 'stream_cipher' $null)
     # JWT alg tokens (often appear inside JSON or code).
-    (New-BoabAlgorithmPattern '"alg"\s*:\s*"RS256"' 'RSA' 'vulnerable' 'high' 'signature' 2048)
+    (New-BoabAlgorithmPattern '"alg"\s*:\s*"(?:RS|PS)(?:256|384|512)"' 'RSA' 'vulnerable' 'high' 'signature' 2048)
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"ES256"' 'ECDSA-P-256' 'vulnerable' 'high' 'signature' 256)
+    (New-BoabAlgorithmPattern '"alg"\s*:\s*"ES384"' 'ECDSA-P-384' 'vulnerable' 'high' 'signature' 384)
+    (New-BoabAlgorithmPattern '"alg"\s*:\s*"ES512"' 'ECDSA-P-521' 'vulnerable' 'high' 'signature' 521)
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"EdDSA"' 'Ed25519' 'vulnerable' 'high' 'signature' 255)
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS256"' 'HMAC-SHA256' 'symmetric_ok' 'high' 'mac' $null)
+    (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS384"' 'HMAC-SHA384' 'symmetric_ok' 'high' 'mac' $null)
+    (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS512"' 'HMAC-SHA512' 'symmetric_ok' 'high' 'mac' $null)
     )
 }
 

@@ -81,6 +81,11 @@ function Get-BoabAlgorithmVulnerabilityScore {
         return 10
     }
 
+    if (((& $has 'mlkem') -or (& $has 'ml-kem') -or (& $has 'kyber')) -and
+        ((& $has 'x25519') -or (& $has 'secp256') -or (& $has 'secp384') -or (& $has 'p256') -or (& $has 'p384'))) {
+        return 5
+    }
+
     if (((& $has 'rsa') -and $bits -eq 2048) -or
         (& $has 'ecdsa-p256') -or (& $has 'ecdsa-p-256') -or $algo -ceq 'p-256' -or
         ((& $has 'ecdsa') -and (& $has '256')) -or
@@ -98,7 +103,8 @@ function Get-BoabAlgorithmVulnerabilityScore {
 
     if ((& $starts 'ml-kem') -or (& $starts 'mlkem') -or (& $starts 'kyber') -or (& $starts 'ml-dsa') -or
         (& $starts 'mldsa') -or (& $starts 'dilithium') -or (& $starts 'slh-dsa') -or (& $starts 'slhdsa') -or
-        (& $starts 'sphincs') -or (& $has 'falcon') -or (& $starts 'hqc')) {
+        (& $starts 'sphincs') -or (& $has 'falcon') -or (& $starts 'fn-dsa') -or (& $starts 'fndsa') -or
+        (& $starts 'lms') -or (& $starts 'hss') -or (& $starts 'xmss') -or (& $starts 'hqc')) {
         return 1
     }
 

@@ -26,13 +26,13 @@ mod runner;
 
 pub use runner::run;
 
-/// Exit code for a CLI command that is not yet implemented.
+/// Exit code for a CLI command that is not yet implemented (also used by the PowerShell port).
 pub const EXIT_NOT_IMPLEMENTED: i32 = 64;
-/// Exit code for "workspace not initialised".
+/// Reserved exit code constant for "workspace not initialised" (the CLI currently exits 1 on runtime errors).
 pub const EXIT_NO_WORKSPACE: i32 = 3;
-/// Exit code for a scanner failure.
+/// Reserved exit code constant for a scanner failure (the CLI currently exits 1 on scan failures).
 pub const EXIT_SCANNER: i32 = 4;
-/// Exit code for a report failure.
+/// Reserved exit code constant for a report failure (the CLI currently exits 1 on report errors).
 pub const EXIT_REPORT: i32 = 5;
 
 mod observations;

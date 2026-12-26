@@ -34,7 +34,7 @@ const DEFAULT_EXCLUDES: &[&str] = &[
 
 /// Files matching these extensions are bytes-only and treated as crypto material findings.
 const CERT_KEY_EXTS: &[&str] = &[
-    "pem", "crt", "cer", "der", "p7b", "p12", "pfx", "jks", "key",
+    "pem", "crt", "cer", "der", "p7b", "p12", "pfx", "jks", "jceks", "key",
 ];
 
 /// Options for the codebase scanner.

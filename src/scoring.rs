@@ -86,6 +86,19 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         return 10;
     }
 
+    // PQ/T hybrid primitives by name (when pqc_status was not explicitly Hybrid).
+    // Checked before classical ECDSA/P-384 checks because names such as
+    // `SecP384r1MLKEM1024` contain `p384`.
+    if (algo.contains("mlkem") || algo.contains("ml-kem") || algo.contains("kyber"))
+        && (algo.contains("x25519")
+            || algo.contains("secp256")
+            || algo.contains("secp384")
+            || algo.contains("p256")
+            || algo.contains("p384"))
+    {
+        return 5;
+    }
+
     // RSA-2048, ECDSA P-256, DH-2048, ECDH P-256.
     if (algo.contains("rsa") && key_bits == Some(2048))
         || algo.contains("ecdsa-p256")
@@ -121,6 +134,11 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.starts_with("slhdsa")
         || algo.starts_with("sphincs")
         || algo.contains("falcon")
+        || algo.starts_with("fn-dsa")
+        || algo.starts_with("fndsa")
+        || algo.starts_with("lms")
+        || algo.starts_with("hss")
+        || algo.starts_with("xmss")
         || algo.starts_with("hqc")
     {
         return 1;
@@ -830,5 +848,19 @@ mod tests {
         assert!(s.priority >= 7.0);
         assert_eq!(s.triage_tier, 1);
         assert!(s.recommended_action.contains("ML-DSA"));
+    }
+
+    #[test]
+    fn stateful_pqc_and_hybrid_names_score_accurately() {
+        for name in ["LMS", "HSS-LMS", "XMSS", "FN-DSA"] {
+            let mut a = algo_asset(name, json!({}));
+            a.pqc_status = PqcStatus::Unknown;
+            assert_eq!(algo_vuln_score(&a), 1, "{name}");
+        }
+        for hybrid in ["SecP384r1MLKEM1024", "SecP256r1MLKEM768", "X25519MLKEM768"] {
+            let mut a = algo_asset(hybrid, json!({}));
+            a.pqc_status = PqcStatus::Unknown;
+            assert_eq!(algo_vuln_score(&a), 5, "{hybrid}");
+        }
     }
 }
