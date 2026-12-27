@@ -226,6 +226,15 @@ public static class Targets
     public static JsonArray ToJson(IEnumerable<ScanTarget> targets) => new(targets.Select(t =>
         (JsonNode?)new JsonObject(t.Fields().Select(f => KeyValuePair.Create(f.Key, JsonSerializer.SerializeToNode(f.Value))))).ToArray());
 
+    /// <summary>Saved targets whose newest run could not scan them.</summary>
+    public static int FailedOutcomes(BoabWorkspace ws)
+    {
+        var path = Path.Combine(ws.BoabDir, "run-failures.json");
+        if (!File.Exists(path)) return 0;
+        var stored = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new InvalidOperationException($"invalid JSON: {path}");
+        return stored.Count(p => p.Value?["failed"] is JsonValue v && v.TryGetValue<bool>(out var failed) && failed);
+    }
+
     private static readonly JsonSerializerOptions KeyOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>

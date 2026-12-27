@@ -55,6 +55,9 @@ Mapped to the Australian Government Protective Security Policy Framework (PSPF) 
 | `official` | 2 |
 | `unofficial` / unset | 0 |
 
+This is the asset's own classification, set with `boab inventory edit <id> --classification`.
+The linked system's classification does not change the score.
+
 ### 4. System Criticality (`15%`)
 
 | System Criticality | Score |

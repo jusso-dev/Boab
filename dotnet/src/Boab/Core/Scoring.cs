@@ -231,25 +231,11 @@ public static class Scoring
 
     public static RiskScore ScoreAsset(CryptoAsset asset, BoabSystem? system, DateTimeOffset today, ScoringWeights? weights = null)
     {
-        var effectiveAsset = asset;
-        if (asset.DataClassification == null && system != null)
-        {
-            effectiveAsset = new CryptoAsset
-            {
-                AssetType = asset.AssetType,
-                AlgorithmName = asset.AlgorithmName,
-                ParameterSet = asset.ParameterSet,
-                PqcStatus = asset.PqcStatus,
-                DataClassification = system.Classification,
-                DataRetentionHorizonYear = asset.DataRetentionHorizonYear,
-                MigrationDifficulty = asset.MigrationDifficulty
-            };
-        }
-        int av = AlgoVulnScore(effectiveAsset);
-        int hndl = HndlScore(effectiveAsset, today, system);
-        int ds = DataSensScore(effectiveAsset);
+        int av = AlgoVulnScore(asset);
+        int hndl = HndlScore(asset, today, system);
+        int ds = DataSensScore(asset);
         int sc = SystemCritScore(system);
-        int md = MigDiffScore(effectiveAsset);
+        int md = MigDiffScore(asset);
         double p = Priority(av, hndl, ds, sc, md, weights);
         int tier = TriageTier(p, md, av);
         return new RiskScore

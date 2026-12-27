@@ -36,6 +36,7 @@ public static class Program
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
@@ -143,6 +144,10 @@ public static class Program
         var sys = new BoabSystem { Name = "Payments", Classification = Classification.Protected, Criticality = Criticality.MissionCritical, IsSoci = true, ExpectedDataLifetimeYears = 15 };
         var sc = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, MigrationDifficulty = MigrationDifficulty.Medium }, sys, DateTimeOffset.UtcNow);
         Assert(sc.TriageTier == 1 && sc.Priority >= 8.0, $"Broken MD5 on SOCI should be Tier 1 (got T{sc.TriageTier}, {sc.Priority})");
+        // Only the asset's own classification counts, as docs/scoring.md says and the other editions do.
+        Assert(sc.DataSensitivity == 0, $"the system's classification must not change the score (got {sc.DataSensitivity})");
+        var marked = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, DataClassification = Classification.Protected }, sys, DateTimeOffset.UtcNow);
+        Assert(marked.DataSensitivity == 6, $"PROTECTED should score 6 (got {marked.DataSensitivity})");
     }
 
     private static void TestGoldenScores(string repoRoot)
@@ -1141,6 +1146,52 @@ public static class Program
             Assert(TlsScanner.ActiveTargets([" a:1", "a:1", "A:1", "", "b:2"], ["b:2"]).SequenceEqual(["a:1"]), "endpoints should be scanned once");
         }
         finally { Directory.Delete(tmp, true); }
+    }
+
+    private static async Task TestStatusAsync(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        var original = Console.Out;
+        async Task<(int Exit, string Output)> Boab(params string[] args)
+        {
+            using var output = new StringWriter();
+            Console.SetOut(output);
+            try { return (await global::Boab.Program.RunAsync(["--workspace", tmp, .. args]), output.ToString()); }
+            finally { Console.SetOut(original); }
+        }
+        try
+        {
+            await Boab("init");
+            Assert((await Boab("status")).Output.Contains("Posture:    UNASSESSED"), "an empty workspace is unassessed, not low");
+            Assert((await Boab("status", "--fail-on", "critical")).Exit == 1, "a gate must fail before anything is scanned");
+
+            await Boab("system", "add", "--name", "Pay", "--classification", "protected", "--criticality", "essential");
+            await Boab("scan", "certs", Path.Combine(repoRoot, "tests", "fixtures", "certs"), "--system", "Pay");
+            var status = JsonNode.Parse((await Boab("status", "--format", "json")).Output)!;
+            Assert(status["summary"]!["posture"]!.GetValue<string>() == "high" && status["summary"]!["coverage"]!["assessed"]!.GetValue<int>() == 1, $"unexpected summary: {status["summary"]!.ToJsonString()}");
+            Assert(status["certificates"]!["total"]!.GetValue<int>() == 1 && status["certificates"]!["valid_past_2030"]!.GetValue<int>() == 1, "certificate lifecycle counts are wrong");
+            Assert(status["next_steps"]!.AsArray().Any(s => s!.GetValue<string>().StartsWith("Plan rotation for 1", StringComparison.Ordinal)), "next steps should mention the certificate");
+            Assert((await Boab("status", "--fail-on", "critical")).Exit == 0, "a complete scan below the threshold must pass");
+
+            // A target that cannot be scanned holds the gate until it can.
+            await Boab("target", "add", "--name", "gone", "--kind", "codebase", "--value", "./missing");
+            await Boab("scan", "run");
+            var held = await Boab("status", "--fail-on", "critical");
+            Assert(held.Exit == 1 && held.Output.Contains("Posture:    INCOMPLETE"), "a failed target must hold the gate");
+            await Boab("target", "remove", "gone");
+
+            // Triage fields that change the score.
+            var id = JsonNode.Parse((await Boab("inventory", "list", "--format", "json")).Output)![0]!["asset"]!["id"]!.GetValue<string>();
+            await Boab("inventory", "edit", id, "--classification", "top_secret", "--retention-year", "2060", "--difficulty", "high", "--milestone", "2028", "--status", "planned");
+            var edited = JsonNode.Parse((await Boab("inventory", "list", "--status", "planned", "--asset-type", "cert", "--sort", "priority", "--format", "json")).Output)!.AsArray();
+            Assert(edited.Count == 1 && edited[0]!["score"]!["data_sensitivity"]!.GetValue<int>() == 10 && edited[0]!["score"]!["migration_difficulty"]!.GetValue<int>() == 8, "edits were not saved or filtered");
+            Assert(JsonNode.Parse((await Boab("inventory", "list", "--status", "migrated", "--format", "json")).Output)!.AsArray().Count == 0, "--status did not filter");
+        }
+        finally
+        {
+            Console.SetOut(original);
+            Directory.Delete(tmp, true);
+        }
     }
 
     private static async Task TestCliEndToEndAsync(string repoRoot)

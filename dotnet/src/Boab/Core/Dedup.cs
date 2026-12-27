@@ -395,7 +395,7 @@ public static class Dedup
         return !string.IsNullOrEmpty(collector) ? $"{collector}/{scan.Target}" : scan.Target;
     }
 
-    private static string Scope(Scan scan)
+    internal static string Scope(Scan scan)
     {
         var host = GetStr(scan.Config, "host") ?? "";
         var hostByteLen = Encoding.UTF8.GetByteCount(host);

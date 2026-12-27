@@ -169,122 +169,6 @@ public static partial class Program
         return 1;
     }
 
-    private static int CmdStatus(string workspace, List<string> args)
-    {
-        var ws = BoabWorkspace.Open(workspace);
-        var cfg = BoabWorkspace.LoadConfig(ws);
-        var systems = BoabWorkspace.LoadSystems(ws);
-        var allInv = BoabWorkspace.LoadInventory(ws);
-        var scans = BoabWorkspace.ListScans(ws);
-        var plans = BoabWorkspace.ListPlans(ws);
-        var snaps = Snapshots.List(ws);
-        var today = DateTimeOffset.UtcNow;
-
-        var systemArg = GetOption(args, "--system");
-        BoabSystem? scopedSystem = null;
-        List<CryptoAsset> inv = allInv;
-        if (!string.IsNullOrWhiteSpace(systemArg))
-        {
-            var trimmed = systemArg.Trim();
-            scopedSystem = Guid.TryParse(trimmed, out var sid)
-                ? systems.FirstOrDefault(s => s.Id == sid)
-                    ?? throw new InvalidOperationException($"no system with id {sid}")
-                : systems.FirstOrDefault(s => s.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new InvalidOperationException($"no system named '{trimmed}' (run `boab system list` to view registered systems)");
-            inv = allInv.Where(a => a.SystemId == scopedSystem.Id).ToList();
-        }
-
-        var scored = inv.Select(a => (a, Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, cfg.Scoring))).ToList();
-        int vuln = scored.Count(x => x.a.PqcStatus == PqcStatus.Vulnerable);
-        int unk = scored.Count(x => x.a.PqcStatus == PqcStatus.Unknown);
-        int hyb = scored.Count(x => x.a.PqcStatus == PqcStatus.Hybrid);
-        int res = scored.Count(x => x.a.PqcStatus == PqcStatus.Resistant);
-        int sym = scored.Count(x => x.a.PqcStatus == PqcStatus.SymmetricOk);
-        int t1 = scored.Count(x => x.Item2.TriageTier == 1);
-        int t2 = scored.Count(x => x.Item2.TriageTier == 2);
-        int t3 = scored.Count(x => x.Item2.TriageTier == 3);
-        int t4 = scored.Count(x => x.Item2.TriageTier == 4);
-        int broken = scored.Count(x => !Scoring.IsTlsEndpoint(x.a) && x.Item2.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
-        string posture = (broken > 0 || t1 > 0) ? "critical" : (t2 > 0 ? "high" : ((vuln > 0 || unk > 0) ? "moderate" : "low"));
-
-        var failOn = GetOption(args, "--fail-on");
-        int? failThreshold = null;
-        if (!string.IsNullOrWhiteSpace(failOn))
-        {
-            failThreshold = PostureRank(failOn)
-                ?? throw new InvalidOperationException($"unknown posture threshold: {failOn} (expected critical, high, moderate, or low)");
-        }
-
-        var format = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
-        if (format is not ("text" or "json" or "md" or "markdown"))
-            throw new InvalidOperationException($"unknown status format: {format} (expected text, json, or md)");
-
-        if (format == "json")
-        {
-            if (scopedSystem is not null)
-            {
-                Console.WriteLine(JsonSerializer.Serialize(new
-                {
-                    workspace = ws.Root,
-                    system = scopedSystem.Name,
-                    air_gapped = cfg.AirGapped,
-                    posture,
-                    systems = systems.Count,
-                    assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
-                    triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
-                    artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
-                }, BoabJson.Options));
-            }
-            else
-            {
-                Console.WriteLine(JsonSerializer.Serialize(new
-                {
-                    workspace = ws.Root,
-                    air_gapped = cfg.AirGapped,
-                    posture,
-                    systems = systems.Count,
-                    assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
-                    triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
-                    artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
-                }, BoabJson.Options));
-            }
-        }
-        else if (format is "md" or "markdown")
-        {
-            Console.WriteLine($"## Boab PQC Posture: `{posture.ToUpperInvariant()}`");
-            Console.WriteLine();
-            Console.WriteLine($"- **Workspace:** `{ws.Root}`");
-            if (scopedSystem is not null)
-                Console.WriteLine($"- **System:** `{scopedSystem.Name}`");
-            Console.WriteLine($"- **Systems:** {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
-            Console.WriteLine($"- **Assets:** {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
-            Console.WriteLine($"- **Triage:** Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
-            Console.WriteLine($"- **Artefacts:** {scans.Count} scan(s) | {plans.Count} plan(s) | {snaps.Count} snapshot(s)");
-        }
-        else
-        {
-            Console.WriteLine($"Workspace:  {ws.Root}");
-            if (scopedSystem is not null)
-                Console.WriteLine($"System:     {scopedSystem.Name} ({scopedSystem.Classification.WireName()}, {scopedSystem.Criticality.WireName()}{(scopedSystem.IsSoci ? ", SOCI" : "")})");
-            Console.WriteLine($"Runtime:    .NET {Environment.Version.Major}.{Environment.Version.Minor} (self-contained C#)");
-            Console.WriteLine($"Posture:    {posture.ToUpperInvariant()}");
-            Console.WriteLine($"Security:   air_gapped = {(cfg.AirGapped ? "true (offline default)" : "false")}");
-            Console.WriteLine($"Systems:    {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
-            Console.WriteLine($"Assets:     {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
-            Console.WriteLine($"Triage:     Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
-            Console.WriteLine($"Artefacts:  {scans.Count} scan(s) | {plans.Count} plan(s) | {snaps.Count} snapshot(s)");
-        }
-
-        if (failThreshold.HasValue && (PostureRank(posture) ?? 0) >= failThreshold.Value)
-        {
-            Console.Error.WriteLine(scopedSystem is not null
-                ? $"system '{scopedSystem.Name}' posture '{posture}' meets or exceeds --fail-on '{failOn}'"
-                : $"posture '{posture}' meets or exceeds --fail-on '{failOn}'");
-            return 1;
-        }
-        return 0;
-    }
-
     private static int? PostureRank(string posture) => posture.Trim().ToLowerInvariant() switch
     {
         "low" => 0,
@@ -533,6 +417,29 @@ public static partial class Program
                 var statusText = GetOption(rest, "--pqc-status");
                 var status = statusText == null ? (PqcStatus?)null : EnumParsing.ParsePqcStatus(statusText)
                     ?? throw new InvalidOperationException($"unknown pqc_status: {statusText} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
+                var migrationText = GetOption(rest, "--status");
+                var migration = migrationText == null ? (MigrationStatus?)null : EnumParsing.ParseMigrationStatus(migrationText)
+                    ?? throw new InvalidOperationException($"unknown migration_status: {migrationText}");
+                var typeText = GetOption(rest, "--asset-type")?.Trim().ToLowerInvariant().Replace('-', '_');
+                AssetType? assetType = typeText switch
+                {
+                    null => null,
+                    "algorithm" => AssetType.Algorithm,
+                    "certificate" or "cert" => AssetType.Certificate,
+                    "key" => AssetType.Key,
+                    "library_dependency" or "library" or "lib" => AssetType.LibraryDependency,
+                    "protocol_endpoint" or "endpoint" or "tls" => AssetType.ProtocolEndpoint,
+                    _ => throw new InvalidOperationException($"unknown asset_type: {typeText} (expected algorithm, certificate, key, library_dependency, or protocol_endpoint)")
+                };
+                var sort = GetOption(rest, "--sort")?.Trim().ToLowerInvariant().Replace('-', '_') switch
+                {
+                    "triage_tier" => "tier",
+                    "algo" => "algorithm",
+                    "lastseen" => "last_seen",
+                    var other => other
+                };
+                if (sort is not (null or "priority" or "tier" or "name" or "algorithm" or "last_seen"))
+                    throw new InvalidOperationException($"unknown sort field: {sort} (expected priority, tier, name, algorithm, or last_seen)");
                 var algorithm = GetOption(rest, "--algorithm");
                 var tagFilter = GetOption(rest, "--tag")?.Trim();
                 var systemText = GetOption(rest, "--system");
@@ -551,6 +458,8 @@ public static partial class Program
 
                 var rows = inv
                     .Where(a => status == null || a.PqcStatus == status)
+                    .Where(a => migration == null || a.MigrationStatus == migration)
+                    .Where(a => assetType == null || a.AssetType == assetType)
                     .Where(a => unassigned ? a.SystemId == null : (system == null || a.SystemId == system.Id))
                     .Where(a => algorithm == null || a.AlgorithmName.Contains(algorithm, StringComparison.OrdinalIgnoreCase))
                     .Where(a => string.IsNullOrEmpty(tagFilter) || a.Tags.Any(t => t.Equals(tagFilter, StringComparison.OrdinalIgnoreCase)))
@@ -578,6 +487,15 @@ public static partial class Program
                     .Where(row => tier == null || row.Score.TriageTier == tier)
                     .Where(row => !brokenOnly || (!Scoring.IsTlsEndpoint(row.Asset) && row.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken))
                     .ToList();
+                rows = (sort switch
+                {
+                    "priority" => rows.OrderByDescending(r => r.Score.Priority).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
+                    "tier" => rows.OrderBy(r => r.Score.TriageTier).ThenByDescending(r => r.Score.Priority).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
+                    "name" => rows.OrderBy(r => r.Asset.Name.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
+                    "algorithm" => rows.OrderBy(r => r.Asset.AlgorithmName.ToLowerInvariant(), StringComparer.Ordinal).ThenByDescending(r => r.Score.Priority),
+                    "last_seen" => rows.OrderByDescending(r => r.Asset.LastSeenAt).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
+                    _ => (IEnumerable<(CryptoAsset Asset, BoabSystem? System, RiskScore Score)>)rows
+                }).ToList();
 
                 if (fmt == "json")
                 {
@@ -646,6 +564,13 @@ public static partial class Program
                 if (GetOption(rest, "--notes") is { } n) asset.Notes = n.Length == 0 ? null : n;
                 if ((GetOption(rest, "--status") ?? GetOption(rest, "--migration-status")) is { } ms)
                     asset.MigrationStatus = EnumParsing.ParseMigrationStatus(ms) ?? throw new InvalidOperationException($"unknown migration_status: {ms}");
+                if (GetOption(rest, "--difficulty") is { } difficulty)
+                    asset.MigrationDifficulty = EnumParsing.ParseDifficulty(difficulty) ?? throw new InvalidOperationException($"unknown migration difficulty: {difficulty} (expected trivial|low|medium|high|hardware_locked)");
+                if (GetOption(rest, "--classification") is { } classification)
+                    asset.DataClassification = EnumParsing.ParseClassification(classification) ?? throw new InvalidOperationException($"unknown classification: {classification}");
+                if (GetOption(rest, "--milestone") is { } milestone)
+                    asset.TargetMilestone = EnumParsing.ParseMilestone(milestone) ?? throw new InvalidOperationException("milestone must be one of 2026, 2028, 2030");
+                if (GetNumber(rest, "--retention-year", 0, ushort.MaxValue) is { } year) asset.DataRetentionHorizonYear = year;
                 if (HasFlag(rest, "--clear-system"))
                     asset.SystemId = null;
                 else if (GetOption(rest, "--system") is { } sn)
@@ -1113,8 +1038,8 @@ public static partial class Program
         ["check"] = ["--guidance", "--profile", "--system", "--format", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
         ["system show"] = ["--format"],
-        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
-        ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system", "--clear-system!", "--tag", "--remove-tag"],
+        ["inventory list"] = ["--tier", "--pqc-status", "--status", "--asset-type", "--sort", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
+        ["inventory edit"] = ["--notes", "--status", "--migration-status", "--difficulty", "--classification", "--milestone", "--retention-year", "--system", "--clear-system!", "--tag", "--remove-tag"],
         ["scan codebase"] = ["--name", "--include", "--exclude", "--system"],
         ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!", "--probe-pqc!"],
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
