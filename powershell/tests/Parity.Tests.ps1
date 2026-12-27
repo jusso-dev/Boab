@@ -205,6 +205,8 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--system', 'Demo Payments')
         Invoke-ParityStep @('system', 'show', 'demo payments') -Table
         Invoke-ParityStep @('system', 'show', '{system0}', '--format', 'json')
+        Invoke-ParityStep @('check', '--guidance', 'asd-pqc', '--system', 'Demo Payments', '--format', 'json')
+        Invoke-ParityStep @('check', '--guidance', 'asd-pqc', '--system', 'HR | People', '--format', 'text')
         Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--clear-system')
         Invoke-ParityStep @('status')
         Invoke-ParityStep @('status', '--format', 'json')
@@ -228,6 +230,15 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('diff', 'baseline', '--format', 'json')
         Invoke-ParityStep @('diff', 'baseline', '--format', 'md')
         Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--status', 'not_started')
+        Invoke-ParityStep @('check')
+        Invoke-ParityStep @('check', '--guidance', 'asd-pqc', '--format', 'json')
+        Invoke-ParityStep @('check', '--guidance', 'asd-pqc', '--format', 'md', '--limit', '0')
+        Invoke-ParityStep @('check', '--guidance', 'nist-ir-8547', '--format', 'text')
+        Invoke-ParityStep @('check', '--guidance', 'nsa-pqc-2026', '--fail-on', 'high')
+        Invoke-ParityStep @('check', '--guidance', 'asd-pqc', '--format', 'md', '-o', '{ws}/check-asd.md')
+        Assert-ParityFile 'check-asd.md'
+        Invoke-ParityStep @('check', '--guidance', 'bogus')
+        Invoke-ParityStep @('check', '--fail-on', 'bogus')
     }
 
     It 'plans' {

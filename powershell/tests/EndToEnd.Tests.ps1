@@ -389,11 +389,62 @@ Describe 'status and unported commands' {
             $gate.ExitCode | Should -Be 1
             $gate.StdErr | Should -Match "meets or exceeds --fail-on 'critical'"
 
-            foreach ($cmd in @(@('target', 'list'), @('check'))) {
+            foreach ($cmd in @(@('target', 'list'), @('quickstart'))) {
                 $res = Invoke-BoabTest --workspace $ws @cmd
                 $res.ExitCode | Should -Be 64 -Because ($cmd -join ' ')
                 $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
             }
+        }
+        finally {
+            Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'runs PQC guidance checks across asd-pqc, nist-ir-8547, and nsa-pqc-2026 with --system and --fail-on' {
+        $ws = Initialize-ScannedWorkspace -Milestone 2030
+        try {
+            $asd = Invoke-BoabTest --workspace $ws check --guidance asd-pqc --format json
+            $asd.ExitCode | Should -Be 0
+            $asdObj = $asd.StdOut | ConvertFrom-Json
+            $asdObj.guidance | Should -BeExactly 'asd-pqc'
+            $asdItems = @($asdObj.actions | ForEach-Object { $_.items })
+            $asdItems.Count | Should -BeGreaterThan 0
+            ($asdItems[0].controls -join ',') | Should -Match 'ISM-'
+
+            $nist = Invoke-BoabTest --workspace $ws check --guidance nist-ir-8547 --format md
+            $nist.ExitCode | Should -Be 0
+            $nist.StdOut | Should -Match 'NIST IR 8547'
+            $nist.StdOut | Should -Match '\| Controls \|'
+
+            $nsa = Invoke-BoabTest --workspace $ws check --guidance nsa-pqc-2026 --fail-on high
+            $nsa.ExitCode | Should -Be 1
+            $nsa.StdOut | Should -Match 'NSA post-quantum immediate actions check'
+
+            $sysAdd = Invoke-BoabTest --workspace $ws system add --name 'Core Payments' --classification protected --criticality mission_critical
+            $sysAdd.ExitCode | Should -Be 0
+            $inv = (Invoke-BoabTest --workspace $ws inventory list --format json).StdOut | ConvertFrom-Json
+            $firstId = $inv[0].asset.id
+            (Invoke-BoabTest --workspace $ws inventory edit $firstId --system 'Core Payments').ExitCode | Should -Be 0
+
+            $scoped = Invoke-BoabTest --workspace $ws check --guidance asd-pqc --system 'Core Payments' --format json
+            $scoped.ExitCode | Should -Be 0
+            $scopedObj = $scoped.StdOut | ConvertFrom-Json
+            $scopedObj.system | Should -BeExactly 'Core Payments'
+            ($scopedObj.totals.high + $scopedObj.totals.medium + $scopedObj.totals.low + $scopedObj.totals.ok + $scopedObj.accepted + $scopedObj.not_in_scope) | Should -Be 1
+
+            $mdOut = Join-Path $ws 'asd-check.md'
+            $wrote = Invoke-BoabTest --workspace $ws check --guidance asd-pqc --format md -o $mdOut
+            $wrote.ExitCode | Should -Be 0
+            Test-Path -LiteralPath $mdOut | Should -BeTrue
+            [System.IO.File]::ReadAllText($mdOut) | Should -Match 'ISM-'
+
+            $badProf = Invoke-BoabTest --workspace $ws check --guidance bogus
+            $badProf.ExitCode | Should -Be 1
+            $badProf.StdErr | Should -Match 'unknown guidance profile'
+
+            $badSev = Invoke-BoabTest --workspace $ws check --fail-on nope
+            $badSev.ExitCode | Should -Be 1
+            $badSev.StdErr | Should -Match 'unknown severity'
         }
         finally {
             Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue

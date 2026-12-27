@@ -17,7 +17,7 @@ Items explicitly deferred from v1, captured here so they are not lost.
 - IPsec/IKE and Wi-Fi configuration scanners.
 - Product make/model/patch level and owner fields on inventory entries
   (asked for by the advisory's inventory step; notes and tags for now).
-- Port `boab quickstart` and `boab check` to the PowerShell module.
+- Port `boab quickstart` to the PowerShell module (`boab check` now ships in PowerShell with Rust parity).
 
 ## Vendor registry
 

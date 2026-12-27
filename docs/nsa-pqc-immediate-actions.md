@@ -151,8 +151,9 @@ For `--guidance nist-ir-8547`, findings map to `NIST IR 8547`, `FIPS 203`, `FIPS
 - **Live traffic detection** (action 6) is outside Boab. Feed what your network
   monitoring finds back into the inventory and use `boab diff` to confirm that
   remediation is taking effect.
-- `quickstart` and `check` are not yet in the PowerShell port; they exit 64
-  there.
+- `boab check` runs natively in the Rust, PowerShell 7, and .NET 11 editions with
+  byte-for-byte parity. `boab quickstart` is not yet in the PowerShell port and
+  exits 64 there.
 
 ## References
 

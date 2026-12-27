@@ -1448,6 +1448,55 @@ function Invoke-BoabRunDiff {
     finally { $guard.Dispose() }
 }
 
+function Invoke-BoabRunCheck {
+    param([hashtable]$Context, [hashtable]$Parsed)
+    $v = $Parsed.Values
+    $profile = ConvertFrom-BoabGuidanceProfile -Name ([string]($v.guidance ?? 'nsa-pqc-2026'))
+    $failOnRank = if ($null -ne $v.fail_on) { ConvertFrom-BoabGuidanceSeverity -Value ([string]$v.fail_on) } else { $null }
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $allSystems = Get-BoabStoredSystem -Workspace $ws
+        $allInventory = Get-BoabStoredInventory -Workspace $ws
+        $scans = Get-BoabScanSummaries $ws
+        $scopedName = $null
+        if ($null -ne $v.system) {
+            $sid = Resolve-BoabSystemFilterId -Systems $allSystems -Spec ([string]$v.system)
+            $matched = Find-BoabSystemById -Systems $allSystems -Id $sid
+            if ($null -eq $matched) { throw (New-BoabException ("no system with id {0}" -f $sid)) }
+            $scopedName = [string]$matched.name
+            $scopedSystems = New-BoabList; $scopedSystems.Add($matched)
+            $scopedInv = New-BoabList
+            foreach ($a in $allInventory) { if ($a.system_id -ceq $sid) { $scopedInv.Add($a) } }
+        }
+        else {
+            $scopedSystems = $allSystems
+            $scopedInv = $allInventory
+        }
+        $limit = [long]($v.limit ?? 5L)
+        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $scopedInv -Systems $scopedSystems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $scopedName
+        $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
+        $rendered = switch -CaseSensitive ($fmt) {
+            'json' { (ConvertTo-BoabJson -InputObject $res.Report) + "`n" }
+            'text' { Format-BoabGuidanceText -Report $res.Report -Meta $res.Meta -Limit $limit }
+            { $_ -in @('md', 'markdown') } { Format-BoabGuidanceMarkdown -Report $res.Report -Meta $res.Meta -Limit $limit }
+            default { throw (New-BoabException ("unknown check format: {0} (expected text, json, or md)" -f $v.format)) }
+        }
+        if ($null -ne $v.output) {
+            $display = [string]$v.output
+            Write-BoabReportFile -Path (Resolve-BoabFullPath -Path $display) -Content $rendered
+            Write-BoabStdout $Context ("wrote check report to {0}" -f $display)
+        }
+        else {
+            [void]$Context.Out.Append($rendered)
+            if ($Context.Stream) { [Console]::Out.Write($rendered); [Console]::Out.Flush() }
+        }
+        if ($null -ne $failOnRank -and [int]$res.Worst -ge [int]$failOnRank) { return 1 }
+        return 0
+    }
+    finally { $guard.Dispose() }
+}
+
 function Invoke-BoabRunner {
     # runner::run for an already-parsed command line.
     param([hashtable]$Context, [hashtable]$Parsed)
@@ -1472,7 +1521,8 @@ function Invoke-BoabRunner {
             'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
             'snapshot' { return (Invoke-BoabRunSnapshot -Context $Context -Parsed $Parsed -Sub $sub) }
             'diff' { return (Invoke-BoabRunDiff -Context $Context -Parsed $Parsed) }
-            { $_ -in @('quickstart', 'check', 'target') } {
+            'check' { return (Invoke-BoabRunCheck -Context $Context -Parsed $Parsed) }
+            { $_ -in @('quickstart', 'target') } {
                 Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
                 return $script:BoabExitNotImplemented
             }
