@@ -6,7 +6,7 @@ using Boab.Scanners;
 
 namespace Boab;
 
-public static class Program
+public static partial class Program
 {
     public static async Task<int> Main(string[] args)
     {
@@ -78,6 +78,7 @@ public static class Program
             "config" => CmdConfig(workspace, sub),
             "system" => CmdSystem(workspace, sub),
             "inventory" => CmdInventory(workspace, sub),
+            "target" => CmdTarget(workspace, sub),
             "scan" => await CmdScanAsync(workspace, sub),
             "snapshot" => CmdSnapshot(workspace, sub),
             "diff" => CmdDiff(workspace, sub),
@@ -668,12 +669,13 @@ public static class Program
 
     private static async Task<int> CmdScanAsync(string workspace, List<string> args)
     {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab scan <codebase|tls|certs|host|kms|import>");
+        if (args.Count == 0) throw new InvalidOperationException("usage: boab scan <codebase|tls|certs|host|kms|run|import>");
         var ws = BoabWorkspace.Open(workspace);
         var cfg = BoabWorkspace.LoadConfig(ws);
         var systems = BoabWorkspace.LoadSystems(ws);
         var sub = args[0].ToLowerInvariant();
         var rest = args.Skip(1).ToList();
+        if (sub == "run") return await CmdScanRunAsync(ws, cfg, rest);
 
         var sysName = GetOption(rest, "--system");
         Guid? sysId = null;
@@ -697,19 +699,12 @@ public static class Program
             case "tls":
             {
                 var targets = new List<string>(Positionals(rest));
-                if (GetOption(rest, "--targets-file") is { } tf)
-                {
-                    foreach (var line in File.ReadAllLines(tf))
-                    {
-                        var t = line.Trim();
-                        if (!string.IsNullOrEmpty(t) && !t.StartsWith('#')) targets.Add(t);
-                    }
-                }
+                if (GetOption(rest, "--targets-file") is { } tf) targets.AddRange(TlsScanner.ReadTargetsFile(tf));
                 if (targets.Count == 0) throw new InvalidOperationException("no TLS targets specified; pass host:port or --targets-file");
                 var opts = new TlsScanOptions
                 {
                     RateLimit = GetOption(rest, "--rate-limit") ?? cfg.DefaultRateLimit,
-                    TimeoutSeconds = GetNumber(rest, "--timeout-seconds", 1, 3600) ?? cfg.TlsTimeoutSeconds,
+                    TimeoutSeconds = GetNumber(rest, "--timeout-seconds", 1, TlsScanner.MaxTimeoutSeconds) ?? cfg.TlsTimeoutSeconds,
                     ProbeHsts = HasFlag(rest, "--probe-hsts"),
                     ProbePqc = HasFlag(rest, "--probe-pqc") || cfg.ProbePqc,
                     Exclude = new HashSet<string>(GetMultiOption(rest, "--exclude"), StringComparer.OrdinalIgnoreCase),
@@ -1085,7 +1080,11 @@ public static class Program
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
         ["scan host"] = ["--host", "--name", "--system", "--skip-user-keys!"],
         ["scan kms"] = ["--provider", "--name", "--system"],
+        ["scan run"] = ["--file", "-f", "--target", "--dry-run!", "--snapshot", "--report!", "--theme"],
         ["scan import"] = ["--system"],
+        ["target add"] = ["--name", "--kind", "--value", "--system", "--host", "--provider", "--password-file", "--targets-file", "--include", "--exclude", "--rate-limit", "--timeout-seconds", "--probe-hsts!", "--probe-pqc!", "--skip-user-keys!", "--file", "-f"],
+        ["target list"] = ["--file", "-f", "--format"],
+        ["target remove"] = ["--file", "-f"],
         ["snapshot save"] = ["--output", "-o"],
         ["diff"] = ["--fail-on-regression!"],
         ["plan generate"] = ["--milestone", "--name"],
@@ -1137,7 +1136,7 @@ public static class Program
         var result = new List<string>();
         var flagsWithNoValue = new HashSet<string>
         {
-            "--force", "--yes", "--soci", "--probe-hsts", "--probe-pqc", "--skip-user-keys", "--fail-on-regression",
+            "--force", "--yes", "--soci", "--probe-hsts", "--probe-pqc", "--skip-user-keys", "--dry-run", "--report", "--fail-on-regression",
             "--unassigned", "--broken-only", "--expired", "--valid-past-2030", "--clear-system"
         };
         for (int i = 0; i < args.Count; i++)
@@ -1167,7 +1166,8 @@ Commands:
   check       Check inventory against PQC guidance (nsa-pqc-2026, asd-pqc, nist-ir-8547)
   system      Manage business systems (add, list, show, delete)
   inventory   Manage deduplicated cryptographic inventory (list, show, edit)
-  scan        Scan codebase, tls, certs, host, kms, or import scan JSONs
+  target      Save, list, or remove scan targets in boab.toml or .boab/targets.toml
+  scan        Scan codebase, tls, certs, host, kms, run saved targets, or import scan JSONs
   snapshot    Save, list, and verify SHA-256 inventory snapshots
   diff        Compare a baseline snapshot against another snapshot or workspace
   plan        Generate, list, show, or regenerate ASD 2026/2028/2030 plans

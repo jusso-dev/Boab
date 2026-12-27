@@ -43,8 +43,10 @@ public static class TlsScanner
             ? TimeSpan.FromSeconds(1)
             : ParseRateLimit(options.RateLimit)
                 ?? throw new InvalidOperationException($"invalid rate limit '{options.RateLimit}' (expected N/second or N/minute, N at least 1)");
+        if (options.TimeoutSeconds is < 1 or > MaxTimeoutSeconds)
+            throw new InvalidOperationException($"invalid timeout_seconds {options.TimeoutSeconds} (expected 1..={MaxTimeoutSeconds})");
         var scans = new List<Scan>();
-        var list = targets.Where(t => !options.Exclude.Contains(t)).ToList();
+        var list = ActiveTargets(targets, options.Exclude);
 
         for (int i = 0; i < list.Count; i++)
         {
@@ -53,6 +55,22 @@ public static class TlsScanner
                 await Task.Delay(delay);
         }
         return scans;
+    }
+
+    /// <summary>Upper bound that keeps a stalled endpoint from hanging a batch or CI run.</summary>
+    public const int MaxTimeoutSeconds = 600;
+    private const long MaxTargetsFileBytes = 4 * 1024 * 1024;
+
+    /// <summary>Endpoints to scan: trimmed, without excluded ones, and each once.</summary>
+    public static List<string> ActiveTargets(IEnumerable<string> targets, HashSet<string> exclude) =>
+        targets.Select(t => t.Trim()).Where(t => t.Length > 0 && !exclude.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>One endpoint per line; blank lines and `#` comments are ignored.</summary>
+    public static List<string> ReadTargetsFile(string path)
+    {
+        if (!File.Exists(path)) throw new InvalidOperationException($"TLS targets file not found: {path}");
+        if (new FileInfo(path).Length > MaxTargetsFileBytes) throw new InvalidOperationException($"TLS targets file {path} exceeds maximum size of {MaxTargetsFileBytes} bytes");
+        return File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
     }
 
     public static TimeSpan? ParseRateLimit(string? raw)

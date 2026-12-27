@@ -45,6 +45,8 @@ public static class Program
         await RunAsync("TLS scan records untrusted endpoints", TestTlsUntrustedAsync);
         Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
+        Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
+        await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
 
         Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed");
@@ -809,6 +811,129 @@ public static class Program
         var full = HelloRetry(0x11EC, 32);
         for (var end = 0; end < full.Length; end++)
             Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
+    }
+
+    private static void TestToml() => WithTempDir(tmp =>
+    {
+        var file = Path.Combine(tmp, "boab.toml");
+        List<ScanTarget> Load(string text)
+        {
+            File.WriteAllText(file, text);
+            return Targets.Load(file);
+        }
+        var targets = Load(""""
+            # comment
+            schema_version = 1 # trailing
+            [[target]]
+            name = "a \"quoted\" \u00e9" # not "text"
+            "kind" = 'codebase'
+            path = 'C:\src\#1'
+            exclude = [
+              "x", # one
+              'y',
+            ]
+            probe_pqc = false
+            unknown = { a = [1, 2.5], b = 2026-01-01T00:00:00Z }
+
+            [[ target ]]
+            name = """
+            multi \
+               line"""
+            kind = "tls"
+            endpoints = ["a:443"]
+            timeout_seconds = 1_5
+            """");
+        Assert(targets.Count == 2, "expected two targets");
+        Assert(targets[0].Name == "a \"quoted\" \u00e9" && targets[0].Path == "C:\\src\\#1", "strings were read wrongly");
+        Assert(targets[0].Exclude.SequenceEqual(["x", "y"]), "arrays may span lines and hold comments");
+        Assert(targets[1].Name == "multi line" && targets[1].TimeoutSeconds == 15, "multi-line strings and digit separators");
+
+        // Whatever the writer produces, the reader returns.
+        var tricky = new ScanTarget { Name = "tab\\ \"q\" = # [x]", Kind = "tls", Endpoints = ["a'b:1", "line\nbreak:2"], System = "S\u007f", TimeoutSeconds = 3, ProbePqc = true };
+        Targets.Save(file, [tricky]);
+        Assert(JsonNode.DeepEquals(Targets.ToJson(Targets.Load(file)), Targets.ToJson([tricky])), "a saved target must read back unchanged");
+        Targets.Save(file, []);
+        Assert(Targets.Load(file).Count == 0, "an empty manifest must stay readable");
+
+        const string Ok = "[[target]]\nname = \"a\"\nkind = \"codebase\"\npath = \"p\"\n";
+        foreach (var (text, expected) in new[]
+        {
+            ("schema_version = 2\n" + Ok, "schema_version 2"),
+            (Ok + "path = \"q\"\n", "line 5: duplicate key 'path'"),
+            (Ok + "host = web01\n", "text needs quotes"),
+            (Ok + "host = \"web01\n", "unterminated string"),
+            (Ok + "host = \"a\" \"b\"\n", "line 5: unexpected"),
+            (Ok + "exclude = \"x\"\n", "invalid exclude"),
+            (Ok + "probe_pqc = \"yes\"\n", "invalid probe_pqc"),
+            ("[target]\nname = \"a\"\n", "[[target]]"),
+            ("[[target]]\nname = \"a\"\nkind = \"code\"\n", "unknown target kind"),
+            ("[[target]]\nname = \"a\"\nkind = \"kms\"\n", "requires at least one entry"),
+            ("[[target\n", "expected ']'")
+        })
+        {
+            string? message = null;
+            try { Load(text); }
+            catch (InvalidOperationException ex) { message = ex.Message; }
+            Assert(message?.Contains(expected) == true, $"expected an error with '{expected}', got: {message ?? "none"}");
+        }
+    });
+
+    private static async Task TestScanTargetsAsync(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        try
+        {
+            async Task<int> Cli(params string[] args) => await Boab.Program.RunAsync(["--workspace", tmp, .. args]);
+            var ws = BoabWorkspace.Init(tmp);
+            Directory.CreateDirectory(Path.Combine(tmp, "src"));
+            File.WriteAllText(Path.Combine(tmp, "src", "a.py"), "MD5\n");
+            Assert(await Cli("target", "add", "--name", "app", "--kind", "code", "--value", "./src") == 0, "target add failed");
+            Assert(await Cli("target", "add", "--name", "edge", "--kind", "tls", "--value", "127.0.0.1:1", "--timeout-seconds", "2") == 0, "tls target add failed");
+            Assert(await Cli("target", "add", "--name", "APP", "--kind", "codebase", "--value", "src", "--exclude", "x") == 0, "target update failed");
+            var saved = Targets.Load(Path.Combine(ws.BoabDir, "targets.toml"));
+            Assert(saved.Count == 2 && saved[0].Name == "APP" && saved[0].Exclude.Single() == "x", "adding the same name must update the target");
+
+            // Relative paths in .boab/targets.toml are relative to the workspace, not to .boab.
+            Assert(await Cli("scan", "run", "--dry-run") == 0, "dry run should find ./src");
+            Assert(BoabWorkspace.LoadInventory(ws).Count == 0, "a dry run must not scan");
+            Assert(await Cli("scan", "run", "--target", "app", "--snapshot", "first", "--report") == 0, "scan run failed");
+            Assert(BoabWorkspace.LoadInventory(ws).Single().AlgorithmName == "MD5", "scan run should fill the inventory");
+            Assert(Snapshots.Verify(Snapshots.Load(ws, "first")), "scan run should save a snapshot");
+            foreach (var report in new[] { "report.json", "bom.cdx.json", "boab.sarif.json", "readiness.md", "readiness.html" })
+                Assert(File.Exists(Path.Combine(ws.ReportsDir, report)), $"scan run --report should write {report}");
+
+            // One failing target fails the run without stopping the others.
+            Directory.Delete(Path.Combine(tmp, "src"), true);
+            Directory.CreateDirectory(Path.Combine(tmp, "certs"));
+            Assert(await Cli("target", "add", "--name", "certs", "--kind", "certs", "--value", "certs") == 0, "certs target add failed");
+            Assert(await Cli("scan", "run") == 1, "a failed target must exit 1");
+            Dictionary<string, bool> Outcomes() => JsonNode.Parse(File.ReadAllText(Path.Combine(ws.BoabDir, "run-failures.json")))!.AsObject()
+                .ToDictionary(p => JsonSerializer.Deserialize<string[]>(p.Key)![1], p => p.Value!["failed"]!.GetValue<bool>());
+            Assert(Outcomes() is { Count: 3 } o && o["APP"] && !o["certs"] && !o["edge"], "outcomes should mark only the target that recorded no scan");
+            Assert(await Cli("target", "remove", "app") == 0 && !Outcomes().ContainsKey("APP"), "removing a target must forget its failure");
+
+            foreach (var (expected, args) in new (string, string[])[]
+            {
+                ("no target named 'nope'", ["scan", "run", "--target", "nope"]),
+                ("no scan target named 'nope'", ["target", "remove", "nope"]),
+                ("exactly one --value", ["target", "add", "--name", "x", "--kind", "codebase"]),
+                ("requires `endpoints`", ["target", "add", "--name", "x", "--kind", "tls"]),
+                ("unknown target kind", ["target", "add", "--name", "x", "--kind", "wat", "--value", "y"]),
+                ("expected 1 to 600", ["target", "add", "--name", "x", "--kind", "tls", "--value", "a:1", "--timeout-seconds", "601"])
+            })
+            {
+                string? message = null;
+                try { await Cli(args); }
+                catch (InvalidOperationException ex) { message = ex.Message; }
+                Assert(message?.Contains(expected) == true, $"expected '{expected}' from boab {string.Join(' ', args)}, got: {message ?? "none"}");
+            }
+            // The committed example works, once its system is registered.
+            Assert(await Cli("system", "add", "--name", "Quickstart API") == 0, "system add failed");
+            Assert(await Cli("scan", "run", "--file", Path.Combine(repoRoot, "examples", "quickstart", "boab.toml")) == 0, "the quickstart manifest should run");
+            Assert(BoabWorkspace.LoadInventory(ws).Any(a => a.SystemId is not null), "targets should link their system");
+            Assert(TlsScanner.ActiveTargets([" a:1", "a:1", "A:1", "", "b:2"], ["b:2"]).SequenceEqual(["a:1"]), "endpoints should be scanned once");
+        }
+        finally { Directory.Delete(tmp, true); }
     }
 
     private static async Task TestCliEndToEndAsync(string repoRoot)

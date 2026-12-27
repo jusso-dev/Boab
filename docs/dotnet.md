@@ -48,6 +48,8 @@ dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
 ./dotnet/publish/osx-arm64/boab system add --name "Public Portal" --criticality essential
 ./dotnet/publish/osx-arm64/boab scan tls example.com:443 --system "Public Portal"
 ./dotnet/publish/osx-arm64/boab scan codebase ./src --system "Public Portal"
+./dotnet/publish/osx-arm64/boab target add --name portal --kind codebase --value ./src --system "Public Portal"
+./dotnet/publish/osx-arm64/boab scan run --snapshot baseline --report
 ./dotnet/publish/osx-arm64/boab status --system "Public Portal" --format md
 ./dotnet/publish/osx-arm64/boab check --guidance asd-pqc --system "Public Portal"
 ./dotnet/publish/osx-arm64/boab report --format sarif -o boab.sarif.json

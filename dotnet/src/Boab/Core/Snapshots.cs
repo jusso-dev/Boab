@@ -33,7 +33,7 @@ public static class Snapshots
     }
 
     /// <summary>Labels become file names, so they must not be able to leave the snapshots folder.</summary>
-    private static string ValidateLabel(string label)
+    internal static string ValidateLabel(string label)
     {
         if (label.Length > 80 || label.StartsWith('.') || label.Contains("..") ||
             !label.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
