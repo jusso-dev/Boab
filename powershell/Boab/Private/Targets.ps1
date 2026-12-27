@@ -361,14 +361,37 @@ function Resolve-BoabTargetBaseDir {
         catch { $null = $_ }
     }
     if ($same) { return $Workspace.Root }
-    $parent = [System.IO.Path]::GetDirectoryName($ManifestPath)
-    if (-not [string]::IsNullOrEmpty($parent)) { return $parent }
+    # Mirror Rust std::path::Path::parent() without rewriting '/' to '\' on Windows.
+    $seps = if ($IsWindows) { [char[]]@('\', '/') } else { [char[]]@('/') }
+    $trimmed = $ManifestPath.TrimEnd($seps)
+    $lastSep = $trimmed.LastIndexOfAny($seps)
+    if ($lastSep -gt 0) {
+        $parent = $trimmed.Substring(0, $lastSep)
+        if ($IsWindows -and $parent.Length -eq 2 -and $parent[1] -eq ':') { return ($parent + $trimmed[$lastSep]) }
+        return $parent
+    }
+    if ($lastSep -eq 0) { return $trimmed.Substring(0, 1) }
     $Workspace.Root
 }
 
 function Resolve-BoabTargetRelativePath {
     param([string]$BaseDir, [string]$Path)
     if ([System.IO.Path]::IsPathRooted($Path)) { return $Path }
+    if ($IsWindows -and $BaseDir.StartsWith('\\?\', [System.StringComparison]::Ordinal)) {
+        # Rust PathBuf::push normalises '.' / '..' and '/' when pushing onto a Windows verbatim path.
+        $trimmedBase = $BaseDir.TrimEnd('\')
+        $segList = New-BoabList
+        foreach ($seg in $Path.Split([char[]]@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            if ($seg -ceq '.') { continue }
+            if ($seg -ceq '..' -and $segList.Count -gt 0 -and $segList[$segList.Count - 1] -cne '..') {
+                $segList.RemoveAt($segList.Count - 1)
+                continue
+            }
+            $segList.Add($seg)
+        }
+        if ($segList.Count -eq 0) { return $trimmedBase }
+        return ($trimmedBase + '\' + ($segList -join '\'))
+    }
     Join-BoabPath $BaseDir $Path
 }
 
