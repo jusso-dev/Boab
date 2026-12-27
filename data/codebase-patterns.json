@@ -97,7 +97,7 @@
       "key_size_bits": 255
     },
     {
-      "regex": "(?i)\\bX448\\b",
+      "regex": "\\bX448\\b|[\"'`/:.,=]x448\\b|\\bx448(?:::|[\"'`(.-])",
       "algorithm_name": "X448",
       "pqc_status": "vulnerable",
       "confidence": "high",

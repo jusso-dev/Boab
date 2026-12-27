@@ -139,7 +139,7 @@ function New-BoabGenericPatternTable {
     (New-BoabAlgorithmPattern '(?i)\bED25519\b' 'Ed25519' 'vulnerable' 'high' 'signature' 255)
     (New-BoabAlgorithmPattern '(?i)\bED448\b' 'Ed448' 'vulnerable' 'high' 'signature' 456)
     (New-BoabAlgorithmPattern '(?i)\bX25519\b' 'X25519' 'vulnerable' 'high' 'key_agreement' 255)
-    (New-BoabAlgorithmPattern '(?i)\bX448\b' 'X448' 'vulnerable' 'high' 'key_agreement' 448)
+    (New-BoabAlgorithmPattern '\bX448\b|["''`/:.,=]x448\b|\bx448(?:::|["''`(.-])' 'X448' 'vulnerable' 'high' 'key_agreement' 448)
     # DSA sizes.
     (New-BoabAlgorithmPattern '(?i)\bDSA[-_]?1024\b' 'DSA' 'vulnerable' 'high' 'signature' 1024)
     (New-BoabAlgorithmPattern '(?i)\bDSA[-_]?2048\b' 'DSA' 'vulnerable' 'high' 'signature' 2048)

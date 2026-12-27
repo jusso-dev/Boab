@@ -168,7 +168,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(255),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bX448\b"#),
+            // Generated field arithmetic has variables called x448, so in lower
+            // case it must be quoted, qualified or called.
+            regex: rx(r#"\bX448\b|["'`/:.,=]x448\b|\bx448(?:::|["'`(.-])"#),
             algorithm_name: "X448",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -780,6 +782,13 @@ mod tests {
             ("generateKeyPairSync('rsa', opts)", ("RSA", None)),
             ("KeyPairGenerator.getInstance(\"EC\")", ("ECDSA", None)),
             ("ec.generate_private_key(curve)", ("ECDSA", None)),
+            ("NID_X448, X448", ("X448", Some(448))),
+            ("crypto.diffieHellman('x448')", ("X448", Some(448))),
+            (
+                "ssl_conf_command Groups secp521r1x:x448;",
+                ("X448", Some(448)),
+            ),
+            ("x448::PublicKey", ("X448", Some(448))),
         ] {
             assert_eq!(found(text), [expected], "{text}");
         }
@@ -788,6 +797,8 @@ mod tests {
             "SecP256r1MLKEM768X",
             "xwings",
             "falconry512",
+            "fiat_p384_addcarryx_u32(&x448, &x449, x447, x376, x423);",
+            "uint32_t x448;",
         ] {
             assert!(found(text).is_empty(), "{text}");
         }
