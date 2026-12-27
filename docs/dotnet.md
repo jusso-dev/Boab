@@ -8,7 +8,8 @@ Boab ships a zero-NuGet-dependency **.NET 11 (`net11.0`) C#** edition under `dot
 - **Self-contained single-file binary:** Publishes a standalone executable containing the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`), ready to drop onto air-gapped Windows, Linux, or macOS hosts without installing a runtime.
 - **Workspace interoperability:** Workspaces created or updated by the `.NET` binary open directly in the Rust CLI and PowerShell module (and vice versa), and all three share one workspace lock. Snapshots are the exception: the .NET and Rust editions use different snapshot formats, so verify and diff a snapshot with the edition that saved it.
 - **TLS key exchange:** .NET does not report the negotiated key exchange group, so TLS endpoints are recorded as `unknown`. Use the Rust CLI to see the group.
-- **All 6 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `sarif` (OASIS SARIF 2.1.0), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+- **All 6 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `sarif` (OASIS SARIF 2.1.0 with verified `ISM-*` rule tags), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+- **Triage, guidance, and scoring parity:** Supports `boab check` (`asd-pqc`, `nist-ir-8547`, `nsa-pqc-2026`, `--system`, `ISM-*` control IDs), certificate lifecycle filters (`--expired`, `--expiring-within`, `--valid-past-2030`), `--tag` / `--remove-tag` inventory triage, CSV exports (`inventory list`, `plan show`, `vendor list`/`search`), and customisable `[scoring]` weights in `.boab/config.toml`.
 
 ## Build & Test
 

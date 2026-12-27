@@ -156,6 +156,8 @@ priority = round(
 )
 ```
 
+These ASD LATICE weights are the default and can be customised per workspace via `boab config set scoring.weights 0.40,0.20,0.15,0.15,0.10` (or `[scoring]` in `.boab/config.toml`).
+
 Triage tiers:
 
 - **Tier 1.** Priority at or above 7, or a classically broken
@@ -200,8 +202,8 @@ Windows (x86_64 MSVC) when releases are cut.
 A PowerShell 7.2+ port lives in [`powershell/`](powershell/README.md). It
 is a standalone alternative to the binary: no Rust toolchain or other
 dependencies are needed. It reads and writes the same `.boab/` workspace and
-produces the same JSON, CycloneDX CBOM, Markdown, HTML and console output as the
-Rust binary:
+produces the same JSON, CycloneDX CBOM, SARIF 2.1.0, Markdown, HTML, `status`,
+`check`, `target`, `snapshot`, `diff`, and console output as the Rust binary:
 
 ```powershell
 Import-Module ./powershell/Boab
@@ -411,8 +413,9 @@ HTML.
 
 ## What Boab checks
 
-Boab ships three scanners. Each emits findings into a shared dedup
-pipeline that promotes them into the canonical inventory.
+Boab ships five scanners (`codebase`, `tls`, `certs`, `host`, and `kms`). Each
+emits findings into a shared dedup pipeline that promotes them into the
+canonical inventory.
 
 ### Codebase scanner: languages and patterns
 
@@ -614,9 +617,10 @@ milestone clock.
 Live KMS API scanners (exported listings are supported via
 `boab scan kms`), Kubernetes secret enumeration, GPG key inventory,
 live vendor PQC roadmap fetching, automatic remediation,
-specific ISM control ID mapping, scoring weight overrides,
-web UI, daemon mode, and multi-machine federation. These
-are tracked in `docs/backlog-v1.1.md`.
+daemon mode, and multi-machine federation. These are tracked in
+`docs/backlog-v1.1.md`. (ASD ISM control ID mapping, configurable
+scoring weight overrides, and the static browser certificate scanner
+under `web/` now ship.)
 
 ## Project status
 

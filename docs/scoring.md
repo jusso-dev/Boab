@@ -87,3 +87,15 @@ Mapped to the Australian Government Protective Security Policy Framework (PSPF) 
     - **End of 2026:** Refined PQC transition plan on file.
     - **By 2028:** Implementation underway for Tier 1 and Tier 2 assets.
     - **By 2030:** Classical asymmetric primitives retired across in-scope systems.
+
+## Customising Weights
+
+Organisations that weight HNDL exposure, algorithm vulnerability, or system criticality differently from the default ASD LATICE rubric can override the five weights in `.boab/config.toml` across the Rust, PowerShell 7, and .NET 11 editions:
+
+```sh
+boab config get scoring.weights
+boab config set scoring.weights 0.40,0.20,0.15,0.15,0.10
+boab config set scoring.weights default   # restore ASD LATICE defaults
+```
+
+All five weights must be finite numbers between `0.0` and `1.0` summing to `1.0`. When set to the default values (`0.30, 0.30, 0.15, 0.15, 0.10`), Boab omits the `[scoring]` table from `.boab/config.toml`.

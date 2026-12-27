@@ -2,10 +2,11 @@
 
 A PowerShell 7 port of the [Boab](../README.md) PQC-readiness CLI. It reads and
 writes the same `.boab/` workspace, produces the same JSON, CycloneDX 1.6 CBOM,
-Markdown and self-contained HTML reports, prints the same console output and
-returns the same exit codes as the Rust `boab` binary, so the two can be used
-interchangeably on one workspace. It is a standalone tool: the Rust binary is
-not needed to use it.
+OASIS SARIF 2.1.0, Markdown and self-contained HTML reports, prints the same
+console output (including `status`, `check`, `target`, `snapshot`, and `diff`)
+and returns the same exit codes as the Rust `boab` binary, so the two can be
+used interchangeably on one workspace. It is a standalone tool: the Rust binary
+is not needed to use it.
 
 Requirements: PowerShell 7.2 or later (`pwsh`) on Windows, macOS or Linux. No
 other dependencies.
@@ -60,10 +61,10 @@ echo $?
 | `Add-BoabSystem` / `Get-BoabSystem` / `Set-BoabSystem` / `Remove-BoabSystem` | `boab system add/list/edit/delete` |
 | `Get-BoabInventory [-Id] [-PqcStatus] [-Tier] [-SystemId] [-Algorithm]` | `boab inventory list/show` (objects carry a `RiskScore`) |
 | `Start-BoabCodebaseScan` / `Start-BoabTlsScan` / `Start-BoabCertificateScan` | `boab scan codebase/tls/certs` |
-| `Import-BoabScan -Path <scan.json>` | (no CLI equivalent) dedup an existing scan file into the inventory |
+| `Import-BoabScan -Path <scan.json>` | `boab scan import <file>` |
 | `New-BoabPlan` / `Get-BoabPlan` / `Update-BoabPlan` | `boab plan generate/list,show/regenerate` |
 | `Get-BoabVendor [-Search]` / `Add-BoabVendor` | `boab vendor list,search/add` |
-| `Export-BoabReport -Format json\|cbom\|md\|html [-OutputPath]` | `boab report` |
+| `Export-BoabReport -Format json\|cbom\|sarif\|md\|html\|pdf [-OutputPath]` | `boab report` |
 | `ConvertTo-BoabJson` | `serde_json::to_string_pretty`-compatible serialiser |
 
 Every cmdlet takes `-Workspace <path>` (default `.`). Commands that change state

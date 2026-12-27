@@ -6,8 +6,9 @@ A zero-NuGet-dependency **.NET 11 (`net11.0`) C#** implementation of Boab that c
 
 - **Zero external NuGet dependencies:** Built 100% on the .NET 11 Base Class Library (`System.Text.Json`, `System.Security.Cryptography`, `System.Net.Security`), so it builds cleanly in air-gapped or strictly audited enterprise environments.
 - **Self-contained single-file binary:** Publish a standalone executable with the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`) baked inside, with no runtime installation required on target servers.
-- **Full workspace interoperability:** Workspaces (`.boab/config.toml`, `systems.json`, `inventory.json`, `scans/*.json`, `plans/*.json`, `snapshots/*.json`) interoperate directly with the Rust binary and PowerShell module.
-- **All 6 report formats included:** `json`, `cbom` (CycloneDX 1.6), `sarif` (OASIS SARIF 2.1.0), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+- **Workspace interoperability:** Workspaces (`.boab/config.toml`, `systems.json`, `inventory.json`, `scans/*.json`, `plans/*.json`) interoperate directly with the Rust binary and PowerShell module, and all three share one workspace lock. Snapshots use separate schemas between the .NET and Rust/PowerShell editions, so verify and diff snapshots with the edition that created them.
+- **All 6 report formats included:** `json`, `cbom` (CycloneDX 1.6), `sarif` (OASIS SARIF 2.1.0 with verified `ISM-*` rule tags), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+- **Guidance, triage, and scoring parity:** Supports `boab check` (`asd-pqc`, `nist-ir-8547`, `nsa-pqc-2026`, `--system`), certificate lifecycle filters (`--expired`, `--expiring-within`, `--valid-past-2030`), `--tag` / `--remove-tag`, CSV exports (`inventory list`, `plan show`, `vendor list`/`search`), and configurable `[scoring]` weight overrides via `.boab/config.toml`.
 
 ## Build & Run
 

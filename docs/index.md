@@ -50,8 +50,8 @@ hide:
     <p>Define targets once in <code>boab.toml</code>, run everything with <code>boab scan run</code>, store SHA-256 checksummed baselines with <code>boab snapshot</code>, and fail PRs on regressions with <code>boab diff --fail-on-regression</code>.</p>
   </div>
   <div class="boab-card">
-    <h3>NSA PQC Immediate Actions Check</h3>
-    <p><code>boab quickstart</code> goes from zero to a scored inventory in one command, and <code>boab check</code> maps every asset to the six actions in the December 2026 NSA advisory, rated against CNSA 2.0 with high-value assets first.</p>
+    <h3>PQC Guidance Checks (ASD ISM, NIST &amp; NSA)</h3>
+    <p><code>boab quickstart</code> goes from zero to a scored inventory in one command, and <code>boab check</code> maps every asset against <code>asd-pqc</code> (with verified <code>ISM-*</code> control IDs), <code>nist-ir-8547</code>, or <code>nsa-pqc-2026</code>, with high-value assets ranked first.</p>
   </div>
   <div class="boab-card">
     <h3>Board-Ready PDF &amp; Themed HTML Reports</h3>
@@ -158,7 +158,7 @@ flowchart LR
 | --- | --- |
 | [**5-Minute Quickstart**](getting-started.md) | Zero-to-report walkthrough + 30-second offline quickstart script |
 | [**.NET 11 C# Binary**](dotnet.md) | Zero-NuGet self-contained single-file .NET 11 binary for macOS, Windows, and Linux |
-| [**NSA PQC Immediate Actions**](nsa-pqc-immediate-actions.md) | `boab quickstart` and `boab check`: CNSA 2.0 ratings mapped to the NSA advisory, high-value assets first |
+| [**PQC Guidance Checks**](nsa-pqc-immediate-actions.md) | `boab quickstart` and `boab check`: ASD ISM (`ISM-*` controls), NIST IR 8547, and NSA PP-26-4956 / CNSA 2.0 profiles |
 | [**Reports &amp; HTML Themes**](reports.md) | Styled A4 PDF reports, screenshot gallery of all 6 HTML themes, live demos, CBOM, SARIF, Markdown, and JSON |
 | [**Workflows &amp; Iteration**](workflows.md) | Declarative `boab.toml`, Git storage, snapshots, `boab diff` CI gates, and air-gapped relays |
 | [**Security Assurance**](security-assurance.md) | Trust boundaries, exact network surface, private-key guarantees, and assessor verification |
