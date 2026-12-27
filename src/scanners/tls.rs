@@ -31,7 +31,8 @@ use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 use crate::scanners::{
-    certificate_key_bits, certificate_pqc_status, friendly_pk_oid, friendly_sig_oid, pqc_status_str,
+    certificate_key_bits, certificate_pqc_status, friendly_pk_oid, friendly_sig_oid,
+    non_nist_ec_curve, pqc_status_str,
 };
 
 /// Upper bound on `--timeout-seconds` to prevent unbounded hangs in CI or batch runs.
@@ -626,7 +627,7 @@ fn cert_finding_from_der(scan_id: Uuid, target: &str, der: &[u8]) -> Result<Find
     let fp = hex::encode(hasher.finalize());
 
     let pqc = certificate_pqc_status(&sig_name, &pk_name);
-    let ev = json!({
+    let mut ev = json!({
         "kind": "tls_certificate",
         "target": target,
         "subject": subject,
@@ -641,6 +642,9 @@ fn cert_finding_from_der(scan_id: Uuid, target: &str, der: &[u8]) -> Result<Find
         "fingerprint_sha256": fp,
         "pqc_status": pqc_status_str(pqc),
     });
+    if let Some(curve) = non_nist_ec_curve(&cert) {
+        ev["public_key_curve"] = json!(curve);
+    }
 
     Ok(Finding::new(
         scan_id,

@@ -31,8 +31,9 @@ use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 use crate::scanners::{
-    certificate_key_bits, certificate_pqc_status, classify_public_key, friendly_pk_oid,
-    friendly_sig_oid, pqc_status_str, HostAsset, KIND_KEYSTORE_ENTRY,
+    certificate_key_bits, certificate_pqc_status, classify_public_key_with_curve, ec_curve_name,
+    friendly_pk_oid, friendly_sig_oid, non_nist_ec_curve, pqc_status_str, HostAsset,
+    KIND_KEYSTORE_ENTRY,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -598,13 +599,17 @@ fn keystore_entry_finding(
         let pk_oid = cert.public_key().algorithm.algorithm.to_id_string();
         let pk_name = friendly_pk_oid(&pk_oid);
         bits = certificate_key_bits(&cert);
-        let (name, st, prim) = classify_public_key(&pk_name, bits);
+        let curve = ec_curve_name(&cert);
+        let (name, st, prim) = classify_public_key_with_curve(&pk_name, bits, curve);
         algorithm = name;
         status = st;
         primitive = Some(prim);
         let sig_oid = cert.signature_algorithm.algorithm.to_id_string();
         extra.insert("public_key_algorithm".into(), Value::from(pk_name));
         extra.insert("public_key_algorithm_oid".into(), Value::from(pk_oid));
+        if let Some(non_nist) = non_nist_ec_curve(&cert) {
+            extra.insert("public_key_curve".into(), Value::from(non_nist));
+        }
         extra.insert(
             "signature_algorithm".into(),
             Value::from(friendly_sig_oid(&sig_oid)),
@@ -655,7 +660,7 @@ fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
 
     let pqc = certificate_pqc_status(&sig_name, &pk_name);
 
-    let ev = json!({
+    let mut ev = json!({
         "kind": "tls_certificate",
         "target": file.display().to_string(),
         "subject": subject,
@@ -670,6 +675,9 @@ fn finding_from_der(scan_id: Uuid, file: &Path, der: &[u8]) -> Result<Finding> {
         "fingerprint_sha256": fp,
         "pqc_status": pqc_status_str(pqc),
     });
+    if let Some(curve) = non_nist_ec_curve(&cert) {
+        ev["public_key_curve"] = json!(curve);
+    }
 
     Ok(Finding::new(
         scan_id,

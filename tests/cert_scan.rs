@@ -182,3 +182,79 @@ fn scan_certs_accepts_single_file_and_status_reports_certificate_lifecycle() {
         .stdout(predicate::str::contains("Certs:"))
         .stdout(predicate::str::contains("valid past 2030"));
 }
+
+// Public self-signed test certificate (CN=secp256k1.example.test, valid until 2029-12-26).
+// Contains no private key material.
+const SECP256K1_CERT_PEM: &str = "\
+-----BEGIN CERTIFICATE-----
+MIIBtTCCAVugAwIBAgIUYn1+60bFUQ5eEVrVsz5hTiv7fBkwCgYIKoZIzj0EAwIw
+QjEfMB0GA1UEAwwWc2VjcDI1NmsxLmV4YW1wbGUudGVzdDESMBAGA1UECgwJQm9h
+YiBUZXN0MQswCQYDVQQGEwJBVTAeFw0yNjEyMjcwMTM1NDNaFw0yOTEyMjYwMTM1
+NDNaMEIxHzAdBgNVBAMMFnNlY3AyNTZrMS5leGFtcGxlLnRlc3QxEjAQBgNVBAoM
+CUJvYWIgVGVzdDELMAkGA1UEBhMCQVUwVjAQBgcqhkjOPQIBBgUrgQQACgNCAATV
+eaCbmYFvYvYFYC8C1+rreQHErM47I0TJxS3u9x5gfsudCUfXpxtVUZkDNghrK8G6
+UQwtFkSEMP6deaK8o3BKozIwMDAdBgNVHQ4EFgQUDjmSVRi4fnwfAm+KG/r1jlQb
+NrQwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEAi4aFMQBzCkg5
+zftkRdt57Rfm6PeEo5773LXGKKysLwoCIBboNxRPtLo0UR8J8BIMaPl2uo+2nhOw
+8VDldHwG8oOG
+-----END CERTIFICATE-----
+";
+
+#[test]
+fn scan_certs_and_check_flag_non_approved_secp256k1_curve() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().to_str().unwrap();
+    let cert_path = tmp.path().join("secp256k1.pem");
+    std::fs::write(&cert_path, SECP256K1_CERT_PEM).unwrap();
+
+    bin().args(["--workspace", ws, "init"]).assert().success();
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "scan",
+            "certs",
+            cert_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let inv: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(tmp.path().join(".boab/inventory.json")).unwrap(),
+    )
+    .unwrap();
+    let asset = &inv.as_array().unwrap()[0];
+    assert_eq!(asset["parameter_set"]["public_key_curve"], "secp256k1");
+    assert_eq!(asset["parameter_set"]["key_size_bits"], 256);
+
+    // Must rate HIGH under ASD ISM and NIST IR 8547 (not silently treated as NIST P-256).
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "check",
+            "--guidance",
+            "asd-pqc",
+            "--fail-on",
+            "high",
+        ])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("secp256k1"))
+        .stdout(predicate::str::contains("AACA"));
+
+    bin()
+        .args([
+            "--workspace",
+            ws,
+            "check",
+            "--guidance",
+            "nist-ir-8547",
+            "--fail-on",
+            "high",
+        ])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("secp256k1"))
+        .stdout(predicate::str::contains("FIPS 186-5"));
+}

@@ -685,14 +685,23 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
             format!("{name} (EdDSA) is outside CNSA; only P-384/P-521 curves qualify"),
         );
     }
-    if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
+    if n.contains("ecdsa")
+        || n == "ec"
+        || n.contains("secp")
+        || n.contains("sm2")
+        || n.contains("brainpool")
+    {
         let curve = bits.or_else(|| {
             [521u64, 384, 256, 224, 192]
                 .into_iter()
                 .find(|b| n.contains(&format!("p{b}")) || n.contains(&format!("p-{b}")))
         });
         return match curve {
-            _ if n.contains("k1") || n.contains("256k") || n.contains("sm2") => {
+            _ if n.contains("k1")
+                || n.contains("256k")
+                || n.contains("sm2")
+                || n.contains("brainpool") =>
+            {
                 (High, format!("{name} uses a curve outside CNSA"))
             }
             Some(384 | 521) => (
@@ -909,8 +918,13 @@ fn rate_signature_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
             ),
         );
     }
-    if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
-        if n.contains("k1") || n.contains("256k") || n.contains("sm2") {
+    if n.contains("ecdsa")
+        || n == "ec"
+        || n.contains("secp")
+        || n.contains("sm2")
+        || n.contains("brainpool")
+    {
+        if n.contains("k1") || n.contains("256k") || n.contains("sm2") || n.contains("brainpool") {
             return (
                 High,
                 format!("{name} uses a curve outside ASD-Approved Cryptographic Algorithms (AACA)"),
@@ -1118,8 +1132,13 @@ fn rate_signature_nist(name: &str, bits: Option<u64>) -> (Severity, String) {
             format!("{name} is quantum-vulnerable; NIST IR 8547 deprecates EdDSA after 2030 and disallows it after 2035"),
         );
     }
-    if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
-        if n.contains("k1") || n.contains("256k") || n.contains("sm2") {
+    if n.contains("ecdsa")
+        || n == "ec"
+        || n.contains("secp")
+        || n.contains("sm2")
+        || n.contains("brainpool")
+    {
+        if n.contains("k1") || n.contains("256k") || n.contains("sm2") || n.contains("brainpool") {
             return (High, format!("{name} uses a curve outside NIST FIPS 186-5"));
         }
         let curve = bits.or_else(|| {
@@ -1653,6 +1672,21 @@ fn assess_certificate(
             Severity::High,
             format!("{} is classically broken today", asset.algorithm_name),
         )
+    } else if let Some(curve) = param_str(asset, "public_key_curve") {
+        let curve_name = if curve.eq_ignore_ascii_case("sm2") {
+            "SM2".to_string()
+        } else {
+            format!("ECDSA-{curve}")
+        };
+        let (curve_sev, curve_issue) =
+            rate_signature_for_profile(profile, &curve_name, bits(asset));
+        let (sig_sev, sig_issue) =
+            rate_signature_for_profile(profile, &asset.algorithm_name, bits(asset));
+        if curve_sev >= sig_sev {
+            (curve_sev, curve_issue)
+        } else {
+            (sig_sev, sig_issue)
+        }
     } else {
         rate_signature_for_profile(profile, &asset.algorithm_name, bits(asset))
     };
@@ -2185,10 +2219,43 @@ mod tests {
 
     #[test]
     fn non_approved_curves_rate_high_across_all_profiles_and_markdown_renders_sources() {
-        for curve in ["ECDSA-secp256k1", "SM2"] {
+        for curve in ["ECDSA-secp256k1", "ECDSA-brainpoolP256r1", "SM2"] {
             assert_eq!(rate_signature(curve, Some(256)).0, Severity::High);
             assert_eq!(rate_signature_asd(curve, Some(256)).0, Severity::High);
             assert_eq!(rate_signature_nist(curve, Some(256)).0, Severity::High);
+        }
+        // A certificate signed with ecdsa-with-SHA256 or sha256WithRSAEncryption whose
+        // leaf key uses a non-approved curve (`secp256k1`, `brainpoolP256r1`, `P-192`)
+        // must still rate High across all guidance profiles.
+        for (sig, curve, bits) in [
+            ("ecdsa-with-SHA256", "secp256k1", 256u64),
+            ("sha256WithRSAEncryption", "brainpoolP256r1", 256u64),
+            ("sha256WithRSAEncryption", "P-192", 192u64),
+        ] {
+            let cert = asset(
+                AssetType::Certificate,
+                sig,
+                json!({
+                    "key_size_bits": bits,
+                    "public_key_curve": curve,
+                    "subject": "CN=leaf.example.gov.au",
+                    "issuer": "CN=Issuer CA",
+                }),
+            );
+            for profile in [
+                GuidanceProfile::NsaPqc2026,
+                GuidanceProfile::AsdPqc,
+                GuidanceProfile::NistIr8547,
+            ] {
+                let res = assess_for_profile(profile, &cert, OffsetDateTime::now_utc()).unwrap();
+                assert_eq!(
+                    res.severity,
+                    Severity::High,
+                    "expected High for {sig}/{curve} under {profile:?}, got {:?} ({})",
+                    res.severity,
+                    res.issue
+                );
+            }
         }
         let a = asset(
             AssetType::Key,

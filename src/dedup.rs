@@ -320,11 +320,12 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
             // half, so scoring and guidance see what has to be replaced.
             if pqc_status == PqcStatus::Vulnerable && crate::scanners::is_pqc_name(&algorithm_name)
             {
-                algorithm_name = crate::scanners::classify_public_key(
+                algorithm_name = crate::scanners::classify_public_key_with_curve(
                     finding.evidence["public_key_algorithm"]
                         .as_str()
                         .unwrap_or("unknown"),
                     finding.evidence["public_key_bits"].as_u64(),
+                    finding.evidence["public_key_curve"].as_str(),
                 )
                 .0;
             }
@@ -627,6 +628,7 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
         "issuer",
         "not_before_unix",
         "not_after_unix",
+        "public_key_curve",
     ] {
         if let Some(v) = finding.evidence.get(field) {
             if !v.is_null() {

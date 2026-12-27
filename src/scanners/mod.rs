@@ -180,11 +180,12 @@ pub(crate) fn read_hostname_file(path: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Canonical name and status for a public key algorithm seen in an X.509
-/// certificate, used for keystore entries.
-pub(crate) fn classify_public_key(
+/// Canonical name and status for a certificate public key algorithm with an
+/// optional named EC curve (e.g. `P-256`, `secp256k1`, `brainpoolP256r1`, `SM2`).
+pub(crate) fn classify_public_key_with_curve(
     pk_algorithm: &str,
     key_bits: Option<u64>,
+    curve: Option<&str>,
 ) -> (String, PqcStatus, &'static str) {
     let lower = pk_algorithm.to_ascii_lowercase();
     if lower == "rsa" {
@@ -193,24 +194,40 @@ pub(crate) fn classify_public_key(
     if lower == "dsa" {
         return ("DSA".into(), PqcStatus::Vulnerable, "signature");
     }
+    if lower == "sm2" {
+        return ("SM2".into(), PqcStatus::Vulnerable, "signature");
+    }
     if lower == "ec" {
-        let name = match key_bits {
-            Some(256) => "ECDSA-P256",
-            Some(384) => "ECDSA-P384",
-            Some(521) => "ECDSA-P521",
-            _ => "ECDSA",
+        let name = match curve {
+            Some("SM2") => "SM2".to_string(),
+            Some("P-256") => "ECDSA-P256".to_string(),
+            Some("P-384") => "ECDSA-P384".to_string(),
+            Some("P-521") => "ECDSA-P521".to_string(),
+            Some("P-224") => "ECDSA-P224".to_string(),
+            Some("P-192") => "ECDSA-P192".to_string(),
+            Some(other) => format!("ECDSA-{other}"),
+            None => match key_bits {
+                Some(256) => "ECDSA-P256".to_string(),
+                Some(384) => "ECDSA-P384".to_string(),
+                Some(521) => "ECDSA-P521".to_string(),
+                _ => "ECDSA".to_string(),
+            },
         };
-        return (name.into(), PqcStatus::Vulnerable, "signature");
+        return (name, PqcStatus::Vulnerable, "signature");
     }
     if lower == "ed25519" || lower == "ed448" {
         return (pk_algorithm.into(), PqcStatus::Vulnerable, "signature");
     }
-    if lower.contains("ml-dsa")
-        || lower.contains("mldsa")
-        || lower.contains("slh-dsa")
-        || lower.contains("slhdsa")
-    {
-        return (pk_algorithm.into(), PqcStatus::Resistant, "signature");
+    if lower == "x25519" || lower == "x448" {
+        return (pk_algorithm.into(), PqcStatus::Vulnerable, "key_agreement");
+    }
+    if is_pqc_name(pk_algorithm) {
+        let prim = if lower.contains("ml-kem") || lower.contains("mlkem") {
+            "kem"
+        } else {
+            "signature"
+        };
+        return (pk_algorithm.into(), PqcStatus::Resistant, prim);
     }
     (pk_algorithm.into(), PqcStatus::Unknown, "signature")
 }
@@ -228,7 +245,18 @@ pub(crate) fn friendly_sig_oid(oid: &str) -> String {
         "1.2.840.113549.1.1.13" => "sha512WithRSAEncryption",
         "1.2.840.113549.1.1.14" => "sha224WithRSAEncryption",
         "1.2.840.10040.4.3" => "dsa-with-SHA1",
+        "2.16.840.1.101.3.4.3.1" => "dsa-with-SHA224",
         "2.16.840.1.101.3.4.3.2" => "dsa-with-SHA256",
+        "2.16.840.1.101.3.4.3.3" => "dsa-with-SHA384",
+        "2.16.840.1.101.3.4.3.4" => "dsa-with-SHA512",
+        "2.16.840.1.101.3.4.3.9" => "ecdsa-with-SHA3-224",
+        "2.16.840.1.101.3.4.3.10" => "ecdsa-with-SHA3-256",
+        "2.16.840.1.101.3.4.3.11" => "ecdsa-with-SHA3-384",
+        "2.16.840.1.101.3.4.3.12" => "ecdsa-with-SHA3-512",
+        "2.16.840.1.101.3.4.3.13" => "rsassa-pkcs1-v1_5-with-SHA3-224",
+        "2.16.840.1.101.3.4.3.14" => "rsassa-pkcs1-v1_5-with-SHA3-256",
+        "2.16.840.1.101.3.4.3.15" => "rsassa-pkcs1-v1_5-with-SHA3-384",
+        "2.16.840.1.101.3.4.3.16" => "rsassa-pkcs1-v1_5-with-SHA3-512",
         "1.2.840.10045.4.1" => "ecdsa-with-SHA1",
         "1.2.840.10045.4.3.1" => "ecdsa-with-SHA224",
         "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
@@ -236,6 +264,7 @@ pub(crate) fn friendly_sig_oid(oid: &str) -> String {
         "1.2.840.10045.4.3.4" => "ecdsa-with-SHA512",
         "1.3.101.112" => "Ed25519",
         "1.3.101.113" => "Ed448",
+        "1.2.156.10197.1.501" => "SM2-with-SM3",
         _ => return pqc_oid_name(oid).unwrap_or(oid).to_string(),
     }
     .to_string()
@@ -247,15 +276,18 @@ pub(crate) fn friendly_pk_oid(oid: &str) -> String {
         "1.2.840.113549.1.1.1" | "1.2.840.113549.1.1.10" => "RSA",
         "1.2.840.10040.4.1" => "DSA",
         "1.2.840.10045.2.1" => "EC",
+        "1.3.101.110" => "X25519",
+        "1.3.101.111" => "X448",
         "1.3.101.112" => "Ed25519",
         "1.3.101.113" => "Ed448",
+        "1.2.156.10197.1.301" => "SM2",
         _ => return pqc_oid_name(oid).unwrap_or(oid).to_string(),
     }
     .to_string()
 }
 
-/// NIST FIPS 203, 204 and 205 algorithm identifiers. ML-DSA and SLH-DSA use
-/// the same OID for the key and the signature.
+/// NIST FIPS 203, 204, 205 and SP 800-208 algorithm identifiers. ML-DSA,
+/// SLH-DSA, and HSS-LMS/XMSS use the same OID for the key and the signature.
 fn pqc_oid_name(oid: &str) -> Option<&'static str> {
     Some(match oid {
         "2.16.840.1.101.3.4.3.17" => "ML-DSA-44",
@@ -276,6 +308,9 @@ fn pqc_oid_name(oid: &str) -> Option<&'static str> {
         "2.16.840.1.101.3.4.4.1" => "ML-KEM-512",
         "2.16.840.1.101.3.4.4.2" => "ML-KEM-768",
         "2.16.840.1.101.3.4.4.3" => "ML-KEM-1024",
+        // RFC 8708 / NIST SP 800-208 stateful hash-based signatures.
+        "1.2.840.113549.1.9.16.3.17" => "HSS-LMS",
+        "1.3.6.1.5.5.7.6.34" => "XMSS",
         _ => return None,
     })
 }
@@ -283,9 +318,12 @@ fn pqc_oid_name(oid: &str) -> Option<&'static str> {
 /// True for a NIST post-quantum algorithm name from [`pqc_oid_name`].
 pub(crate) fn is_pqc_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    ["ml-dsa", "mldsa", "slh-dsa", "slhdsa", "ml-kem", "mlkem"]
-        .iter()
-        .any(|p| lower.contains(p))
+    [
+        "ml-dsa", "mldsa", "slh-dsa", "slhdsa", "ml-kem", "mlkem", "fn-dsa", "fndsa", "hss-lms",
+        "xmss",
+    ]
+    .iter()
+    .any(|p| lower.contains(p))
 }
 
 /// PQC status of a certificate. Both halves count: a classical key certified
@@ -296,9 +334,11 @@ pub(crate) fn certificate_pqc_status(sig_name: &str, pk_name: &str) -> PqcStatus
         let lower = name.to_ascii_lowercase();
         !is_pqc_name(name)
             && (lower == "ec"
-                || ["sha1", "md5", "md2", "rsa", "dsa", "ed25519", "ed448"]
-                    .iter()
-                    .any(|p| lower.contains(p)))
+                || [
+                    "sha1", "md5", "md2", "rsa", "dsa", "ed25519", "ed448", "x25519", "x448", "sm2",
+                ]
+                .iter()
+                .any(|p| lower.contains(p)))
     };
     if classical(sig_name) || (is_pqc_name(sig_name) && classical(pk_name)) {
         PqcStatus::Vulnerable
@@ -344,14 +384,41 @@ pub(crate) fn certificate_key_bits(
     }
 }
 
-pub(crate) fn ec_curve_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Option<u64> {
+pub(crate) fn ec_curve_name(
+    cert: &x509_parser::certificate::X509Certificate<'_>,
+) -> Option<&'static str> {
     let params = cert.public_key().algorithm.parameters.as_ref()?;
     match params.as_oid().ok()?.to_id_string().as_str() {
-        "1.2.840.10045.3.1.7" | "1.3.132.0.10" => Some(256), // P-256, secp256k1
-        "1.3.132.0.34" => Some(384),
-        "1.3.132.0.35" => Some(521),
-        "1.2.840.10045.3.1.1" => Some(192),
-        "1.3.132.0.33" => Some(224),
+        "1.2.840.10045.3.1.7" => Some("P-256"),
+        "1.3.132.0.34" => Some("P-384"),
+        "1.3.132.0.35" => Some("P-521"),
+        "1.3.132.0.10" => Some("secp256k1"),
+        "1.2.840.10045.3.1.1" => Some("P-192"),
+        "1.3.132.0.33" => Some("P-224"),
+        "1.3.36.3.3.2.8.1.1.7" => Some("brainpoolP256r1"),
+        "1.3.36.3.3.2.8.1.1.11" => Some("brainpoolP384r1"),
+        "1.3.36.3.3.2.8.1.1.13" => Some("brainpoolP512r1"),
+        "1.2.156.10197.1.301" => Some("SM2"),
+        _ => None,
+    }
+}
+
+/// Returns the named curve when it is outside the standard NIST P-256/P-384/P-521
+/// family (e.g. `secp256k1`, `brainpoolP256r1`, `SM2`, `P-192`, `P-224`).
+pub(crate) fn non_nist_ec_curve(
+    cert: &x509_parser::certificate::X509Certificate<'_>,
+) -> Option<&'static str> {
+    ec_curve_name(cert).filter(|c| !matches!(*c, "P-256" | "P-384" | "P-521"))
+}
+
+pub(crate) fn ec_curve_bits(cert: &x509_parser::certificate::X509Certificate<'_>) -> Option<u64> {
+    match ec_curve_name(cert)? {
+        "P-256" | "secp256k1" | "brainpoolP256r1" | "SM2" => Some(256),
+        "P-384" | "brainpoolP384r1" => Some(384),
+        "P-521" => Some(521),
+        "brainpoolP512r1" => Some(512),
+        "P-192" => Some(192),
+        "P-224" => Some(224),
         _ => None,
     }
 }
@@ -382,6 +449,28 @@ mod tests {
         );
         assert_eq!(status("1.2.840.10045.4.1", EC_KEY), PqcStatus::Vulnerable);
         assert_eq!(status("1.2.3.4", EC_KEY), PqcStatus::Unknown);
+        // Stateful hash-based signature OIDs (RFC 8708 / SP 800-208) and SM2.
+        const HSS_LMS: &str = "1.2.840.113549.1.9.16.3.17";
+        const SM2_SIG: &str = "1.2.156.10197.1.501";
+        const SM2_PK: &str = "1.2.156.10197.1.301";
+        assert_eq!(friendly_sig_oid(HSS_LMS), "HSS-LMS");
+        assert_eq!(status(HSS_LMS, HSS_LMS), PqcStatus::Resistant);
+        assert_eq!(friendly_sig_oid(SM2_SIG), "SM2-with-SM3");
+        assert_eq!(status(SM2_SIG, SM2_PK), PqcStatus::Vulnerable);
+
+        // Non-NIST curves preserve their exact curve identity instead of collapsing to P-256.
+        assert_eq!(
+            classify_public_key_with_curve("EC", Some(256), Some("secp256k1")).0,
+            "ECDSA-secp256k1"
+        );
+        assert_eq!(
+            classify_public_key_with_curve("EC", Some(256), Some("brainpoolP256r1")).0,
+            "ECDSA-brainpoolP256r1"
+        );
+        assert_eq!(
+            classify_public_key_with_curve("EC", Some(256), Some("SM2")).0,
+            "SM2"
+        );
     }
 
     #[test]
