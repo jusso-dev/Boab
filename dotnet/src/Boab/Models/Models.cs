@@ -355,6 +355,7 @@ public static class EnumParsing
         _ => "standard"
     };
 
+    public static string WireName(this MigrationStatus m) => JsonNamingPolicy.SnakeCaseLower.ConvertName(m.ToString());
     public static string WireName(this AssetType t) => JsonNamingPolicy.SnakeCaseLower.ConvertName(t.ToString());
     public static string WireName(this Primitive p) => JsonNamingPolicy.SnakeCaseLower.ConvertName(p.ToString());
     public static string WireName(this PqcStatus s) => s switch

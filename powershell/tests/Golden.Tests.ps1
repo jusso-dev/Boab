@@ -299,7 +299,7 @@ Describe 'Host scans' {
     }
 }
 
-Describe 'CBOM components' {
+Describe 'CBOM and SARIF reports' {
     It 'match the golden file shared with the Rust and .NET suites' {
         InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'reports'); Dir = (Join-Path $TestDrive 'cbom') } {
             param($Fixtures, $Dir)
@@ -314,6 +314,16 @@ Describe 'CBOM components' {
             for ($i = 0; $i -lt $golden.Count; $i++) {
                 Test-BoabJsonEqual $actual[$i] $golden[$i] | Should -BeTrue -Because (ConvertTo-BoabJson $actual[$i] -Compress)
             }
+
+            Export-BoabSarifReport -Workspace $ws -Path $path
+            $run = (ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText($path))).runs[0]
+            $run['invocations'] = $null
+            $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'sarif.golden.json')))
+            $run.results.Count | Should -Be $golden.results.Count
+            for ($i = 0; $i -lt $golden.results.Count; $i++) {
+                Test-BoabJsonEqual $run.results[$i] $golden.results[$i] | Should -BeTrue -Because (ConvertTo-BoabJson $run.results[$i] -Compress)
+            }
+            Test-BoabJsonEqual $run $golden | Should -BeTrue
         }
     }
 }

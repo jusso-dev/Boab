@@ -227,6 +227,20 @@ fn artifact_uri(asset: &CryptoAsset, ws_root: &Path) -> String {
     }
 }
 
+/// SARIF locations are URI references, so characters such as spaces are
+/// percent-encoded. Fingerprints keep the plain path.
+fn uri_reference(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/:@!$&'()*+,;=".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 fn build_message(
     asset: &CryptoAsset,
     sys: Option<&System>,
@@ -336,7 +350,7 @@ pub fn build(ws: &Workspace) -> Result<Value> {
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": { "uri": c.uri }
+                            "artifactLocation": { "uri": uri_reference(&c.uri) }
                         },
                         "logicalLocations": [
                             {
@@ -405,6 +419,26 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The PowerShell and .NET suites check the same file, so all editions stay in
+    /// step. Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+    #[test]
+    fn sarif_matches_the_golden_file_shared_with_the_other_editions() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
+        let dir = tempfile::tempdir().unwrap();
+        let (ws, _) = Workspace::init(dir.path(), false).unwrap();
+        std::fs::copy(fixtures.join("inventory.json"), ws.inventory_path()).unwrap();
+        let mut run = build(&ws).unwrap()["runs"][0].take();
+        run["invocations"].take();
+        let golden = fixtures.join("sarif.golden.json");
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            let text = serde_json::to_string_pretty(&run).unwrap() + "\n";
+            std::fs::write(&golden, text).unwrap();
+        }
+        let expected: Value =
+            serde_json::from_str(&std::fs::read_to_string(golden).unwrap()).unwrap();
+        assert_eq!(run, expected);
+    }
 
     #[test]
     fn only_vulnerable_or_unknown_certificates_breach_the_2030_deadline() {

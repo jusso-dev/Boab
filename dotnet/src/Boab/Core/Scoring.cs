@@ -201,8 +201,8 @@ public static class Scoring
             {
                 AssetType.Certificate => "Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim",
                 AssetType.Key => "Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65",
-                AssetType.ProtocolEndpoint => "Disable broken cipher or protocol immediately; enforce TLS 1.3 with hybrid PQ KEM",
-                AssetType.LibraryDependency => "Upgrade dependency now: references classically broken cryptography",
+                AssetType.ProtocolEndpoint => "Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM",
+                AssetType.LibraryDependency => "Stop using the broken primitive now; upgrade to a PQC-capable build",
                 _ => "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
             };
         }

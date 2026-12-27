@@ -608,6 +608,19 @@ function Get-BoabSarifArtifactUri {
     $rel
 }
 
+function ConvertTo-BoabUriReference {
+    # SARIF locations are URI references, so characters such as spaces are
+    # percent-encoded. Fingerprints keep the plain path.
+    param([string]$Path)
+    $out = [System.Text.StringBuilder]::new($Path.Length)
+    foreach ($b in [System.Text.Encoding]::UTF8.GetBytes($Path)) {
+        $c = [char]$b
+        if ([char]::IsAsciiLetterOrDigit($c) -or "-._~/:@!`$&'()*+,;=".Contains($c)) { [void]$out.Append($c) }
+        else { [void]$out.Append('%').Append($b.ToString('X2', $script:BoabInvariant)) }
+    }
+    $out.ToString()
+}
+
 function Get-BoabSarifFingerprintKey {
     param([System.Collections.IDictionary]$Asset, [string]$Uri, [string]$WorkspaceRoot)
     $localKey = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'local_key')
@@ -697,7 +710,7 @@ function New-BoabSarifReport {
                     message             = [ordered]@{ text = $msg }
                     locations           = (New-BoabList @([ordered]@{
                                 physicalLocation = [ordered]@{
-                                    artifactLocation = [ordered]@{ uri = $uri }
+                                    artifactLocation = [ordered]@{ uri = (ConvertTo-BoabUriReference $uri) }
                                 }
                                 logicalLocations = (New-BoabList @([ordered]@{
                                             name = $a.name

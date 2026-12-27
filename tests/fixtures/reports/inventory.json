@@ -64,7 +64,8 @@
       "source_root": "crypto.py",
       "occurrence_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:sha-1:_:crypto.py",
       "scan_target": "/fixtures/boab/examples/demo/app",
-      "local_key": "algo:sha-1:_:crypto.py"
+      "local_key": "algo:sha-1:_:crypto.py",
+      "location": "src/my app/café [old]/100%#1.py"
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -115,7 +116,7 @@
     "data_classification": null,
     "data_retention_horizon_year": null,
     "migration_difficulty": "medium",
-    "migration_status": "not_started",
+    "migration_status": "migrated",
     "target_milestone": null,
     "tags": [],
     "first_seen_at": "2026-12-28T00:00:00Z",
@@ -174,7 +175,7 @@
     "name": "SHA-512",
     "description": null,
     "system_id": null,
-    "data_classification": null,
+    "data_classification": "protected",
     "data_retention_horizon_year": null,
     "migration_difficulty": "trivial",
     "migration_status": "not_started",
@@ -364,7 +365,7 @@
       "subject": "CN=p521.example, O=Boab Test, C=AU",
       "issuer": "CN=p521.example, O=Boab Test, C=AU",
       "not_before_unix": 1794881139,
-      "not_after_unix": 2110241139
+      "not_after_unix": 4102444800
     },
     "pqc_status": "vulnerable",
     "quantum_vulnerable": true,
@@ -396,7 +397,7 @@
       "subject": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "issuer": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "not_before_unix": 1798376796,
-      "not_after_unix": 2143976796,
+      "not_after_unix": 1700000000,
       "public_key_curve": "secp256k1"
     },
     "pqc_status": "vulnerable",
@@ -485,7 +486,7 @@
       "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
       "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
       "not_before_unix": 1779154843,
-      "not_after_unix": 1810690843,
+      "not_after_unix": 4102444800,
       "certificate_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
       "asset_key": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:partner-ca",
       "target": "/srv/app/tests/fixtures/keystores/app.jks"
@@ -694,7 +695,7 @@
       "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
       "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
       "not_before_unix": 1779154843,
-      "not_after_unix": 1810690843,
+      "not_after_unix": 4102444800,
       "certificate_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
       "asset_key": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:zz-partner",
       "target": "/srv/app/tests/fixtures/jceks/secrets.jceks"
@@ -1376,7 +1377,7 @@
       "subject": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "issuer": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "not_before_unix": 1798376797,
-      "not_after_unix": 2143976797
+      "not_after_unix": 4102444800
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -1440,7 +1441,7 @@
       "subject": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "issuer": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
       "not_before_unix": 1798376797,
-      "not_after_unix": 2143976797
+      "not_after_unix": 4102444800
     },
     "pqc_status": "resistant",
     "quantum_vulnerable": false,
@@ -1607,7 +1608,7 @@
       "subject": "CN=boab-test, O=Boab, C=AU",
       "issuer": "CN=boab-test, O=Boab, C=AU",
       "not_before_unix": 1779144968,
-      "not_after_unix": 2094504968,
+      "not_after_unix": 4102444800,
       "certificate_sha256": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e",
       "asset_key": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:tomcat",
       "target": "/srv/app/tests/fixtures/keystores/app.jks"

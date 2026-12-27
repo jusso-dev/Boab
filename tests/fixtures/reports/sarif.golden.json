@@ -1,0 +1,1402 @@
+{
+  "tool": {
+    "driver": {
+      "name": "Boab",
+      "informationUri": "https://github.com/jusso-dev/Boab",
+      "semanticVersion": "0.1.0",
+      "rules": [
+        {
+          "id": "BOAB-PQC-001",
+          "name": "ClassicallyBrokenCryptography",
+          "shortDescription": {
+            "text": "Classically broken or prohibited cryptographic primitive"
+          },
+          "fullDescription": {
+            "text": "Algorithms such as MD5, SHA-1, RC4, 3DES, DES, and RSA or DSA keys of 1024 bits or smaller are broken today and prohibited under the ASD Information Security Manual (ISM) and NIST SP 800-131A."
+          },
+          "helpUri": "https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography",
+          "defaultConfiguration": {
+            "level": "error"
+          },
+          "properties": {
+            "security-severity": "9.0",
+            "tags": [
+              "security",
+              "cryptography",
+              "pqc",
+              "asd-ism",
+              "ISM-0471",
+              "NIST-SP-800-131A"
+            ]
+          }
+        },
+        {
+          "id": "BOAB-PQC-002",
+          "name": "ExpiredOrPost2030Certificate",
+          "shortDescription": {
+            "text": "Expired or post-2030 quantum-vulnerable certificate"
+          },
+          "fullDescription": {
+            "text": "X.509 certificates that are already expired or use quantum-vulnerable cryptography with validity extending past the end of 2030 violate ASD ISM transition milestones and require remediation or replacement planning."
+          },
+          "helpUri": "https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography",
+          "defaultConfiguration": {
+            "level": "error"
+          },
+          "properties": {
+            "security-severity": "8.0",
+            "tags": [
+              "security",
+              "cryptography",
+              "pqc",
+              "certificates",
+              "asd-ism",
+              "ISM-1917",
+              "ISM-1991"
+            ]
+          }
+        },
+        {
+          "id": "BOAB-PQC-003",
+          "name": "HighPriorityQuantumVulnerableAsset",
+          "shortDescription": {
+            "text": "High-priority quantum-vulnerable cryptographic asset (Tier 1 or 2)"
+          },
+          "fullDescription": {
+            "text": "Quantum-vulnerable public-key cryptography protecting high-value, long-lived, or mission-critical systems faces harvest-now-decrypt-later risk and should be prioritised for the ASD 2028 implementation milestone using NIST FIPS 203, 204, or 205."
+          },
+          "helpUri": "https://csrc.nist.gov/pubs/ir/8547/ipd",
+          "defaultConfiguration": {
+            "level": "error"
+          },
+          "properties": {
+            "security-severity": "7.5",
+            "tags": [
+              "security",
+              "cryptography",
+              "pqc",
+              "asd-ism",
+              "ISM-1917",
+              "ISM-1991",
+              "ISM-1995",
+              "nist-ir-8547"
+            ]
+          }
+        },
+        {
+          "id": "BOAB-PQC-004",
+          "name": "QuantumVulnerableAsset",
+          "shortDescription": {
+            "text": "Quantum-vulnerable cryptographic asset requiring migration by 2030"
+          },
+          "fullDescription": {
+            "text": "Traditional asymmetric cryptography (RSA, ECDSA, EdDSA, ECDH, DH) is vulnerable to cryptanalytically relevant quantum computers and must be ceased by the end of 2030 under ASD ISM guidance."
+          },
+          "helpUri": "https://csrc.nist.gov/pubs/ir/8547/ipd",
+          "defaultConfiguration": {
+            "level": "warning"
+          },
+          "properties": {
+            "security-severity": "5.0",
+            "tags": [
+              "security",
+              "cryptography",
+              "pqc",
+              "asd-ism",
+              "ISM-0471",
+              "ISM-1917",
+              "nist-ir-8547"
+            ]
+          }
+        },
+        {
+          "id": "BOAB-PQC-005",
+          "name": "TransitionalOrUnclassifiedCryptoAsset",
+          "shortDescription": {
+            "text": "Transitional PQ/T hybrid or unclassified cryptographic asset"
+          },
+          "fullDescription": {
+            "text": "Cryptographic libraries, unclassified assets, or transitional post-quantum hybrid configurations require vendor confirmation or ongoing tracking through to finalised FIPS 203, 204, or 205 deployment."
+          },
+          "helpUri": "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors",
+          "defaultConfiguration": {
+            "level": "note"
+          },
+          "properties": {
+            "security-severity": "3.0",
+            "tags": [
+              "security",
+              "cryptography",
+              "pqc",
+              "asd-ism",
+              "ISM-1917",
+              "ISM-1990"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "invocations": null,
+  "properties": {
+    "coverage": "unassessed",
+    "assessedTargets": 0,
+    "incompleteTargets": 0
+  },
+  "results": [
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "SHA-1 uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "python"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "SHA-1",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "5f22522cdf1a59035cef9c95042e4cb32d15549e5e0a0a49bf40f9da41f7c125"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000009",
+        "assetType": "algorithm",
+        "algorithm": "SHA-1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "classicallyBroken": true,
+        "fingerprintKey": "codebase:python:algo:sha-1:_:python"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "SHA-1 uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "src/my%20app/caf%C3%A9%20%5Bold%5D/100%25%231.py"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "SHA-1",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "12279c1e90271b42e874594c56025765646e519be43b68727e8bba80bcca181d"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000003",
+        "assetType": "algorithm",
+        "algorithm": "SHA-1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "classicallyBroken": true,
+        "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "web01.example.internal crypto-policies DEFAULT:SHA1 uses crypto-policies:DEFAULT:SHA1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/crypto-policies/state/current"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal crypto-policies DEFAULT:SHA1",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "bd9a5d7848e25c07790f64a883dccabc74f01803682141dec0950a813daebc2c"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000025",
+        "assetType": "protocol_endpoint",
+        "algorithm": "crypto-policies:DEFAULT:SHA1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM",
+        "classicallyBroken": true,
+        "fingerprintKey": "crypto_policy:web01.example.internal"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa uses RSA-SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/crypto-policies/back-ends/opensshserver.config"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "ca9324903bf3e8e0e9a69e6b17ee0c70031d44488c69ee9c7c4f68034326e9fd"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000001c",
+        "assetType": "algorithm",
+        "algorithm": "RSA-SHA-1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "classicallyBroken": true,
+        "fingerprintKey": "ssh_alg:web01.example.internal:HostKeyAlgorithms:ssh-rsa"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "web01.example.internal:/etc/ssh/ssh_host_dsa_key uses DSA (1024-bit) [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/ssh/ssh_host_dsa_key"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal:/etc/ssh/ssh_host_dsa_key",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "df083007724e18deb9d0f8dc7636baf558004a83618c4dbccec7d4bae5ffad81"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000021",
+        "assetType": "key",
+        "algorithm": "DSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65",
+        "classicallyBroken": true,
+        "fingerprintKey": "ssh_host_key:web01.example.internal:/etc/ssh/ssh_host_dsa_key"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-002",
+      "level": "error",
+      "message": {
+        "text": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X uses ecdsa-with-SHA256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track certificate for replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/certs/secp256k1.crt"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+              "kind": "certificate"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "21c7dfba06fcd100a9c97498743c271b49b1746d541e1f998e13494c7c811bc8"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000000d",
+        "assetType": "certificate",
+        "algorithm": "ecdsa-with-SHA256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track certificate for replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "cert:1279f226948d4ef9e6932d73eb02a61968c055362256934e9f53181140b90d8a"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-002",
+      "level": "error",
+      "message": {
+        "text": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU uses ecdsa-with-SHA256 (521-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track certificate for replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/keystores/app.jks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+              "kind": "certificate"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "a5e28dd2a19ba6144298647a2b2de5f992c4b7f255e1556939a4ff441277930f"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000000c",
+        "assetType": "certificate",
+        "algorithm": "ecdsa-with-SHA256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track certificate for replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "cert:39f2a6647b502585c579b0f4334e16ef9167748ccb169cf9b7fbc9523caa9809"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "RSA uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "js"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "RSA",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "f2b0e4bf1feab285c37dfe91dbd4e89c88e475d7459537c29b544a7c169aa66f"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000010",
+        "assetType": "algorithm",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "codebase:js:algo:rsa:2048:js"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "Unplaced key uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "Unplaced%20key"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "Unplaced key",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "4d175d8acdb17351ea305860a3c7aa1869995b0a5737e175dad721884a504aaa"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000384",
+        "assetType": "key",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "key:Unplaced key"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner uses ECDSA-P256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "61d9c142099d668deb48309fe30b7518e1606a7ab5464241bb72655d67b858ac"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000015",
+        "assetType": "key",
+        "algorithm": "ECDSA-P256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:zz-partner"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca uses ECDSA-P256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/keystores/app.jks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "d948a83c8a72384065495f3fbd76d5d2f0ea5837a77ba7ba93a3872350c2d6b3"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000000f",
+        "assetType": "key",
+        "algorithm": "ECDSA-P256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:partner-ca"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "/srv/app/tests/fixtures/keystores/app.jks|tomcat uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/keystores/app.jks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/keystores/app.jks|tomcat",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "c9f16e0ffa1ac6e019e40b930f93d066d619cc7966116540e21cb52cec740940"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000002c",
+        "assetType": "key",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:tomcat"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "18d19542fce782e2e31a976ee954286d63a245094b72c497bed8b20177de1b10"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000000b",
+        "assetType": "key",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing uses ECDSA-P256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "88ce46f5e73a18a68a544250773f5503d90b7dec815ecdce790de7a6cbcd3c77"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000017",
+        "assetType": "key",
+        "algorithm": "ECDSA-P256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256 uses ECDSA-P256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/crypto-policies/back-ends/opensshserver.config"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "b26581fb04a2d80672069c6caceee2d1aca8107a75bf0be3a24b722ada482622"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000005",
+        "assetType": "algorithm",
+        "algorithm": "ECDSA-P256",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "ssh_alg:web01.example.internal:HostKeyAlgorithms:ecdsa-sha2-nistp256"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1 uses TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "tls/127.0.0.1:44392"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "723237892bc854942a64115ee69e26bacd7a642f52c160542a012e4fab7e9ffc"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000023",
+        "assetType": "protocol_endpoint",
+        "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "tls_endpoint:127.0.0.1:44392:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch uses DH (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/swanctl/swanctl.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "e3a2c47ed9f82ed2cbe4fafd487c20a517761467444d1912c39c16a7ded03fc0"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000001a",
+        "assetType": "algorithm",
+        "algorithm": "DH",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:branch"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d uses ECDSA-P384 (384-bit) (pqc_status=vulnerable, tier 3, priority 5.1). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "b1d0b166bb401db7882797577c39a32457b48bd6ffc789cf20f623246d9176da"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000013",
+        "assetType": "key",
+        "algorithm": "ECDSA-P384",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.1,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "https://example-vault.vault.azure.net/keys/payments-signing uses RSA (3072-bit) (pqc_status=vulnerable, tier 3, priority 5.1). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "https://example-vault.vault.azure.net/keys/payments-signing"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "https://example-vault.vault.azure.net/keys/payments-signing",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "0300bb8fb6e77d997f4acf2c7bd6f0b736f159469e9480058504ecf7826af9e4"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000029",
+        "assetType": "key",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.1,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "kms:azure:https://example-vault.vault.azure.net/keys/payments-signing"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub uses RSA (3072-bit) (pqc_status=vulnerable, tier 3, priority 5.1). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/ssh/ssh_host_rsa_key.pub"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "e97cde9e446d62bab75948055a9eebf6c787cf29c13d16565e8c6252d2d93ce8"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000001d",
+        "assetType": "key",
+        "algorithm": "RSA",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.1,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "ssh_host_key:web01.example.internal:SHA256:EP+kjZCuS1Vd1djXjRJEMge0fMjGbR5A5hFcEOICK58"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0 uses X25519 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.1). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/wireguard/wg0.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "066fa3637a2bfc2be63b47c047b8536092e15dcbcdeca65b465d789447281181"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000001f",
+        "assetType": "algorithm",
+        "algorithm": "X25519",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.1,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan replacement during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "vpn:vpn01.example.internal:/etc/wireguard/wg0.conf:wg0"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data uses unknown (pqc_status=unknown, tier 3, priority 4.8). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "60fbdd684b1d05446610a32918a592a785c547e716bcc114c7d9209e6aaf4d63"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000002b",
+        "assetType": "key",
+        "algorithm": "unknown",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.8,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:aes-data"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig uses unknown (pqc_status=unknown, tier 3, priority 4.8). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "138d364944132768af15ea674c3056222e976b244e5164879c29f9baec7709d6"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000002d",
+        "assetType": "key",
+        "algorithm": "unknown",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.8,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:hmac-sig"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing uses unknown (pqc_status=unknown, tier 3, priority 4.8). Recommended action: Track key for rotation during the 2029 to 2030 rollout window"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+              "kind": "key"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "f367e0d7ddc0a3fbe200f58907c5d73eab1123d5e684687bfe16636f75a10e2b"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000020",
+        "assetType": "key",
+        "algorithm": "unknown",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.8,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track key for rotation during the 2029 to 2030 rollout window",
+        "classicallyBroken": false,
+        "fingerprintKey": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "web01.example.internal:/etc/pki/tls/openssl.cnf uses OpenSSL MinProtocol TLSv1.2 (pqc_status=vulnerable, tier 3, priority 4.8). Recommended action: Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/pki/tls/openssl.cnf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal:/etc/pki/tls/openssl.cnf",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "ea96f60837588ccf1e35be263412e298ae383224781fbcb3510dd39124afa1e6"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000001e",
+        "assetType": "protocol_endpoint",
+        "algorithm": "OpenSSL MinProtocol TLSv1.2",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 4.8,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "openssl_config:web01.example.internal:/etc/pki/tls/openssl.cnf"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "x/crypto uses x/crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "go"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "x/crypto",
+              "kind": "library_dependency"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "93e16ba9387bdbb321149a9a52809aafb88fc63c1bde1c8a2ad35963f19aaeba"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000002",
+        "assetType": "library_dependency",
+        "algorithm": "x/crypto",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.5,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track vendor PQC roadmap; upgrade before 2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "codebase:go:lib:x/crypto:go"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "node:crypto uses node:crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "js"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "node:crypto",
+              "kind": "library_dependency"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "b26f57eb2654272a0e230aebbab17625532432351478da2f787155480195d629"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000001",
+        "assetType": "library_dependency",
+        "algorithm": "node:crypto",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.5,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track vendor PQC roadmap; upgrade before 2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "codebase:js:lib:node:crypto:js"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "hashlib uses hashlib (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "python"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "hashlib",
+              "kind": "library_dependency"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "93d1a756dad855801ee04bb65d2caa74e05d76fc41db1d8617d8c722ee422449"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000008",
+        "assetType": "library_dependency",
+        "algorithm": "hashlib",
+        "pqcStatus": "unknown",
+        "triageTier": 3,
+        "priority": 4.5,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Track vendor PQC roadmap; upgrade before 2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "codebase:python:lib:hashlib:python"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256 uses X25519MLKEM768 (pqc_status=hybrid, tier 4, priority 4.2). Recommended action: Monitor; no immediate action required"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/ssh/sshd_config.d/40-pqc.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "30a2624d5346bb6bfea8a9087394a446579a2aca1c42f7ee56e3e025c2312f41"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000011",
+        "assetType": "algorithm",
+        "algorithm": "X25519MLKEM768",
+        "pqcStatus": "hybrid",
+        "triageTier": 4,
+        "priority": 4.2,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Monitor; no immediate action required",
+        "classicallyBroken": false,
+        "fingerprintKey": "ssh_alg:web01.example.internal:KexAlgorithms:mlkem768x25519-sha256"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com uses sntrup761x25519 (pqc_status=hybrid, tier 4, priority 4.2). Recommended action: Monitor; no immediate action required"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/ssh/sshd_config.d/40-pqc.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "196790609aedeca971f644031cc61d67d5509c84f811aa95a1d2edda64cf9d98"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000027",
+        "assetType": "algorithm",
+        "algorithm": "sntrup761x25519",
+        "pqcStatus": "hybrid",
+        "triageTier": 4,
+        "priority": 4.2,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Monitor; no immediate action required",
+        "classicallyBroken": false,
+        "fingerprintKey": "ssh_alg:web01.example.internal:KexAlgorithms:sntrup761x25519-sha512@openssh.com"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "TLS13_AES_256_GCM_SHA384@127.0.0.1 uses TLS13_AES_256_GCM_SHA384 (pqc_status=hybrid, tier 4, priority 4.2). Recommended action: Monitor; no immediate action required"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "tls/127.0.0.1:44391"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "TLS13_AES_256_GCM_SHA384@127.0.0.1",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "1061a56caaba020b995fba5f07f3c7e4b8fe35ce9a24b4a8cd41cfdc50451be5"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000024",
+        "assetType": "protocol_endpoint",
+        "algorithm": "TLS13_AES_256_GCM_SHA384",
+        "pqcStatus": "hybrid",
+        "triageTier": 4,
+        "priority": 4.2,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Monitor; no immediate action required",
+        "classicallyBroken": false,
+        "fingerprintKey": "tls_endpoint:127.0.0.1:44391:TLS13_AES_256_GCM_SHA384"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "vpn01.example.internal:/etc/ipsec.conf:lab uses ECDH-P384+ML-KEM-1024 (pqc_status=hybrid, tier 4, priority 4.2). Recommended action: Monitor; no immediate action required"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/ipsec.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "vpn01.example.internal:/etc/ipsec.conf:lab",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "3db7d89d058c682bb0f9f642d48a8cbb6128c730b8252a296e3ca88e6bed7b23"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-00000000000e",
+        "assetType": "algorithm",
+        "algorithm": "ECDH-P384+ML-KEM-1024",
+        "pqcStatus": "hybrid",
+        "triageTier": 4,
+        "priority": 4.2,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Monitor; no immediate action required",
+        "classicallyBroken": false,
+        "fingerprintKey": "vpn:vpn01.example.internal:/etc/ipsec.conf:lab"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-005",
+      "level": "note",
+      "message": {
+        "text": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office uses ECDH-P384+ML-KEM-1024 (pqc_status=hybrid, tier 4, priority 4.2). Recommended action: Monitor; no immediate action required"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "/etc/swanctl/swanctl.conf"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "ff89e87111dc228956c85c6bf657bfbde6dd20ca4cea0ac867223ae1b6510e70"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000022",
+        "assetType": "algorithm",
+        "algorithm": "ECDH-P384+ML-KEM-1024",
+        "pqcStatus": "hybrid",
+        "triageTier": 4,
+        "priority": 4.2,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Monitor; no immediate action required",
+        "classicallyBroken": false,
+        "fingerprintKey": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office"
+      }
+    }
+  ]
+}
