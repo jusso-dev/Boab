@@ -2034,6 +2034,7 @@ function Invoke-BoabRunTarget {
                     timeout_seconds = $v.timeout_seconds
                     probe_hsts      = [bool]$v.probe_hsts
                     probe_pqc       = [bool]$v.probe_pqc
+                    skip_user_keys  = [bool]$v.skip_user_keys
                 }
                 switch -CaseSensitive ($kind) {
                     { $_ -in @('codebase', 'certs') } {
@@ -2202,6 +2203,7 @@ function Invoke-BoabRunQuickstart {
             timeout_seconds = $null
             probe_hsts      = $false
             probe_pqc       = $false
+            skip_user_keys  = $false
         }
     }
 

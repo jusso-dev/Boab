@@ -193,11 +193,22 @@ What it reads:
 | --- | --- | --- |
 | SSH host public keys | `/etc/ssh/ssh_host_*_key.pub`, `*-cert.pub`, and `HostKey` paths from sshd_config with `.pub` appended | `ssh_host_key` (`key`) |
 | SSH private host keys | Names only, from the directory listing. Never opened. Recorded only when no `.pub` sits beside them | `ssh_host_key` (`key`) |
+| SSH user keys | Each account's `AuthorizedKeysFile` (default `.ssh/authorized_keys` and `.ssh/authorized_keys2`; `%h`, `%u`, `%U` and `%%` are expanded). Accounts come from `/etc/passwd`, plus `/root` and every directory in `/home` and `/Users`. Settings inside `Match` blocks and keys from `AuthorizedKeysCommand` are not read | `ssh_authorized_key` (`key`), one per key per file |
 | sshd algorithm lists | `/etc/ssh/sshd_config`, its `Include` files (wildcards supported), then `/etc/crypto-policies/back-ends/opensshserver.config` for directives sshd_config leaves unset. `Match` blocks are skipped. First value wins, as in sshd | `ssh_config_algorithm` (`algorithm`), one per entry of `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers`, `MACs` |
 | RHEL/Fedora crypto policy | `/etc/crypto-policies/state/current`, else `/etc/crypto-policies/config`; the back-end file list; TLS settings from `back-ends/opensslcnf.config` | `os_crypto_policy` (`protocol_endpoint`) |
 | OpenSSL config | `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf`, `/usr/lib/ssl/openssl.cnf`, `/usr/local/ssl/openssl.cnf`, `/etc/openssl/openssl.cnf`, following `.include`. Settings come only from the section OpenSSL applies system-wide (`openssl_conf` -> `ssl_conf` -> `system_default`, recorded as `ssl_section`); a later assignment in that section replaces an earlier one. Without that chain nothing is recorded and `allowed_protocols` is `null` (OpenSSL defaults) | `openssl_config` (`protocol_endpoint`) |
 
-SSH key comments (often `user@host`) are never recorded. A `.pub` file
+SSH key comments (often `user@host`) and `authorized_keys` options (which can
+hold commands and addresses) are never recorded. The account name and file path
+are. The same key in two files is two assets, because both have to be updated;
+match them by `fingerprint_sha256`.
+
+Reading other accounts' keys on a live host needs root. Without it the scan is
+reported as incomplete and exits 1. Use `--skip-user-keys` (or
+`skip_user_keys = true` on a saved target) to leave these files out. Keys
+recorded by an earlier scan then stay in the inventory.
+
+A `.pub` file
 that cannot be parsed does not hide its private key file: the key is
 still recorded from the private key file's name, with
 `public_key_available = false`. SSH key sizes
@@ -299,6 +310,7 @@ Dedup keys:
 - Host crypto, keystore and KMS assets: `parameter_set.asset_key`, built
   from stable fields only:
   - `ssh_host_key:<host>:<fingerprint_sha256 or location>`
+  - `ssh_authorized_key:<host>:<location>:<fingerprint_sha256>`
   - `ssh_alg:<host>:<directive>:<ssh_name>`
   - `crypto_policy:<host>`
   - `openssl_config:<host>:<location>`

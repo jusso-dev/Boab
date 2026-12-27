@@ -63,7 +63,7 @@ boab check --fail-on high                 # CI gate: exit 1 on any HIGH item
 | 1. Inventory where cryptography is currently used | Coverage of TLS, certificates, SSH/OpenSSL config, KMS and code, plus cert/key files found by the code scan that no certificate scan has read |
 | 2. Move TLS services to TLS 1.3 with approved crypto profiles | Every scanned TLS endpoint: version, cipher suite and negotiated key exchange group |
 | 3. Stand up PQC Certificate Authorities and roots of trust | Self-signed (root) certificates |
-| 4. Replace or reconfigure certificates, PKI, and code signing | Leaf and intermediate certificates, keystore entries, SSH host keys and KMS keys (signing keys are flagged high value) |
+| 4. Replace or reconfigure certificates, PKI, and code signing | Leaf and intermediate certificates, keystore entries, SSH host and user keys, and KMS keys (signing keys are flagged high value) |
 | 5. Update and upgrade software and firmware to enable PQC | sshd algorithm lists, OpenSSL config, crypto-policies, crypto libraries, and algorithms used in source code |
 | 6. Triage non-upgradable systems and add live detection for residual weak cryptography | Anything you mark `--difficulty hardware_locked` that does not yet meet CNSA 2.0 |
 

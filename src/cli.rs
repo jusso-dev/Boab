@@ -191,6 +191,9 @@ pub struct TargetAddArgs {
     /// Check TLS targets for post-quantum key exchange (default: scanner.probe_pqc).
     #[arg(long)]
     pub probe_pqc: bool,
+    /// Do not read authorized_keys files on host targets.
+    #[arg(long)]
+    pub skip_user_keys: bool,
     /// Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml).
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
@@ -446,7 +449,7 @@ pub enum ScanCommand {
     Tls(ScanTlsArgs),
     /// Scan a directory of certificate files.
     Certs(ScanCertsArgs),
-    /// Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root.
+    /// Scan SSH host and user keys, sshd_config, crypto policy and OpenSSL config under a root.
     Host(ScanHostArgs),
     /// Import exported AWS, Azure or Google Cloud KMS key listings (metadata only).
     Kms(ScanKmsArgs),
@@ -565,6 +568,9 @@ pub struct ScanHostArgs {
     /// Host label recorded on every asset (default: <root>/etc/hostname).
     #[arg(long)]
     pub host: Option<String>,
+    /// Do not read authorized_keys files, which need root on a live host.
+    #[arg(long)]
+    pub skip_user_keys: bool,
     /// Name for the scan record.
     #[arg(long)]
     pub name: Option<String>,

@@ -360,6 +360,8 @@ Options:
           Probe HSTS on TLS targets (requires scanner.air_gapped = false)
       --probe-pqc
           Check TLS targets for post-quantum key exchange (default: scanner.probe_pqc)
+      --skip-user-keys
+          Do not read authorized_keys files on host targets
   -f, --file <FILE>
           Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml)
   -h, --help
@@ -541,7 +543,7 @@ Commands:
   codebase  Scan a codebase directory or git repository
   tls       Scan one or more TLS endpoints
   certs     Scan a directory of certificate files
-  host      Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root
+  host      Scan SSH host and user keys, sshd_config, crypto policy and OpenSSL config under a root
   kms       Import exported AWS, Azure or Google Cloud KMS key listings (metadata only)
   run       Run all saved targets from boab.toml or .boab/targets.toml
   import    Import one or more saved scan JSON files (e.g. from an air-gapped relay)
@@ -652,7 +654,7 @@ Options:
     'scan host' = @{
         Usage = 'boab scan host [OPTIONS] [ROOT]'
         Help  = @'
-Scan SSH host keys, sshd_config, crypto policy and OpenSSL config under a root
+Scan SSH host and user keys, sshd_config, crypto policy and OpenSSL config under a root
 
 Usage: boab scan host [OPTIONS] [ROOT]
 
@@ -663,12 +665,13 @@ Arguments:
 Options:
       --host <HOST>            Host label recorded on every asset (default: <root>/etc/hostname)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --name <NAME>            Name for the scan record
+      --skip-user-keys         Do not read authorized_keys files, which need root on a live host
       --verbose                Increase log verbosity to DEBUG
+      --name <NAME>            Name for the scan record
       --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
       --system <SYSTEM>        Link unassigned assets found by this scan to a business system (UUID
                                or name)
-      --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
   -V, --version                Print version
 '@

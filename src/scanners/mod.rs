@@ -23,6 +23,7 @@ use crate::model::finding::{Confidence, Finding, SourceType};
 /// lives. See `docs/cbom.md` ("GRiCk import contract").
 pub const HOST_CRYPTO_KINDS: &[&str] = &[
     KIND_SSH_HOST_KEY,
+    KIND_SSH_AUTHORIZED_KEY,
     KIND_SSH_CONFIG_ALGORITHM,
     KIND_OS_CRYPTO_POLICY,
     KIND_OPENSSL_CONFIG,
@@ -31,6 +32,7 @@ pub const HOST_CRYPTO_KINDS: &[&str] = &[
 ];
 
 pub const KIND_SSH_HOST_KEY: &str = "ssh_host_key";
+pub const KIND_SSH_AUTHORIZED_KEY: &str = "ssh_authorized_key";
 pub const KIND_SSH_CONFIG_ALGORITHM: &str = "ssh_config_algorithm";
 pub const KIND_OS_CRYPTO_POLICY: &str = "os_crypto_policy";
 pub const KIND_OPENSSL_CONFIG: &str = "openssl_config";
@@ -40,7 +42,9 @@ pub const KIND_KMS_KEY: &str = "kms_key";
 /// Asset type for a host crypto finding kind, or `None` for any other kind.
 pub fn host_crypto_asset_type(kind: &str) -> Option<AssetType> {
     match kind {
-        KIND_SSH_HOST_KEY | KIND_KEYSTORE_ENTRY | KIND_KMS_KEY => Some(AssetType::Key),
+        KIND_SSH_HOST_KEY | KIND_SSH_AUTHORIZED_KEY | KIND_KEYSTORE_ENTRY | KIND_KMS_KEY => {
+            Some(AssetType::Key)
+        }
         KIND_SSH_CONFIG_ALGORITHM => Some(AssetType::Algorithm),
         KIND_OS_CRYPTO_POLICY | KIND_OPENSSL_CONFIG => Some(AssetType::ProtocolEndpoint),
         _ => None,
@@ -61,6 +65,13 @@ pub fn host_crypto_dedup_key(kind: &str, algorithm_name: &str, params: &Value) -
             };
             format!("ssh_host_key:{}:{}", s("host"), id)
         }
+        // One key can be accepted in many files, and each has to be updated.
+        KIND_SSH_AUTHORIZED_KEY => format!(
+            "ssh_authorized_key:{}:{}:{}",
+            s("host"),
+            s("location"),
+            s("fingerprint_sha256")
+        ),
         KIND_SSH_CONFIG_ALGORITHM => format!(
             "ssh_alg:{}:{}:{}",
             s("host"),

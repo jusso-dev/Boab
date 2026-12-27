@@ -223,6 +223,14 @@ pub(crate) fn commit(
             }
         }
         if let Some(old) = previous {
+            if scan.config["user_keys_skipped"] == true {
+                // Not looked for this time, so their absence proves nothing.
+                let user_keys = inventory
+                    .iter()
+                    .filter(|a| a.parameter_set["kind"] == crate::scanners::KIND_SSH_AUTHORIZED_KEY)
+                    .map(|a| a.id);
+                members.extend(user_keys.filter(|id| old.members.contains(id)));
+            }
             if complete_scope(scan) {
                 candidates.extend(&old.members);
             } else {

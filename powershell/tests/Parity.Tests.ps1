@@ -463,6 +463,42 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile '.boab/targets.toml'
     }
 
+    It 'imported host scans with SSH user keys' {
+        $dir = New-BoabTestDirectory
+        try {
+            $root = Join-Path $dir 'root'
+            [void][System.IO.Directory]::CreateDirectory((Join-Path $root 'root' '.ssh'))
+            [void][System.IO.Directory]::CreateDirectory((Join-Path $root 'etc' 'ssh'))
+            # Throwaway public keys; the private halves were never kept.
+            $hostKey = Join-Path $root 'etc' 'ssh' 'ssh_host_ed25519_key.pub'
+            [System.IO.File]::WriteAllText($hostKey, 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl1Ly+EiBrlSsTZcf2NEfVtTBh1RSB/m88xYf7eI2RT')
+            [System.IO.File]::WriteAllText((Join-Path $root 'root' '.ssh' 'authorized_keys'), 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDMLr8+Er9ap4CTPH/tQpQzTUG1wblBmGQnz8HQR6hHWEtXVrhqD4qKOkjg7FZJXuIuO9huzbAK1XvNil3RWC48BAbLep68HZgJNSNc/GvMTn6+Bxl3FuMyHO68Y6bz4GU0wuFGt7INck0a/TQhEGc9dqyB3TuUoK6I12laSw5rXw==')
+            $relay = Join-Path $dir 'relay'
+            [void][System.IO.Directory]::CreateDirectory($relay)
+            (Invoke-RustBoab -Argv @('--workspace', $relay, 'init')).ExitCode | Should -Be 0
+            $scanHost = {
+                param([string[]]$Extra)
+                $before = Get-ScanFileSet -Ws $relay
+                (Invoke-RustBoab -Argv (@('--workspace', $relay, 'scan', 'host', $root, '--host', 'bastion01') + $Extra)).ExitCode | Should -Be 0
+                Join-Path $relay '.boab' 'scans' (Get-ScanFileSet -Ws $relay | Where-Object { $before -notcontains $_ })
+            }
+            $userKeys = {
+                @(Get-Content -Raw (Join-Path $script:PsWs '.boab' 'inventory.json') | ConvertFrom-Json | Where-Object { $_.parameter_set.kind -ceq 'ssh_authorized_key' }).Count
+            }
+            Invoke-ParityStep @('scan', 'import', (& $scanHost @()))
+            & $userKeys | Should -Be 1
+            foreach ($profile in 'asd-pqc', 'nist-ir-8547', 'nsa-pqc-2026') { Invoke-ParityStep @('check', '--guidance', $profile, '--format', 'json') }
+            Invoke-ParityStep @('report', '--format', 'cbom', '-o', '{ws}/user-keys.cdx.json')
+            Assert-ParityFile 'user-keys.cdx.json'
+            # A scan that skips user keys keeps them, and still retires a removed host key.
+            [System.IO.File]::Delete($hostKey)
+            Invoke-ParityStep @('scan', 'import', (& $scanHost @('--skip-user-keys')))
+            & $userKeys | Should -Be 1
+            Assert-ParityFile '.boab/inventory.json'
+        }
+        finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'help, version and usage errors' {
         Invoke-ParityStep @('--help')
         Invoke-ParityStep @('-V')
@@ -483,6 +519,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('vendor', 'search', '--help')
         Invoke-ParityStep @('target', 'list', '--help')
         Invoke-ParityStep @('scan', 'run', '--help')
+        Invoke-ParityStep @('scan', 'host', '--help')
+        Invoke-ParityStep @('scan', '--help')
+        Invoke-ParityStep @('target', 'add', '--help')
         Invoke-ParityStep @('plan', '--help')
         Invoke-ParityStep @('plan', 'show', '--help')
         Invoke-ParityStep @('plan', 'edit', '--help')

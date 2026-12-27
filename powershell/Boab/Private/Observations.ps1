@@ -181,6 +181,11 @@ function Save-BoabObservation($Workspace,$Scan,[bool]$Local,[AllowNull()][string
             }
         }
         $complete=(!$Scan.error_message -and $Scan.config['coverage_complete'] -and ($Scan.scan_type -cne 'codebase' -or ($Scan.config['include'] -is [Collections.IList] -and !$Scan.config['include'].Count -and $Scan.config['exclude'] -is [Collections.IList] -and !$Scan.config['exclude'].Count)))
+        if ($prior -and (Get-BoabJsonField $Scan.config 'user_keys_skipped') -eq $true) {
+            # Not looked for this time, so their absence proves nothing.
+            $old=[Collections.Generic.HashSet[string]]::new([string[]]$prior.members)
+            foreach ($a in $updated) { if ($old.Contains([string]$a.id) -and (Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -ceq 'ssh_authorized_key') { [void]$members.Add([string]$a.id) } }
+        }
         if ($prior) { if ($complete) { $inactive.UnionWith([string[]]$prior.members) } else { $members.UnionWith([string[]]$prior.members) } }
         $state.sources[$scope]=[ordered]@{at=$at;id=$Scan.id;members=@($members);received_at=Get-BoabTimestamp}
         foreach ($source in $state.sources.Values) { $inactive.ExceptWith([string[]]$source.members) }

@@ -24,7 +24,7 @@ public static class Dedup
 {
     private static readonly HashSet<string> HostCryptoKinds = new(StringComparer.Ordinal)
     {
-        "ssh_host_key", "ssh_config_algorithm", "os_crypto_policy",
+        "ssh_host_key", "ssh_authorized_key", "ssh_config_algorithm", "os_crypto_policy",
         "openssl_config", "keystore_entry", "kms_key"
     };
 
@@ -130,6 +130,13 @@ public static class Dedup
 
             if (hasPrevious)
             {
+                if (scan.Config["user_keys_skipped"] is JsonValue skipped && skipped.TryGetValue<bool>(out var s) && s)
+                {
+                    // Not looked for this time, so their absence proves nothing.
+                    foreach (var a in inventory)
+                        if (previous!.Members.Contains(a.Id) && GetStr(a.ParameterSet, "kind") == "ssh_authorized_key")
+                            members.Add(a.Id);
+                }
                 if (CompleteScope(scan))
                 {
                     foreach (var oldId in previous!.Members)
@@ -455,6 +462,7 @@ public static class Dedup
     private static string? HostCryptoDedupKey(string kind, string algorithmName, JsonObject ps) => kind switch
     {
         "ssh_host_key" => $"ssh_host_key:{GetStr(ps, "host") ?? ""}:{(GetStr(ps, "fingerprint_sha256") is { Length: > 0 } fp ? fp : GetStr(ps, "location") ?? "")}",
+        "ssh_authorized_key" => $"ssh_authorized_key:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "fingerprint_sha256") ?? ""}",
         "ssh_config_algorithm" => $"ssh_alg:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "directive") ?? ""}:{(GetStr(ps, "ssh_name") is { Length: > 0 } sn ? sn : algorithmName).ToLowerInvariant()}",
         "os_crypto_policy" => $"crypto_policy:{GetStr(ps, "host") ?? ""}",
         "openssl_config" => $"openssl_config:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}",

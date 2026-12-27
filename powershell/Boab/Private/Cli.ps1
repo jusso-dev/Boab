@@ -93,6 +93,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'timeout_seconds' -Kind option -Long 'timeout-seconds' -ValueName 'TIMEOUT_SECONDS' -Type u64)
             (New-BoabArgSpec -Name 'probe_hsts' -Kind flag -Long 'probe-hsts')
             (New-BoabArgSpec -Name 'probe_pqc' -Kind flag -Long 'probe-pqc')
+            (New-BoabArgSpec -Name 'skip_user_keys' -Kind flag -Long 'skip-user-keys')
             (New-BoabArgSpec -Name 'file' -Kind option -Long 'file' -Short 'f' -ValueName 'FILE' -Type path))
     }
     'target list'     = @{ Args = @(
@@ -164,6 +165,7 @@ $script:BoabCommandSpec = @{
     'scan host'       = @{ Args = @(
             (New-BoabArgSpec -Name 'root' -Kind pos -ValueName 'ROOT' -Type path -Default '/')
             (New-BoabArgSpec -Name 'host' -Kind option -Long 'host' -ValueName 'HOST')
+            (New-BoabArgSpec -Name 'skip_user_keys' -Kind flag -Long 'skip-user-keys')
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME')
             (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM'))
     }

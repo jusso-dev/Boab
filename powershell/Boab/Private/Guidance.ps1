@@ -686,6 +686,15 @@ function Invoke-BoabAssessAsset {
             $r = Get-BoabGuidanceSignatureRating -Profile $Profile -Name $name -Bits $bits
             return @{ Action = 4; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
         }
+        'ssh_authorized_key' {
+            $rec = switch -CaseSensitive ($Profile) {
+                'nsa-pqc-2026' { 'Replace SSH user keys with ECDSA P-384 now and post-quantum keys when your SSH implementation supports them; remove DSA, RSA below 3072 and Ed25519 entries, and any key without a current owner, from authorized_keys.' }
+                'asd-pqc' { 'Remove DSA and weak RSA entries, and any key without a current owner, from authorized_keys immediately; plan migration of SSH user keys to FIPS 204 ML-DSA when supported by your SSH implementation before end of 2030.' }
+                default { 'Remove disallowed DSA and RSA < 2048 entries, and any key without a current owner, from authorized_keys now; plan migration of SSH user keys to FIPS 204 ML-DSA before 2030 deprecation / 2035 disallowance.' }
+            }
+            $r = Get-BoabGuidanceSignatureRating -Profile $Profile -Name $name -Bits $bits
+            return @{ Action = 4; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
+        }
         { $_ -in @('os_crypto_policy', 'openssl_config') } {
             return (Invoke-BoabAssessTlsConfig -Profile $Profile -Asset $Asset)
         }

@@ -1406,6 +1406,18 @@ fn assess_for_profile(
                 rec,
             ));
         }
+        Some(crate::scanners::KIND_SSH_AUTHORIZED_KEY) => {
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Replace SSH user keys with ECDSA P-384 now and post-quantum keys when your SSH implementation supports them; remove DSA, RSA below 3072 and Ed25519 entries, and any key without a current owner, from authorized_keys.",
+                GuidanceProfile::AsdPqc => "Remove DSA and weak RSA entries, and any key without a current owner, from authorized_keys immediately; plan migration of SSH user keys to FIPS 204 ML-DSA when supported by your SSH implementation before end of 2030.",
+                GuidanceProfile::NistIr8547 => "Remove disallowed DSA and RSA < 2048 entries, and any key without a current owner, from authorized_keys now; plan migration of SSH user keys to FIPS 204 ML-DSA before 2030 deprecation / 2035 disallowance.",
+            };
+            return Some(a(
+                4,
+                rate_signature_for_profile(profile, name, bits(asset)),
+                rec,
+            ));
+        }
         Some(crate::scanners::KIND_OS_CRYPTO_POLICY | crate::scanners::KIND_OPENSSL_CONFIG) => {
             return Some(assess_tls_config(profile, asset));
         }

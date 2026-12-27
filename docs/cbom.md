@@ -66,6 +66,7 @@ Every new asset has `parameter_set.kind` set to one of these values:
 | `parameter_set.kind` | `asset_type` | Produced by | What it is | CycloneDX `assetType` |
 | --- | --- | --- | --- | --- |
 | `ssh_host_key` | `key` | `boab scan host` | One SSH host key (public key file, or private key file recognised by name) | `related-crypto-material` (`type` = `public-key`) |
+| `ssh_authorized_key` | `key` | `boab scan host` | One public key accepted for one account, in one `authorized_keys` file | `related-crypto-material` (`type` = `public-key`) |
 | `ssh_config_algorithm` | `algorithm` | `boab scan host` | One algorithm enabled in sshd `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers` or `MACs` | `algorithm` |
 | `os_crypto_policy` | `protocol_endpoint` | `boab scan host` | The RHEL/Fedora system-wide crypto policy | `protocol` (`type` = `other`) |
 | `openssl_config` | `protocol_endpoint` | `boab scan host` | One openssl.cnf and its includes | `protocol` (`type` = `tls`) |
@@ -104,6 +105,7 @@ Kind-specific `parameter_set` fields:
 | Kind | Fields |
 | --- | --- |
 | `ssh_host_key` | `ssh_key_type` (e.g. `ssh-rsa`, `ecdsa-sha2-nistp256`), `fingerprint_sha256` (OpenSSH `SHA256:...`, absent when only the private key file was seen), `public_key_available`, `private_key_present`, `certificate` |
+| `ssh_authorized_key` | `ssh_key_type`, `fingerprint_sha256`, `user` (the account), `cert_authority` (`true` when the key signs user certificates) |
 | `ssh_config_algorithm` | `directive`, `ssh_name` (as written in the config), `list_modifier` (`replace`, `append`, `prepend`) |
 | `os_crypto_policy` | `policy`, `base_policy`, `subpolicies[]`, `backends[]`, `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `pqc_reason` |
 | `openssl_config` | `ssl_section` (the `system_default` section, or null), `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `config_files[]`, `pqc_reason` |
@@ -141,7 +143,7 @@ Each new asset becomes one component with `type` =
 | `boab:asset_key` | `parameter_set.asset_key` |
 | `boab:provider`, `boab:key_id`, `boab:key_ref`, `boab:key_spec`, `boab:key_usage`, `boab:key_state`, `boab:protection_level`, `boab:key_manager` | KMS fields |
 | `boab:alias`, `boab:store_type`, `boab:entry_type`, `boab:subject` | Keystore fields |
-| `boab:ssh_key_type`, `boab:fingerprint_sha256` | SSH host key fields |
+| `boab:ssh_key_type`, `boab:fingerprint_sha256` | SSH host key and user key fields |
 | `boab:directive`, `boab:ssh_name` | sshd algorithm fields |
 | `boab:policy`, `boab:min_protocol`, `boab:max_protocol`, `boab:cipher_string` | Policy and OpenSSL fields |
 | `boab:allowed_protocols`, `boab:groups`, `boab:ciphersuites`, `boab:subpolicies` | Comma-joined lists |

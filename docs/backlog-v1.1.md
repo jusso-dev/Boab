@@ -7,8 +7,7 @@ Items explicitly deferred from v1, captured here so they are not lost.
 - Live KMS scanners for AWS KMS, Azure Key Vault, GCP KMS. (Offline
   import of exported listings ships as `boab scan kms`.)
 - Kubernetes secret enumeration (TLS secrets, sealed secrets).
-- GPG key inventory, and SSH user keys (`authorized_keys`). (SSH host
-  keys and sshd_config ship as `boab scan host`.)
+- GPG key inventory.
 
 ## PQC guidance checks (`boab check`)
 

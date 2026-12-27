@@ -334,7 +334,9 @@ fn unix_rfc3339(asset: &CryptoAsset, key: &str) -> Option<String> {
 /// CycloneDX `relatedCryptoMaterialProperties.type` for a key asset.
 fn material_type(asset: &CryptoAsset, kind: &str) -> &'static str {
     match kind {
-        crate::scanners::KIND_SSH_HOST_KEY => "public-key",
+        crate::scanners::KIND_SSH_HOST_KEY | crate::scanners::KIND_SSH_AUTHORIZED_KEY => {
+            "public-key"
+        }
         crate::scanners::KIND_KEYSTORE_ENTRY => match param_str(asset, "entry_type") {
             Some("private_key") => "private-key",
             Some("secret_key") => "secret-key",
@@ -380,7 +382,9 @@ fn host_crypto_component(asset: &CryptoAsset, kind: &str) -> Value {
             m.insert("type".into(), json!(material_type(asset, kind)));
             let id = match kind {
                 crate::scanners::KIND_KMS_KEY => param_str(asset, "key_ref"),
-                crate::scanners::KIND_SSH_HOST_KEY => param_str(asset, "fingerprint_sha256"),
+                crate::scanners::KIND_SSH_HOST_KEY | crate::scanners::KIND_SSH_AUTHORIZED_KEY => {
+                    param_str(asset, "fingerprint_sha256")
+                }
                 _ => param_str(asset, "certificate_sha256"),
             };
             if let Some(id) = id {
@@ -411,7 +415,9 @@ fn host_crypto_component(asset: &CryptoAsset, kind: &str) -> Value {
                 m.insert("size".into(), json!(size));
             }
             let format = match kind {
-                crate::scanners::KIND_SSH_HOST_KEY => Some("OpenSSH"),
+                crate::scanners::KIND_SSH_HOST_KEY | crate::scanners::KIND_SSH_AUTHORIZED_KEY => {
+                    Some("OpenSSH")
+                }
                 crate::scanners::KIND_KEYSTORE_ENTRY => param_str(asset, "store_type"),
                 _ => None,
             };

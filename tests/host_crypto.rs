@@ -817,3 +817,188 @@ fn html_scope_line_names_host_and_kms_scans() {
         "0 certificate store scans &middot; 1 host crypto scan &middot; 1 KMS listing import"
     ));
 }
+
+// Throwaway public keys; the private halves were never kept.
+const USER_RSA_1024: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDMLr8+Er9ap4CTPH/tQpQzTUG1wblBmGQnz8HQR6hHWEtXVrhqD4qKOkjg7FZJXuIuO9huzbAK1XvNil3RWC48BAbLep68HZgJNSNc/GvMTn6+Bxl3FuMyHO68Y6bz4GU0wuFGt7INck0a/TQhEGc9dqyB3TuUoK6I12laSw5rXw==";
+const USER_RSA_3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDZoVEWzBP6S5l9ZgUifUhRlsOVWINMH4tj8JCtC6j8TpRK3AT2vwHlSXHDT6NRN6uXhXsuafMhOAA75pehdBV7xhhQksLWdvN25n0avY1xP9F2BG8GaVOrTLSye5CZ1O2aJT2Hi2kqlffP61ueeJMIlRU07IsOh4+Jy6gUKGSSsW+I2EqWxyMAzSHyTUzFOz9FrjeJjMTGpNyT/W5A90rAgG9GMbDerc/4ordoMimB0D8iMJdycIQDkhsfyHJeXcAm/scvs1aa6x41c/R8i+7qWQTIRDxAVL0icocJ1F5hnFMgppWQO6pCPIMdsZDZ6IGgvh1DVbjojSzAmIKPvwYCQqIyufLdYYhmgsqYQPqN6fQY4gIrnFJg40YgbJ61O6Mk4krN09jkP53c4IQYbxETnjDZ5ayJbuIuItr7A8sdKnqrLK3+Bm50D47/l6sODeDJj8SYhQ2wN+Lm2/W5mPmdjtIyhcOjezLmGyxosjkUZyJYQk9zV+qHMDq7m5w+A00=";
+const USER_ED25519: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl1Ly+EiBrlSsTZcf2NEfVtTBh1RSB/m88xYf7eI2RT";
+const USER_ECDSA_384: &str = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBA/IFrcIiBCKK8Z7ClONYPpP1MQP7NE9DrhkZkqLUb/yopw4g7HXT+I4qdwTSt0zeKZpp9xhmvBSUaHGtuuwsEcU6yFEvprJoNIaUp9X48dSFEddNpyzf082+tDn/hXzNw==";
+
+fn write(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A copied host tree with user keys in the default locations.
+fn user_key_host() -> TempDir {
+    let host = TempDir::new().unwrap();
+    let root = host.path();
+    write(root, "etc/hostname", "bastion01\n");
+    write(
+        root,
+        "etc/passwd",
+        "root:x:0:0:root:/root:/bin/sh\n\
+         toor:x:0:0:alias:/root:/bin/sh\n\
+         nobody:x:99:99:Nobody:/dev/null:/bin/false\n\
+         alice:x:1000:1000:Alice Example:/home/alice:/bin/sh\n",
+    );
+    write(root, "root/.ssh/authorized_keys", USER_RSA_1024);
+    write(
+        root,
+        "home/alice/.ssh/authorized_keys",
+        &format!(
+            "# laptop\n{USER_ED25519} alice@secret-laptop\n\n\
+             command=\"/opt/backup --token hunter2, now\",no-pty {USER_RSA_3072} backup\n\
+             cert-authority,principals=\"ops\" {USER_ECDSA_384} ca\n\
+             {USER_ED25519} duplicate\nnot a key\n"
+        ),
+    );
+    // Not in /etc/passwd: an account from a directory service.
+    write(root, "home/bob/.ssh/authorized_keys2", "");
+    // A Latin-1 comment does not make the key unreadable.
+    let latin1 = [USER_ED25519.as_bytes(), b" Ren\xe9e\n"].concat();
+    fs::write(root.join("home/bob/.ssh/authorized_keys2"), latin1).unwrap();
+    host
+}
+
+#[test]
+fn host_scan_inventories_authorized_keys() {
+    let ws = init();
+    let host = user_key_host();
+    boab(ws.path(), &["scan", "host", host.path().to_str().unwrap()]);
+    let inv = inventory(ws.path());
+    let keys = of_kind(&inv, "ssh_authorized_key");
+    let mut seen: Vec<(&str, &str, &str, u64, bool)> = keys
+        .iter()
+        .map(|a| {
+            let p = &a["parameter_set"];
+            assert_eq!(a["asset_type"], "key");
+            assert_eq!(a["pqc_status"], "vulnerable");
+            assert_eq!(p["host"], "bastion01");
+            (
+                p["user"].as_str().unwrap(),
+                p["location"].as_str().unwrap(),
+                a["algorithm_name"].as_str().unwrap(),
+                p["key_size_bits"].as_u64().unwrap(),
+                p["cert_authority"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    seen.sort_unstable();
+    let alice = "/home/alice/.ssh/authorized_keys";
+    assert_eq!(
+        seen,
+        [
+            ("alice", alice, "ECDSA-P384", 384, true),
+            ("alice", alice, "Ed25519", 256, false),
+            ("alice", alice, "RSA", 3072, false),
+            (
+                "bob",
+                "/home/bob/.ssh/authorized_keys2",
+                "Ed25519",
+                256,
+                false
+            ),
+            ("root", "/root/.ssh/authorized_keys", "RSA", 1024, false),
+        ]
+    );
+
+    // Comments and options never reach disk.
+    let text = workspace_text(ws.path());
+    for private in ["hunter2", "secret-laptop", "principals", "Alice Example"] {
+        assert!(!text.contains(private), "{private} was recorded");
+    }
+
+    let cbom = report(ws.path(), "cbom");
+    let materials: Vec<&Value> = cbom["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| prop(c, "boab:kind") == Some("ssh_authorized_key"))
+        .map(|c| &c["cryptoProperties"]["relatedCryptoMaterialProperties"])
+        .collect();
+    assert_eq!(materials.len(), 5);
+    for m in materials {
+        assert_eq!(m["type"], "public-key");
+        assert_eq!(m["format"], "OpenSSH");
+        assert!(m["id"].as_str().unwrap().starts_with("SHA256:"));
+    }
+
+    // A removed key leaves the inventory; an idempotent rescan adds nothing.
+    fs::remove_file(host.path().join("root/.ssh/authorized_keys")).unwrap();
+    for _ in 0..2 {
+        boab(ws.path(), &["scan", "host", host.path().to_str().unwrap()]);
+        assert_eq!(
+            of_kind(&inventory(ws.path()), "ssh_authorized_key").len(),
+            4
+        );
+    }
+}
+
+#[test]
+fn host_scan_follows_authorized_keys_file_setting() {
+    let ws = init();
+    let host = user_key_host();
+    let root = host.path();
+    write(
+        root,
+        "etc/ssh/sshd_config",
+        "AuthorizedKeysFile /etc/ssh/keys/%u none\nMatch User bob\n  AuthorizedKeysFile .ssh/authorized_keys2\n",
+    );
+    write(root, "etc/ssh/keys/alice", USER_RSA_3072);
+    boab(ws.path(), &["scan", "host", root.to_str().unwrap()]);
+    let inv = inventory(ws.path());
+    let keys = of_kind(&inv, "ssh_authorized_key");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0]["parameter_set"]["location"], "/etc/ssh/keys/alice");
+    assert_eq!(keys[0]["parameter_set"]["user"], "alice");
+}
+
+#[test]
+fn skipping_user_keys_keeps_the_ones_already_recorded() {
+    let ws = init();
+    let host = user_key_host();
+    let root = host.path().to_str().unwrap().to_string();
+    write(
+        host.path(),
+        "etc/ssh/ssh_host_ed25519_key.pub",
+        USER_ED25519,
+    );
+    boab(ws.path(), &["scan", "host", &root]);
+    fs::remove_file(host.path().join("etc/ssh/ssh_host_ed25519_key.pub")).unwrap();
+    boab(ws.path(), &["scan", "host", &root, "--skip-user-keys"]);
+    let inv = inventory(ws.path());
+    assert_eq!(of_kind(&inv, "ssh_authorized_key").len(), 5);
+    // Everything that was scanned is still kept up to date.
+    assert!(of_kind(&inv, "ssh_host_key").is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_authorized_keys_make_the_scan_incomplete() {
+    use std::os::unix::fs::PermissionsExt;
+    let ws = init();
+    let host = user_key_host();
+    let locked = host.path().join("home/alice/.ssh");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&locked).is_ok() {
+        return; // running as root
+    }
+    let root = host.path().to_str().unwrap();
+    let args = [
+        "--workspace",
+        ws.path().to_str().unwrap(),
+        "scan",
+        "host",
+        root,
+    ];
+    bin()
+        .args(args)
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("/home/alice/.ssh/authorized_keys"));
+    bin().args(args).arg("--skip-user-keys").assert().success();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+}

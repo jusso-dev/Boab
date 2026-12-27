@@ -27,7 +27,7 @@ function ConvertFrom-BoabPqcStatusValue {
 }
 
 $script:BoabHostCryptoKinds = @(
-    'ssh_host_key', 'ssh_config_algorithm', 'os_crypto_policy',
+    'ssh_host_key', 'ssh_authorized_key', 'ssh_config_algorithm', 'os_crypto_policy',
     'openssl_config', 'keystore_entry', 'kms_key'
 )
 
@@ -35,6 +35,7 @@ function Get-BoabHostCryptoAssetType {
     param([string]$Kind)
     switch -CaseSensitive ($Kind) {
         'ssh_host_key' { return 'key' }
+        'ssh_authorized_key' { return 'key' }
         'keystore_entry' { return 'key' }
         'kms_key' { return 'key' }
         'ssh_config_algorithm' { return 'algorithm' }
@@ -57,6 +58,7 @@ function Get-BoabHostCryptoDedupKey {
             $id = if ($fp.Length -eq 0) { & $s 'location' } else { $fp }
             return ('ssh_host_key:{0}:{1}' -f (& $s 'host'), $id)
         }
+        'ssh_authorized_key' { return ('ssh_authorized_key:{0}:{1}:{2}' -f (& $s 'host'), (& $s 'location'), (& $s 'fingerprint_sha256')) }
         'ssh_config_algorithm' {
             $sshName = & $s 'ssh_name'
             $algKey = if ($sshName.Length -eq 0) { ConvertTo-BoabAsciiLower $AlgorithmName } else { ConvertTo-BoabAsciiLower $sshName }

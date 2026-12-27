@@ -1,5 +1,6 @@
-//! Host crypto scanner: SSH host keys, sshd_config algorithm lists, the
-//! RHEL/Fedora system-wide crypto policy and OpenSSL configuration.
+//! Host crypto scanner: SSH host keys, the user keys sshd accepts
+//! (`authorized_keys`), sshd_config algorithm lists, the RHEL/Fedora
+//! system-wide crypto policy and OpenSSL configuration.
 //!
 //! Reads files under a root directory (`/` for the running host, or a mounted
 //! image or exported copy of a host's `/etc`). Every recorded path is the path
@@ -8,7 +9,8 @@
 //!
 //! Only public material and configuration are read. SSH private host key files
 //! (`ssh_host_*_key`) are recognised from the directory listing by name and are
-//! never opened.
+//! never opened. Key comments and `authorized_keys` options are never recorded:
+//! they can hold personal data, commands and addresses.
 //!
 //! Symlinks are resolved inside the root: an absolute link target such as
 //! `/usr/share/crypto-policies/...` is read from `<root>/usr/share/...`, never
@@ -32,8 +34,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    HostAsset, KIND_OPENSSL_CONFIG, KIND_OS_CRYPTO_POLICY, KIND_SSH_CONFIG_ALGORITHM,
-    KIND_SSH_HOST_KEY,
+    HostAsset, KIND_OPENSSL_CONFIG, KIND_OS_CRYPTO_POLICY, KIND_SSH_AUTHORIZED_KEY,
+    KIND_SSH_CONFIG_ALGORITHM, KIND_SSH_HOST_KEY,
 };
 use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
@@ -45,7 +47,12 @@ pub struct HostScanOptions {
     /// root's `etc/hostname`, then the local host name when the root is `/`.
     pub host: Option<String>,
     pub name: Option<String>,
+    /// Do not read `authorized_keys` files, which need root on a live host.
+    pub skip_user_keys: bool,
 }
+
+/// sshd's default `AuthorizedKeysFile`.
+const DEFAULT_AUTHORIZED_KEYS_FILES: &str = ".ssh/authorized_keys .ssh/authorized_keys2";
 
 /// sshd_config directives whose algorithm lists Boab records.
 pub const SSH_DIRECTIVES: &[&str] = &["HostKeyAlgorithms", "KexAlgorithms", "Ciphers", "MACs"];
@@ -86,6 +93,11 @@ pub fn scan_root(root: &Path, options: &HostScanOptions) -> Result<Scan> {
     };
     let ssh = SshConfig::load(&ctx);
     ctx.ssh_host_keys(&ssh, &mut scan.findings);
+    if options.skip_user_keys {
+        scan.config["user_keys_skipped"] = json!(true);
+    } else {
+        ctx.ssh_authorized_keys(&ssh, &mut scan.findings);
+    }
     ctx.ssh_algorithms(&ssh, &mut scan.findings);
     ctx.crypto_policy(&mut scan.findings);
     ctx.openssl_configs(&mut scan.findings);
@@ -246,10 +258,22 @@ impl RootFs {
         }
     }
 
-    /// Read a regular text file up to `MAX_HOST_FILE_BYTES`. A missing file is
-    /// `None` without a diagnostic; oversized, non-regular, non-UTF-8, or
-    /// unreadable files are recorded in `collection_errors`.
+    /// Read a UTF-8 text file with `read_bytes`. Other encodings are recorded
+    /// in `collection_errors`.
     fn read_text(&self, logical: &Path) -> Option<String> {
+        match String::from_utf8(self.read_bytes(logical)?) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                self.note(logical, &io::Error::new(io::ErrorKind::InvalidData, e));
+                None
+            }
+        }
+    }
+
+    /// Read a regular file up to `MAX_HOST_FILE_BYTES`. A missing file is
+    /// `None` without a diagnostic; oversized, non-regular or unreadable files
+    /// are recorded in `collection_errors`.
+    fn read_bytes(&self, logical: &Path) -> Option<Vec<u8>> {
         let real = match self.resolve(logical) {
             Ok(p) => p,
             Err(e) => {
@@ -296,13 +320,7 @@ impl RootFs {
             );
             return None;
         }
-        match String::from_utf8(buf) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                self.note(logical, &io::Error::new(io::ErrorKind::InvalidData, e));
-                None
-            }
-        }
+        Some(buf)
     }
 
     /// Entry names and logical paths of a directory, sorted by name. A missing
@@ -485,6 +503,129 @@ impl Ctx<'_> {
             key_size_bits: key.key_bits,
             extra,
         })
+    }
+
+    // --- SSH user keys (authorized_keys) --------------------------------------
+
+    fn ssh_authorized_keys(&self, ssh: &SshConfig, out: &mut Vec<Finding>) {
+        let setting = |name: &str| ssh.directives.get(name).map(|(value, _)| value.as_str());
+        if setting("authorizedkeyscommand").is_some_and(|v| !v.eq_ignore_ascii_case("none")) {
+            tracing::warn!(
+                "sshd on {} also gets user keys from AuthorizedKeysCommand; those are not inventoried",
+                self.host
+            );
+        }
+        let patterns = setting("authorizedkeysfile").unwrap_or(DEFAULT_AUTHORIZED_KEYS_FILES);
+        // Accounts can share a home directory, so read each file once.
+        let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
+        for account in self.accounts() {
+            let home = self.rebase(&account.home);
+            for pattern in patterns.split_whitespace().map(|p| p.trim_matches('"')) {
+                if pattern.eq_ignore_ascii_case("none") {
+                    continue;
+                }
+                let Some(expanded) = expand_authorized_keys_path(pattern, &account) else {
+                    continue;
+                };
+                let path = if expanded.starts_with('/') {
+                    self.rebase(&expanded)
+                } else if self.fs.is_dir(&home) {
+                    home.join(&expanded)
+                } else {
+                    continue; // no such home, or a placeholder such as /dev/null
+                };
+                if let Ok(real) = self.fs.resolve(&path) {
+                    if !visited.insert(real) {
+                        continue;
+                    }
+                }
+                // Comments can be in any encoding, and are not used.
+                let Some(raw) = self.fs.read_bytes(&path) else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(&raw);
+                self.authorized_keys_in(&path, &text, &account.name, out);
+            }
+        }
+    }
+
+    fn authorized_keys_in(&self, path: &Path, text: &str, user: &str, out: &mut Vec<Finding>) {
+        let location = self.host_path(path);
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut unreadable = 0usize;
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((key, cert_authority)) = parse_authorized_key(line) else {
+                unreadable += 1;
+                continue;
+            };
+            let fingerprint = key.fingerprint.unwrap_or_default();
+            if !seen.insert(fingerprint.clone()) {
+                continue;
+            }
+            let (algorithm, status) = ssh_key_algorithm(&key.key_type, key.curve.as_deref());
+            let mut extra = Map::new();
+            extra.insert("ssh_key_type".into(), Value::from(key.key_type));
+            extra.insert(
+                "fingerprint_sha256".into(),
+                Value::from(fingerprint.clone()),
+            );
+            extra.insert("user".into(), Value::from(user));
+            extra.insert("cert_authority".into(), Value::from(cert_authority));
+            out.push(self.finding(HostAsset {
+                kind: KIND_SSH_AUTHORIZED_KEY,
+                host: self.host,
+                location: &location,
+                asset_name: format!("{}:{} {}", self.host, location, fingerprint),
+                algorithm_name: algorithm.to_string(),
+                pqc_status: status,
+                primitive: Some("signature"),
+                key_size_bits: key.key_bits,
+                extra,
+            }));
+        }
+        if unreadable > 0 {
+            tracing::warn!("{location}: {unreadable} line(s) are not readable SSH public keys");
+        }
+    }
+
+    /// Accounts whose keys sshd may read: `/etc/passwd` entries, then home
+    /// directories found on disk, for accounts from a directory service.
+    fn accounts(&self) -> Vec<Account> {
+        let mut accounts: Vec<Account> = Vec::new();
+        let passwd = self.fs.read_text(&self.root.join("etc/passwd"));
+        for line in passwd.as_deref().unwrap_or_default().lines() {
+            let fields: Vec<&str> = line.split(':').collect();
+            if line.starts_with(['#', '+', '-']) || fields.len() < 6 || !fields[5].starts_with('/')
+            {
+                continue;
+            }
+            accounts.push(Account {
+                name: fields[0].to_string(),
+                uid: Some(fields[2].to_string()),
+                home: fields[5].to_string(),
+            });
+        }
+        let mut found = vec![("root".to_string(), self.root.join("root"))];
+        for parent in ["home", "Users"] {
+            found.extend(self.fs.list_dir(&self.root.join(parent)));
+        }
+        for (name, path) in found {
+            let home = self.host_path(&path);
+            let known = accounts
+                .iter()
+                .any(|a| a.name == name || a.home.trim_end_matches('/') == home);
+            if !known {
+                accounts.push(Account {
+                    name,
+                    uid: None,
+                    home,
+                });
+            }
+        }
+        accounts
     }
 
     // --- sshd_config algorithm lists -----------------------------------------
@@ -872,6 +1013,71 @@ fn parse_openssh_backend(raw: &str) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+// --- SSH user keys -----------------------------------------------------------
+
+struct Account {
+    name: String,
+    uid: Option<String>,
+    home: String,
+}
+
+/// Expand the tokens sshd accepts in `AuthorizedKeysFile`. `None` when a token
+/// is unknown or has no value for this account.
+fn expand_authorized_keys_path(pattern: &str, account: &Account) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.next()? {
+            '%' => out.push('%'),
+            'h' => out.push_str(&account.home),
+            'u' => out.push_str(&account.name),
+            'U' => out.push_str(account.uid.as_deref()?),
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// Parse one `authorized_keys` line (`[options] type base64 [comment]`) into
+/// its key and whether it is marked `cert-authority`. Options are not returned.
+fn parse_authorized_key(line: &str) -> Option<(SshPublicKey, bool)> {
+    if let Some(key) = parse_ssh_public_key(line) {
+        return Some((key, false));
+    }
+    let (options, rest) = split_key_options(line)?;
+    let cert_authority = options
+        .iter()
+        .any(|o| o.eq_ignore_ascii_case("cert-authority"));
+    Some((parse_ssh_public_key(rest)?, cert_authority))
+}
+
+/// Split the comma-separated options from the rest of the line. Spaces and
+/// commas inside double quotes belong to the option; `\"` is an escaped quote.
+fn split_key_options(line: &str) -> Option<(Vec<&str>, &str)> {
+    let mut options = Vec::new();
+    let (mut start, mut quoted, mut escaped) = (0usize, false, false);
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' if !escaped => quoted = !quoted,
+            ',' if !quoted => {
+                options.push(&line[start..i]);
+                start = i + 1;
+            }
+            c if c.is_whitespace() && !quoted => {
+                options.push(&line[start..i]);
+                return Some((options, line[i..].trim_start()));
+            }
+            _ => {}
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    None
 }
 
 // --- SSH public keys ---------------------------------------------------------
@@ -1301,6 +1507,40 @@ impl OpenSslConf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authorized_keys_options_are_split_outside_quotes() {
+        let (options, rest) = split_key_options(
+            r#"command="echo \"a, b\" cert-authority",no-pty ssh-ed25519 AAAA user@host"#,
+        )
+        .unwrap();
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[1], "no-pty");
+        assert_eq!(rest, "ssh-ed25519 AAAA user@host");
+        // An unterminated quote swallows the line, as it does in sshd.
+        assert!(split_key_options(r#"command="oops ssh-ed25519 AAAA"#).is_none());
+    }
+
+    #[test]
+    fn authorized_keys_file_tokens() {
+        let mut account = Account {
+            name: "alice".into(),
+            uid: Some("1000".into()),
+            home: "/home/alice".into(),
+        };
+        let expand = |p: &str, a: &Account| expand_authorized_keys_path(p, a);
+        assert_eq!(
+            expand("/etc/ssh/keys/%u-%U%%", &account).as_deref(),
+            Some("/etc/ssh/keys/alice-1000%")
+        );
+        assert_eq!(
+            expand("%h/.ssh/authorized_keys", &account).as_deref(),
+            Some("/home/alice/.ssh/authorized_keys")
+        );
+        assert_eq!(expand("/keys/%x", &account), None);
+        account.uid = None;
+        assert_eq!(expand("/keys/%U", &account), None);
+    }
 
     #[test]
     fn mpint_bit_lengths() {

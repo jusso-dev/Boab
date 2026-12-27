@@ -29,6 +29,7 @@ public static class Program
         Run("Codebase scan and idempotent dedup", () => TestCodebaseScan(repoRoot));
         Run("Certificate store scan", () => TestCertScan(repoRoot));
         Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
+        Run("Host scan inventories authorized_keys without comments or options", TestAuthorizedKeys);
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
@@ -247,6 +248,50 @@ public static class Program
         }
         finally { Directory.Delete(tmp, true); }
     }
+
+    private static void TestAuthorizedKeys() => WithTempDir(tmp =>
+    {
+        // Throwaway public keys; the private halves were never kept.
+        const string Rsa1024 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDMLr8+Er9ap4CTPH/tQpQzTUG1wblBmGQnz8HQR6hHWEtXVrhqD4qKOkjg7FZJXuIuO9huzbAK1XvNil3RWC48BAbLep68HZgJNSNc/GvMTn6+Bxl3FuMyHO68Y6bz4GU0wuFGt7INck0a/TQhEGc9dqyB3TuUoK6I12laSw5rXw==";
+        const string Rsa3072 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDZoVEWzBP6S5l9ZgUifUhRlsOVWINMH4tj8JCtC6j8TpRK3AT2vwHlSXHDT6NRN6uXhXsuafMhOAA75pehdBV7xhhQksLWdvN25n0avY1xP9F2BG8GaVOrTLSye5CZ1O2aJT2Hi2kqlffP61ueeJMIlRU07IsOh4+Jy6gUKGSSsW+I2EqWxyMAzSHyTUzFOz9FrjeJjMTGpNyT/W5A90rAgG9GMbDerc/4ordoMimB0D8iMJdycIQDkhsfyHJeXcAm/scvs1aa6x41c/R8i+7qWQTIRDxAVL0icocJ1F5hnFMgppWQO6pCPIMdsZDZ6IGgvh1DVbjojSzAmIKPvwYCQqIyufLdYYhmgsqYQPqN6fQY4gIrnFJg40YgbJ61O6Mk4krN09jkP53c4IQYbxETnjDZ5ayJbuIuItr7A8sdKnqrLK3+Bm50D47/l6sODeDJj8SYhQ2wN+Lm2/W5mPmdjtIyhcOjezLmGyxosjkUZyJYQk9zV+qHMDq7m5w+A00=";
+        const string Ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl1Ly+EiBrlSsTZcf2NEfVtTBh1RSB/m88xYf7eI2RT";
+        const string Ecdsa384 = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBA/IFrcIiBCKK8Z7ClONYPpP1MQP7NE9DrhkZkqLUb/yopw4g7HXT+I4qdwTSt0zeKZpp9xhmvBSUaHGtuuwsEcU6yFEvprJoNIaUp9X48dSFEddNpyzf082+tDn/hXzNw==";
+        var root = Path.Combine(tmp, "root");
+        void Write(string rel, string text)
+        {
+            var path = Path.Combine(root, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        Write("etc/passwd", "root:x:0:0:root:/root:/bin/sh\ntoor:x:0:0:alias:/root:/bin/sh\nnobody:x:99:99:Nobody:/dev/null:/bin/false\nalice:x:1000:1000:Alice Example:/home/alice:/bin/sh\n");
+        Write("root/.ssh/authorized_keys", Rsa1024);
+        Write("home/alice/.ssh/authorized_keys", $"# laptop\n{Ed25519} alice@secret-laptop\ncommand=\"/opt/backup --token hunter2, now\",no-pty {Rsa3072} backup\ncert-authority,principals=\"ops\" {Ecdsa384} ca\n{Ed25519} duplicate\nnot a key\n");
+        Write("home/bob/.ssh/authorized_keys2", Ed25519);
+
+        static List<string> Summary(Scan scan) => scan.Findings
+            .Where(f => f.Evidence["kind"]!.GetValue<string>() == "ssh_authorized_key")
+            .Select(f => $"{f.Evidence["user"]} {f.Evidence["algorithm_name"]} {f.Evidence["key_size_bits"]} {f.Evidence["cert_authority"]}")
+            .Order(StringComparer.Ordinal).ToList();
+        var scan = HostScanner.ScanHost(root, "bastion01");
+        Assert(scan.ErrorMessage == null, $"unexpected collection error: {scan.ErrorMessage}");
+        Assert(Summary(scan).SequenceEqual(["alice ECDSA-P384 384 true", "alice Ed25519 256 false", "alice RSA 3072 false", "bob Ed25519 256 false", "root RSA 1024 false"]), "unexpected keys: " + string.Join("; ", Summary(scan)));
+        var json = JsonSerializer.Serialize(scan, BoabJson.Options);
+        foreach (var secret in new[] { "hunter2", "secret-laptop", "principals", "Alice Example" })
+            Assert(!json.Contains(secret), $"{secret} was recorded");
+
+        // Skipping user keys keeps the ones already recorded.
+        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+        Dedup.PromoteIntoWorkspace(ws, scan);
+        Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(root, "bastion01", skipUserKeys: true));
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 5, "skipping user keys must not retire them");
+        File.Delete(Path.Combine(root, "root", ".ssh", "authorized_keys"));
+        Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(root, "bastion01"));
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 4, "a removed key must leave the inventory");
+
+        Write("etc/ssh/sshd_config", "AuthorizedKeysFile /etc/ssh/keys/%u none\nMatch User bob\n  AuthorizedKeysFile .ssh/authorized_keys2\n");
+        Write("etc/ssh/keys/alice", Rsa3072);
+        Assert(Summary(HostScanner.ScanHost(root, "bastion01")).SequenceEqual(["alice RSA 3072 false"]), "AuthorizedKeysFile must be honoured");
+    });
 
     private static void TestKmsScan(string repoRoot)
     {

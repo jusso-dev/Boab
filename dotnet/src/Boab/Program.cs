@@ -738,7 +738,7 @@ public static class Program
             case "host":
             {
                 var root = Positionals(rest).FirstOrDefault() ?? "/";
-                var scan = HostScanner.ScanHost(root, GetOption(rest, "--host"), GetOption(rest, "--name"));
+                var scan = HostScanner.ScanHost(root, GetOption(rest, "--host"), GetOption(rest, "--name"), HasFlag(rest, "--skip-user-keys"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"host scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
                 return ScanExit(scan);
@@ -1083,7 +1083,7 @@ public static class Program
         ["scan codebase"] = ["--name", "--exclude", "--system"],
         ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!", "--probe-pqc!"],
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
-        ["scan host"] = ["--host", "--name", "--system"],
+        ["scan host"] = ["--host", "--name", "--system", "--skip-user-keys!"],
         ["scan kms"] = ["--provider", "--name", "--system"],
         ["scan import"] = ["--system"],
         ["snapshot save"] = ["--output", "-o"],
@@ -1137,7 +1137,7 @@ public static class Program
         var result = new List<string>();
         var flagsWithNoValue = new HashSet<string>
         {
-            "--force", "--yes", "--soci", "--probe-hsts", "--probe-pqc", "--fail-on-regression",
+            "--force", "--yes", "--soci", "--probe-hsts", "--probe-pqc", "--skip-user-keys", "--fail-on-regression",
             "--unassigned", "--broken-only", "--expired", "--valid-past-2030", "--clear-system"
         };
         for (int i = 0; i < args.Count; i++)

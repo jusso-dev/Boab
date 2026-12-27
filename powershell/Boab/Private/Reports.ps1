@@ -163,6 +163,7 @@ function Get-BoabCbomMaterialType {
     param([System.Collections.IDictionary]$Asset, [string]$Kind)
     switch -CaseSensitive ($Kind) {
         'ssh_host_key' { return 'public-key' }
+        'ssh_authorized_key' { return 'public-key' }
         'keystore_entry' {
             switch -CaseSensitive (Get-BoabCbomParamStr $Asset 'entry_type') {
                 'private_key' { return 'private-key' }
@@ -210,6 +211,7 @@ function Get-BoabHostCryptoCbomComponent {
             $id = switch -CaseSensitive ($Kind) {
                 'kms_key' { Get-BoabCbomParamStr $Asset 'key_ref' }
                 'ssh_host_key' { Get-BoabCbomParamStr $Asset 'fingerprint_sha256' }
+                'ssh_authorized_key' { Get-BoabCbomParamStr $Asset 'fingerprint_sha256' }
                 default { Get-BoabCbomParamStr $Asset 'certificate_sha256' }
             }
             if ($null -ne $id) { $m['id'] = $id }
@@ -234,6 +236,7 @@ function Get-BoabHostCryptoCbomComponent {
             if ($null -ne $size) { $m['size'] = $size }
             $fmt = switch -CaseSensitive ($Kind) {
                 'ssh_host_key' { 'OpenSSH' }
+                'ssh_authorized_key' { 'OpenSSH' }
                 'keystore_entry' { Get-BoabCbomParamStr $Asset 'store_type' }
                 default { $null }
             }

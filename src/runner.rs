@@ -1060,6 +1060,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
             let opts = HostScanOptions {
                 host: args.host.clone(),
                 name: args.name.clone(),
+                skip_user_keys: args.skip_user_keys,
             };
             let mut scan = host::scan_root(&args.root, &opts)?;
             let inventory_count =
@@ -1262,6 +1263,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 let opts = crate::scanners::host::HostScanOptions {
                     host: target.host.clone(),
                     name: Some(target.name.clone()),
+                    skip_user_keys: target.skip_user_keys,
                 };
                 crate::scanners::host::scan_root(&root, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
@@ -2568,6 +2570,7 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
                 timeout_seconds: args.timeout_seconds,
                 probe_hsts: args.probe_hsts,
                 probe_pqc: args.probe_pqc,
+                skip_user_keys: args.skip_user_keys,
             };
 
             match kind {
@@ -3146,6 +3149,7 @@ fn cmd_quickstart(
         timeout_seconds: None,
         probe_hsts: false,
         probe_pqc: false,
+        skip_user_keys: false,
     };
     // Certificates before code: the code scan then reuses parsed certificates
     // instead of recording unparsed placeholders for the same files.

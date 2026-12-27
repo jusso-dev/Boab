@@ -167,6 +167,13 @@ function ConvertTo-BoabTargetRecord {
         }
         $probePqc = [bool]$Raw['probe_pqc']
     }
+    $skipUserKeys = $false
+    if ($Raw.Contains('skip_user_keys') -and $null -ne $Raw['skip_user_keys']) {
+        if ($Raw['skip_user_keys'] -isnot [bool]) {
+            throw (New-BoabException 'invalid skip_user_keys: expected boolean')
+        }
+        $skipUserKeys = [bool]$Raw['skip_user_keys']
+    }
     $rec = [ordered]@{
         name            = [string]$Raw['name']
         kind            = $kind
@@ -185,6 +192,7 @@ function ConvertTo-BoabTargetRecord {
         timeout_seconds = $timeout
         probe_hsts      = $probeHsts
         probe_pqc       = $probePqc
+        skip_user_keys  = $skipUserKeys
     }
     Assert-BoabScanTarget $rec
     $rec
@@ -299,6 +307,9 @@ function ConvertTo-BoabTargetManifestToml {
         if ([bool]$t.probe_pqc) {
             [void]$sb.Append("probe_pqc = true`n")
         }
+        if ([bool]$t.skip_user_keys) {
+            [void]$sb.Append("skip_user_keys = true`n")
+        }
     }
     $sb.ToString()
 }
@@ -323,6 +334,7 @@ function ConvertTo-BoabTargetJsonObject {
     if ($null -ne $Target.timeout_seconds) { $o['timeout_seconds'] = [long]$Target.timeout_seconds }
     if ([bool]$Target.probe_hsts) { $o['probe_hsts'] = $true }
     if ([bool]$Target.probe_pqc) { $o['probe_pqc'] = $true }
+    if ([bool]$Target.skip_user_keys) { $o['skip_user_keys'] = $true }
     $o
 }
 
