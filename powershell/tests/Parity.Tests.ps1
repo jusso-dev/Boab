@@ -76,6 +76,15 @@ BeforeAll {
         @(Get-ChildItem -LiteralPath $d -Filter '*.json' | ForEach-Object Name)
     }
 
+    function script:Get-ScanStart {
+        # When a stored scan began, as text that sorts by time. ConvertFrom-Json turns
+        # a timestamp into a date only when it has at most seven fraction digits, so on
+        # Linux, which records nine, about one in a hundred would sort out of order.
+        param([string]$Path)
+        $null = [System.IO.File]::ReadAllText($Path) -match '"started_at"\s*:\s*"([^".]+)(?:\.(\d+))?Z"'
+        '{0}.{1}' -f $Matches[1], ([string]$Matches[2]).PadRight(9, '0')
+    }
+
     function script:Invoke-ParityStep {
         param([string[]]$Argv, [switch]$Scan, [switch]$Table)
         $rustArgv = @('--workspace', $script:RustWs) + @($Argv | ForEach-Object { Get-SideToken -Ws $script:RustWs -Token $_ })
@@ -86,7 +95,7 @@ BeforeAll {
             # Feed the scans the Rust binary just wrote to the PowerShell scanner stub.
             $new = @(Get-ScanFileSet -Ws $script:RustWs | Where-Object { $before -notcontains $_ })
             $files = @($new | ForEach-Object { Join-Path $script:RustWs '.boab' 'scans' $_ } |
-                    Sort-Object { (Get-Content -Raw -LiteralPath $_ | ConvertFrom-Json -AsHashtable).started_at })
+                    Sort-Object { Get-ScanStart $_ })
             if ($files.Count) { Add-BoabQueuedScan -Path $files }
         }
         $ps = Invoke-BoabCli -ArgumentList $psArgv -PassThru
@@ -451,7 +460,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         # Verify scan run --snapshot creates mutually verifiable SHA-256 snapshots across runtimes
         $rustSnapRun = Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'scan', 'run', '--file', (Join-Path $script:RepoRoot 'examples' 'quickstart' 'boab.toml'), '--target', 'quickstart-certs', '--snapshot', 'quick-base')
         $rustSnapRun.ExitCode | Should -Be 0
-        $newScans = @(Get-ScanFileSet -Ws $script:RustWs | ForEach-Object { Join-Path $script:RustWs '.boab' 'scans' $_ } | Sort-Object { (Get-Content -Raw -LiteralPath $_ | ConvertFrom-Json -AsHashtable).started_at })
+        $newScans = @(Get-ScanFileSet -Ws $script:RustWs | ForEach-Object { Join-Path $script:RustWs '.boab' 'scans' $_ } | Sort-Object { Get-ScanStart $_ })
         Add-BoabQueuedScan -Path $newScans[-1]
         $psSnapRun = Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'scan', 'run', '--file', (Join-Path $script:RepoRoot 'examples' 'quickstart' 'boab.toml'), '--target', 'quickstart-certs', '--snapshot', 'quick-base') -PassThru
         $psSnapRun.ExitCode | Should -Be 0
