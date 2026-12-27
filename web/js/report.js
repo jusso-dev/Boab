@@ -703,13 +703,28 @@ ${certTableSection}
  * of a certificate's public key.
  */
 function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatus }) {
-  const pq = /^(?:ML-DSA-(44|65|87)|SLH-DSA-\w+-(128|192|256))/.exec(publicKeyAlgorithm);
+  const pq = /^(?:ML-DSA-(44|65|87)|SLH-DSA-\w+-(128|192|256)|(?:FN-DSA|Falcon)-(512|1024)|ML-KEM-(512|768|1024)|HQC-(128|192|256))/i.exec(
+    publicKeyAlgorithm
+  );
   if (pq) {
-    const category = { 44: 2, 65: 3, 87: 5, 128: 1, 192: 3, 256: 5 }[pq[1] || pq[2]];
+    const category = {
+      44: 2,
+      65: 3,
+      87: 5,
+      128: 1,
+      192: 3,
+      256: 5,
+      512: 1,
+      768: 3,
+      1024: 5,
+    }[pq[1] || pq[2] || pq[3] || pq[4] || pq[5]];
     return {
       classical: { 1: 128, 2: 128, 3: 192, 5: 256 }[category],
       quantum: pqcStatus === "resistant" ? category : 0,
     };
+  }
+  if (/^(?:XMSS|LMS|HSS)\b/i.test(publicKeyAlgorithm)) {
+    return { classical: 128, quantum: pqcStatus === "resistant" ? 1 : 0 };
   }
   let classical;
   if (publicKeyAlgorithm === "RSA" || publicKeyAlgorithm === "DSA") {
@@ -785,6 +800,141 @@ export function buildCycloneDxCbom(assessment) {
 }
 
 /**
+ * Export an OASIS SARIF 2.1.0 JSON report for CI security dashboards.
+ */
+export function buildSarifReport(assessment) {
+  const ASD_ISM_CRYPTO_URL =
+    "https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography";
+  const ASD_PLANNING_PQC_URL =
+    "https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography";
+  const NIST_IR_8547_URL = "https://csrc.nist.gov/pubs/ir/8547/ipd";
+  const ASD_VENDOR_URL =
+    "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors";
+  const END_OF_2030_MS = Date.UTC(2031, 0, 1);
+  const nowMs = Date.now();
+
+  const rules = [
+    {
+      id: "BOAB-PQC-001",
+      name: "ClassicallyBrokenCryptography",
+      shortDescription: { text: "Classically broken or prohibited cryptographic primitive" },
+      helpUri: ASD_ISM_CRYPTO_URL,
+      defaultConfiguration: { level: "error" },
+      properties: { "security-severity": "9.0", tags: ["security", "cryptography", "pqc", "asd-ism"] },
+    },
+    {
+      id: "BOAB-PQC-002",
+      name: "ExpiredOrPost2030Certificate",
+      shortDescription: { text: "Expired or post-2030 quantum-vulnerable certificate" },
+      helpUri: ASD_PLANNING_PQC_URL,
+      defaultConfiguration: { level: "error" },
+      properties: { "security-severity": "8.0", tags: ["security", "cryptography", "pqc", "certificates", "asd-ism"] },
+    },
+    {
+      id: "BOAB-PQC-003",
+      name: "HighPriorityQuantumVulnerableAsset",
+      shortDescription: { text: "High-priority quantum-vulnerable certificate (Tier 1 or 2)" },
+      helpUri: NIST_IR_8547_URL,
+      defaultConfiguration: { level: "error" },
+      properties: { "security-severity": "7.5", tags: ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"] },
+    },
+    {
+      id: "BOAB-PQC-004",
+      name: "QuantumVulnerableAsset",
+      shortDescription: { text: "Quantum-vulnerable certificate requiring migration by 2030" },
+      helpUri: NIST_IR_8547_URL,
+      defaultConfiguration: { level: "warning" },
+      properties: { "security-severity": "5.0", tags: ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"] },
+    },
+    {
+      id: "BOAB-PQC-005",
+      name: "TransitionalOrUnclassifiedCryptoAsset",
+      shortDescription: { text: "Transitional PQ/T hybrid or unclassified certificate" },
+      helpUri: ASD_VENDOR_URL,
+      defaultConfiguration: { level: "note" },
+      properties: { "security-severity": "3.0", tags: ["security", "cryptography", "pqc", "asd-ism"] },
+    },
+  ];
+
+  const results = [];
+  for (const c of assessment.certs || []) {
+    const algoVuln = c.scores?.algoVuln ?? 0;
+    const tier = c.scores?.triageTier ?? 4;
+    const priority = c.scores?.priority ?? 0;
+    const broken = algoVuln >= 10;
+    if (!broken && (c.pqcStatus === "resistant" || c.pqcStatus === "symmetric_ok")) {
+      continue;
+    }
+
+    const notAfterMs = c.notAfter ? Date.parse(c.notAfter) : NaN;
+    const certDeadline =
+      !Number.isNaN(notAfterMs) &&
+      (notAfterMs < nowMs || (c.pqcStatus === "vulnerable" && notAfterMs >= END_OF_2030_MS));
+
+    let ruleId = "BOAB-PQC-005";
+    let level = "note";
+    if (broken) {
+      ruleId = "BOAB-PQC-001";
+      level = "error";
+    } else if (certDeadline) {
+      ruleId = "BOAB-PQC-002";
+      level = "error";
+    } else if (c.pqcStatus === "vulnerable" && tier <= 2) {
+      ruleId = "BOAB-PQC-003";
+      level = "error";
+    } else if (c.pqcStatus === "vulnerable") {
+      ruleId = "BOAB-PQC-004";
+      level = "warning";
+    }
+
+    const safeSubject = encodeURIComponent(String(c.subjectCn || "certificate").replace(/[\\/:]/g, "_"));
+    results.push({
+      ruleId,
+      level,
+      message: {
+        text: `${c.subjectCn} (${c.keyLabel || c.publicKeyAlgorithm}, ${c.pqcStatus}, Tier ${tier}, score ${Number(priority).toFixed(1)}): ${c.scores?.recommendedAction || "Plan PQC migration"}`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: { uri: `certificates/${safeSubject}` },
+          },
+        },
+      ],
+      partialFingerprints: {
+        "boab/certSha256/v1": c.fingerprintSha256 || "",
+      },
+      properties: {
+        subjectCn: c.subjectCn,
+        issuerCn: c.issuerCn,
+        keyLabel: c.keyLabel,
+        pqcStatus: c.pqcStatus,
+        triageTier: tier,
+        priority,
+      },
+    });
+  }
+
+  return {
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "Boab Web Scanner",
+            version: "0.1.0",
+            informationUri: REPO_URL,
+            rules,
+          },
+        },
+        results,
+      },
+    ],
+  };
+}
+
+/**
  * Generate ready-to-run Boab CLI commands for live TLS verification of discovered hosts.
  */
 export function buildCliCommands(assessment) {
@@ -810,8 +960,10 @@ boab --workspace ./boab-${slug} init
 boab --workspace ./boab-${slug} scan tls \\
   ${targets}
 
-# 2. Generate the full Boab A4 PDF report with live TLS handshake findings
+# 2. Check posture against ASD ISM guidance and export A4 PDF + SARIF 2.1.0
+boab --workspace ./boab-${slug} check --guidance asd-pqc
 boab --workspace ./boab-${slug} report --format pdf --theme kimberley --title ${title} -o ${slug}-pqc-readiness.pdf
+boab --workspace ./boab-${slug} report --format sarif -o ${slug}.sarif.json
 
 # 3. Verify PQ hybrid key exchange (X25519MLKEM768) with OpenSSL 3.5+
 openssl s_client -connect ${liveHosts[0]}:443 -servername ${liveHosts[0]} -groups X25519MLKEM768 </dev/null 2>/dev/null | grep -E "Protocol|Cipher|Peer temp key"`;

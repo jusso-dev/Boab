@@ -24,6 +24,7 @@ import {
 import {
   renderReportHtml,
   buildCycloneDxCbom,
+  buildSarifReport,
   buildCliCommands,
 } from "../js/report.js";
 
@@ -319,7 +320,60 @@ test("CBOM security levels follow the public key", () => {
   assert.deepEqual(levels("EC", 384), [192, 0]);
   assert.deepEqual(levels("ML-DSA-65", null, "resistant"), [192, 3]);
   assert.deepEqual(levels("ML-DSA-87", null, "resistant"), [256, 5]);
+  assert.deepEqual(levels("FN-DSA-512", null, "resistant"), [128, 1]);
+  assert.deepEqual(levels("FN-DSA-1024", null, "resistant"), [256, 5]);
+  assert.deepEqual(levels("SLH-DSA-SHA2-192f", null, "resistant"), [192, 3]);
+  assert.deepEqual(levels("XMSS", null, "resistant"), [128, 1]);
   assert.deepEqual(levels("Unknown (crt.sh metadata only)", null, "unknown"), [undefined, 0]);
+});
+
+test("Hybrid and stateful PQC names score accurately and SARIF 2.1.0 classifies certificates", () => {
+  assert.equal(algoVulnScore({ algorithmName: "SecP384r1MLKEM1024", pqcStatus: PQC_STATUS.UNKNOWN }), 5);
+  assert.equal(algoVulnScore({ algorithmName: "X25519MLKEM768", pqcStatus: PQC_STATUS.UNKNOWN }), 5);
+  assert.equal(algoVulnScore({ algorithmName: "FN-DSA-512", pqcStatus: PQC_STATUS.UNKNOWN }), 1);
+  assert.equal(algoVulnScore({ algorithmName: "XMSS", pqcStatus: PQC_STATUS.UNKNOWN }), 1);
+  assert.equal(classifyPublicKey("FN-DSA-512", null).pqcStatus, PQC_STATUS.RESISTANT);
+
+  const sarif = buildSarifReport({
+    certs: [
+      {
+        subjectCn: "weak.example.gov.au",
+        issuerCn: "Legacy CA",
+        keyLabel: "RSA-1024",
+        publicKeyAlgorithm: "RSA",
+        pqcStatus: PQC_STATUS.VULNERABLE,
+        fingerprintSha256: "aaaa",
+        notAfter: "2028-01-01T00:00:00Z",
+        scores: { algoVuln: 10, triageTier: 1, priority: 8.5, recommendedAction: "Reissue now" },
+      },
+      {
+        subjectCn: "longlived.example.gov.au",
+        issuerCn: "Root CA",
+        keyLabel: "RSA-2048",
+        publicKeyAlgorithm: "RSA",
+        pqcStatus: PQC_STATUS.VULNERABLE,
+        fingerprintSha256: "bbbb",
+        notAfter: "2035-01-01T00:00:00Z",
+        scores: { algoVuln: 9, triageTier: 2, priority: 6.8, recommendedAction: "Plan reissuance" },
+      },
+      {
+        subjectCn: "pq.example.gov.au",
+        issuerCn: "PQ CA",
+        keyLabel: "ML-DSA-65",
+        publicKeyAlgorithm: "ML-DSA-65",
+        pqcStatus: PQC_STATUS.RESISTANT,
+        fingerprintSha256: "cccc",
+        notAfter: "2032-01-01T00:00:00Z",
+        scores: { algoVuln: 1, triageTier: 4, priority: 2.0, recommendedAction: "Monitor" },
+      },
+    ],
+  });
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].tool.driver.rules.length, 5);
+  assert.equal(sarif.runs[0].results.length, 2);
+  assert.equal(sarif.runs[0].results[0].ruleId, "BOAB-PQC-001");
+  assert.equal(sarif.runs[0].results[1].ruleId, "BOAB-PQC-002");
+  assert.equal(sarif.runs[0].results[0].partialFingerprints["boab/certSha256/v1"], "aaaa");
 });
 
 test("Page policy lets the app load its own report logo", () => {

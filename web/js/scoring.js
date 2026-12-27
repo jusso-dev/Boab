@@ -59,7 +59,15 @@ export function classifyPublicKey(pkAlgorithm, keyBits) {
     lower.includes("ml-dsa") ||
     lower.includes("mldsa") ||
     lower.includes("slh-dsa") ||
-    lower.includes("slhdsa")
+    lower.includes("slhdsa") ||
+    lower.includes("fn-dsa") ||
+    lower.includes("fndsa") ||
+    lower.includes("falcon") ||
+    lower.includes("xmss") ||
+    lower === "lms" ||
+    lower.startsWith("lms-") ||
+    lower === "hss" ||
+    lower.startsWith("hss-")
   ) {
     return { algorithmName: pkAlgorithm, pqcStatus: PQC_STATUS.RESISTANT, primitive: "signature" };
   }
@@ -103,11 +111,55 @@ export function algoVulnScore({ algorithmName, pqcStatus, keyBits = null, signat
       !algo.includes("ecdsa") &&
       !algo.includes("eddsa") &&
       !algo.includes("ml-dsa") &&
+      !algo.includes("mldsa") &&
       !algo.includes("slh-dsa") &&
+      !algo.includes("slhdsa") &&
+      !algo.includes("fn-dsa") &&
+      !algo.includes("fndsa") &&
       keyBits !== null &&
       keyBits <= 1024)
   ) {
     return 10;
+  }
+
+  // PQ/T hybrids must be checked before classical P-256/P-384/X25519 checks.
+  if (
+    algo.includes("x25519mlkem") ||
+    algo.includes("mlkem768x25519") ||
+    algo.includes("secp256r1mlkem") ||
+    algo.includes("secp384r1mlkem") ||
+    algo.includes("x25519kyber") ||
+    algo.includes("sntrup761") ||
+    algo.includes("x-wing") ||
+    algo.includes("xwing") ||
+    (algo.includes("mlkem") && (algo.includes("x25519") || algo.includes("p256") || algo.includes("p384"))) ||
+    (algo.includes("ml-kem") && algo.includes("hybrid"))
+  ) {
+    return 5;
+  }
+
+  // PQC-ready primitives by name
+  if (
+    algo.startsWith("ml-kem") ||
+    algo.startsWith("mlkem") ||
+    algo.startsWith("kyber") ||
+    algo.startsWith("ml-dsa") ||
+    algo.startsWith("mldsa") ||
+    algo.startsWith("dilithium") ||
+    algo.startsWith("slh-dsa") ||
+    algo.startsWith("slhdsa") ||
+    algo.startsWith("sphincs") ||
+    algo.startsWith("fn-dsa") ||
+    algo.startsWith("fndsa") ||
+    algo.includes("falcon") ||
+    algo.startsWith("hqc") ||
+    algo.startsWith("xmss") ||
+    algo === "lms" ||
+    algo.startsWith("lms-") ||
+    algo === "hss" ||
+    algo.startsWith("hss-")
+  ) {
+    return 1;
   }
 
   // RSA-2048, ECDSA P-256, DH-2048, ECDH P-256
@@ -134,23 +186,6 @@ export function algoVulnScore({ algorithmName, pqcStatus, keyBits = null, signat
     (algo.includes("ecdsa") && (algo.includes("384") || algo.includes("521")))
   ) {
     return 8;
-  }
-
-  // PQC-ready primitives by name
-  if (
-    algo.startsWith("ml-kem") ||
-    algo.startsWith("mlkem") ||
-    algo.startsWith("kyber") ||
-    algo.startsWith("ml-dsa") ||
-    algo.startsWith("mldsa") ||
-    algo.startsWith("dilithium") ||
-    algo.startsWith("slh-dsa") ||
-    algo.startsWith("slhdsa") ||
-    algo.startsWith("sphincs") ||
-    algo.includes("falcon") ||
-    algo.startsWith("hqc")
-  ) {
-    return 1;
   }
 
   // Asymmetric fallback

@@ -16,6 +16,7 @@ import {
   shortDate,
   renderReportHtml,
   buildCycloneDxCbom,
+  buildSarifReport,
   buildCliCommands,
 } from "./report.js";
 
@@ -93,6 +94,7 @@ const btnPrintPdf = document.getElementById("btnPrintPdf");
 const btnPreviewReport = document.getElementById("btnPreviewReport");
 const btnDownloadHtml = document.getElementById("btnDownloadHtml");
 const btnDownloadCbom = document.getElementById("btnDownloadCbom");
+const btnDownloadSarif = document.getElementById("btnDownloadSarif");
 const btnCopyCli = document.getElementById("btnCopyCli");
 
 const certModal = document.getElementById("certModal");
@@ -940,6 +942,15 @@ function handleDownloadCbom() {
   );
 }
 
+function handleDownloadSarif() {
+  if (!state.assessment) return;
+  const sarif = buildSarifReport(state.assessment);
+  downloadBlob(
+    new Blob([JSON.stringify(sarif, null, 2)], { type: "application/sarif+json;charset=utf-8" }),
+    `${fileSlug()}.sarif.json`
+  );
+}
+
 // ---------------------------------------------------------------------------
 // File Drop & Event Wiring
 // ---------------------------------------------------------------------------
@@ -1067,6 +1078,7 @@ btnPrintPdf.addEventListener("click", handlePrintPdf);
 btnPreviewReport.addEventListener("click", handlePreviewReport);
 btnDownloadHtml.addEventListener("click", handleDownloadHtml);
 btnDownloadCbom.addEventListener("click", handleDownloadCbom);
+btnDownloadSarif.addEventListener("click", handleDownloadSarif);
 
 btnCopyCli.addEventListener("click", async () => {
   try {

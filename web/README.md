@@ -12,7 +12,8 @@ A 100% static, zero-dependency GitHub Pages web app deployed at **`https://jusso
   - Branded A4 **PDF** reports (Kimberley, Ocean, Light, High-Contrast themes) via native browser print
   - Standalone **HTML** executive reports
   - **CycloneDX 1.6 CBOM** (`.cdx.json`)
-  - Ready-to-run `boab scan tls` CLI commands for live TLS 1.3 and `X25519MLKEM768` verification
+  - **OASIS SARIF 2.1.0** (`.sarif.json`) for CI security dashboards
+  - Ready-to-run `boab scan tls` and `boab check --guidance asd-pqc` CLI commands for live TLS 1.3 and `X25519MLKEM768` verification
 
 ## Local preview & tests
 
