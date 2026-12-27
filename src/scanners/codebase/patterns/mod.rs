@@ -17,22 +17,36 @@ pub enum Language {
     Generic,
 }
 
+/// File extensions and the language whose library patterns apply to them.
+/// `Generic` files are searched for algorithm names only.
+pub const LANGUAGE_EXTENSIONS: &[(&str, Language)] = &[
+    ("rs", Language::Rust),
+    ("go", Language::Go),
+    ("py", Language::Python),
+    ("js", Language::JavaScript),
+    ("mjs", Language::JavaScript),
+    ("cjs", Language::JavaScript),
+    ("ts", Language::JavaScript),
+    ("tsx", Language::JavaScript),
+    ("jsx", Language::JavaScript),
+    ("java", Language::Java),
+    ("kt", Language::Java),
+    ("kts", Language::Java),
+    ("cs", Language::DotNet),
+    ("vb", Language::DotNet),
+    ("fs", Language::DotNet),
+];
+
 impl Language {
     pub fn from_path(path: &std::path::Path) -> Option<Self> {
         let ext = path
             .extension()
             .and_then(|s| s.to_str())?
             .to_ascii_lowercase();
-        match ext.as_str() {
-            "rs" => Some(Language::Rust),
-            "go" => Some(Language::Go),
-            "py" => Some(Language::Python),
-            "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" => Some(Language::JavaScript),
-            "java" | "kt" | "kts" => Some(Language::Java),
-            "cs" | "vb" | "fs" => Some(Language::DotNet),
-            "toml" | "yaml" | "yml" | "json" | "xml" | "conf" | "ini" => Some(Language::Generic),
-            _ => None,
-        }
+        LANGUAGE_EXTENSIONS
+            .iter()
+            .find(|(e, _)| *e == ext)
+            .map(|(_, language)| *language)
     }
 }
 
@@ -415,6 +429,116 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             primitive: Some("mac"),
             key_size_bits: None,
         },
+        // Names that identify an algorithm other than by its usual spelling.
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bAES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b"#),
+            algorithm_name: "AES-192",
+            pqc_status: PqcStatus::SymmetricOk,
+            confidence: Confidence::High,
+            primitive: Some("block_cipher"),
+            key_size_bits: Some(192),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\b(?:secp256r1|prime256v1)\b"#),
+            algorithm_name: "ECDSA-P-256",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: Some(256),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bsecp384r1\b"#),
+            algorithm_name: "ECDSA-P-384",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: Some(384),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bsecp521r1\b"#),
+            algorithm_name: "ECDSA-P-521",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: Some(521),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bsecp256k1\b|\bES256K\b"#),
+            algorithm_name: "ECDSA-secp256k1",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: Some(256),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bARC4\b|\bARCFOUR\b"#),
+            algorithm_name: "RC4",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("stream_cipher"),
+            key_size_bits: None,
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bDESede\b"#),
+            algorithm_name: "3DES",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("block_cipher"),
+            key_size_bits: Some(168),
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bX-?Wing\b"#),
+            algorithm_name: "X-Wing",
+            pqc_status: PqcStatus::Hybrid,
+            confidence: Confidence::High,
+            primitive: Some("kem"),
+            key_size_bits: None,
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bHSS[-_/]?LMS\b|\bLMS[-_/]?HSS\b"#),
+            algorithm_name: "HSS-LMS",
+            pqc_status: PqcStatus::Resistant,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: None,
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bXMSS[-_]?MT\b"#),
+            algorithm_name: "XMSS",
+            pqc_status: PqcStatus::Resistant,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: None,
+        },
+        AlgorithmPattern {
+            regex: rx(r#"(?i)\bFalcon[-_]?(?:512|1024)\b"#),
+            algorithm_name: "FN-DSA",
+            pqc_status: PqcStatus::Resistant,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: None,
+        },
+        // Key generation calls. The size is often a variable, so it is not guessed.
+        AlgorithmPattern {
+            regex: rx(
+                r#"\bRSA\.(?:Create|generate)\b|\brsa\.(?:GenerateKey|generate_private_key)\b|\bgenerateKeyPair(?:Sync)?\(\s*["']rsa["']|\bKeyPairGenerator\.getInstance\(\s*"RSA""#,
+            ),
+            algorithm_name: "RSA",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: None,
+        },
+        AlgorithmPattern {
+            regex: rx(
+                r#"\bECDsa\.Create\b|\becdsa\.GenerateKey\b|\bec\.generate_private_key\b|\bgenerateKeyPair(?:Sync)?\(\s*["']ec["']|\bKeyPairGenerator\.getInstance\(\s*"EC""#,
+            ),
+            algorithm_name: "ECDSA",
+            pqc_status: PqcStatus::Vulnerable,
+            confidence: Confidence::High,
+            primitive: Some("signature"),
+            key_size_bits: None,
+        },
     ]
 });
 
@@ -452,6 +576,24 @@ pub static LIBRARIES: Lazy<Vec<LibraryPattern>> = Lazy::new(|| {
         LibraryPattern {
             regex: rx(r#"\buse\s+sha2(?:::|;)"#),
             library_name: "sha2",
+            language: Language::Rust,
+            confidence: Confidence::Medium,
+        },
+        LibraryPattern {
+            regex: rx(r#"\buse\s+rsa(?:::|;)"#),
+            library_name: "rsa",
+            language: Language::Rust,
+            confidence: Confidence::Medium,
+        },
+        LibraryPattern {
+            regex: rx(r#"\buse\s+ed25519_dalek(?:::|;)"#),
+            library_name: "ed25519-dalek",
+            language: Language::Rust,
+            confidence: Confidence::Medium,
+        },
+        LibraryPattern {
+            regex: rx(r#"\buse\s+aws_lc_rs(?:::|;)"#),
+            library_name: "aws-lc-rs",
             language: Language::Rust,
             confidence: Confidence::Medium,
         },
@@ -501,13 +643,13 @@ pub static LIBRARIES: Lazy<Vec<LibraryPattern>> = Lazy::new(|| {
         },
         // JavaScript.
         LibraryPattern {
-            regex: rx(r#"require\(\s*["']crypto["']\s*\)"#),
+            regex: rx(r#"require\(\s*["'](?:node:)?crypto["']\s*\)"#),
             library_name: "node:crypto",
             language: Language::JavaScript,
             confidence: Confidence::Medium,
         },
         LibraryPattern {
-            regex: rx(r#"from\s+["']crypto["']"#),
+            regex: rx(r#"from\s+["'](?:node:)?crypto["']"#),
             library_name: "node:crypto",
             language: Language::JavaScript,
             confidence: Confidence::Medium,
@@ -558,3 +700,117 @@ pub static LIBRARIES: Lazy<Vec<LibraryPattern>> = Lazy::new(|| {
         },
     ]
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The .NET edition embeds this file, and the PowerShell tests compare
+    /// their tables with it. Set `BOAB_UPDATE_GOLDEN=1` to rewrite it.
+    #[test]
+    fn shared_pattern_file_is_current() {
+        let algorithms: Vec<_> = GENERIC
+            .iter()
+            .map(|p| {
+                json!({
+                    "regex": p.regex.as_str(),
+                    "algorithm_name": p.algorithm_name,
+                    "pqc_status": p.pqc_status,
+                    "confidence": p.confidence,
+                    "primitive": p.primitive,
+                    "key_size_bits": p.key_size_bits,
+                })
+            })
+            .collect();
+        let libraries: Vec<_> = LIBRARIES
+            .iter()
+            .map(|p| {
+                json!({
+                    "regex": p.regex.as_str(),
+                    "library_name": p.library_name,
+                    "language": format!("{:?}", p.language),
+                    "confidence": p.confidence,
+                })
+            })
+            .collect();
+        let extensions: std::collections::BTreeMap<_, _> = LANGUAGE_EXTENSIONS
+            .iter()
+            .map(|(ext, language)| (*ext, format!("{language:?}")))
+            .collect();
+        let current = json!({
+            "algorithms": algorithms,
+            "libraries": libraries,
+            "extensions": extensions,
+        });
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/codebase-patterns.json");
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        }
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored, current, "run with BOAB_UPDATE_GOLDEN=1");
+    }
+
+    #[test]
+    fn alternative_spellings_and_key_generation_calls_are_found() {
+        let found = |text: &str| -> Vec<(&str, Option<u32>)> {
+            GENERIC
+                .iter()
+                .filter(|p| p.regex.is_match(text))
+                .map(|p| (p.algorithm_name, p.key_size_bits))
+                .collect()
+        };
+        for (text, expected) in [
+            ("AES-192-GCM", ("AES-192", Some(192))),
+            ("ssl_ecdh_curve prime256v1;", ("ECDSA-P-256", Some(256))),
+            ("secp384r1", ("ECDSA-P-384", Some(384))),
+            ("secp521r1", ("ECDSA-P-521", Some(521))),
+            ("secp256k1", ("ECDSA-secp256k1", Some(256))),
+            ("Cipher.getInstance(\"DESede\")", ("3DES", Some(168))),
+            ("ARCFOUR", ("RC4", None)),
+            ("X-Wing", ("X-Wing", None)),
+            ("HSS/LMS", ("HSS-LMS", None)),
+            ("XMSSMT", ("XMSS", None)),
+            ("falcon-512", ("FN-DSA", None)),
+            ("RSA.Create(bits)", ("RSA", None)),
+            ("rsa.GenerateKey(rand.Reader, bits)", ("RSA", None)),
+            ("generateKeyPairSync('rsa', opts)", ("RSA", None)),
+            ("KeyPairGenerator.getInstance(\"EC\")", ("ECDSA", None)),
+            ("ec.generate_private_key(curve)", ("ECDSA", None)),
+        ] {
+            assert_eq!(found(text), [expected], "{text}");
+        }
+        for text in [
+            "codec.generate_private_key",
+            "SecP256r1MLKEM768X",
+            "xwings",
+            "falconry512",
+        ] {
+            assert!(found(text).is_empty(), "{text}");
+        }
+        // Naming the size still wins over the call, and does not hide it.
+        assert_eq!(
+            found("RSA.Create(4096); // RSA-4096"),
+            [("RSA", Some(4096)), ("RSA", None)]
+        );
+    }
+
+    #[test]
+    fn node_prefixed_crypto_imports_are_found() {
+        for text in [
+            "require('node:crypto')",
+            "from \"node:crypto\"",
+            "require('crypto')",
+        ] {
+            assert!(
+                LIBRARIES
+                    .iter()
+                    .any(|p| p.library_name == "node:crypto" && p.regex.is_match(text)),
+                "{text}"
+            );
+        }
+    }
+}

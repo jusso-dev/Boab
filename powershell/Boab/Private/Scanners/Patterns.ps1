@@ -177,6 +177,21 @@ function New-BoabGenericPatternTable {
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS256"' 'HMAC-SHA256' 'symmetric_ok' 'high' 'mac' $null)
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS384"' 'HMAC-SHA384' 'symmetric_ok' 'high' 'mac' $null)
     (New-BoabAlgorithmPattern '"alg"\s*:\s*"HS512"' 'HMAC-SHA512' 'symmetric_ok' 'high' 'mac' $null)
+    # Names that identify an algorithm other than by its usual spelling.
+    (New-BoabAlgorithmPattern '(?i)\bAES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b' 'AES-192' 'symmetric_ok' 'high' 'block_cipher' 192)
+    (New-BoabAlgorithmPattern '(?i)\b(?:secp256r1|prime256v1)\b' 'ECDSA-P-256' 'vulnerable' 'high' 'signature' 256)
+    (New-BoabAlgorithmPattern '(?i)\bsecp384r1\b' 'ECDSA-P-384' 'vulnerable' 'high' 'signature' 384)
+    (New-BoabAlgorithmPattern '(?i)\bsecp521r1\b' 'ECDSA-P-521' 'vulnerable' 'high' 'signature' 521)
+    (New-BoabAlgorithmPattern '(?i)\bsecp256k1\b|\bES256K\b' 'ECDSA-secp256k1' 'vulnerable' 'high' 'signature' 256)
+    (New-BoabAlgorithmPattern '(?i)\bARC4\b|\bARCFOUR\b' 'RC4' 'vulnerable' 'high' 'stream_cipher' $null)
+    (New-BoabAlgorithmPattern '(?i)\bDESede\b' '3DES' 'vulnerable' 'high' 'block_cipher' 168)
+    (New-BoabAlgorithmPattern '(?i)\bX-?Wing\b' 'X-Wing' 'hybrid' 'high' 'kem' $null)
+    (New-BoabAlgorithmPattern '(?i)\bHSS[-_/]?LMS\b|\bLMS[-_/]?HSS\b' 'HSS-LMS' 'resistant' 'high' 'signature' $null)
+    (New-BoabAlgorithmPattern '(?i)\bXMSS[-_]?MT\b' 'XMSS' 'resistant' 'high' 'signature' $null)
+    (New-BoabAlgorithmPattern '(?i)\bFalcon[-_]?(?:512|1024)\b' 'FN-DSA' 'resistant' 'high' 'signature' $null)
+    # Key generation calls. The size is often a variable, so it is not guessed.
+    (New-BoabAlgorithmPattern '\bRSA\.(?:Create|generate)\b|\brsa\.(?:GenerateKey|generate_private_key)\b|\bgenerateKeyPair(?:Sync)?\(\s*["'']rsa["'']|\bKeyPairGenerator\.getInstance\(\s*"RSA"' 'RSA' 'vulnerable' 'high' 'signature' $null)
+    (New-BoabAlgorithmPattern '\bECDsa\.Create\b|\becdsa\.GenerateKey\b|\bec\.generate_private_key\b|\bgenerateKeyPair(?:Sync)?\(\s*["'']ec["'']|\bKeyPairGenerator\.getInstance\(\s*"EC"' 'ECDSA' 'vulnerable' 'high' 'signature' $null)
     )
 }
 
@@ -190,6 +205,9 @@ function New-BoabLibraryPatternTable {
     (New-BoabLibraryPattern '\buse\s+rustls(?:::|;)' 'rustls' 'Rust' 'medium')
     (New-BoabLibraryPattern '\buse\s+openssl(?:::|;)' 'openssl' 'Rust' 'medium')
     (New-BoabLibraryPattern '\buse\s+sha2(?:::|;)' 'sha2' 'Rust' 'medium')
+    (New-BoabLibraryPattern '\buse\s+rsa(?:::|;)' 'rsa' 'Rust' 'medium')
+    (New-BoabLibraryPattern '\buse\s+ed25519_dalek(?:::|;)' 'ed25519-dalek' 'Rust' 'medium')
+    (New-BoabLibraryPattern '\buse\s+aws_lc_rs(?:::|;)' 'aws-lc-rs' 'Rust' 'medium')
     # Go.
     (New-BoabLibraryPattern '"crypto/[a-z0-9]+"' 'stdlib crypto' 'Go' 'medium')
     (New-BoabLibraryPattern '"golang\.org/x/crypto/[a-z0-9]+"' 'x/crypto' 'Go' 'medium')
@@ -200,8 +218,8 @@ function New-BoabLibraryPatternTable {
     (New-BoabLibraryPattern '(?m)^\s*(?:from|import)\s+ssl' 'ssl' 'Python' 'medium')
     (New-BoabLibraryPattern '(?m)^\s*(?:from|import)\s+jwt' 'pyjwt' 'Python' 'medium')
     # JavaScript.
-    (New-BoabLibraryPattern 'require\(\s*["'']crypto["'']\s*\)' 'node:crypto' 'JavaScript' 'medium')
-    (New-BoabLibraryPattern 'from\s+["'']crypto["'']' 'node:crypto' 'JavaScript' 'medium')
+    (New-BoabLibraryPattern 'require\(\s*["''](?:node:)?crypto["'']\s*\)' 'node:crypto' 'JavaScript' 'medium')
+    (New-BoabLibraryPattern 'from\s+["''](?:node:)?crypto["'']' 'node:crypto' 'JavaScript' 'medium')
     (New-BoabLibraryPattern 'require\(\s*["'']node-forge["'']\s*\)' 'node-forge' 'JavaScript' 'medium')
     (New-BoabLibraryPattern 'require\(\s*["'']tweetnacl["'']\s*\)' 'tweetnacl' 'JavaScript' 'medium')
     (New-BoabLibraryPattern 'require\(\s*["'']jsonwebtoken["'']\s*\)' 'jsonwebtoken' 'JavaScript' 'medium')

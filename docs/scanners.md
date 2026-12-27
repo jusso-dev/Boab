@@ -22,14 +22,21 @@ binary files are skipped. Private key blocks inside a stored snippet are
 replaced with `[REDACTED PRIVATE KEY]`.
 
 Per-language pattern packs live in
-`src/scanners/codebase/patterns/mod.rs`. The packs detect both:
+`src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
+the same patterns, exported to `data/codebase-patterns.json`. The packs detect
+both:
 
 - Algorithm names in literal strings (`"RSA-2048"`, `"ECDSA-P-521"`,
   `"Ed448"`, `"X448"`, `"DSA-2048"`, `"SHA3-256"`, `"sha1"`, PQC/hybrid
   names such as `"ML-KEM"`, `"ML-DSA"`, `"SLH-DSA"`, `"FN-DSA"`, `"XMSS"`,
   `"X25519MLKEM768"`, `"SecP256r1MLKEM768"`, `"SecP384r1MLKEM1024"`, and JWT
   `alg` tokens `RS256/384/512`, `PS256/384/512`, `ES256/384/512`,
-  `HS256/384/512`).
+  `HS256/384/512`). Curve names (`secp256r1`, `prime256v1`, `secp256k1`) and
+  spellings such as `DESede`, `ARCFOUR`, `X-Wing`, `HSS/LMS` and `Falcon-512`
+  count too.
+- Key generation calls such as `RSA.Create`, `rsa.GenerateKey` and
+  `KeyPairGenerator.getInstance("EC")`. The key size is not recorded, because
+  it is often a variable.
 - Crypto library imports (`use ring`, `from cryptography`, `"crypto/sha256"`,
   `require('node:crypto')`, `import javax.crypto`,
   `using System.Security.Cryptography`) and certificate/keystore extensions

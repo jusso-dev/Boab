@@ -212,3 +212,35 @@ fn expanded_patterns_detect_p521_ed448_x448_dsa_sha3_hybrids_jwt_and_jceks() {
         .expect("DSA-1024 asset");
     assert_eq!(dsa1024["pqc_status"], "vulnerable");
 }
+
+/// The .NET test suite checks the same file, so both editions stay in step.
+/// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+#[test]
+fn findings_match_the_golden_file_shared_with_dotnet() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let scan = boab::scanners::codebase::scan_path(
+        &fixtures.join("codebase"),
+        &boab::scanners::codebase::CodebaseOptions::default(),
+    )
+    .unwrap();
+    let mut findings: Vec<serde_json::Value> = scan
+        .findings
+        .iter()
+        .map(|f| {
+            serde_json::json!({
+                "confidence": f.confidence,
+                "evidence": f.evidence,
+                "location": f.source_location.replace('\\', "/"),
+            })
+        })
+        .collect();
+    findings.sort_by_key(|f| f.to_string());
+    let golden = fixtures.join("codebase.golden.json");
+    if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&findings).unwrap() + "\n";
+        std::fs::write(&golden, text).unwrap();
+    }
+    let expected: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(golden).unwrap()).unwrap();
+    assert_eq!(findings, expected);
+}
