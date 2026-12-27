@@ -31,7 +31,7 @@ Each component has `type = "cryptographic-asset"` and a `bom-ref` set to
 
 | Boab `AssetType` | CycloneDX `assetType` | Properties block |
 | --- | --- | --- |
-| `Algorithm` | `algorithm` | `algorithmProperties` (primitive, parameterSetIdentifier, executionEnvironment, implementationPlatform, nistQuantumSecurityLevel) |
+| `Algorithm` | `algorithm` | `algorithmProperties` (primitive, parameterSetIdentifier, cryptoFunctions, nistQuantumSecurityLevel; executionEnvironment, implementationPlatform and certificationLevel are `unknown`) |
 | `LibraryDependency` | `algorithm` | as above (treated as an algorithm reference) |
 | `Certificate` | `certificate` | `certificateProperties` (subjectName, issuerName, notValidBefore, notValidAfter, signatureAlgorithmRef, certificateFormat = `X.509`) |
 | `Key` | `related-crypto-material` | `relatedCryptoMaterialProperties` (type, format, size) |
@@ -46,10 +46,23 @@ below. All other assets keep the mapping above unchanged.
 Boab sets `nistQuantumSecurityLevel` per asset:
 
 - `0` for vulnerable classical primitives and unknown algorithms.
-- `1` for ML-KEM-512, AES-128, symmetric algorithms by name.
-- `2` for ML-DSA-44 / Dilithium2.
-- `3` for ML-KEM-768, ML-DSA-65, Dilithium3.
-- `5` for ML-KEM-1024, ML-DSA-87, Dilithium5.
+- `1` for ML-KEM-512, AES-128, and quantum-safe algorithms whose strength is
+  not recorded.
+- `2` for ML-DSA-44 / Dilithium2 and SHA-256.
+- `3` for ML-KEM-768, ML-DSA-65, Dilithium3 and AES-192.
+- `4` for SHA-384.
+- `5` for ML-KEM-1024, ML-DSA-87, Dilithium5, AES-256, ChaCha20 and SHA-512.
+
+NIST defines the categories by the cost of breaking AES-128 (1), SHA-256 (2),
+AES-192 (3), SHA-384 (4) and AES-256 (5).
+
+## What Boab does not claim
+
+Boab sees that an algorithm is used, not where it runs or whether the module is
+FIPS 140 or Common Criteria validated, so those fields say `unknown` rather than
+`none`. Values it does not know are left out: a certificate that was only seen by
+name, for example in a code scan, has no validity dates until `boab scan certs`
+reads it.
 
 ## GRiCk import contract
 

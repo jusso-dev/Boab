@@ -36,8 +36,7 @@
               "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
             }
           ]
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -48,13 +47,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "rsa2048.badssl.com:443|CN=*.badssl.com",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -65,13 +60,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "rsa2048.badssl.com:443|C=US, O=Let's Encrypt, CN=R13",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -88,8 +79,7 @@
               "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
             }
           ]
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -100,13 +90,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "rsa4096.badssl.com:443|CN=*.badssl.com",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -117,13 +103,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "rsa4096.badssl.com:443|C=US, O=Let's Encrypt, CN=R12",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -140,8 +122,7 @@
               "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
             }
           ]
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -152,13 +133,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs/ecdsa-p256.crt|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "ecdsa-with-SHA256",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -169,13 +146,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs/rsa1024.crt|CN=weak-rsa1024.example, O=Boab Demo, C=AU",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha1WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -186,13 +159,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs/rsa2048.crt|CN=rsa2048.example, O=Boab Demo, C=AU",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -203,13 +172,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs/expired.crt|CN=expired.example, O=Boab Demo, C=AU",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -220,13 +185,9 @@
         "assetType": "certificate",
         "certificateProperties": {
           "subjectName": "/Users/justinmiddler/code-projects/Boab/examples/demo/certs/rsa4096.crt|CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
-          "issuerName": "",
-          "notValidBefore": "",
-          "notValidAfter": "",
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -238,18 +199,17 @@
         "algorithmProperties": {
           "primitive": "key-agree",
           "parameterSetIdentifier": "255 bits",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "keygen",
+            "keyderive"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -261,18 +221,16 @@
         "algorithmProperties": {
           "primitive": "unknown",
           "parameterSetIdentifier": "stdlib crypto",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "unknown"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -284,18 +242,16 @@
         "algorithmProperties": {
           "primitive": "hash",
           "parameterSetIdentifier": "MD5",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "digest"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -307,18 +263,16 @@
         "algorithmProperties": {
           "primitive": "hash",
           "parameterSetIdentifier": "SHA-1",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "digest"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -330,18 +284,16 @@
         "algorithmProperties": {
           "primitive": "unknown",
           "parameterSetIdentifier": "pycryptodome",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "unknown"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     },
     {
@@ -353,18 +305,16 @@
         "algorithmProperties": {
           "primitive": "unknown",
           "parameterSetIdentifier": "hashlib",
-          "executionEnvironment": "software-plain-ram",
-          "implementationPlatform": "generic",
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown",
           "certificationLevel": [
-            "none"
+            "unknown"
           ],
           "cryptoFunctions": [
-            "generate",
-            "verify"
+            "unknown"
           ],
           "nistQuantumSecurityLevel": 0
-        },
-        "oid": ""
+        }
       }
     }
   ]

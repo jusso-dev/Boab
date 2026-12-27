@@ -80,21 +80,21 @@ internal static class CbomReport
         {
             case AssetType.Certificate when kind is null:
                 crypto["assetType"] = "certificate";
-                crypto["certificateProperties"] = new JsonObject
-                {
-                    ["subjectName"] = asset.ParameterSet["subject"] is JsonValue s && s.TryGetValue<string>(out var subject) ? subject : asset.Name,
-                    ["issuerName"] = Text(asset, "issuer") ?? "",
-                    ["notValidBefore"] = UnixTime(asset, "not_before_unix") ?? "",
-                    ["notValidAfter"] = UnixTime(asset, "not_after_unix") ?? "",
-                    ["signatureAlgorithmRef"] = asset.AlgorithmName,
-                    ["certificateFormat"] = "X.509"
-                };
+                // Unknown values are left out: an empty date is not a valid CycloneDX date, and a code scan
+                // records certificates it has only seen by name.
+                var certificate = new JsonObject { ["subjectName"] = Text(asset, "subject") ?? asset.Name };
+                if (Text(asset, "issuer") is { } issuer) certificate["issuerName"] = issuer;
+                if (UnixTime(asset, "not_before_unix") is { } from) certificate["notValidBefore"] = from;
+                if (UnixTime(asset, "not_after_unix") is { } until) certificate["notValidAfter"] = until;
+                certificate["signatureAlgorithmRef"] = asset.AlgorithmName;
+                certificate["certificateFormat"] = "X.509";
+                crypto["certificateProperties"] = certificate;
                 break;
             case AssetType.Key:
                 crypto["assetType"] = "related-crypto-material";
-                crypto["relatedCryptoMaterialProperties"] = kind is null
-                    ? new JsonObject { ["type"] = "key", ["format"] = "raw", ["size"] = Number(asset, "key_size_bits") ?? 0 }
-                    : KeyMaterial(asset, kind);
+                var material = kind is null ? new JsonObject { ["type"] = "key", ["format"] = "raw" } : KeyMaterial(asset, kind);
+                if (kind is null && Number(asset, "key_size_bits") is { } size) material["size"] = size;
+                crypto["relatedCryptoMaterialProperties"] = material;
                 break;
             case AssetType.ProtocolEndpoint:
                 crypto["assetType"] = "protocol";
@@ -108,18 +108,33 @@ internal static class CbomReport
                 {
                     ["primitive"] = PrimitiveName(asset.Primitive),
                     ["parameterSetIdentifier"] = asset.ParameterSet["key_size_bits"] is { } bits ? $"{bits.ToJsonString()} bits" : asset.AlgorithmName,
-                    ["executionEnvironment"] = "software-plain-ram",
-                    ["implementationPlatform"] = "generic",
-                    ["certificationLevel"] = new JsonArray("none"),
-                    ["cryptoFunctions"] = new JsonArray("generate", "verify"),
+                    // Boab sees that an algorithm is used, not where it runs or whether the module is
+                    // validated. `none` would claim that it is not.
+                    ["executionEnvironment"] = "unknown",
+                    ["implementationPlatform"] = "unknown",
+                    ["certificationLevel"] = new JsonArray("unknown"),
+                    ["cryptoFunctions"] = new JsonArray(Functions(asset.Primitive).Select(f => (JsonNode?)f).ToArray()),
                     ["nistQuantumSecurityLevel"] = ReportWriters.NistQuantumSecurityLevel(asset)
                 };
                 break;
         }
-        if (kind is null) crypto["oid"] = asset.AlgorithmOid ?? "";
-        else if ((asset.AlgorithmOid ?? Text(asset, "public_key_algorithm_oid")) is { } oid) crypto["oid"] = oid;
+        if ((asset.AlgorithmOid ?? (kind is null ? null : Text(asset, "public_key_algorithm_oid"))) is { Length: > 0 } oid) crypto["oid"] = oid;
         return crypto;
     }
+
+    /// <summary>What each kind of algorithm does, in CycloneDX terms.</summary>
+    private static string[] Functions(Primitive? primitive) => primitive switch
+    {
+        Primitive.BlockCipher or Primitive.StreamCipher => ["encrypt", "decrypt"],
+        Primitive.Hash => ["digest"],
+        Primitive.Signature => ["keygen", "sign", "verify"],
+        Primitive.KeyAgreement => ["keygen", "keyderive"],
+        Primitive.Kem => ["keygen", "encapsulate", "decapsulate"],
+        Primitive.Pke => ["keygen", "encrypt", "decrypt"],
+        Primitive.Mac => ["tag", "verify"],
+        Primitive.Drbg => ["generate"],
+        _ => ["unknown"]
+    };
 
     private static JsonObject Protocol(string type, string? version, IEnumerable<string> suites) => new()
     {

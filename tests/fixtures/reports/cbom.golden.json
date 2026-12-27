@@ -9,18 +9,16 @@
       "algorithmProperties": {
         "primitive": "unknown",
         "parameterSetIdentifier": "node:crypto",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "unknown"
         ],
         "nistQuantumSecurityLevel": 0
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -32,18 +30,16 @@
       "algorithmProperties": {
         "primitive": "unknown",
         "parameterSetIdentifier": "x/crypto",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "unknown"
         ],
         "nistQuantumSecurityLevel": 0
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -55,14 +51,13 @@
       "algorithmProperties": {
         "primitive": "hash",
         "parameterSetIdentifier": "SHA-1",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "digest"
         ],
         "nistQuantumSecurityLevel": 0
       },
@@ -149,13 +144,14 @@
       "algorithmProperties": {
         "primitive": "signature",
         "parameterSetIdentifier": "256 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "keygen",
+          "sign",
           "verify"
         ],
         "nistQuantumSecurityLevel": 0
@@ -224,18 +220,16 @@
       "algorithmProperties": {
         "primitive": "hash",
         "parameterSetIdentifier": "SHA-512",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "digest"
         ],
-        "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+        "nistQuantumSecurityLevel": 5
+      }
     }
   },
   {
@@ -247,18 +241,18 @@
       "algorithmProperties": {
         "primitive": "signature",
         "parameterSetIdentifier": "SLH-DSA",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "keygen",
+          "sign",
           "verify"
         ],
         "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -270,18 +264,16 @@
       "algorithmProperties": {
         "primitive": "unknown",
         "parameterSetIdentifier": "hashlib",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "unknown"
         ],
         "nistQuantumSecurityLevel": 0
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -293,18 +285,16 @@
       "algorithmProperties": {
         "primitive": "hash",
         "parameterSetIdentifier": "SHA-1",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "digest"
         ],
         "nistQuantumSecurityLevel": 0
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -316,16 +306,16 @@
       "algorithmProperties": {
         "primitive": "block-cipher",
         "parameterSetIdentifier": "256 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "encrypt",
+          "decrypt"
         ],
-        "nistQuantumSecurityLevel": 1
+        "nistQuantumSecurityLevel": 5
       }
     },
     "evidence": {
@@ -487,8 +477,7 @@
         "notValidAfter": "2100-01-01T00:00:00Z",
         "signatureAlgorithmRef": "ecdsa-with-SHA256",
         "certificateFormat": "X.509"
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -504,8 +493,7 @@
         "notValidAfter": "2023-11-14T22:13:20Z",
         "signatureAlgorithmRef": "ecdsa-with-SHA256",
         "certificateFormat": "X.509"
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -517,14 +505,15 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "ECDH-P384+ML-KEM-1024",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 5
       }
@@ -674,18 +663,18 @@
       "algorithmProperties": {
         "primitive": "signature",
         "parameterSetIdentifier": "2048 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "keygen",
+          "sign",
           "verify"
         ],
         "nistQuantumSecurityLevel": 0
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -697,14 +686,15 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "X25519MLKEM768",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 3
       }
@@ -768,18 +758,17 @@
       "algorithmProperties": {
         "primitive": "mac",
         "parameterSetIdentifier": "HMAC-SHA256",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "tag",
           "verify"
         ],
         "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -883,18 +872,18 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "ML-KEM",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -984,18 +973,16 @@
       "algorithmProperties": {
         "primitive": "hash",
         "parameterSetIdentifier": "SHA-256",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "digest"
         ],
-        "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+        "nistQuantumSecurityLevel": 2
+      }
     }
   },
   {
@@ -1187,18 +1174,18 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "ML-KEM",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 1
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -1210,14 +1197,14 @@
       "algorithmProperties": {
         "primitive": "key-agree",
         "parameterSetIdentifier": "2048 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "keyderive"
         ],
         "nistQuantumSecurityLevel": 0
       }
@@ -1293,13 +1280,13 @@
       "algorithmProperties": {
         "primitive": "mac",
         "parameterSetIdentifier": "256 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "tag",
           "verify"
         ],
         "nistQuantumSecurityLevel": 1
@@ -1368,13 +1355,14 @@
       "algorithmProperties": {
         "primitive": "signature",
         "parameterSetIdentifier": "RSA-SHA-1",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
+          "keygen",
+          "sign",
           "verify"
         ],
         "nistQuantumSecurityLevel": 0
@@ -1597,14 +1585,14 @@
       "algorithmProperties": {
         "primitive": "key-agree",
         "parameterSetIdentifier": "256 bits",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "keyderive"
         ],
         "nistQuantumSecurityLevel": 0
       }
@@ -1812,14 +1800,15 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "ECDH-P384+ML-KEM-1024",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 5
       }
@@ -1896,8 +1885,7 @@
             "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
           }
         ]
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -1914,8 +1902,7 @@
             "name": "TLS13_AES_256_GCM_SHA384"
           }
         ]
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -2030,8 +2017,7 @@
         "notValidAfter": "2100-01-01T00:00:00Z",
         "signatureAlgorithmRef": "ML-DSA-65",
         "certificateFormat": "X.509"
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -2043,14 +2029,15 @@
       "algorithmProperties": {
         "primitive": "kem",
         "parameterSetIdentifier": "sntrup761x25519",
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
         "certificationLevel": [
-          "none"
+          "unknown"
         ],
         "cryptoFunctions": [
-          "generate",
-          "verify"
+          "keygen",
+          "encapsulate",
+          "decapsulate"
         ],
         "nistQuantumSecurityLevel": 0
       }
@@ -2118,8 +2105,7 @@
         "notValidAfter": "2100-01-01T00:00:00Z",
         "signatureAlgorithmRef": "SLH-DSA-SHA2-128f",
         "certificateFormat": "X.509"
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -2516,8 +2502,7 @@
         "type": "key",
         "format": "raw",
         "size": 2048
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -2534,8 +2519,7 @@
             "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
           }
         ]
-      },
-      "oid": ""
+      }
     }
   },
   {
@@ -2552,8 +2536,7 @@
             "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
           }
         ]
-      },
-      "oid": ""
+      }
     }
   }
 ]

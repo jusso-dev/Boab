@@ -115,6 +115,44 @@ function Get-BoabCbomPrimitive {
     'unknown'
 }
 
+function Get-BoabCbomFunction {
+    # What each kind of algorithm does, in CycloneDX terms.
+    param([AllowNull()][string]$Primitive)
+    switch -CaseSensitive ($Primitive) {
+        { $_ -cin 'block_cipher', 'stream_cipher' } { return @('encrypt', 'decrypt') }
+        'hash' { return @('digest') }
+        'signature' { return @('keygen', 'sign', 'verify') }
+        'key_agreement' { return @('keygen', 'keyderive') }
+        'kem' { return @('keygen', 'encapsulate', 'decapsulate') }
+        'pke' { return @('keygen', 'encrypt', 'decrypt') }
+        'mac' { return @('tag', 'verify') }
+        'drbg' { return @('generate') }
+        default { return @('unknown') }
+    }
+}
+
+function Get-BoabSymmetricSecurityLevel {
+    # NIST defines its categories by the cost of breaking AES-128, SHA-256,
+    # AES-192, SHA-384 and AES-256, so ciphers and hashes have their own level.
+    param($Asset, [string]$Algorithm)
+    if ($Asset.primitive -ceq 'hash') {
+        # SHA-512/256 has a 256-bit digest.
+        $digest = $Algorithm.Substring($Algorithm.LastIndexOf('/') + 1)
+        if ($digest.Contains('512')) { return [long]5 }
+        if ($digest.Contains('384')) { return [long]4 }
+        if ($digest.Contains('256')) { return [long]2 }
+        return [long]1
+    }
+    if ($Asset.primitive -cnotin 'block_cipher', 'stream_cipher') { return [long]1 }
+    $bits = Get-BoabJsonU64 (Get-BoabJsonField $Asset.parameter_set 'key_size_bits')
+    if ($null -eq $bits) {
+        $bits = if ($Algorithm.Contains('256') -or $Algorithm.Contains('chacha20')) { 256 } elseif ($Algorithm.Contains('192')) { 192 } else { 128 }
+    }
+    if ($bits -eq 256) { return [long]5 }
+    if ($bits -eq 192) { return [long]3 }
+    [long]1
+}
+
 function Get-BoabNistQuantumSecurityLevel {
     param([System.Collections.IDictionary]$Asset)
     if ($Asset.pqc_status -ceq 'vulnerable' -or $Asset.pqc_status -ceq 'unknown') { return [long]0 }
@@ -140,7 +178,7 @@ function Get-BoabNistQuantumSecurityLevel {
         if (& $has '192') { return [long]3 }
         if (& $has '128') { return [long]1 }
     }
-    if ($Asset.pqc_status -ceq 'symmetric_ok') { return [long]1 }
+    if ($Asset.pqc_status -ceq 'symmetric_ok') { return (Get-BoabSymmetricSecurityLevel -Asset $Asset -Algorithm $algo) }
     if ($Asset.pqc_status -ceq 'resistant') { return [long]1 }
     [long]0
 }
@@ -326,10 +364,12 @@ function Get-BoabCbomComponent {
         [ordered]@{
             primitive                = Get-BoabCbomPrimitive $Asset.primitive
             parameterSetIdentifier   = $paramSet
-            executionEnvironment     = 'software-plain-ram'
-            implementationPlatform   = 'generic'
-            certificationLevel       = (New-BoabList @('none'))
-            cryptoFunctions          = (New-BoabList @('generate', 'verify'))
+            # Boab sees that an algorithm is used, not where it runs or whether the
+            # module is validated. `none` would claim that it is not.
+            executionEnvironment     = 'unknown'
+            implementationPlatform   = 'unknown'
+            certificationLevel       = (New-BoabList @('unknown'))
+            cryptoFunctions          = (New-BoabList (Get-BoabCbomFunction $Asset.primitive))
             nistQuantumSecurityLevel = Get-BoabNistQuantumSecurityLevel $Asset
         }
     }
@@ -347,35 +387,28 @@ function Get-BoabCbomComponent {
             $props['algorithmProperties'] = & $algorithmProperties
         }
         'certificate' {
+            # Unknown values are left out: an empty date is not a valid CycloneDX
+            # date, and a code scan records certificates it has only seen by name.
             $subject = Get-BoabJsonStr (Get-BoabJsonField $ps 'subject')
-            if ($null -eq $subject) { $subject = $Asset.name }
+            $c = [ordered]@{ subjectName = $(if ([string]::IsNullOrEmpty($subject)) { $Asset.name } else { $subject }) }
             $issuer = Get-BoabJsonStr (Get-BoabJsonField $ps 'issuer')
-            if ($null -eq $issuer) { $issuer = '' }
-            $nbf = ''
-            $t = Get-BoabJsonI64 (Get-BoabJsonField $ps 'not_before_unix')
-            if ($null -ne $t) { $f = Format-BoabUnixRfc3339 -Seconds $t; if ($null -ne $f) { $nbf = $f } }
-            $naf = ''
-            $t = Get-BoabJsonI64 (Get-BoabJsonField $ps 'not_after_unix')
-            if ($null -ne $t) { $f = Format-BoabUnixRfc3339 -Seconds $t; if ($null -ne $f) { $naf = $f } }
-            $props['assetType'] = 'certificate'
-            $props['certificateProperties'] = [ordered]@{
-                subjectName           = $subject
-                issuerName            = $issuer
-                notValidBefore        = $nbf
-                notValidAfter         = $naf
-                signatureAlgorithmRef = $Asset.algorithm_name
-                certificateFormat     = 'X.509'
+            if (-not [string]::IsNullOrEmpty($issuer)) { $c['issuerName'] = $issuer }
+            foreach ($date in @(@('notValidBefore', 'not_before_unix'), @('notValidAfter', 'not_after_unix'))) {
+                $seconds = Get-BoabJsonI64 (Get-BoabJsonField $ps $date[1])
+                $text = if ($null -ne $seconds) { Format-BoabUnixRfc3339 -Seconds $seconds }
+                if ($text) { $c[$date[0]] = $text }
             }
+            $c['signatureAlgorithmRef'] = $Asset.algorithm_name
+            $c['certificateFormat'] = 'X.509'
+            $props['assetType'] = 'certificate'
+            $props['certificateProperties'] = $c
         }
         'key' {
+            $m = [ordered]@{ type = 'key'; format = 'raw' }
             $size = Get-BoabJsonU64 (Get-BoabJsonField $ps 'key_size_bits')
-            if ($null -eq $size) { $size = [ulong]0 }
+            if ($null -ne $size) { $m['size'] = $size }
             $props['assetType'] = 'related-crypto-material'
-            $props['relatedCryptoMaterialProperties'] = [ordered]@{
-                type   = 'key'
-                format = 'raw'
-                size   = $size
-            }
+            $props['relatedCryptoMaterialProperties'] = $m
         }
         'protocol_endpoint' {
             $version = Get-BoabJsonStr (Get-BoabJsonField $ps 'tls_version')
@@ -388,7 +421,7 @@ function Get-BoabCbomComponent {
             }
         }
     }
-    $props['oid'] = if ($null -ne $Asset.algorithm_oid) { $Asset.algorithm_oid } else { '' }
+    if (-not [string]::IsNullOrEmpty($Asset.algorithm_oid)) { $props['oid'] = $Asset.algorithm_oid }
     $comp = [ordered]@{
         'type'    = 'cryptographic-asset'
         'bom-ref' = 'boab:' + $Asset.id

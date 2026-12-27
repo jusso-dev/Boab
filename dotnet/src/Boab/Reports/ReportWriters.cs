@@ -98,8 +98,24 @@ public static class ReportWriters
             if (algo.Contains("192")) return 3;
             if (algo.Contains("128")) return 1;
         }
-        if (asset.PqcStatus is PqcStatus.SymmetricOk or PqcStatus.Resistant) return 1;
-        return 0;
+        return asset.PqcStatus switch { PqcStatus.SymmetricOk => SymmetricLevel(asset, algo), PqcStatus.Resistant => 1, _ => 0 };
+    }
+
+    /// <summary>
+    /// NIST defines its categories by the cost of breaking AES-128, SHA-256, AES-192, SHA-384 and AES-256, so
+    /// ciphers and hashes have a level of their own.
+    /// </summary>
+    private static int SymmetricLevel(CryptoAsset asset, string algo)
+    {
+        if (asset.Primitive == Primitive.Hash)
+        {
+            var digest = algo[(algo.LastIndexOf('/') + 1)..]; // SHA-512/256 has a 256-bit digest
+            return digest.Contains("512") ? 5 : digest.Contains("384") ? 4 : digest.Contains("256") ? 2 : 1;
+        }
+        if (asset.Primitive is not (Primitive.BlockCipher or Primitive.StreamCipher)) return 1;
+        var bits = asset.ParameterSet["key_size_bits"] is JsonValue v && v.TryGetValue<long>(out var n) ? n
+            : algo.Contains("256") || algo.Contains("chacha20") ? 256 : algo.Contains("192") ? 192 : 128;
+        return bits switch { 256 => 5, 192 => 3, _ => 1 };
     }
 
     public static void WriteCbom(BoabWorkspace ws, string outPath)

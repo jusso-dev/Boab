@@ -91,10 +91,9 @@ fn component_for(asset: &CryptoAsset) -> Value {
             crypto_props.insert("algorithmProperties".into(), algorithm_properties(asset));
         }
     }
-    crypto_props.insert(
-        "oid".into(),
-        Value::String(asset.algorithm_oid.clone().unwrap_or_default()),
-    );
+    if let Some(oid) = asset.algorithm_oid.as_deref().filter(|o| !o.is_empty()) {
+        crypto_props.insert("oid".into(), json!(oid));
+    }
     let mut component = serde_json::Map::new();
     component.insert("type".into(), json!("cryptographic-asset"));
     component.insert("bom-ref".into(), json!(bom_ref));
@@ -120,6 +119,59 @@ fn primitive_str(p: Option<crate::model::asset::Primitive>) -> &'static str {
         Some(Mac) => "mac",
         Some(Drbg) => "drbg",
         None => "unknown",
+    }
+}
+
+/// What each kind of algorithm does, in CycloneDX terms.
+fn crypto_functions(p: Option<crate::model::asset::Primitive>) -> &'static [&'static str] {
+    use crate::model::asset::Primitive::*;
+    match p {
+        Some(BlockCipher | StreamCipher) => &["encrypt", "decrypt"],
+        Some(Hash) => &["digest"],
+        Some(Signature) => &["keygen", "sign", "verify"],
+        Some(KeyAgreement) => &["keygen", "keyderive"],
+        Some(Kem) => &["keygen", "encapsulate", "decapsulate"],
+        Some(Pke) => &["keygen", "encrypt", "decrypt"],
+        Some(Mac) => &["tag", "verify"],
+        Some(Drbg) => &["generate"],
+        None => &["unknown"],
+    }
+}
+
+/// NIST defines its categories by the cost of breaking AES-128, SHA-256, AES-192,
+/// SHA-384 and AES-256, so ciphers and hashes have a level of their own.
+fn symmetric_security_level(asset: &CryptoAsset, algo: &str) -> u32 {
+    use crate::model::asset::Primitive::*;
+    match asset.primitive {
+        Some(Hash) => {
+            // SHA-512/256 has a 256-bit digest.
+            let digest = algo.rsplit('/').next().unwrap_or(algo);
+            if digest.contains("512") {
+                5
+            } else if digest.contains("384") {
+                4
+            } else if digest.contains("256") {
+                2
+            } else {
+                1
+            }
+        }
+        Some(BlockCipher | StreamCipher) => {
+            let bits = asset
+                .parameter_set
+                .get("key_size_bits")
+                .and_then(Value::as_u64);
+            if bits == Some(256)
+                || (bits.is_none() && (algo.contains("256") || algo.contains("chacha20")))
+            {
+                5
+            } else if bits == Some(192) || (bits.is_none() && algo.contains("192")) {
+                3
+            } else {
+                1
+            }
+        }
+        _ => 1,
     }
 }
 
@@ -203,7 +255,7 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
         }
     }
     if matches!(asset.pqc_status, PqcStatus::SymmetricOk) {
-        return 1;
+        return symmetric_security_level(asset, &algo);
     }
     if matches!(asset.pqc_status, PqcStatus::Resistant) {
         return 1;
@@ -221,61 +273,65 @@ fn algorithm_properties(asset: &CryptoAsset) -> Value {
     json!({
         "primitive": primitive,
         "parameterSetIdentifier": parameter_set,
-        "executionEnvironment": "software-plain-ram",
-        "implementationPlatform": "generic",
-        "certificationLevel": ["none"],
-        "cryptoFunctions": ["generate", "verify"],
+        // Boab sees that an algorithm is used, not where it runs or whether the
+        // module is validated. `none` would claim that it is not.
+        "executionEnvironment": "unknown",
+        "implementationPlatform": "unknown",
+        "certificationLevel": ["unknown"],
+        "cryptoFunctions": crypto_functions(asset.primitive),
         "nistQuantumSecurityLevel": nist_quantum_security_level(asset)
     })
 }
 
+/// Unknown values are left out: an empty date is not a valid CycloneDX date, and
+/// a code scan records certificates it has only seen by name.
 fn certificate_properties(asset: &CryptoAsset) -> Value {
-    let subject = asset
-        .parameter_set
-        .get("subject")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .unwrap_or_else(|| asset.name.clone());
-    let issuer = asset
-        .parameter_set
-        .get("issuer")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .unwrap_or_default();
-    let nbf = asset
-        .parameter_set
-        .get("not_before_unix")
-        .and_then(|v| v.as_i64())
-        .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
-        .and_then(|d| d.format(&Rfc3339).ok())
-        .unwrap_or_default();
-    let naf = asset
-        .parameter_set
-        .get("not_after_unix")
-        .and_then(|v| v.as_i64())
-        .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
-        .and_then(|d| d.format(&Rfc3339).ok())
-        .unwrap_or_default();
-    json!({
-        "subjectName": subject,
-        "issuerName": issuer,
-        "notValidBefore": nbf,
-        "notValidAfter": naf,
-        "signatureAlgorithmRef": asset.algorithm_name,
-        "certificateFormat": "X.509"
-    })
+    let text = |key: &str| {
+        asset
+            .parameter_set
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+    };
+    let date = |key: &str| {
+        asset
+            .parameter_set
+            .get(key)
+            .and_then(Value::as_i64)
+            .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
+            .and_then(|d| d.format(&Rfc3339).ok())
+    };
+    let mut c = serde_json::Map::new();
+    c.insert(
+        "subjectName".into(),
+        json!(text("subject").unwrap_or(&asset.name)),
+    );
+    if let Some(issuer) = text("issuer") {
+        c.insert("issuerName".into(), json!(issuer));
+    }
+    if let Some(at) = date("not_before_unix") {
+        c.insert("notValidBefore".into(), json!(at));
+    }
+    if let Some(at) = date("not_after_unix") {
+        c.insert("notValidAfter".into(), json!(at));
+    }
+    c.insert("signatureAlgorithmRef".into(), json!(asset.algorithm_name));
+    c.insert("certificateFormat".into(), json!("X.509"));
+    Value::Object(c)
 }
 
 fn related_material_properties(asset: &CryptoAsset) -> Value {
-    json!({
-        "type": "key",
-        "format": "raw",
-        "size": asset
-            .parameter_set
-            .get("key_size_bits")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0)
-    })
+    let mut m = serde_json::Map::new();
+    m.insert("type".into(), json!("key"));
+    m.insert("format".into(), json!("raw"));
+    if let Some(bits) = asset
+        .parameter_set
+        .get("key_size_bits")
+        .and_then(Value::as_u64)
+    {
+        m.insert("size".into(), json!(bits));
+    }
+    Value::Object(m)
 }
 
 fn protocol_properties(asset: &CryptoAsset) -> Value {
@@ -628,7 +684,6 @@ mod tests {
             ("HQC-128", PqcStatus::Resistant, 1),
             ("HQC-192", PqcStatus::Resistant, 3),
             ("HQC-256", PqcStatus::Resistant, 5),
-            ("AES-256-GCM", PqcStatus::SymmetricOk, 1),
         ];
         for (name, status, expected) in cases {
             let asset = algo_asset(name, status);
@@ -638,5 +693,46 @@ mod tests {
                 "unexpected NIST quantum security level for {name}"
             );
         }
+    }
+
+    #[test]
+    fn symmetric_levels_follow_the_nist_categories() {
+        use crate::model::asset::Primitive::{self, *};
+        let cases: [(&str, Primitive, Option<u64>, u32); 12] = [
+            ("AES-128-GCM", BlockCipher, None, 1),
+            ("AES-192", BlockCipher, None, 3),
+            ("AES-256-GCM", BlockCipher, None, 5),
+            ("AES", BlockCipher, Some(256), 5),
+            ("AES", BlockCipher, None, 1),
+            ("ChaCha20-Poly1305", StreamCipher, None, 5),
+            ("SHA-256", Hash, None, 2),
+            ("SHA-384", Hash, None, 4),
+            ("SHA3-512", Hash, None, 5),
+            ("SHA-512/256", Hash, None, 2),
+            ("BLAKE2b", Hash, None, 1),
+            ("HMAC-SHA256", Mac, Some(256), 1),
+        ];
+        for (name, primitive, bits, expected) in cases {
+            let mut asset = algo_asset(name, PqcStatus::SymmetricOk);
+            asset.primitive = Some(primitive);
+            if let Some(bits) = bits {
+                asset.parameter_set = json!({ "key_size_bits": bits });
+            }
+            assert_eq!(nist_quantum_security_level(&asset), expected, "{name}");
+        }
+    }
+
+    /// An empty date makes a whole CBOM fail schema validation.
+    #[test]
+    fn unparsed_certificates_have_no_empty_fields() {
+        let mut asset = algo_asset("x509", PqcStatus::Unknown);
+        asset.asset_type = AssetType::Certificate;
+        let c = component_for(&asset);
+        let certificate = &c["cryptoProperties"]["certificateProperties"];
+        assert_eq!(
+            *certificate,
+            json!({"subjectName": "x509", "signatureAlgorithmRef": "x509", "certificateFormat": "X.509"})
+        );
+        assert!(c["cryptoProperties"].get("oid").is_none());
     }
 }
