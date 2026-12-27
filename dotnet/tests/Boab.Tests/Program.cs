@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Boab.Core;
@@ -46,6 +47,7 @@ public static class Program
         Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
+        Run("Text files written by Windows tools are read", () => TestWindowsText(repoRoot));
         Run("Config is read as TOML and settings that do nothing are reported", TestConfigSettings);
         await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
@@ -815,6 +817,30 @@ public static class Program
         for (var end = 0; end < full.Length; end++)
             Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
     }
+
+    /// <summary>Windows PowerShell's `>` writes UTF-16, and some editors add a byte order mark to UTF-8.</summary>
+    private static void TestWindowsText(string repoRoot) => WithTempDir(tmp =>
+    {
+        var fixtures = Path.Combine(repoRoot, "tests", "fixtures");
+        var file = Path.Combine(tmp, "input");
+        var encodings = new Encoding[] { new UTF8Encoding(true), new UnicodeEncoding(false, true), new UnicodeEncoding(true, true) };
+        foreach (var encoding in encodings)
+        {
+            File.WriteAllText(file, File.ReadAllText(Path.Combine(fixtures, "kms", "aws-list-keys.json")), encoding);
+            Assert(KmsScanner.ScanFiles([file]).Findings.Count == 3, $"KMS export in {encoding.WebName} was misread");
+            File.WriteAllText(file, File.ReadAllText(Path.Combine(fixtures, "keystores", "password.txt")), encoding);
+            Assert(CertStoreScanner.ScanDirectory(Path.Combine(fixtures, "keystores"), file).ErrorMessage is null, $"password in {encoding.WebName} was misread");
+            File.WriteAllText(file, "# office\r\nexample.com:443\r\n", encoding);
+            Assert(TlsScanner.ReadTargetsFile(file) is ["example.com:443"], $"targets file in {encoding.WebName} was misread");
+            File.WriteAllText(file, "[[target]]\nname = \"caf\u00e9\"\nkind = \"codebase\"\npath = \"src\"\n", encoding);
+            Assert(Targets.Load(file) is [{ Name: "caf\u00e9" }], $"manifest in {encoding.WebName} was misread");
+        }
+        File.WriteAllBytes(file, [(byte)'c', 0xE9]);
+        var rejected = false;
+        try { TlsScanner.ReadTargetsFile(file); }
+        catch (InvalidOperationException ex) { rejected = ex.Message.EndsWith("is not valid UTF-8 or UTF-16 text", StringComparison.Ordinal); }
+        Assert(rejected, "undecodable text must be refused");
+    });
 
     private static void TestConfigSettings() => WithTempDir(tmp =>
     {

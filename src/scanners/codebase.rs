@@ -305,21 +305,10 @@ fn decode_text(bytes: Vec<u8>) -> Option<String> {
         Ok(text) => return Some(text),
         Err(e) => e.into_bytes(),
     };
-    let utf16 = |unit: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = bytes[2..]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| unit(*pair))
-            .collect();
-        String::from_utf16_lossy(&units)
-    };
-    match bytes.get(..2) {
-        Some([0xff, 0xfe]) => Some(utf16(u16::from_le_bytes)),
-        Some([0xfe, 0xff]) => Some(utf16(u16::from_be_bytes)),
-        _ if bytes.contains(&0) => None,
-        _ => Some(String::from_utf8_lossy(&bytes).into_owned()),
+    if let Some(text) = crate::storage::decode_utf16(&bytes) {
+        return Some(text);
     }
+    (!bytes.contains(&0)).then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Snippets are written to `.boab/scans/`, so private key material that sits

@@ -1145,3 +1145,41 @@ fn unreadable_authorized_keys_make_the_scan_incomplete() {
     bin().args(args).arg("--skip-user-keys").assert().success();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
 }
+
+/// Windows PowerShell's `>` writes UTF-16, and some editors add a byte order
+/// mark to UTF-8. Neither may turn into an unreadable export or, worse, a
+/// password that looks wrong.
+#[test]
+fn text_files_written_by_windows_tools_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("input");
+    let utf16 = |text: &str| {
+        let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+        [0xff, 0xfe].into_iter().chain(units).collect::<Vec<u8>>()
+    };
+    let utf8 = |text: &str| [b"\xef\xbb\xbf", text.as_bytes()].concat();
+    for encode in [&utf16 as &dyn Fn(&str) -> Vec<u8>, &utf8] {
+        let write = |text: &str| fs::write(&file, encode(text)).unwrap();
+        write(&fs::read_to_string(fixture("kms/aws-list-keys.json")).unwrap());
+        let scan = boab::scanners::kms::scan_file(&file, &Default::default()).unwrap();
+        assert_eq!(scan.findings.len(), 3);
+
+        write(&fs::read_to_string(fixture("keystores/password.txt")).unwrap());
+        let options = boab::scanners::cert_store::CertStoreOptions {
+            password_file: Some(file.clone()),
+            ..Default::default()
+        };
+        let scan = boab::scanners::cert_store::scan_path(&fixture("keystores"), &options).unwrap();
+        assert_eq!(scan.error_message, None);
+
+        write("# office\r\nexample.com:443\r\n");
+        let targets = boab::scanners::tls::read_targets_file(&file).unwrap();
+        assert_eq!(targets, ["example.com:443"]);
+
+        write("[[target]]\nname = \"caf\u{e9}\"\nkind = \"codebase\"\npath = \"src\"\n");
+        assert_eq!(
+            boab::targets::load(&file).unwrap().targets[0].name,
+            "caf\u{e9}"
+        );
+    }
+}

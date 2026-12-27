@@ -620,19 +620,13 @@ function Read-BoabTlsTargetsFile {
     $maxBytes = 1024L * 1024L
     $full = Resolve-BoabFullPath -Path $Path
     if (-not [System.IO.File]::Exists($full)) {
-        throw (New-BoabException ("open TLS targets file {0}: No such file or directory" -f $Path))
+        throw (New-BoabException ("read {0}: No such file or directory (os error 2)" -f $Path))
     }
     $fi = [System.IO.FileInfo]::new($full)
     if ($fi.Length -gt $maxBytes) {
-        throw (New-BoabException ("TLS targets file {0} exceeds maximum size of {1} bytes" -f $Path, $maxBytes))
+        throw (New-BoabException ("{0} exceeds maximum size of {1} bytes" -f $Path, $maxBytes))
     }
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($full)
-        $raw = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
-    }
-    catch {
-        throw (New-BoabException ("TLS targets file {0} is not valid UTF-8" -f $Path))
-    }
+    $raw = Read-BoabTextFile -Path $full
     $out = New-BoabList
     foreach ($line in ($raw -split "`n")) {
         $l = $line.TrimEnd("`r").Trim()

@@ -251,3 +251,27 @@ Describe 'Certificates and keystores' {
         }
     }
 }
+
+Describe 'Text files written by Windows tools' {
+    It 'are read as <_>' -ForEach 'utf8BOM', 'unicode', 'bigendianunicode' {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures'); File = (Join-Path $TestDrive "$_.txt"); Encoding = $_ } {
+            param($Fixtures, $File, $Encoding)
+            Get-Content -Raw (Join-Path $Fixtures 'kms' 'aws-list-keys.json') | Set-Content -LiteralPath $File -Encoding $Encoding
+            (Invoke-BoabKmsScan -Files $File).findings.Count | Should -Be 3
+            Get-Content -Raw (Join-Path $Fixtures 'keystores' 'password.txt') | Set-Content -LiteralPath $File -Encoding $Encoding
+            (Invoke-BoabCertStoreScan -Path (Join-Path $Fixtures 'keystores') -PasswordFile $File 3>$null).error_message | Should -BeNullOrEmpty
+            '# office', 'example.com:443' | Set-Content -LiteralPath $File -Encoding $Encoding
+            @(Read-BoabTlsTargetsFile -Path $File) | Should -Be 'example.com:443'
+            '[[target]]', 'name = "café"', 'kind = "codebase"', 'path = "src"' | Set-Content -LiteralPath $File -Encoding $Encoding
+            (Read-BoabTargetManifest -Path $File).targets[0].name | Should -BeExactly "caf$([char]0xE9)"
+        }
+    }
+
+    It 'are refused when they are neither UTF-8 nor UTF-16' {
+        InModuleScope Boab -Parameters @{ File = (Join-Path $TestDrive 'latin1.txt') } {
+            param($File)
+            [System.IO.File]::WriteAllBytes($File, [byte[]](0x63, 0xE9))
+            { Read-BoabTlsTargetsFile -Path $File } | Should -Throw '*is not valid UTF-8 or UTF-16 text'
+        }
+    }
+}

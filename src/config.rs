@@ -164,9 +164,7 @@ impl Default for ReportingConfig {
 
 pub fn load(ws: &Workspace) -> Result<Config> {
     let path = ws.config_path();
-    let bytes = crate::storage::read_bytes_bounded(&path, MAX_CONFIG_BYTES)?;
-    let text = String::from_utf8(bytes)
-        .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
+    let text = crate::storage::read_text(&path, MAX_CONFIG_BYTES)?;
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
     crate::toml_keys::warn(&path, ignored_keys(&text));

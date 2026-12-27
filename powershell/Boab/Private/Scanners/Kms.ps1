@@ -323,7 +323,7 @@ function Read-BoabKmsListing {
     # over `describe-key`).
     param([string]$Path, $Provider)
     if ([System.IO.FileInfo]::new($Path).Length -gt $script:BoabMaxKmsFileBytes) { throw (New-BoabException "$Path exceeds maximum size of $script:BoabMaxKmsFileBytes bytes") }
-    $text = [System.Text.UTF8Encoding]::new($false, $true).GetString([System.IO.File]::ReadAllBytes($Path)).TrimStart([char]0xFEFF)
+    $text = Read-BoabTextFile -Path $Path
     foreach ($document in (Split-BoabJsonDocuments $text)) {
         $parsed = ConvertFrom-BoabJson -Json $document
         $items = if ($parsed -is [System.Collections.IList]) { $parsed } else { , $parsed }

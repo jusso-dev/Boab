@@ -124,7 +124,7 @@ public static class Targets
         if (new FileInfo(manifest).Length > MaxManifestBytes) throw new InvalidOperationException($"{manifest} exceeds the 4 MiB limit");
         try
         {
-            var document = Toml.Parse(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(File.ReadAllBytes(manifest)));
+            var document = Toml.Parse(BoabWorkspace.ReadText(manifest));
             if (document.GetValueOrDefault("schema_version", 1L) is not 1L)
                 throw new InvalidOperationException($"unsupported target manifest schema_version {document["schema_version"]} (expected 1)");
             var tables = document.GetValueOrDefault("target") switch
@@ -144,7 +144,6 @@ public static class Targets
             }
             return targets;
         }
-        catch (DecoderFallbackException) { throw new InvalidOperationException($"{manifest} is not valid UTF-8"); }
         catch (InvalidOperationException ex) { throw new InvalidOperationException($"read targets from {manifest}: {ex.Message}"); }
     }
 

@@ -7,7 +7,6 @@
 //! `scanner.air_gapped = false`.
 
 use std::collections::HashSet;
-use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -124,22 +123,7 @@ pub fn group_pqc_status(group: Option<u16>) -> PqcStatus {
 /// Read newline-separated TLS targets from `path`, ignoring blank lines and
 /// `#` comments, with a hard size bound of [`MAX_TARGETS_FILE_BYTES`].
 pub fn read_targets_file(path: &Path) -> Result<Vec<String>> {
-    let file = std::fs::File::open(path)
-        .with_context(|| format!("open TLS targets file {}", path.display()))?;
-    let mut limited = file.take(MAX_TARGETS_FILE_BYTES + 1);
-    let mut bytes = Vec::new();
-    limited
-        .read_to_end(&mut bytes)
-        .with_context(|| format!("read TLS targets file {}", path.display()))?;
-    if bytes.len() as u64 > MAX_TARGETS_FILE_BYTES {
-        return Err(anyhow!(
-            "TLS targets file {} exceeds maximum size of {} bytes",
-            path.display(),
-            MAX_TARGETS_FILE_BYTES
-        ));
-    }
-    let raw = String::from_utf8(bytes)
-        .with_context(|| format!("TLS targets file {} is not valid UTF-8", path.display()))?;
+    let raw = crate::storage::read_text(path, MAX_TARGETS_FILE_BYTES)?;
     Ok(raw
         .lines()
         .map(str::trim)

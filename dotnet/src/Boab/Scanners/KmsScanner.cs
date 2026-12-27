@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Boab.Core;
 using Boab.Models;
 
 namespace Boab.Scanners;
@@ -122,8 +123,7 @@ public static class KmsScanner
         var documents = new List<JsonElement>();
         try
         {
-            var bytes = File.ReadAllBytes(path).AsSpan();
-            if (bytes.StartsWith(Encoding.UTF8.Preamble)) bytes = bytes[3..];
+            var bytes = Encoding.UTF8.GetBytes(BoabWorkspace.ReadText(path)).AsSpan();
             var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { AllowMultipleValues = true });
             while (reader.Read()) documents.Add(JsonElement.ParseValue(ref reader));
         }

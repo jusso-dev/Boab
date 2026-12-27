@@ -118,9 +118,7 @@ pub fn scan_files(files: &[PathBuf], options: &KmsOptions) -> Result<Scan> {
     let mut keys: BTreeMap<(String, String), KmsKey> = BTreeMap::new();
     let mut per_file = Vec::new();
     for file in files {
-        let bytes = crate::storage::read_bytes_bounded(file, MAX_KMS_FILE_BYTES)?;
-        let raw = String::from_utf8(bytes)
-            .with_context(|| format!("KMS listing {} is not valid UTF-8", file.display()))?;
+        let raw = crate::storage::read_text(file, MAX_KMS_FILE_BYTES)?;
         let parsed = parse_listing(&raw, options.provider)
             .with_context(|| format!("parse KMS listing {}", file.display()))?;
         per_file.push(json!({ "file": file.display().to_string(), "keys": parsed.len() }));

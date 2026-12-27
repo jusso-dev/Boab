@@ -150,17 +150,9 @@ fn load_password(path: &Path) -> Result<Zeroizing<String>> {
             }
         }
     }
-    let bytes = Zeroizing::new(
-        crate::storage::read_bytes_bounded(path, 64 * 1024).with_context(|| {
-            format!(
-                "password file {} is unreadable or too large",
-                path.display()
-            )
-        })?,
-    );
     let raw = Zeroizing::new(
-        String::from_utf8(bytes.to_vec())
-            .with_context(|| format!("password file {} is not valid UTF-8", path.display()))?,
+        crate::storage::read_text(path, 64 * 1024)
+            .with_context(|| format!("could not read password file {}", path.display()))?,
     );
     Ok(Zeroizing::new(raw.trim().to_string()))
 }

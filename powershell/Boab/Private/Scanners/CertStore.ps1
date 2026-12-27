@@ -1188,11 +1188,11 @@ function Invoke-BoabCertStoreScan {
             $mode = [int][System.IO.File]::GetUnixFileMode($PasswordFile)
             if ($mode -band 0x3F) { Write-Warning ('password file {0} has permissive mode 0{1}; recommend `chmod 600`' -f $PasswordFile, [System.Convert]::ToString($mode -band 0x1FF, 8).PadLeft(3, '0')) }
         }
-        try { $bytes = Read-BoabBoundedBytes -Path $PasswordFile -MaxBytes 65536 }
-        catch { throw "password file $PasswordFile is unreadable or too large: $(Get-BoabErrorMessage $_)" }
-        try { $raw = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes) }
-        catch { throw "password file $PasswordFile is not valid UTF-8" }
-        $password = $raw.Trim()
+        try {
+            if ([System.IO.FileInfo]::new($PasswordFile).Length -gt 65536) { throw "$PasswordFile exceeds maximum size of 65536 bytes" }
+            $password = (Read-BoabTextFile -Path $PasswordFile).Trim()
+        }
+        catch { throw "could not read password file ${PasswordFile}: $(Get-BoabErrorMessage $_)" }
     }
 
     $options = @{

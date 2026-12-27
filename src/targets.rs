@@ -280,9 +280,7 @@ pub fn resolve_relative(base_dir: &Path, path: &Path) -> PathBuf {
 }
 
 pub fn load(path: &Path) -> Result<TargetManifest> {
-    let bytes = storage::read_bytes_bounded(path, MAX_MANIFEST_BYTES)?;
-    let text = String::from_utf8(bytes)
-        .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
+    let text = storage::read_text(path, MAX_MANIFEST_BYTES)?;
     let manifest: TargetManifest =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
     if manifest.schema_version != 1 {

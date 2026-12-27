@@ -203,6 +203,34 @@ pub fn read_bytes_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
+/// Text written by a person or another tool: UTF-8, or UTF-16 with a byte order
+/// mark, which is what `>` writes in Windows PowerShell. The mark is removed.
+pub fn read_text(path: &Path, max_bytes: u64) -> Result<String> {
+    let bytes = zeroize::Zeroizing::new(read_bytes_bounded(path, max_bytes)?);
+    if let Some(text) = decode_utf16(&bytes) {
+        return Ok(text);
+    }
+    let text = std::str::from_utf8(&bytes)
+        .with_context(|| format!("{} is not valid UTF-8 or UTF-16 text", path.display()))?;
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(text).to_string())
+}
+
+/// UTF-16 text that starts with a byte order mark, or `None`.
+pub(crate) fn decode_utf16(bytes: &[u8]) -> Option<String> {
+    let unit = match bytes.get(..2)? {
+        [0xff, 0xfe] => u16::from_le_bytes,
+        [0xfe, 0xff] => u16::from_be_bytes,
+        _ => return None,
+    };
+    let units: Vec<u16> = bytes[2..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| unit(*pair))
+        .collect();
+    Some(String::from_utf16_lossy(&units))
+}
+
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let bytes = read_bytes_bounded(path, MAX_JSON_BYTES)?;
     serde_json::from_slice(&bytes).with_context(|| format!("parse JSON from {}", path.display()))
@@ -635,6 +663,26 @@ mod tests {
         .unwrap();
         forget_removed_targets(&ws, &manifest, &[]).unwrap();
         assert_eq!(coverage(&ws, &[]).unwrap().incomplete, 0);
+    }
+
+    #[test]
+    fn read_text_accepts_what_windows_tools_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("text");
+        let text = "caf\u{e9} \u{1f511}\n";
+        let units = |f: fn(u16) -> [u8; 2]| text.encode_utf16().flat_map(f).collect::<Vec<u8>>();
+        for bytes in [
+            text.as_bytes().to_vec(),
+            [b"\xef\xbb\xbf", text.as_bytes()].concat(),
+            [&b"\xff\xfe"[..], &units(u16::to_le_bytes)].concat(),
+            [&b"\xfe\xff"[..], &units(u16::to_be_bytes)].concat(),
+        ] {
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(read_text(&path, 64).unwrap(), text);
+        }
+        fs::write(&path, b"caf\xe9").unwrap();
+        let err = read_text(&path, 64).unwrap_err().to_string();
+        assert!(err.ends_with("is not valid UTF-8 or UTF-16 text"), "{err}");
     }
 
     #[test]

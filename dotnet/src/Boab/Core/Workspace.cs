@@ -215,12 +215,30 @@ public sealed class BoabWorkspace
     public static void WriteTextAtomic(string path, string text) =>
         WriteBytesAtomic(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text));
 
+    /// <summary>
+    /// Text written by a person or another tool: UTF-8, or UTF-16 with a byte order mark, which is what `>`
+    /// writes in Windows PowerShell. The mark is removed.
+    /// </summary>
+    public static string ReadText(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        if (bytes is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        try
+        {
+            var text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
+        }
+        catch (DecoderFallbackException) { throw new InvalidOperationException($"{path} is not valid UTF-8 or UTF-16 text"); }
+    }
+
     public static BoabConfig LoadConfig(BoabWorkspace ws)
     {
         var cfg = new BoabConfig();
         if (!File.Exists(ws.ConfigPath)) return cfg;
         Dictionary<string, object> document;
-        try { document = Toml.Parse(File.ReadAllText(ws.ConfigPath)); }
+        var text = ReadText(ws.ConfigPath);
+        try { document = Toml.Parse(text); }
         catch (InvalidOperationException ex) { throw new InvalidOperationException($"parse TOML from {ws.ConfigPath}: {ex.Message}"); }
 
         T Read<T>(string section, string key, T fallback)

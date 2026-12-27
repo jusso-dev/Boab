@@ -263,7 +263,8 @@ boab scan kms aws-list.json aws-describe.json azure-list.json azure-show.json gc
 
 Boab does not call any cloud API; you run the export and pass the files.
 Each file may hold one JSON document, a JSON array, or several documents
-back to back. The provider is detected from the shape; pass
+back to back, in UTF-8 or in the UTF-16 that `>` writes in Windows
+PowerShell. The provider is detected from the shape; pass
 `--provider aws|azure|gcp` to force it. The same key seen in a listing
 and a describe/show export is merged. Keys are identified by their full
 reference (AWS ARN), so related multi-Region AWS keys, which share a

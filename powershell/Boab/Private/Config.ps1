@@ -570,7 +570,8 @@ function Read-BoabConfig {
         $text = Read-BoabTextFile -Path $path
     }
     catch {
-        throw (New-BoabException ("read {0}: {1}" -f $path, (Get-BoabIoErrorText -Exception $_ -Path $path)))
+        $reason = Get-BoabIoErrorText -Exception $_ -Path $path
+        throw (New-BoabException $(if ($reason.StartsWith($path)) { $reason } else { "read ${path}: $reason" }))
     }
     try {
         $table = ConvertFrom-BoabToml -Text $text

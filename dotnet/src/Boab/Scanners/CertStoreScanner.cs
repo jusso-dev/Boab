@@ -81,7 +81,7 @@ public static class CertStoreScanner
             if ((mode & 0x3F) != 0)
                 Console.Error.WriteLine($"warning: password file {path} has permissive mode {Convert.ToString(mode, 8).PadLeft(4, '0')}; recommend `chmod 600`");
         }
-        return File.ReadAllText(path).Trim();
+        return BoabWorkspace.ReadText(path).Trim();
     }
 
     private static void ScanFile(Scan scan, string file, string host, string? password)

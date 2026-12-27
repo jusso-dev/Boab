@@ -474,13 +474,19 @@ function Get-BoabDisplayWidth {
 }
 
 function Read-BoabTextFile {
-    # fs::read_to_string: UTF-8, no BOM stripping (Rust keeps a BOM as U+FEFF).
+    # storage::read_text: UTF-8, or UTF-16 with a byte order mark, which is what `>`
+    # writes in Windows PowerShell. The mark is removed.
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Path)
     $bytes = [System.IO.File]::ReadAllBytes($Path)
-    $enc = [System.Text.UTF8Encoding]::new($false, $true)
-    $enc.GetString($bytes)
+    if ($bytes.Length -ge 2) {
+        if ($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+        if ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [System.Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2) }
+    }
+    try { $text = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes) }
+    catch { throw (New-BoabException "$Path is not valid UTF-8 or UTF-16 text") }
+    if ($text.StartsWith([char]0xFEFF)) { $text.Substring(1) } else { $text }
 }
 
 function Write-BoabTextFile {

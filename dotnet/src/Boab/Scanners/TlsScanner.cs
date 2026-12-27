@@ -70,7 +70,7 @@ public static class TlsScanner
     {
         if (!File.Exists(path)) throw new InvalidOperationException($"TLS targets file not found: {path}");
         if (new FileInfo(path).Length > MaxTargetsFileBytes) throw new InvalidOperationException($"TLS targets file {path} exceeds maximum size of {MaxTargetsFileBytes} bytes");
-        return File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+        return BoabWorkspace.ReadText(path).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
     }
 
     public static TimeSpan? ParseRateLimit(string? raw)
