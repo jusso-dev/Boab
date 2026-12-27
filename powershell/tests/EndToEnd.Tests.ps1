@@ -389,11 +389,62 @@ Describe 'status and unported commands' {
             $gate.ExitCode | Should -Be 1
             $gate.StdErr | Should -Match "meets or exceeds --fail-on 'critical'"
 
-            foreach ($cmd in @(@('target', 'list'), @('snapshot', 'list'), @('diff', 'baseline'))) {
+            foreach ($cmd in @(@('target', 'list'), @('check'))) {
                 $res = Invoke-BoabTest --workspace $ws @cmd
                 $res.ExitCode | Should -Be 64 -Because ($cmd -join ' ')
                 $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
             }
+        }
+        finally {
+            Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'saves, lists, verifies snapshots and diffs against baselines and native reports' {
+        $ws = Initialize-ScannedWorkspace -Milestone 2030
+        try {
+            $bad = Invoke-BoabTest --workspace $ws snapshot save '../escape'
+            $bad.ExitCode | Should -Be 1
+            $bad.StdErr | Should -Match 'snapshot label'
+
+            $save = Invoke-BoabTest --workspace $ws snapshot save baseline
+            $save.ExitCode | Should -Be 0
+            $save.StdOut | Should -Match "saved snapshot 'baseline'"
+
+            $listCsv = Invoke-BoabTest --workspace $ws snapshot list --format csv
+            $listCsv.ExitCode | Should -Be 0
+            $listCsv.StdOut | Should -Match '^label,created_at,total_assets,vulnerable,tier1,classically_broken,posture,integrity_ok,content_sha256'
+            $listCsv.StdOut | Should -Match 'baseline,.*,true,'
+
+            $listJson = Invoke-BoabTest --workspace $ws snapshot list --format json
+            $listJson.ExitCode | Should -Be 0
+            ($listJson.StdOut | ConvertFrom-Json)[0].integrity_ok | Should -BeTrue
+
+            $ver = Invoke-BoabTest --workspace $ws snapshot verify baseline
+            $ver.ExitCode | Should -Be 0
+            $ver.StdOut | Should -Match "snapshot 'baseline' integrity OK"
+
+            # Diff against unchanged live workspace
+            $d0 = Invoke-BoabTest --workspace $ws diff baseline --format json
+            $d0.ExitCode | Should -Be 0
+            $d0Obj = $d0.StdOut | ConvertFrom-Json
+            $d0Obj.regression_count | Should -Be 0
+            $d0Obj.added.Count | Should -Be 0
+
+            # Diff against native JSON report
+            $repOut = Join-Path $ws 'report.json'
+            (Invoke-BoabTest --workspace $ws report --format json -o $repOut).ExitCode | Should -Be 0
+            $dRep = Invoke-BoabTest --workspace $ws diff $repOut --format md
+            $dRep.ExitCode | Should -Be 0
+            $dRep.StdOut | Should -Match '## Boab PQC Diff:'
+
+            # Tampering with snapshot fails verify cleanly with exit 1
+            $snapFile = Join-Path $ws '.boab' 'snapshots' 'baseline.json'
+            $raw = [System.IO.File]::ReadAllText($snapFile)
+            [System.IO.File]::WriteAllText($snapFile, $raw.Replace('"posture": "critical"', '"posture": "low"'))
+            $tampered = Invoke-BoabTest --workspace $ws snapshot verify baseline
+            $tampered.ExitCode | Should -Be 1
+            $tampered.StdErr | Should -Match 'integrity check FAILED'
         }
         finally {
             Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue

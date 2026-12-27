@@ -1228,6 +1228,226 @@ function Invoke-BoabRunStatus {
     finally { $guard.Dispose() }
 }
 
+function Invoke-BoabRunSnapshot {
+    param([hashtable]$Context, [hashtable]$Parsed, [string]$Sub)
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $v = $Parsed.Values
+        switch ($Sub) {
+            'save' {
+                $res = Save-BoabSnapshot -Workspace $ws -Label $v.label -OutputPath $v.output
+                $snap = $res.Snapshot
+                Write-BoabStdout $Context ("saved snapshot '{0}' to {1} ({2} assets, posture {3}, sha256 {4})" -f `
+                    $snap.label, $res.Path, $snap.summary.total_assets, $snap.summary.posture, $snap.content_sha256.Substring(0, 12))
+                return 0
+            }
+            'list' {
+                $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+                if ($fmt -cnotin @('table', 'json', 'csv')) {
+                    throw (New-BoabException ("unknown list format: {0} (expected table, json, or csv)" -f $v.format))
+                }
+                $snaps = Get-BoabStoredSnapshots -Workspace $ws
+                if ($fmt -ceq 'json') {
+                    $items = New-BoabList
+                    foreach ($entry in $snaps) {
+                        $s = $entry.Snapshot
+                        $ok = try { Test-BoabSnapshotIntegrity -Snapshot $s } catch { $false }
+                        $items.Add([ordered]@{
+                                label          = $s.label
+                                created_at     = $s.created_at
+                                summary        = $s.summary
+                                integrity_ok   = [bool]$ok
+                                content_sha256 = $s.content_sha256
+                            })
+                    }
+                    Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $items)
+                    return 0
+                }
+                if ($fmt -ceq 'csv') {
+                    Write-BoabStdout $Context 'label,created_at,total_assets,vulnerable,tier1,classically_broken,posture,integrity_ok,content_sha256'
+                    foreach ($entry in $snaps) {
+                        $s = $entry.Snapshot
+                        $ok = try { Test-BoabSnapshotIntegrity -Snapshot $s } catch { $false }
+                        $fields = @(
+                            (Format-BoabCsvCell ([string]$s.label) $true),
+                            [string]$s.created_at,
+                            [string]$s.summary.total_assets,
+                            [string]$s.summary.vulnerable,
+                            [string]$s.summary.tier_1,
+                            [string]$s.summary.classically_broken,
+                            (Format-BoabCsvCell ([string]$s.summary.posture) $true),
+                            $(if ($ok) { 'true' } else { 'false' }),
+                            [string]$s.content_sha256
+                        )
+                        Write-BoabStdout $Context ($fields -join ',')
+                    }
+                    return 0
+                }
+                if ($snaps.Count -eq 0) { Write-BoabStdout $Context '(no snapshots)'; return 0 }
+                $rows = New-BoabList
+                foreach ($entry in $snaps) {
+                    $s = $entry.Snapshot
+                    $ok = try { Test-BoabSnapshotIntegrity -Snapshot $s } catch { $false }
+                    $rows.Add(@(
+                        [string]$s.label,
+                        [string]$s.created_at,
+                        [string]$s.summary.total_assets,
+                        [string]$s.summary.vulnerable,
+                        [string]$s.summary.tier_1,
+                        [string]$s.summary.classically_broken,
+                        [string]$s.summary.posture,
+                        $(if ($ok) { 'ok' } else { 'TAMPERED' })
+                    ))
+                }
+                Write-BoabStdout $Context (Format-BoabTable -Header @('LABEL', 'CREATED', 'ASSETS', 'VULN', 'TIER1', 'BROKEN', 'POSTURE', 'INTEGRITY') -Rows $rows)
+                return 0
+            }
+            'verify' {
+                $path = Resolve-BoabSnapshotFilePath -Workspace $ws -Spec ([string]$v.target)
+                $raw = Read-BoabSnapshotBoundedJson -Path $path
+                $snap = ConvertTo-BoabSnapshotRecord $raw
+                if (Test-BoabSnapshotIntegrity -Snapshot $snap) {
+                    Write-BoabStdout $Context ("snapshot '{0}' integrity OK (sha256: {1})" -f $snap.label, $snap.content_sha256)
+                    return 0
+                }
+                Write-BoabStderr $Context ("error: snapshot '{0}' integrity check FAILED (content does not match sha256)" -f $snap.label)
+                return 1
+            }
+        }
+        throw (New-BoabException ("unknown snapshot subcommand: {0}" -f $Sub))
+    }
+    finally { $guard.Dispose() }
+}
+
+function Invoke-BoabRunDiff {
+    param([hashtable]$Context, [hashtable]$Parsed)
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $v = $Parsed.Values
+        $from = Read-BoabSnapshotForDiff -Workspace $ws -Spec ([string]$v.from)
+        $to = if ($null -ne $v.to) {
+            Read-BoabSnapshotForDiff -Workspace $ws -Spec ([string]$v.to)
+        }
+        else {
+            New-BoabLiveSnapshot -Workspace $ws -Label 'workspace (live)'
+        }
+        $diff = Compare-BoabSnapshots -From $from -To $to
+        $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
+        $fmtDelta = { param([long]$n) if ($n -gt 0) { "+$n" } else { [string]$n } }
+
+        switch -CaseSensitive ($fmt) {
+            'json' {
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $diff)
+            }
+            'text' {
+                Write-BoabStdout $Context ("Diff: {0} -> {1}" -f $diff.from_label, $diff.to_label)
+                Write-BoabStdout $Context ("Posture: {0} -> {1}" -f $diff.from_posture.ToUpperInvariant(), $diff.to_posture.ToUpperInvariant())
+                Write-BoabStdout $Context ("Delta:   assets {0} | vulnerable {1} | tier1 {2} | broken {3} | migrated {4}" -f `
+                    (& $fmtDelta $diff.summary_delta.total_assets),
+                    (& $fmtDelta $diff.summary_delta.vulnerable),
+                    (& $fmtDelta $diff.summary_delta.tier_1),
+                    (& $fmtDelta $diff.summary_delta.classically_broken),
+                    (& $fmtDelta $diff.summary_delta.migrated))
+                Write-BoabStdout $Context ("Changes: +{0} added, -{1} removed, ~{2} changed ({3} regression(s))" -f `
+                    $diff.added.Count, $diff.removed.Count, $diff.changed.Count, $diff.regression_count)
+                if ($diff.added.Count -gt 0) {
+                    Write-BoabStdout $Context "`nAdded:"
+                    foreach ($a in $diff.added) {
+                        Write-BoabStdout $Context ("  + {0} ({1}, pqc={2}, tier={3}, priority={4})" -f `
+                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1))
+                    }
+                }
+                if ($diff.removed.Count -gt 0) {
+                    Write-BoabStdout $Context "`nRemoved:"
+                    foreach ($a in $diff.removed) {
+                        Write-BoabStdout $Context ("  - {0} ({1}, pqc={2}, tier={3})" -f `
+                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier)
+                    }
+                }
+                if ($diff.changed.Count -gt 0) {
+                    Write-BoabStdout $Context "`nChanged:"
+                    foreach ($c in $diff.changed) {
+                        $tag = if ($c.regression) { ' [REGRESSION]' } else { '' }
+                        Write-BoabStdout $Context ("  ~ {0} ({1}): tier {2}->{3}, priority {4}->{5}, pqc {6}->{7}, migration {8}->{9}{10}" -f `
+                            $c.name, $c.algorithm_name, $c.from_tier, $c.to_tier,
+                            (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
+                            (Get-BoabDebugName $c.from_pqc_status), (Get-BoabDebugName $c.to_pqc_status),
+                            (Get-BoabDebugName $c.from_migration_status), (Get-BoabDebugName $c.to_migration_status), $tag)
+                    }
+                }
+            }
+            { $_ -in @('md', 'markdown') } {
+                $esc = { param([string]$s) $s.Replace('|', '\|').Replace("`r", ' ').Replace("`n", ' ') }
+                Write-BoabStdout $Context ("## Boab PQC Diff: ``{0}`` -> ``{1}```n" -f (& $esc $diff.from_label), (& $esc $diff.to_label))
+                Write-BoabStdout $Context ("- **Posture:** ``{0}`` -> ``{1}```n- **Changes:** +{2} added, -{3} removed, ~{4} changed (**{5} regression(s)**)`n" -f `
+                    $diff.from_posture.ToUpperInvariant(), $diff.to_posture.ToUpperInvariant(),
+                    $diff.added.Count, $diff.removed.Count, $diff.changed.Count, $diff.regression_count)
+                Write-BoabStdout $Context '| Metric | Delta |'
+                Write-BoabStdout $Context '| --- | ---: |'
+                Write-BoabStdout $Context ("| Total assets | {0} |" -f (& $fmtDelta $diff.summary_delta.total_assets))
+                Write-BoabStdout $Context ("| Quantum-vulnerable | {0} |" -f (& $fmtDelta $diff.summary_delta.vulnerable))
+                Write-BoabStdout $Context ("| Tier 1 | {0} |" -f (& $fmtDelta $diff.summary_delta.tier_1))
+                Write-BoabStdout $Context ("| Classically broken | {0} |" -f (& $fmtDelta $diff.summary_delta.classically_broken))
+                Write-BoabStdout $Context ("| Migrated | {0} |" -f (& $fmtDelta $diff.summary_delta.migrated))
+                if ($diff.added.Count -gt 0) {
+                    Write-BoabStdout $Context ("`n### Added ({0})`n" -f $diff.added.Count)
+                    Write-BoabStdout $Context '| Asset | Algorithm | PQC Status | Tier | Priority |'
+                    Write-BoabStdout $Context '| --- | --- | --- | ---: | ---: |'
+                    foreach ($a in $diff.added) {
+                        Write-BoabStdout $Context ("| {0} | {1} | ``{2}`` | {3} | {4} |" -f `
+                            (& $esc $a.name), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1))
+                    }
+                }
+                if ($diff.removed.Count -gt 0) {
+                    Write-BoabStdout $Context ("`n### Removed ({0})`n" -f $diff.removed.Count)
+                    Write-BoabStdout $Context '| Asset | Algorithm | PQC Status | Tier |'
+                    Write-BoabStdout $Context '| --- | --- | --- | ---: |'
+                    foreach ($a in $diff.removed) {
+                        Write-BoabStdout $Context ("| {0} | {1} | ``{2}`` | {3} |" -f `
+                            (& $esc $a.name), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier)
+                    }
+                }
+                if ($diff.changed.Count -gt 0) {
+                    Write-BoabStdout $Context ("`n### Changed ({0})`n" -f $diff.changed.Count)
+                    Write-BoabStdout $Context '| Asset | Algorithm | Tier | Priority | PQC Status | Regression |'
+                    Write-BoabStdout $Context '| --- | --- | --- | --- | --- | --- |'
+                    foreach ($c in $diff.changed) {
+                        Write-BoabStdout $Context ("| {0} | {1} | {2} -> {3} | {4} -> {5} | ``{6}`` -> ``{7}`` | {8} |" -f `
+                            (& $esc $c.name), (& $esc $c.algorithm_name), $c.from_tier, $c.to_tier,
+                            (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
+                            $c.from_pqc_status, $c.to_pqc_status, $(if ($c.regression) { '**YES**' } else { 'no' }))
+                    }
+                }
+            }
+            default {
+                throw (New-BoabException ("unknown diff format: {0} (expected text, json, or md)" -f $v.format))
+            }
+        }
+
+        if ([bool]$v.fail_on_regression) {
+            $toCov = Get-BoabJsonField $to.summary 'coverage'
+            if ($null -eq $toCov -or (Get-BoabCoverageLabel $toCov) -cne 'assessed') {
+                throw (New-BoabException 'regression gate requires complete scan coverage')
+            }
+            if ([long]$from.schema_version -ne [long]$to.schema_version) {
+                foreach ($a in $to.assets) {
+                    if (([string]$a.dedup_key).StartsWith('codebase:', [System.StringComparison]::Ordinal)) {
+                        throw (New-BoabException 'codebase identity changed between baseline schemas; review inventory and capture a new baseline')
+                    }
+                }
+            }
+            if ($diff.regression_count -gt 0) {
+                Write-BoabStderr $Context ("error: {0} regression(s) detected between '{1}' and '{2}'" -f $diff.regression_count, $diff.from_label, $diff.to_label)
+                return 1
+            }
+        }
+        return 0
+    }
+    finally { $guard.Dispose() }
+}
+
 function Invoke-BoabRunner {
     # runner::run for an already-parsed command line.
     param([hashtable]$Context, [hashtable]$Parsed)
@@ -1250,7 +1470,9 @@ function Invoke-BoabRunner {
             'vendor' { return (Invoke-BoabRunVendor -Context $Context -Parsed $Parsed -Sub $sub) }
             'report' { return (Invoke-BoabRunReport -Context $Context -Parsed $Parsed) }
             'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
-            { $_ -in @('quickstart', 'check', 'target', 'snapshot', 'diff') } {
+            'snapshot' { return (Invoke-BoabRunSnapshot -Context $Context -Parsed $Parsed -Sub $sub) }
+            'diff' { return (Invoke-BoabRunDiff -Context $Context -Parsed $Parsed) }
+            { $_ -in @('quickstart', 'check', 'target') } {
                 Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
                 return $script:BoabExitNotImplemented
             }

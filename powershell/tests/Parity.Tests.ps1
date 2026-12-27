@@ -210,6 +210,24 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('status', '--format', 'json')
         Invoke-ParityStep @('status', '--format', 'md')
         Invoke-ParityStep @('status', '--fail-on', 'critical')
+        Invoke-ParityStep @('snapshot', 'list')
+        # Save snapshots on both sides and verify SHA-256 cross-edition compatibility!
+        $rustSave = Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'snapshot', 'save', 'baseline')
+        $rustSave.ExitCode | Should -Be 0
+        $psSave = Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', 'save', 'baseline') -PassThru
+        $psSave.ExitCode | Should -Be 0
+        $rustSnapPath = Join-Path $script:RustWs '.boab' 'snapshots' 'baseline.json'
+        $psSnapPath = Join-Path $script:PsWs '.boab' 'snapshots' 'baseline.json'
+        $psVerifyRust = Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', 'verify', $rustSnapPath) -PassThru
+        $psVerifyRust.ExitCode | Should -Be 0 -Because 'PowerShell must verify Rust snapshot SHA-256'
+        $rustVerifyPs = Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'snapshot', 'verify', $psSnapPath)
+        $rustVerifyPs.ExitCode | Should -Be 0 -Because 'Rust must verify PowerShell snapshot SHA-256'
+        Invoke-ParityStep @('snapshot', 'list') -Table
+        Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--status', 'migrated')
+        Invoke-ParityStep @('diff', 'baseline')
+        Invoke-ParityStep @('diff', 'baseline', '--format', 'json')
+        Invoke-ParityStep @('diff', 'baseline', '--format', 'md')
+        Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--status', 'not_started')
     }
 
     It 'plans' {

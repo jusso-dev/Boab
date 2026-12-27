@@ -52,7 +52,7 @@ Every cmdlet accepts `-Workspace <path>` (default `.`) and supports `-WhatIf` / 
 | `Import-BoabScan -Path <scan.json>` | `boab scan import <file>` |
 | `New-BoabPlan` / `Get-BoabPlan` / `Update-BoabPlan` | `boab plan generate/list,show/regenerate` |
 | `Get-BoabVendor [-Search]` / `Add-BoabVendor` | `boab vendor list,search/add` |
-| `Export-BoabReport -Format json\|cbom\|md\|html [-Theme auto\|light\|dark\|kimberley\|ocean\|high-contrast] [-OutputPath]` | `boab report` |
+| `Export-BoabReport -Format json\|cbom\|sarif\|md\|html\|pdf [-Theme auto\|light\|dark\|kimberley\|ocean\|high-contrast] [-OutputPath]` | `boab report` |
 
 ## Running the Pester Test Suite
 
@@ -62,4 +62,4 @@ Invoke-Pester ./powershell/tests -Output Detailed
 ```
 
 !!! note "Rust binary features"
-    `boab push`, `boab scan host`, `boab scan kms`, `boab target`, `boab scan run`, `boab status`, `boab snapshot`, `boab diff`, `boab quickstart`, and `boab check` are implemented in the compiled Rust binary. Both tools share `.boab/` seamlessly, so you can scan with PowerShell on locked-down Windows hosts and aggregate, snapshot, diff, or push with the Rust binary.
+    `boab status`, `boab snapshot` (`save`, `list`, `verify`), `boab diff`, `boab system show`, `boab inventory edit`, and `boab plan edit` now run natively in the PowerShell module with SHA-256 and output parity against the Rust binary. `boab push`, `boab scan host`, `boab scan kms`, `boab target`, `boab scan run`, `boab quickstart`, and `boab check` remain Rust-binary commands (exiting 64 in PowerShell). Both editions share `.boab/` seamlessly, so you can scan, snapshot, and diff with PowerShell on locked-down Windows hosts and push or run guidance checks with the Rust binary.
