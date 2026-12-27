@@ -284,18 +284,22 @@ public static class Program
     {
         // The Rust test suite checks the same golden file, so both editions stay in step.
         var fixtures = Path.Combine(repoRoot, "tests", "fixtures", "host");
-        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
-        Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(Path.Combine(fixtures, "rhel9")));
-        var actual = JsonNode.Parse(File.ReadAllText(ws.InventoryPath))!.AsArray()
-            .ToDictionary(a => a!["parameter_set"]!["asset_key"]!.GetValue<string>(), a => a!.AsObject());
-        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "rhel9.golden.json")))!.AsArray();
-        Assert(actual.Count == golden.Count, $"expected {golden.Count} assets, got {actual.Count}");
-        foreach (var expected in golden.Select(g => g!.AsObject()))
+        foreach (var name in new[] { "rhel9", "vpn01" })
         {
-            var key = expected["parameter_set"]!["asset_key"]!.GetValue<string>();
-            Assert(actual.TryGetValue(key, out var asset), $"missing asset {key}");
-            foreach (var (field, value) in expected)
-                Assert(JsonNode.DeepEquals(value, asset![field]), $"{key} {field}: expected {value?.ToJsonString()}, got {asset[field]?.ToJsonString()}");
+            var ws = BoabWorkspace.Init(Path.Combine(tmp, name));
+            Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(Path.Combine(fixtures, name)));
+            var actual = JsonNode.Parse(File.ReadAllText(ws.InventoryPath))!.AsArray()
+                .ToDictionary(a => a!["parameter_set"]!["asset_key"]!.GetValue<string>(), a => a!.AsObject());
+            var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, name + ".golden.json")))!.AsArray();
+            Assert(actual.Count == golden.Count, $"expected {golden.Count} assets, got {actual.Count}");
+            foreach (var expected in golden.Select(g => g!.AsObject()))
+            {
+                var key = expected["parameter_set"]!["asset_key"]!.GetValue<string>();
+                Assert(actual.TryGetValue(key, out var asset), $"missing asset {key}");
+                foreach (var (field, value) in expected)
+                    Assert(JsonNode.DeepEquals(value, asset![field]), $"{key} {field}: expected {value?.ToJsonString()}, got {asset[field]?.ToJsonString()}");
+            }
+            Assert(!File.ReadAllText(ws.InventoryPath).Contains("NOT-A-REAL-SECRET"), "a VPN secret was recorded");
         }
 
         // Absolute links stay inside the scanned root, and private keys are never opened.

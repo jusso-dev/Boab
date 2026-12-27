@@ -551,7 +551,7 @@ fn coverage(scans: &[ScanSummary]) -> Vec<Coverage> {
             hint: "boab scan certs /etc/pki",
         },
         Coverage {
-            area: "SSH and OpenSSL config",
+            area: "SSH, OpenSSL and VPN config",
             scans: count(ScanType::HostCrypto),
             hint: "boab scan host /",
         },
@@ -1393,6 +1393,18 @@ fn assess_for_profile(
                 _ => rate_symmetric_for_profile(profile, name),
             };
             return Some(a(5, rating, rec));
+        }
+        Some(crate::scanners::KIND_VPN_CONNECTION) => {
+            let rec = match profile {
+                GuidanceProfile::NsaPqc2026 => "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",
+                GuidanceProfile::AsdPqc => "Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.",
+                GuidanceProfile::NistIr8547 => "Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.",
+            };
+            let (severity, mut issue) = rate_key_exchange_for_profile(profile, name, bits(asset));
+            if let Some(reason) = param_str(asset, "pqc_reason") {
+                issue = format!("{issue}: {reason}");
+            }
+            return Some(a(5, (severity, issue), rec));
         }
         Some(crate::scanners::KIND_SSH_HOST_KEY) => {
             let rec = match profile {

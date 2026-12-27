@@ -55,8 +55,8 @@ Boab sets `nistQuantumSecurityLevel` per asset:
 
 This section is the contract GRiCk (and any other importer) can rely on
 for host crypto discovery: SSH host keys, sshd algorithm settings, OS
-crypto policy, OpenSSL configuration, Java keystore entries and cloud
-KMS keys. Field names are exact. Boab writes snake_case enums and writes
+crypto policy, OpenSSL configuration, VPN connections, Java keystore
+entries and cloud KMS keys. Field names are exact. Boab writes snake_case enums and writes
 absent optional values as `null` in JSON (or omits them in the CBOM).
 
 ### Asset kinds
@@ -70,6 +70,7 @@ Every new asset has `parameter_set.kind` set to one of these values:
 | `ssh_config_algorithm` | `algorithm` | `boab scan host` | One algorithm enabled in sshd `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers` or `MACs` | `algorithm` |
 | `os_crypto_policy` | `protocol_endpoint` | `boab scan host` | The RHEL/Fedora system-wide crypto policy | `protocol` (`type` = `other`) |
 | `openssl_config` | `protocol_endpoint` | `boab scan host` | One openssl.cnf and its includes | `protocol` (`type` = `tls`) |
+| `vpn_connection` | `algorithm` | `boab scan host` | The weakest key exchange one IPsec or WireGuard connection accepts | `algorithm` |
 | `keystore_entry` | `key` | `boab scan certs` | One alias in a PKCS#12, JKS or JCEKS keystore | `related-crypto-material` (`type` = `private-key`, `public-key` or `secret-key` by `entry_type`) |
 | `kms_key` | `key` | `boab scan kms` | One cloud KMS key from an exported listing | `related-crypto-material` (`type` = `secret-key` when `symmetric`, else `private-key`) |
 
@@ -109,6 +110,7 @@ Kind-specific `parameter_set` fields:
 | `ssh_config_algorithm` | `directive`, `ssh_name` (as written in the config), `list_modifier` (`replace`, `append`, `prepend`) |
 | `os_crypto_policy` | `policy`, `base_policy`, `subpolicies[]`, `backends[]`, `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `pqc_reason` |
 | `openssl_config` | `ssl_section` (the `system_default` section, or null), `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `config_files[]`, `pqc_reason` |
+| `vpn_connection` | `protocol` (`ipsec` or `wireguard`), `connection`, `config_format` (`swanctl.conf`, `ipsec.conf` or `wireguard`), `pqc_reason`, `key_exchanges[]`. For `ipsec` also `ike_version` or null, `ike_proposals[]`, `esp_proposals[]`, `uses_default_proposals`, `post_quantum_preshared_key` (`required`, `optional` or null) |
 | `keystore_entry` | `store_type`, `alias`, `entry_type`, `chain_length`, `integrity_verified` (`true` only when a digest or MAC was checked), `seal_algorithm` (JCEKS secret keys), `public_key_algorithm`, `public_key_algorithm_oid`, `signature_algorithm`, `subject`, `issuer`, `not_before_unix`, `not_after_unix`, `certificate_sha256` |
 | `kms_key` | `provider` (`aws`, `azure`, `gcp`), `key_id`, `key_ref`, `key_spec`, `key_usage`, `key_state`, `enabled`, `protection_level`, `key_manager`, `origin`, `created`, `expires`, `key_version`, `curve`, `symmetric`, `listing_sources[]`, `template_algorithm`, `version_algorithms[]` (GCP) |
 

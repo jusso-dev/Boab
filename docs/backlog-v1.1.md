@@ -11,7 +11,8 @@ Items explicitly deferred from v1, captured here so they are not lost.
 
 ## PQC guidance checks (`boab check`)
 
-- IPsec/IKE and Wi-Fi configuration scanners.
+- Wi-Fi configuration scanner, and VPN settings on Windows and appliances.
+  (strongSwan, Libreswan and WireGuard ship in `boab scan host`.)
 - Product make/model/patch level and owner fields on inventory entries
   (asked for by the advisory's inventory step; notes and tags for now).
 

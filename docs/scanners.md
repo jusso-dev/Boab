@@ -205,6 +205,7 @@ What it reads:
 | sshd algorithm lists | `/etc/ssh/sshd_config`, its `Include` files (wildcards supported), then `/etc/crypto-policies/back-ends/opensshserver.config` for directives sshd_config leaves unset. `Match` blocks are skipped. First value wins, as in sshd | `ssh_config_algorithm` (`algorithm`), one per entry of `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers`, `MACs` |
 | RHEL/Fedora crypto policy | `/etc/crypto-policies/state/current`, else `/etc/crypto-policies/config`; the back-end file list; TLS settings from `back-ends/opensslcnf.config` | `os_crypto_policy` (`protocol_endpoint`) |
 | OpenSSL config | `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf`, `/usr/lib/ssl/openssl.cnf`, `/usr/local/ssl/openssl.cnf`, `/etc/openssl/openssl.cnf`, following `.include`. Settings come only from the section OpenSSL applies system-wide (`openssl_conf` -> `ssl_conf` -> `system_default`, recorded as `ssl_section`); a later assignment in that section replaces an earlier one. Without that chain nothing is recorded and `allowed_protocols` is `null` (OpenSSL defaults) | `openssl_config` (`protocol_endpoint`) |
+| VPN connections | strongSwan `swanctl.conf` and `ipsec.conf`, and Libreswan `ipsec.conf`, under `/etc`, `/etc/strongswan` and `/usr/local/etc`, following includes, section references, `also=` and `conn %default`. WireGuard: the names of `/etc/wireguard/*.conf`, which are never opened because they hold the private key. `ipsec.secrets` is never opened | `vpn_connection` (`algorithm`), one per connection |
 
 SSH key comments (often `user@host`) and `authorized_keys` options (which can
 hold commands and addresses) are never recorded. The account name and file path
@@ -231,6 +232,12 @@ PQC status:
 - Ciphers and MACs: AES, ChaCha20-Poly1305, HMAC-SHA2 and UMAC-128 are
   `symmetric_ok`; 3DES, Blowfish, CAST-128, RC4, HMAC-SHA1 and HMAC-MD5
   are `vulnerable`.
+- VPN connections: the weakest key exchange a connection accepts decides, because
+  the other end can always pick it. `hybrid` or `resistant` only when every IKE
+  proposal includes ML-KEM. A connection with no proposals of its own uses the
+  software's defaults, which are classical. WireGuard is always `vulnerable`.
+  A post-quantum preshared key (RFC 8784) is recorded in `pqc_reason` but does
+  not change the status: the key exchange still has to be migrated.
 - Crypto policy and OpenSSL config: `hybrid` when `Groups` include an
   ML-KEM or Kyber group (or a policy name or subpolicy contains `PQ`),
   otherwise `vulnerable` (TLS key exchange is classical).
@@ -323,6 +330,7 @@ Dedup keys:
   - `ssh_alg:<host>:<directive>:<ssh_name>`
   - `crypto_policy:<host>`
   - `openssl_config:<host>:<location>`
+  - `vpn:<host>:<location>:<connection>`
   - `keystore:<host>:<location>:<alias>`
   - `kms:<provider>:<key_ref>`
 

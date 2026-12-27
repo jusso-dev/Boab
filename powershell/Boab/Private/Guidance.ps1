@@ -677,6 +677,18 @@ function Invoke-BoabAssessAsset {
                 else { Get-BoabGuidanceSymmetricRating -Profile $Profile -Name $name }
             return @{ Action = 5; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
         }
+        'vpn_connection' {
+            $rec = switch -CaseSensitive ($Profile) {
+                'nsa-pqc-2026' { 'Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.' }
+                'asd-pqc' { 'Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.' }
+                default { 'Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.' }
+            }
+            $r = Get-BoabGuidanceKexRating -Profile $Profile -Name $name -Bits $bits
+            $issue = [string]$r[1]
+            $reason = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'pqc_reason')
+            if ($null -ne $reason) { $issue = "${issue}: $reason" }
+            return @{ Action = 5; Severity = [int]$r[0]; Issue = $issue; Recommendation = $rec; Root = $false }
+        }
         'ssh_host_key' {
             $rec = switch -CaseSensitive ($Profile) {
                 'nsa-pqc-2026' { 'Replace SSH host keys with ECDSA P-384 now and post-quantum host keys when your SSH implementation supports them; drop DSA, RSA below 3072 and Ed25519.' }
@@ -878,7 +890,7 @@ function Invoke-BoabGuidanceCheck {
     $cov = New-BoabList
     $cov.Add([ordered]@{ area = 'TLS endpoints'; scans = (& $countScan 'tls_endpoint'); hint = 'boab scan tls api.example.com:443' })
     $cov.Add([ordered]@{ area = 'Certificates and PKI'; scans = (& $countScan 'certificate_store'); hint = 'boab scan certs /etc/pki' })
-    $cov.Add([ordered]@{ area = 'SSH and OpenSSL config'; scans = (& $countScan 'host_crypto'); hint = 'boab scan host /' })
+    $cov.Add([ordered]@{ area = 'SSH, OpenSSL and VPN config'; scans = (& $countScan 'host_crypto'); hint = 'boab scan host /' })
     $cov.Add([ordered]@{ area = 'KMS and signing keys'; scans = (& $countScan 'kms_listing'); hint = 'boab scan kms aws-describe-key.json' })
     $cov.Add([ordered]@{ area = 'Source code'; scans = (& $countScan 'codebase'); hint = 'boab scan codebase .' })
 

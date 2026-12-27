@@ -275,3 +275,26 @@ Describe 'Text files written by Windows tools' {
         }
     }
 }
+
+Describe 'Host scans' {
+    It 'match the golden inventory shared with the Rust and .NET suites (<_>)' -ForEach 'rhel9', 'vpn01' {
+        InModuleScope Boab -Parameters @{ Root = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'host' $_); Dir = (Join-Path $TestDrive $_) } {
+            param($Root, $Dir)
+            $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText("$Root.golden.json"))
+            [void][System.IO.Directory]::CreateDirectory($Dir)
+            $ws = (Initialize-BoabWorkspaceLayout -Root $Dir).Workspace
+            [void](Invoke-BoabPromotion -Workspace $ws -Scan (Invoke-BoabHostScan -Root $Root) -Local)
+            $text = [System.IO.File]::ReadAllText((Join-Path $Dir '.boab' 'inventory.json'))
+            $text | Should -Not -Match 'NOT-A-REAL-SECRET'
+            $assets = @{}
+            foreach ($asset in (ConvertFrom-BoabJson -Json $text)) { $assets[$asset.parameter_set.asset_key] = $asset }
+            $assets.Count | Should -Be $golden.Count
+            foreach ($expected in $golden) {
+                $key = $expected.parameter_set.asset_key
+                foreach ($field in $expected.get_Keys()) {
+                    Test-BoabJsonEqual (, $assets[$key][$field]) (, $expected[$field]) | Should -BeTrue -Because "$field of $key"
+                }
+            }
+        }
+    }
+}

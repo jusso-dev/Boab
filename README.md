@@ -245,7 +245,7 @@ boab system add \
 boab scan codebase . --system "Payments"
 boab scan certs ./certs --system "Payments"
 boab scan tls api.example.com:443 --system "Payments"
-boab scan host /                       # SSH host and user keys, sshd_config, crypto policy, openssl.cnf
+boab scan host /                       # SSH keys and settings, crypto policy, openssl.cnf, VPN connections
 boab scan kms aws-describe.json        # exported KMS listings (AWS, Azure, GCP), metadata only
 
 # Or define repeatable scan targets once and run everything in one command:

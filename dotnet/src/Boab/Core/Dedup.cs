@@ -25,7 +25,7 @@ public static class Dedup
     private static readonly HashSet<string> HostCryptoKinds = new(StringComparer.Ordinal)
     {
         "ssh_host_key", "ssh_authorized_key", "ssh_config_algorithm", "os_crypto_policy",
-        "openssl_config", "keystore_entry", "kms_key"
+        "openssl_config", "keystore_entry", "kms_key", "vpn_connection"
     };
 
     private static readonly HashSet<int> HybridTlsGroups = new()
@@ -468,6 +468,7 @@ public static class Dedup
         "openssl_config" => $"openssl_config:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}",
         "keystore_entry" => $"keystore:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "alias") ?? ""}",
         "kms_key" => $"kms:{GetStr(ps, "provider") ?? ""}:{GetStr(ps, "key_ref") ?? ""}",
+        "vpn_connection" => $"vpn:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "connection") ?? ""}",
         _ => null
     };
 
@@ -531,7 +532,7 @@ public static class Dedup
                 ?? $"{kind}:{f.SourceLocation}";
             var assetType = kind is "os_crypto_policy" or "openssl_config"
                 ? AssetType.ProtocolEndpoint
-                : kind == "ssh_config_algorithm"
+                : kind is "ssh_config_algorithm" or "vpn_connection"
                     ? AssetType.Algorithm
                     : AssetType.Key;
             var display = GetStr(f.Evidence, "asset_name") ?? GetStr(f.Evidence, "name") ?? f.SourceLocation;

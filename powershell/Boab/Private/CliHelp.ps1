@@ -543,7 +543,7 @@ Commands:
   codebase  Scan a codebase directory or git repository
   tls       Scan one or more TLS endpoints
   certs     Scan a directory of certificate files
-  host      Scan SSH host and user keys, sshd_config, crypto policy and OpenSSL config under a root
+  host      Scan SSH keys and settings, crypto policy, OpenSSL and VPN config under a root
   kms       Import exported AWS, Azure or Google Cloud KMS key listings (metadata only)
   run       Run all saved targets from boab.toml or .boab/targets.toml
   import    Import one or more saved scan JSON files (e.g. from an air-gapped relay)
@@ -654,7 +654,7 @@ Options:
     'scan host' = @{
         Usage = 'boab scan host [OPTIONS] [ROOT]'
         Help  = @'
-Scan SSH host and user keys, sshd_config, crypto policy and OpenSSL config under a root
+Scan SSH keys and settings, crypto policy, OpenSSL and VPN config under a root
 
 Usage: boab scan host [OPTIONS] [ROOT]
 

@@ -467,6 +467,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         # A real scan on both sides: the port has its own implementation.
         Invoke-ParityStep @('scan', 'host', '{repo}/tests/fixtures/host/rhel9')
         Assert-ParityFile '.boab/inventory.json'
+        Invoke-ParityStep @('scan', 'host', '{repo}/tests/fixtures/host/vpn01')
+        Assert-ParityFile '.boab/inventory.json'
+        foreach ($profile in 'asd-pqc', 'nist-ir-8547', 'nsa-pqc-2026') { Invoke-ParityStep @('check', '--guidance', $profile, '--format', 'json') }
         $dir = New-BoabTestDirectory
         try {
             $write = {

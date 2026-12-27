@@ -193,12 +193,16 @@ fn host_scan_records_ssh_keys_config_and_policy() {
 /// The .NET test suite checks the same file, so both editions stay in step.
 /// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
 #[test]
-fn host_scan_matches_the_golden_file_shared_with_dotnet() {
+fn host_scans_match_the_golden_files_shared_with_the_other_editions() {
+    for name in ["rhel9", "vpn01"] {
+        check_host_golden(name);
+    }
+}
+
+fn check_host_golden(name: &str) {
     let ws = init();
-    boab(
-        ws.path(),
-        &["scan", "host", fixture("host/rhel9").to_str().unwrap()],
-    );
+    let root = fixture(&format!("host/{name}"));
+    boab(ws.path(), &["scan", "host", root.to_str().unwrap()]);
     let fields = [
         "algorithm_name",
         "asset_type",
@@ -218,13 +222,62 @@ fn host_scan_matches_the_golden_file_shared_with_dotnet() {
         })
         .collect();
     assets.sort_by_key(|a: &Value| a["parameter_set"]["asset_key"].to_string());
-    let golden = fixture("host/rhel9.golden.json");
+    let golden = fixture(&format!("host/{name}.golden.json"));
     if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
         let text = serde_json::to_string_pretty(&assets).unwrap() + "\n";
         fs::write(&golden, text).unwrap();
     }
     let expected: Vec<Value> = serde_json::from_str(&fs::read_to_string(golden).unwrap()).unwrap();
-    assert_eq!(assets, expected);
+    assert_eq!(assets, expected, "{name}");
+}
+
+/// Both files sit next to VPN settings and hold key material.
+#[test]
+fn vpn_scan_records_no_secrets_and_never_opens_wireguard_files() {
+    let tmp = init();
+    let root = tmp.path().join("root");
+    copy_tree(&fixture("host/vpn01"), &root);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let wg = root.join("etc/wireguard/wg0.conf");
+        fs::set_permissions(wg, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    // Opening the unreadable file would make the scan incomplete and exit 1.
+    boab(tmp.path(), &["scan", "host", root.to_str().unwrap()]);
+    let text = workspace_text(tmp.path());
+    for private in ["NOT-A-REAL-SECRET", "lab-ppk", "192.0.2.", "branch.example"] {
+        assert!(!text.contains(private), "{private} was recorded");
+    }
+    let inventory = inventory(tmp.path());
+    let connections = of_kind(&inventory, "vpn_connection");
+    let status = |name: &str| {
+        let found = connections
+            .iter()
+            .find(|a| a["parameter_set"]["connection"] == name)
+            .unwrap_or_else(|| panic!("{name} missing"));
+        (
+            found["algorithm_name"].as_str().unwrap().to_string(),
+            found["pqc_status"].as_str().unwrap().to_string(),
+        )
+    };
+    for (name, algorithm, expected) in [
+        ("head-office", "ECDH-P384+ML-KEM-1024", "hybrid"),
+        ("branch", "DH", "vulnerable"),
+        ("legacy", "DH", "vulnerable"),
+        ("partner", "ECDH", "vulnerable"),
+        ("lab", "ECDH-P384+ML-KEM-1024", "hybrid"),
+        ("office", "DH", "vulnerable"),
+        ("wg0", "X25519", "vulnerable"),
+    ] {
+        assert_eq!(
+            status(name),
+            (algorithm.to_string(), expected.to_string()),
+            "{name}"
+        );
+    }
+    // The template and the passthrough rule negotiate nothing.
+    assert_eq!(connections.len(), 7);
 }
 
 #[test]

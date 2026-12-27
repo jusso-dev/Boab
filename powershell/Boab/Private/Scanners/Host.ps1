@@ -1,6 +1,6 @@
 # Host crypto scanner. Port of src/scanners/host.rs: SSH host keys, user keys
-# (authorized_keys), sshd algorithm lists, the RHEL/Fedora crypto policy and
-# OpenSSL configuration.
+# (authorized_keys), sshd algorithm lists, the RHEL/Fedora crypto policy, OpenSSL
+# configuration and VPN connections (Vpn.ps1).
 #
 # Private SSH host keys are recognised by name and never opened. Key comments and
 # authorized_keys options are never recorded.
@@ -846,6 +846,7 @@ function Invoke-BoabHostScan {
     Add-BoabSshAlgorithmLists -Ctx $ctx -Ssh $ssh
     Add-BoabHostCryptoPolicy -Ctx $ctx
     Add-BoabHostOpenSslConfigs -Ctx $ctx
+    Add-BoabHostVpnConnections -Ctx $ctx
 
     if ($files.Errors.Count -gt 0) {
         foreach ($e in $files.Errors) { Write-Warning "host scan could not read $e" }

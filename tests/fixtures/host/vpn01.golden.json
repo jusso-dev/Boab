@@ -1,0 +1,225 @@
+[
+  {
+    "algorithm_name": "ECDH-P384+ML-KEM-1024",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/ipsec.conf:lab",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/ipsec.conf:lab",
+      "config_format": "ipsec.conf",
+      "connection": "lab",
+      "esp_proposals": [
+        "aes_gcm256"
+      ],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [
+        "aes_gcm256-sha2_512-dh20;addke1=ml_kem_1024"
+      ],
+      "ike_version": "IKEv2",
+      "key_exchanges": [
+        "ECDH-P384",
+        "ML-KEM-1024"
+      ],
+      "kind": "vpn_connection",
+      "location": "/etc/ipsec.conf",
+      "post_quantum_preshared_key": "required",
+      "pqc_reason": "every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+      "primitive": "kem",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/ipsec.conf",
+      "uses_default_proposals": false
+    },
+    "pqc_status": "hybrid",
+    "primitive": "kem"
+  },
+  {
+    "algorithm_name": "DH",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/ipsec.d/office.conf:office",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/ipsec.d/office.conf:office",
+      "config_format": "ipsec.conf",
+      "connection": "office",
+      "esp_proposals": [],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [
+        "aes256-sha2_256;dh14",
+        "aes256-sha2_256-dh19"
+      ],
+      "ike_version": "IKEv2",
+      "key_exchanges": [
+        "DH-2048",
+        "ECDH-P256"
+      ],
+      "key_size_bits": 2048,
+      "kind": "vpn_connection",
+      "location": "/etc/ipsec.d/office.conf",
+      "post_quantum_preshared_key": null,
+      "pqc_reason": "no post-quantum key exchange configured",
+      "primitive": "key_agreement",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/ipsec.d/office.conf",
+      "uses_default_proposals": false
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  },
+  {
+    "algorithm_name": "DH",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/swanctl/conf.d/legacy.conf:legacy",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/swanctl/conf.d/legacy.conf:legacy",
+      "config_format": "swanctl.conf",
+      "connection": "legacy",
+      "esp_proposals": [],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [
+        "3des-sha1-modp1024"
+      ],
+      "ike_version": "IKEv1",
+      "key_exchanges": [
+        "DH-1024"
+      ],
+      "key_size_bits": 1024,
+      "kind": "vpn_connection",
+      "location": "/etc/swanctl/conf.d/legacy.conf",
+      "post_quantum_preshared_key": null,
+      "pqc_reason": "no post-quantum key exchange configured; IKEv1 has no post-quantum key exchange, so move to IKEv2",
+      "primitive": "key_agreement",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/swanctl/conf.d/legacy.conf",
+      "uses_default_proposals": false
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  },
+  {
+    "algorithm_name": "ECDH",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/swanctl/conf.d/legacy.conf:partner",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/swanctl/conf.d/legacy.conf:partner",
+      "config_format": "swanctl.conf",
+      "connection": "partner",
+      "esp_proposals": [],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [],
+      "ike_version": "IKEv2",
+      "key_exchanges": [],
+      "kind": "vpn_connection",
+      "location": "/etc/swanctl/conf.d/legacy.conf",
+      "post_quantum_preshared_key": null,
+      "pqc_reason": "the built-in default proposals have no post-quantum key exchange",
+      "primitive": "key_agreement",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/swanctl/conf.d/legacy.conf",
+      "uses_default_proposals": true
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  },
+  {
+    "algorithm_name": "DH",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+      "config_format": "swanctl.conf",
+      "connection": "branch",
+      "esp_proposals": [
+        "aes256gcm16"
+      ],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [
+        "aes256-sha384-x25519-ke1_mlkem768",
+        "aes256-sha256-modp2048"
+      ],
+      "ike_version": "IKEv2",
+      "key_exchanges": [
+        "X25519",
+        "ML-KEM-768",
+        "DH-2048"
+      ],
+      "key_size_bits": 2048,
+      "kind": "vpn_connection",
+      "location": "/etc/swanctl/swanctl.conf",
+      "post_quantum_preshared_key": null,
+      "pqc_reason": "ML-KEM is offered, but a classical key exchange is still accepted",
+      "primitive": "key_agreement",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/swanctl/swanctl.conf",
+      "uses_default_proposals": false
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  },
+  {
+    "algorithm_name": "ECDH-P384+ML-KEM-1024",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+      "config_format": "swanctl.conf",
+      "connection": "head-office",
+      "esp_proposals": [
+        "aes256gcm16-ecp384-ke1_mlkem1024"
+      ],
+      "host": "vpn01.example.internal",
+      "ike_proposals": [
+        "aes256gcm16-prfsha384-ecp384-ke1_mlkem1024"
+      ],
+      "ike_version": "IKEv2",
+      "key_exchanges": [
+        "ECDH-P384",
+        "ML-KEM-1024"
+      ],
+      "kind": "vpn_connection",
+      "location": "/etc/swanctl/swanctl.conf",
+      "post_quantum_preshared_key": "required",
+      "pqc_reason": "every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+      "primitive": "kem",
+      "protocol": "ipsec",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/swanctl/swanctl.conf",
+      "uses_default_proposals": false
+    },
+    "pqc_status": "hybrid",
+    "primitive": "kem"
+  },
+  {
+    "algorithm_name": "X25519",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+    "parameter_set": {
+      "asset_key": "vpn:vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+      "config_format": "wireguard",
+      "connection": "wg0",
+      "host": "vpn01.example.internal",
+      "key_exchanges": [
+        "X25519"
+      ],
+      "key_size_bits": 256,
+      "kind": "vpn_connection",
+      "location": "/etc/wireguard/wg0.conf",
+      "pqc_reason": "WireGuard only has X25519 key exchange; the file holds a private key, so it was not opened to look for a preshared key",
+      "primitive": "key_agreement",
+      "protocol": "wireguard",
+      "source_root": "vpn01.example.internal",
+      "target": "/etc/wireguard/wg0.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  }
+]

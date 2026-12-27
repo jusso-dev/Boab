@@ -10,7 +10,7 @@ namespace Boab.Scanners;
 
 /// <summary>
 /// Host cryptography scanner: SSH host keys, authorized_keys, sshd algorithm lists, RHEL/Fedora
-/// crypto-policies and OpenSSL configuration. Port of the Rust edition's `src/scanners/host.rs`.
+/// crypto-policies, OpenSSL configuration and VPN connections. Port of the Rust edition's `src/scanners/host.rs`.
 /// Private SSH host keys are NEVER opened. Key comments and authorized_keys options are never recorded.
 /// </summary>
 public static class HostScanner
@@ -49,6 +49,8 @@ public static class HostScanner
         collector.SshAlgorithmLists(ssh);
         collector.CryptoPolicy();
         collector.OpenSslConfigs();
+        foreach (var connection in VpnScanner.Connections(files, host))
+            scan.Findings.Add(connection.ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
         if (files.Errors.Count > 0)
         {
