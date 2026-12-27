@@ -52,7 +52,7 @@ public sealed class FlexibleDateTimeOffsetConverter : JsonConverter<DateTimeOffs
     }
 
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        writer.WriteStringValue(Core.CanonicalJson.Time(value));
 }
 
 public sealed class FlexibleNullableDateTimeOffsetConverter : JsonConverter<DateTimeOffset?>
@@ -67,8 +67,32 @@ public sealed class FlexibleNullableDateTimeOffsetConverter : JsonConverter<Date
     public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options)
     {
         if (value is null) writer.WriteNullValue();
-        else writer.WriteStringValue(value.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        else writer.WriteStringValue(Core.CanonicalJson.Time(value.Value));
     }
+}
+
+/// <summary>Plan target dates, which the Rust edition writes with a six-digit year and nine fraction digits.</summary>
+public sealed class PlanDateConverter : JsonConverter<DateTimeOffset?>
+{
+    private static readonly FlexibleNullableDateTimeOffsetConverter Reader = new();
+
+    public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        Reader.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options)
+    {
+        if (value is null) writer.WriteNullValue();
+        else writer.WriteStringValue(value.Value.UtcDateTime.ToString("'+00'yyyy-MM-dd'T'HH:mm:ss.fffffff'00Z'", CultureInfo.InvariantCulture));
+    }
+}
+
+/// <summary>Priorities, which the Rust edition holds in 32 bits and always writes with a decimal point.</summary>
+public sealed class PriorityConverter : JsonConverter<double>
+{
+    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetDouble();
+
+    public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+        writer.WriteRawValue(Core.CanonicalJson.Score(value).ToJsonString());
 }
 
 /// <summary>Serializes enums in snake_case matching Rust serde's rename_all = "snake_case".</summary>
@@ -440,6 +464,7 @@ public sealed class RiskScore
     public int DataSensitivity { get; set; }
     public int SystemCriticality { get; set; }
     public int MigrationDifficulty { get; set; }
+    [JsonConverter(typeof(PriorityConverter))]
     public double Priority { get; set; }
     public int TriageTier { get; set; }
     public string RecommendedAction { get; set; } = "";
@@ -452,8 +477,10 @@ public sealed class PlanItem
     public string AssetName { get; set; } = "";
     public string AlgorithmName { get; set; } = "";
     public int TriageTier { get; set; }
+    [JsonConverter(typeof(PriorityConverter))]
     public double Priority { get; set; }
     public string TargetAction { get; set; } = "";
+    [JsonConverter(typeof(PlanDateConverter))]
     public DateTimeOffset? TargetDate { get; set; }
     public string? Assignee { get; set; }
     public string? Notes { get; set; }

@@ -22,6 +22,17 @@ internal sealed class ObservationsState
 /// <summary>Idempotent dedup and observation projection pipeline compatible with Rust `src/dedup.rs` + `src/observations.rs` and PowerShell.</summary>
 public static class Dedup
 {
+    /// <summary>The fresh values in the order already on file, so a rescan by another edition does not reorder them.</summary>
+    private static JsonObject InOrderOf(JsonObject old, JsonObject fresh)
+    {
+        var ordered = new JsonObject();
+        foreach (var (key, _) in old)
+            if (fresh.TryGetPropertyValue(key, out var value)) ordered[key] = value?.DeepClone();
+        foreach (var (key, value) in fresh)
+            if (!ordered.ContainsKey(key)) ordered[key] = value?.DeepClone();
+        return ordered;
+    }
+
     private static readonly HashSet<string> HostCryptoKinds = new(StringComparer.Ordinal)
     {
         "ssh_host_key", "ssh_authorized_key", "ssh_config_algorithm", "os_crypto_policy",
@@ -254,7 +265,7 @@ public static class Dedup
                     existing.AlgorithmName = candidate.AlgorithmName;
                     existing.AlgorithmOid = candidate.AlgorithmOid;
                     existing.Primitive = candidate.Primitive;
-                    existing.ParameterSet = candidate.ParameterSet;
+                    existing.ParameterSet = InOrderOf(existing.ParameterSet, candidate.ParameterSet);
                     existing.PqcStatus = candidate.PqcStatus;
                     existing.QuantumVulnerable = candidate.QuantumVulnerable;
                     existing.Name = candidate.Name;
@@ -311,7 +322,7 @@ public static class Dedup
             if (existing != Guid.Empty) return existing;
         }
         var created = Guid.NewGuid();
-        BoabWorkspace.WriteTextAtomic(ws.CollectorIdPath, JsonSerializer.Serialize(created, BoabJson.Options) + "\n");
+        BoabWorkspace.WriteTextAtomic(ws.CollectorIdPath, CanonicalJson.Of(created));
         return created;
     }
 

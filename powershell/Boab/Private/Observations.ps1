@@ -13,6 +13,14 @@ class BoabWorkspaceLease : System.IDisposable {
 }
 $lockComparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $script:BoabWorkspaceLocks = [hashtable]::new($lockComparer)
+
+# Sorted, as the other editions save them, so a rescan does not shuffle the file in Git.
+function ConvertTo-BoabSortedId([Collections.Generic.IEnumerable[string]] $Ids) {
+    $sorted=[string[]]@($Ids)
+    [Array]::Sort($sorted,[StringComparer]::Ordinal)
+    ,$sorted
+}
+
 function Enter-BoabWorkspaceLock($Workspace) {
     $path = Join-Path $Workspace.Root '.boab.lock'
     $lease=$script:BoabWorkspaceLocks[$path]
@@ -96,7 +104,7 @@ function Get-BoabInitialObservations($Workspace,$Inventory) {
                 [void]$targets[$f.crypto_asset_id].Add($s.target)
             }
         }
-        $prev.members=@($ids)
+        $prev.members=ConvertTo-BoabSortedId $ids
     }
     foreach ($a in $Inventory) {
         $t=$targets[$a.id]
@@ -187,7 +195,7 @@ function Save-BoabObservation($Workspace,$Scan,[bool]$Local,[AllowNull()][string
             foreach ($a in $updated) { if ($old.Contains([string]$a.id) -and (Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -ceq 'ssh_authorized_key') { [void]$members.Add([string]$a.id) } }
         }
         if ($prior) { if ($complete) { $inactive.UnionWith([string[]]$prior.members) } else { $members.UnionWith([string[]]$prior.members) } }
-        $state.sources[$scope]=[ordered]@{at=$at;id=$Scan.id;members=@($members);received_at=Get-BoabTimestamp}
+        $state.sources[$scope]=[ordered]@{at=$at;id=$Scan.id;members=(ConvertTo-BoabSortedId $members);received_at=Get-BoabTimestamp}
         foreach ($source in $state.sources.Values) { $inactive.ExceptWith([string[]]$source.members) }
         $inventory=New-BoabList
         $state.archived=New-BoabList

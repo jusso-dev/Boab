@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Boab.Models;
 
 namespace Boab.Core;
 
@@ -26,6 +27,12 @@ internal static class CanonicalJson
         Write(sb, node, 0);
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Any model as its workspace file text. Teams keep `.boab` in Git and mix editions, so saving a file must
+    /// change only the lines that changed.
+    /// </summary>
+    public static string Of<T>(T value) => Pretty(JsonSerializer.SerializeToNode(value, BoabJson.Options));
 
     /// <summary>A 32-bit score such as `6.3` or `7.0`, always with a decimal point.</summary>
     public static JsonNode Score(double value)

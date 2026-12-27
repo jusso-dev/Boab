@@ -42,12 +42,13 @@ public static class VendorRegistry
         var file = File.Exists(ws.VendorOverridesPath)
             ? JsonSerializer.Deserialize<VendorRegistryFile>(File.ReadAllText(ws.VendorOverridesPath), BoabJson.Options) ?? new()
             : new VendorRegistryFile();
+        entry.LastVerifiedAt = DateTimeOffset.UtcNow;
         var idx = file.Entries.FindIndex(e =>
             string.Equals(e.Vendor, entry.Vendor, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(e.Product, entry.Product, StringComparison.OrdinalIgnoreCase));
         if (idx >= 0) file.Entries[idx] = entry;
         else file.Entries.Add(entry);
-        BoabWorkspace.WriteTextAtomic(ws.VendorOverridesPath, JsonSerializer.Serialize(file, BoabJson.Options) + "\n");
+        BoabWorkspace.WriteTextAtomic(ws.VendorOverridesPath, CanonicalJson.Of(new { entries = file.Entries }));
     }
 
     public static byte[] LoadBannerLogoBytes()

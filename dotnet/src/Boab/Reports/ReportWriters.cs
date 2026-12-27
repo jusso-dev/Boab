@@ -44,9 +44,7 @@ public static class ReportWriters
         report["inventory"] = new JsonArray(BoabWorkspace.LoadInventory(ws).Select(a =>
         {
             var asset = Node(a)!;
-            var score = Node(Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights))!;
-            score["priority"] = CanonicalJson.Score(score["priority"]!.GetValue<double>());
-            asset["risk_score"] = score;
+            asset["risk_score"] = Node(Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights));
             asset["snapshot_key"] = Snapshots.Key(a, ws, collector);
             return asset;
         }).ToArray());
@@ -107,11 +105,11 @@ public static class ReportWriters
     public static void WriteCbom(BoabWorkspace ws, string outPath)
     {
         var bom = CbomReport.Build(BoabWorkspace.LoadInventory(ws), ScanCoverage.Of(ws, BoabWorkspace.ListScans(ws)).Label);
-        BoabWorkspace.WriteTextAtomic(outPath, bom.ToJsonString(BoabJson.Options) + "\n");
+        BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(bom) + "\n");
     }
 
     public static void WriteMarkdown(BoabWorkspace ws, string outPath) => BoabWorkspace.WriteTextAtomic(outPath, MarkdownReport.Build(ws));
 
     public static void WriteSarif(BoabWorkspace ws, string outPath) =>
-        BoabWorkspace.WriteTextAtomic(outPath, SarifReport.Build(ws).ToJsonString(BoabJson.Options) + "\n");
+        BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(SarifReport.Build(ws)) + "\n");
 }

@@ -263,6 +263,6 @@ public static class Targets
             stored[key] = new JsonObject { ["started_at"] = startedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", System.Globalization.CultureInfo.InvariantCulture), ["failed"] = !covered };
             changed = true;
         }
-        if (changed) BoabWorkspace.WriteTextAtomic(path, stored.ToJsonString(BoabJson.Options) + "\n");
+        if (changed) BoabWorkspace.WriteTextAtomic(path, CanonicalJson.Pretty(stored));
     }
 }

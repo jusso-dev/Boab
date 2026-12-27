@@ -190,7 +190,7 @@ public sealed class BoabWorkspace
     /// </summary>
     internal static void CommitScan(BoabWorkspace ws, Scan scan, List<CryptoAsset> inventory, object observations)
     {
-        WriteTextAtomic(ws.PendingPath, JsonSerializer.Serialize(new { scan, inventory, observations }, BoabJson.Options) + "\n");
+        WriteTextAtomic(ws.PendingPath, CanonicalJson.Of(new { scan, inventory, observations }));
         Recover(ws);
     }
 
@@ -202,7 +202,7 @@ public sealed class BoabWorkspace
         if (journal?["scan"] is not JsonObject scan || journal["inventory"] is not JsonArray inventory ||
             journal["observations"] is not JsonObject observations || !Guid.TryParse(scan["id"]?.ToString(), out var id))
             throw new InvalidOperationException($"invalid commit journal: {pending}");
-        void Publish(string path, JsonNode node) => WriteTextAtomic(path, node.ToJsonString(BoabJson.Options) + "\n");
+        void Publish(string path, JsonNode node) => WriteTextAtomic(path, CanonicalJson.Pretty(node));
         Publish(Path.Combine(ws.ScansDir, $"{id}.json"), scan);
         // The Rust edition rebuilds a missing summary from the scan.
         var summary = Path.Combine(ws.BoabDir, "scan-summaries", $"{id}.json");
@@ -400,7 +400,7 @@ public sealed class BoabWorkspace
     }
 
     public static void SaveSystems(BoabWorkspace ws, List<BoabSystem> systems) =>
-        WriteTextAtomic(ws.SystemsPath, JsonSerializer.Serialize(systems, BoabJson.Options) + "\n");
+        WriteTextAtomic(ws.SystemsPath, CanonicalJson.Of(systems));
 
     public static List<CryptoAsset> LoadInventory(BoabWorkspace ws)
     {
@@ -409,7 +409,7 @@ public sealed class BoabWorkspace
     }
 
     public static void SaveInventory(BoabWorkspace ws, List<CryptoAsset> inventory) =>
-        WriteTextAtomic(ws.InventoryPath, JsonSerializer.Serialize(inventory, BoabJson.Options) + "\n");
+        WriteTextAtomic(ws.InventoryPath, CanonicalJson.Of(inventory));
 
     public static List<Scan> ListScans(BoabWorkspace ws)
     {
@@ -426,7 +426,7 @@ public sealed class BoabWorkspace
     public static void SavePlan(BoabWorkspace ws, TransitionPlan plan)
     {
         var path = Path.Combine(ws.PlansDir, $"{plan.Id}.json");
-        WriteTextAtomic(path, JsonSerializer.Serialize(plan, BoabJson.Options) + "\n");
+        WriteTextAtomic(path, CanonicalJson.Of(plan));
     }
 
     public static List<TransitionPlan> ListPlans(BoabWorkspace ws)

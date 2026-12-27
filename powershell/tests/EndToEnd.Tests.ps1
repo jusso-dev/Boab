@@ -77,6 +77,16 @@ Describe 'end_to_end.rs' {
         Remove-Item -LiteralPath $tmp -Recurse -Force
     }
 
+    It 'saves the assets seen by each scan in a stable order' {
+        $tmp = Initialize-ScannedWorkspace
+        $state = Get-Content -Raw (Join-Path $tmp '.boab' 'observations.json') | ConvertFrom-Json -AsHashtable
+        $members = [string[]]@(@($state['sources'].get_Values())[0]['members'])
+        $members.Length | Should -BeGreaterThan 20
+        $sorted = [string[]]$members.Clone()
+        [Array]::Sort($sorted, [StringComparer]::Ordinal)
+        ($members -join ',') | Should -BeExactly ($sorted -join ',')
+    }
+
     It 'passes CLI options through to the scanners' {
         $tmp = New-BoabTestDirectory
         Invoke-BoabTest --workspace $tmp init | Out-Null

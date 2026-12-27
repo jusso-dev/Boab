@@ -51,6 +51,7 @@ public static class Program
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
         await RunAsync("Push sends the CBOM once, retries only what can recover and hides the token", TestPushAsync);
         Run("Text files written by Windows tools are read", () => TestWindowsText(repoRoot));
+        Run("Saving a workspace file changes only what changed", () => TestStableFiles(repoRoot));
         Run("Config is read as TOML and settings that do nothing are reported", TestConfigSettings);
         await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
@@ -1182,6 +1183,74 @@ public static class Program
     /// <summary>Two-space indented JSON, as every edition writes it.</summary>
     private static string CanonicalText(JsonNode node) =>
         node.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n";
+
+    /// <summary>`.boab` files live in Git next to files other editions wrote, so saving must not reformat them.</summary>
+    private static void TestStableFiles(string repoRoot) => WithTempDir(tmp =>
+    {
+        var ws = BoabWorkspace.Init(tmp);
+        void Same(string path, string text, Action save)
+        {
+            File.WriteAllText(path, text);
+            save();
+            foreach (var (before, after) in text.Split('\n').Zip(File.ReadAllText(path).Split('\n')))
+                Assert(before == after, $"{Path.GetFileName(path)} was reformatted: '{before}' became '{after}'");
+            Assert(File.ReadAllText(path) == text, $"{Path.GetFileName(path)} changed length");
+        }
+        var inventory = File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "reports", "inventory.json")).ReplaceLineEndings("\n").TrimEnd();
+        Same(ws.InventoryPath, inventory, () => BoabWorkspace.SaveInventory(ws, BoabWorkspace.LoadInventory(ws)));
+        // As the Rust edition writes them.
+        Same(ws.SystemsPath, """
+            [
+              {
+                "id": "00000000-0000-4000-8000-0000000000aa",
+                "name": "Café & \"Co\" <it's>",
+                "description": "tab\there",
+                "classification": "top_secret",
+                "criticality": "essential",
+                "is_soci": true,
+                "expected_data_lifetime_years": 12,
+                "created_at": "2026-12-27T15:41:22.391627Z"
+              }
+            ]
+            """.ReplaceLineEndings("\n"), () => BoabWorkspace.SaveSystems(ws, BoabWorkspace.LoadSystems(ws)));
+        var id = Guid.Parse("00000000-0000-4000-8000-0000000000bb");
+        Same(Path.Combine(ws.PlansDir, $"{id}.json"), """
+            {
+              "id": "00000000-0000-4000-8000-0000000000bb",
+              "name": "Plan",
+              "milestone": "y2028",
+              "generated_at": "2026-12-27T15:41:22Z",
+              "items": [
+                {
+                  "id": "00000000-0000-4000-8000-0000000000cc",
+                  "crypto_asset_id": "00000000-0000-4000-8000-000000000001",
+                  "asset_name": "node:crypto",
+                  "algorithm_name": "RSA+SHA1",
+                  "triage_tier": 2,
+                  "priority": 7.0,
+                  "target_action": "Replace it",
+                  "target_date": "+002028-06-01T00:00:00.000000000Z",
+                  "assignee": null,
+                  "notes": null,
+                  "status": "in_progress"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-0000000000dd",
+                  "crypto_asset_id": "00000000-0000-4000-8000-000000000002",
+                  "asset_name": "b",
+                  "algorithm_name": "RSA",
+                  "triage_tier": 2,
+                  "priority": 6.35,
+                  "target_action": "Replace it",
+                  "target_date": null,
+                  "assignee": "Ops",
+                  "notes": null,
+                  "status": "pending"
+                }
+              ]
+            }
+            """.ReplaceLineEndings("\n"), () => BoabWorkspace.SavePlan(ws, BoabWorkspace.LoadPlan(ws, id)));
+    });
 
     private static void TestReportGoldens(string repoRoot) => WithTempDir(tmp =>
     {
