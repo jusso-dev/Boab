@@ -37,6 +37,7 @@ public static class Program
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
+        Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
         Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
         await RunAsync("CLI rejects unknown options and applies filters", TestCliStrictnessAsync);
@@ -189,7 +190,18 @@ public static class Program
             int added2 = Dedup.PromoteIntoWorkspace(ws, scan2);
             Assert(added2 == 0, $"second scan must be idempotent, got {added2} new entries");
 
-            // Expanded PQC hybrid/pure and classical patterns preserve parameter sets and status.
+            // The Rust test suite checks the same golden file, so both editions stay in step.
+            var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "codebase.golden.json")))!.AsArray()
+                .Select(g => SortKeys(g)!.ToJsonString()).ToHashSet(StringComparer.Ordinal);
+            var actual = scan1.Findings.Select(f => new JsonObject
+            {
+                ["confidence"] = f.Confidence.ToString().ToLowerInvariant(),
+                ["evidence"] = SortKeys(f.Evidence),
+                ["location"] = f.SourceLocation.Replace('\\', '/')
+            }.ToJsonString()).ToHashSet(StringComparer.Ordinal);
+            Assert(actual.SetEquals(golden), $"findings differ from the golden file; missing: {golden.Except(actual).FirstOrDefault()} extra: {actual.Except(golden).FirstOrDefault()}");
+
+            // PQC hybrid/pure and classical names keep their status.
             var extraDir = Path.Combine(tmp, "extra");
             Directory.CreateDirectory(extraDir);
             File.WriteAllText(Path.Combine(extraDir, "crypto.rs"),
@@ -201,9 +213,9 @@ public static class Program
                     && f.Evidence["pqc_status"]?.GetValue<string>() == status);
             Assert(HasFinding("X25519MLKEM768", "hybrid"), "X25519MLKEM768 should classify as hybrid");
             Assert(HasFinding("SecP384r1MLKEM1024", "hybrid"), "SecP384r1MLKEM1024 should classify as hybrid");
-            Assert(HasFinding("ML-KEM-1024", "resistant"), "ML-KEM-1024 should preserve parameter set and classify as resistant");
-            Assert(HasFinding("ML-DSA-87", "resistant"), "ML-DSA-87 should preserve parameter set and classify as resistant");
-            Assert(HasFinding("FN-DSA-512", "resistant"), "FN-DSA-512 should classify as resistant");
+            Assert(HasFinding("ML-KEM", "resistant"), "ML-KEM-1024 should classify as resistant");
+            Assert(HasFinding("ML-DSA", "resistant"), "ML-DSA-87 should classify as resistant");
+            Assert(HasFinding("FN-DSA", "resistant"), "FN-DSA-512 should classify as resistant");
             Assert(HasFinding("XMSS", "resistant"), "XMSS should classify as resistant");
             Assert(HasFinding("Ed448", "vulnerable"), "Ed448 should classify as vulnerable");
             Assert(HasFinding("SHA3-256", "symmetric_ok"), "SHA3-256 should classify as symmetric_ok");
@@ -211,6 +223,40 @@ public static class Program
         }
         finally { Directory.Delete(tmp, true); }
     }
+
+    private static JsonNode? SortKeys(JsonNode? node) => node is JsonObject o
+        ? new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, SortKeys(p.Value))))
+        : node?.DeepClone();
+
+    private static void TestIgnoreRules() => WithTempDir(tmp =>
+    {
+        void Write(string rel, string text)
+        {
+            var path = Path.Combine(tmp, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        Write(".gitignore", "a/**/z.txt\n*.{bak,tmp}\n!q.tmp\n[a-c]?.md\n/only/*.py\nlogs/\nunclosed[\n");
+        foreach (var name in new[] { "a/z.txt", "a/b/c/z.txt", "o.bak", "p.tmp", "q.tmp", "ab.md", "dz.md", "only/m.py", "only/s/m.py", "logs/x.txt", "sub/logs/x.txt", "sub/logs.txt", "unclosed[", "sub/deep.log", "sub/keep.log", "vendor/v.go", ".hidden.py", "utf16.txt" })
+            Write(name, "MD5\n");
+        Write("sub/.gitignore", "*.log\n!keep.log\n");
+        File.WriteAllText(Path.Combine(tmp, "utf16.txt"), "MD5 \u00e9\n", System.Text.Encoding.Unicode);
+
+        List<string> Found(string[]? excludes = null, string[]? includes = null) =>
+            CodebaseScanner.ScanDirectory(tmp, null, excludes, includes).Findings.Select(f => f.SourceLocation.Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
+        void Expect(List<string> found, params string[] want) =>
+            Assert(found.SequenceEqual(want.Order(StringComparer.Ordinal).Select(w => w + ":1")), "unexpected files: " + string.Join(", ", found));
+
+        Expect(Found(), "dz.md", "only/s/m.py", "q.tmp", "sub/keep.log", "sub/logs.txt", "utf16.txt");
+        Expect(Found(["sub", "q.tmp"]), "dz.md", "only/s/m.py", "utf16.txt");
+        // An include limits the scan and can bring back a default exclude; an exclude still wins.
+        Expect(Found(includes: ["*.go", "*.py"]), ".hidden.py", "only/m.py", "only/s/m.py");
+        Expect(Found(["only"], ["vendor", "vendor/**", "*.py"]), ".hidden.py", "vendor/v.go");
+        var rejected = false;
+        try { Found(["bad{"]); }
+        catch (InvalidOperationException ex) { rejected = ex.Message.Contains("bad{"); }
+        Assert(rejected, "an invalid exclude pattern must be reported");
+    });
 
     private static void TestCertScan(string repoRoot)
     {

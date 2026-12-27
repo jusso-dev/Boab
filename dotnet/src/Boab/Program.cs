@@ -689,7 +689,7 @@ public static class Program
             case "codebase":
             {
                 var path = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("missing path");
-                var scan = CodebaseScanner.ScanDirectory(path, GetOption(rest, "--name"), GetMultiOption(rest, "--exclude"));
+                var scan = CodebaseScanner.ScanDirectory(path, GetOption(rest, "--name"), GetMultiOption(rest, "--exclude"), GetMultiOption(rest, "--include"));
                 Dedup.PromoteIntoWorkspace(ws, scan, sysId);
                 Console.WriteLine($"scan {scan.Id} complete: {scan.Findings.Count} findings, inventory {BoabWorkspace.LoadInventory(ws).Count} entries");
                 return ScanExit(scan);
@@ -1080,7 +1080,7 @@ public static class Program
         ["system show"] = ["--format"],
         ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
         ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system", "--clear-system!", "--tag", "--remove-tag"],
-        ["scan codebase"] = ["--name", "--exclude", "--system"],
+        ["scan codebase"] = ["--name", "--include", "--exclude", "--system"],
         ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!", "--probe-pqc!"],
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
         ["scan host"] = ["--host", "--name", "--system", "--skip-user-keys!"],

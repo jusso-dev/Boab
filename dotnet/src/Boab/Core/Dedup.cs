@@ -538,7 +538,7 @@ public static class Dedup
             {
                 AssetType = assetType,
                 AlgorithmName = algo,
-                Primitive = GetStr(ps, "primitive") is { } p && Enum.TryParse<Primitive>(p.Replace("_", ""), ignoreCase: true, out var primitive) ? primitive : null,
+                Primitive = ParsePrimitive(GetStr(ps, "primitive")),
                 ParameterSet = ps,
                 PqcStatus = status,
                 QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
@@ -685,11 +685,7 @@ public static class Dedup
             {
                 var lib = GetStr(f.Evidence, "library_name") ?? GetStr(f.Evidence, "library") ?? f.SourceLocation;
                 var key = $"lib:{lib.ToLowerInvariant()}:{sourceRoot}";
-                var ps = new JsonObject
-                {
-                    ["source_root"] = sourceRoot,
-                    ["language"] = GetStr(f.Evidence, "language") ?? "unknown"
-                };
+                var ps = new JsonObject { ["source_root"] = sourceRoot };
                 return (key, new CryptoAsset
                 {
                     AssetType = AssetType.LibraryDependency,
@@ -716,6 +712,9 @@ public static class Dedup
                 var key = $"algo:{algo.ToLowerInvariant()}:{bitsKey}:{sourceRoot}";
                 var ps = new JsonObject { ["source_root"] = sourceRoot };
                 if (bits.HasValue) ps["key_size_bits"] = bits.Value;
+                var kindOfAlgorithm = ParsePrimitive(GetStr(paramNode, "primitive"));
+                // One word, as the Rust edition stores it for code findings.
+                if (kindOfAlgorithm.HasValue) ps["primitive"] = kindOfAlgorithm.Value.ToString().ToLowerInvariant();
                 var migDiff = status is PqcStatus.SymmetricOk or PqcStatus.Resistant
                     ? MigrationDifficulty.Trivial
                     : MigrationDifficulty.Medium;
@@ -723,6 +722,7 @@ public static class Dedup
                 {
                     AssetType = AssetType.Algorithm,
                     AlgorithmName = algo,
+                    Primitive = kindOfAlgorithm,
                     ParameterSet = ps,
                     PqcStatus = status,
                     QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
@@ -735,6 +735,10 @@ public static class Dedup
             }
         }
     }
+
+    /// <summary>Parse the snake_case spelling scanners use.</summary>
+    private static Primitive? ParsePrimitive(string? value) =>
+        value is not null && Enum.TryParse<Primitive>(value.Replace("_", ""), ignoreCase: true, out var primitive) ? primitive : null;
 
     private static string? GetStr(JsonObject? obj, string key) =>
         obj != null && obj[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;

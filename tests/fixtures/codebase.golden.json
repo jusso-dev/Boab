@@ -1,0 +1,837 @@
+[
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 168,
+        "primitive": "block_cipher"
+      },
+      "language": "JavaScript",
+      "match": "3DES",
+      "line": 10,
+      "snippet": "\n// Banned 3DES legacy.\nconst banned = \"3DES\";"
+    },
+    "location": "js/example.js:10"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 168,
+        "primitive": "block_cipher"
+      },
+      "language": "JavaScript",
+      "match": "3DES",
+      "line": 11,
+      "snippet": "// Banned 3DES legacy.\nconst banned = \"3DES\";"
+    },
+    "location": "js/example.js:11"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "AES-128",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "key_size_bits": 128,
+        "primitive": "block_cipher"
+      },
+      "language": "Python",
+      "match": "AES-128",
+      "line": 7,
+      "snippet": "H = \"SHA-1\"\n# AES-128 GCM session keys.\nCIPHER = \"AES-128-GCM\""
+    },
+    "location": "python/example.py:7"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "AES-128",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "key_size_bits": 128,
+        "primitive": "block_cipher"
+      },
+      "language": "Python",
+      "match": "AES-128-GCM",
+      "line": 8,
+      "snippet": "# AES-128 GCM session keys.\nCIPHER = \"AES-128-GCM\"\n# Plan: ML-DSA-65 signatures."
+    },
+    "location": "python/example.py:8"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "AES-256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "key_size_bits": 256,
+        "primitive": "block_cipher"
+      },
+      "language": "Go",
+      "match": "AES-256-GCM",
+      "line": 9,
+      "snippet": "\n// Cipher suites observed: AES-256-GCM, ChaCha20-Poly1305.\n// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon."
+    },
+    "location": "go/example.go:9"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ChaCha20-Poly1305",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "key_size_bits": 256,
+        "primitive": "stream_cipher"
+      },
+      "language": "Go",
+      "match": "ChaCha20-Poly1305",
+      "line": 9,
+      "snippet": "\n// Cipher suites observed: AES-256-GCM, ChaCha20-Poly1305.\n// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon."
+    },
+    "location": "go/example.go:9"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ChaCha20-Poly1305",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "key_size_bits": 256,
+        "primitive": "stream_cipher"
+      },
+      "language": "Go",
+      "match": "chacha20poly1305",
+      "line": 6,
+      "snippet": "\t\"crypto/sha256\"\n\t\"golang.org/x/crypto/chacha20poly1305\"\n)"
+    },
+    "location": "go/example.go:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 256,
+        "primitive": "signature"
+      },
+      "language": "Go",
+      "match": "ECDSA-P-256",
+      "line": 10,
+      "snippet": "// Cipher suites observed: AES-256-GCM, ChaCha20-Poly1305.\n// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon.\n// X25519 and Ed25519 remain in use for short-term keys."
+    },
+    "location": "go/example.go:10"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 256,
+        "primitive": "signature"
+      },
+      "language": "JavaScript",
+      "match": "\"alg\":\"ES256\"",
+      "line": 7,
+      "snippet": "const token = {\"alg\":\"RS256\"};\nconst e = {\"alg\":\"ES256\"};\nconst h = {\"alg\":\"HS256\"};"
+    },
+    "location": "js/example.js:7"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 384,
+        "primitive": "signature"
+      },
+      "language": "DotNet",
+      "match": "ECDSA-P-384",
+      "line": 3,
+      "snippet": "\n// SHA-384 hashes and ECDSA-P-384 signatures.\npublic static class Example"
+    },
+    "location": "dotnet/Example.cs:3"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 384,
+        "primitive": "signature"
+      },
+      "language": "DotNet",
+      "match": "ECDSA-P-384",
+      "line": 7,
+      "snippet": "    public const string Hash = \"SHA-384\";\n    public const string Sig = \"ECDSA-P-384\";\n}"
+    },
+    "location": "dotnet/Example.cs:7"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 255,
+        "primitive": "signature"
+      },
+      "language": "Go",
+      "match": "Ed25519",
+      "line": 11,
+      "snippet": "// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon.\n// X25519 and Ed25519 remain in use for short-term keys.\nconst Note = \"RC4 must not be used\""
+    },
+    "location": "go/example.go:11"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "HMAC-SHA256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "mac"
+      },
+      "language": "JavaScript",
+      "match": "\"alg\":\"HS256\"",
+      "line": 8,
+      "snippet": "const e = {\"alg\":\"ES256\"};\nconst h = {\"alg\":\"HS256\"};\n"
+    },
+    "location": "js/example.js:8"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "Kyber",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "kem"
+      },
+      "language": "Go",
+      "match": "Kyber768",
+      "line": 10,
+      "snippet": "// Cipher suites observed: AES-256-GCM, ChaCha20-Poly1305.\n// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon.\n// X25519 and Ed25519 remain in use for short-term keys."
+    },
+    "location": "go/example.go:10"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "MD5",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Rust",
+      "match": "MD5",
+      "line": 10,
+      "snippet": "    // MD5 must be banned.\n    let _ = \"MD5\";\n    // We are migrating to ML-KEM-768."
+    },
+    "location": "rust/example.rs:10"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "MD5",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Rust",
+      "match": "MD5",
+      "line": 9,
+      "snippet": "    let _ = \"RSA-2048\";\n    // MD5 must be banned.\n    let _ = \"MD5\";"
+    },
+    "location": "rust/example.rs:9"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ML-DSA",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "signature"
+      },
+      "language": "Python",
+      "match": "ML-DSA-65",
+      "line": 10,
+      "snippet": "# Plan: ML-DSA-65 signatures.\nSIG = \"ML-DSA-65\"\n# Legacy."
+    },
+    "location": "python/example.py:10"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ML-DSA",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "signature"
+      },
+      "language": "Python",
+      "match": "ML-DSA-65",
+      "line": 9,
+      "snippet": "CIPHER = \"AES-128-GCM\"\n# Plan: ML-DSA-65 signatures.\nSIG = \"ML-DSA-65\""
+    },
+    "location": "python/example.py:9"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ML-KEM",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "kem"
+      },
+      "language": "Rust",
+      "match": "ML-KEM-768",
+      "line": 11,
+      "snippet": "    let _ = \"MD5\";\n    // We are migrating to ML-KEM-768.\n    let _ = \"ML-KEM-768\";"
+    },
+    "location": "rust/example.rs:11"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "ML-KEM",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "kem"
+      },
+      "language": "Rust",
+      "match": "ML-KEM-768",
+      "line": 12,
+      "snippet": "    // We are migrating to ML-KEM-768.\n    let _ = \"ML-KEM-768\";\n    // SHA-256 is safe symmetrically."
+    },
+    "location": "rust/example.rs:12"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RC4",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "primitive": "stream_cipher"
+      },
+      "language": "Go",
+      "match": "RC4",
+      "line": 12,
+      "snippet": "// X25519 and Ed25519 remain in use for short-term keys.\nconst Note = \"RC4 must not be used\""
+    },
+    "location": "go/example.go:12"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 1024,
+        "primitive": "signature"
+      },
+      "language": "Python",
+      "match": "RSA-1024",
+      "line": 12,
+      "snippet": "# Legacy.\nLEGACY_RSA = \"RSA-1024\""
+    },
+    "location": "python/example.py:12"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 2048,
+        "primitive": "signature"
+      },
+      "language": "JavaScript",
+      "match": "\"alg\":\"RS256\"",
+      "line": 6,
+      "snippet": "// JWT alg patterns appear in literal strings.\nconst token = {\"alg\":\"RS256\"};\nconst e = {\"alg\":\"ES256\"};"
+    },
+    "location": "js/example.js:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 2048,
+        "primitive": "signature"
+      },
+      "language": "Rust",
+      "match": "RSA-2048",
+      "line": 7,
+      "snippet": "fn legacy() {\n    // RSA-2048 keys are quantum-vulnerable.\n    let _ = \"RSA-2048\";"
+    },
+    "location": "rust/example.rs:7"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 2048,
+        "primitive": "signature"
+      },
+      "language": "Rust",
+      "match": "RSA-2048",
+      "line": 8,
+      "snippet": "    // RSA-2048 keys are quantum-vulnerable.\n    let _ = \"RSA-2048\";\n    // MD5 must be banned."
+    },
+    "location": "rust/example.rs:8"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 4096,
+        "primitive": "signature"
+      },
+      "language": "Java",
+      "match": "RSA-4096",
+      "line": 6,
+      "snippet": "public class Example {\n    // RSA-4096 legacy chain, target SLH-DSA.\n    static final String LEGACY = \"RSA-4096\";"
+    },
+    "location": "java/Example.java:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 4096,
+        "primitive": "signature"
+      },
+      "language": "Java",
+      "match": "RSA-4096",
+      "line": 7,
+      "snippet": "    // RSA-4096 legacy chain, target SLH-DSA.\n    static final String LEGACY = \"RSA-4096\";\n    static final String TARGET = \"SLH-DSA\";"
+    },
+    "location": "java/Example.java:7"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-1",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Python",
+      "match": "SHA-1",
+      "line": 5,
+      "snippet": "\n# SHA-1 fingerprints are deprecated.\nH = \"SHA-1\""
+    },
+    "location": "python/example.py:5"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-1",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Python",
+      "match": "SHA-1",
+      "line": 6,
+      "snippet": "# SHA-1 fingerprints are deprecated.\nH = \"SHA-1\"\n# AES-128 GCM session keys."
+    },
+    "location": "python/example.py:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Go",
+      "match": "sha256",
+      "line": 5,
+      "snippet": "\t\"crypto/ecdsa\"\n\t\"crypto/sha256\"\n\t\"golang.org/x/crypto/chacha20poly1305\""
+    },
+    "location": "go/example.go:5"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Rust",
+      "match": "SHA-256",
+      "line": 13,
+      "snippet": "    let _ = \"ML-KEM-768\";\n    // SHA-256 is safe symmetrically.\n    let _ = \"SHA-256\";"
+    },
+    "location": "rust/example.rs:13"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Rust",
+      "match": "SHA-256",
+      "line": 14,
+      "snippet": "    // SHA-256 is safe symmetrically.\n    let _ = \"SHA-256\";\n}"
+    },
+    "location": "rust/example.rs:14"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Rust",
+      "match": "Sha256",
+      "line": 4,
+      "snippet": "use rustls;\nuse sha2::Sha256;\n"
+    },
+    "location": "rust/example.rs:4"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-384",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "DotNet",
+      "match": "SHA-384",
+      "line": 3,
+      "snippet": "\n// SHA-384 hashes and ECDSA-P-384 signatures.\npublic static class Example"
+    },
+    "location": "dotnet/Example.cs:3"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-384",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "DotNet",
+      "match": "SHA-384",
+      "line": 6,
+      "snippet": "{\n    public const string Hash = \"SHA-384\";\n    public const string Sig = \"ECDSA-P-384\";"
+    },
+    "location": "dotnet/Example.cs:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SHA-512",
+      "pqc_status": "symmetric_ok",
+      "parameter_set": {
+        "primitive": "hash"
+      },
+      "language": "Java",
+      "match": "SHA-512",
+      "line": 9,
+      "snippet": "    static final String TARGET = \"SLH-DSA\";\n    static final String HASH = \"SHA-512\";\n}"
+    },
+    "location": "java/Example.java:9"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SLH-DSA",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "signature"
+      },
+      "language": "Java",
+      "match": "SLH-DSA",
+      "line": 6,
+      "snippet": "public class Example {\n    // RSA-4096 legacy chain, target SLH-DSA.\n    static final String LEGACY = \"RSA-4096\";"
+    },
+    "location": "java/Example.java:6"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "SLH-DSA",
+      "pqc_status": "resistant",
+      "parameter_set": {
+        "primitive": "signature"
+      },
+      "language": "Java",
+      "match": "SLH-DSA",
+      "line": 8,
+      "snippet": "    static final String LEGACY = \"RSA-4096\";\n    static final String TARGET = \"SLH-DSA\";\n    static final String HASH = \"SHA-512\";"
+    },
+    "location": "java/Example.java:8"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "algorithm_match",
+      "algorithm_name": "X25519",
+      "pqc_status": "vulnerable",
+      "parameter_set": {
+        "key_size_bits": 255,
+        "primitive": "key_agreement"
+      },
+      "language": "Go",
+      "match": "X25519",
+      "line": 11,
+      "snippet": "// Curves: ECDSA-P-256 today, target Kyber768 hybrid soon.\n// X25519 and Ed25519 remain in use for short-term keys.\nconst Note = \"RC4 must not be used\""
+    },
+    "location": "go/example.go:11"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "BouncyCastle",
+      "language": "Java",
+      "match": "import org.bouncycastle.",
+      "line": 3,
+      "snippet": "import java.security.MessageDigest;\nimport org.bouncycastle.crypto.engines.AESEngine;\n"
+    },
+    "location": "java/Example.java:3"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "System.Security.Cryptography",
+      "language": "DotNet",
+      "match": "using System.Security.Cryptography",
+      "line": 1,
+      "snippet": "using System.Security.Cryptography;\n"
+    },
+    "location": "dotnet/Example.cs:1"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "cryptography",
+      "language": "Python",
+      "match": "from cryptography.",
+      "line": 1,
+      "snippet": "from cryptography.hazmat.primitives import hashes\nimport hashlib"
+    },
+    "location": "python/example.py:1"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "hashlib",
+      "language": "Python",
+      "match": "import hashlib",
+      "line": 2,
+      "snippet": "from cryptography.hazmat.primitives import hashes\nimport hashlib\nimport ssl"
+    },
+    "location": "python/example.py:2"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "java.security",
+      "language": "Java",
+      "match": "import java.security.",
+      "line": 2,
+      "snippet": "import javax.crypto.Cipher;\nimport java.security.MessageDigest;\nimport org.bouncycastle.crypto.engines.AESEngine;"
+    },
+    "location": "java/Example.java:2"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "javax.crypto",
+      "language": "Java",
+      "match": "import javax.crypto.",
+      "line": 1,
+      "snippet": "import javax.crypto.Cipher;\nimport java.security.MessageDigest;"
+    },
+    "location": "java/Example.java:1"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "jsonwebtoken",
+      "language": "JavaScript",
+      "match": "require('jsonwebtoken')",
+      "line": 3,
+      "snippet": "const forge = require('node-forge');\nconst jwt = require('jsonwebtoken');\n"
+    },
+    "location": "js/example.js:3"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "node-forge",
+      "language": "JavaScript",
+      "match": "require('node-forge')",
+      "line": 2,
+      "snippet": "const crypto = require('crypto');\nconst forge = require('node-forge');\nconst jwt = require('jsonwebtoken');"
+    },
+    "location": "js/example.js:2"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "node:crypto",
+      "language": "JavaScript",
+      "match": "require('crypto')",
+      "line": 1,
+      "snippet": "const crypto = require('crypto');\nconst forge = require('node-forge');"
+    },
+    "location": "js/example.js:1"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "ring",
+      "language": "Rust",
+      "match": "use ring;",
+      "line": 2,
+      "snippet": "// Boab test fixture - Rust.\nuse ring;\nuse rustls;"
+    },
+    "location": "rust/example.rs:2"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "rustls",
+      "language": "Rust",
+      "match": "use rustls;",
+      "line": 3,
+      "snippet": "use ring;\nuse rustls;\nuse sha2::Sha256;"
+    },
+    "location": "rust/example.rs:3"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "sha2",
+      "language": "Rust",
+      "match": "use sha2::",
+      "line": 4,
+      "snippet": "use rustls;\nuse sha2::Sha256;\n"
+    },
+    "location": "rust/example.rs:4"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "ssl",
+      "language": "Python",
+      "match": "import ssl",
+      "line": 3,
+      "snippet": "import hashlib\nimport ssl\n"
+    },
+    "location": "python/example.py:3"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "stdlib crypto",
+      "language": "Go",
+      "match": "\"crypto/ecdsa\"",
+      "line": 4,
+      "snippet": "import (\n\t\"crypto/ecdsa\"\n\t\"crypto/sha256\""
+    },
+    "location": "go/example.go:4"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "stdlib crypto",
+      "language": "Go",
+      "match": "\"crypto/sha256\"",
+      "line": 5,
+      "snippet": "\t\"crypto/ecdsa\"\n\t\"crypto/sha256\"\n\t\"golang.org/x/crypto/chacha20poly1305\""
+    },
+    "location": "go/example.go:5"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "library_import",
+      "library_name": "x/crypto",
+      "language": "Go",
+      "match": "\"golang.org/x/crypto/chacha20poly1305\"",
+      "line": 6,
+      "snippet": "\t\"crypto/sha256\"\n\t\"golang.org/x/crypto/chacha20poly1305\"\n)"
+    },
+    "location": "go/example.go:6"
+  }
+]
