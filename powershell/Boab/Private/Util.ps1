@@ -286,7 +286,8 @@ function Resolve-BoabCanonicalPath {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     if ($Path.Length -eq 0) { throw (New-BoabException (Get-BoabIoErrorText -Exception ([System.IO.FileNotFoundException]::new()))) }
     $full = Resolve-BoabFullPath -Path $Path
-    $sepChars = if ($IsWindows) { [char[]]@('\', '/') } else { [char[]]@('/') }
+    # Type the variable: an `if` expression unrolls to object[], which binds Split(string).
+    [char[]]$sepChars = if ($IsWindows) { @('\', '/') } else { @('/') }
     $root = [System.IO.Path]::GetPathRoot($full)
     if ([string]::IsNullOrEmpty($root)) { $root = [string][System.IO.Path]::DirectorySeparatorChar }
     $rest = $full.Substring($root.Length)

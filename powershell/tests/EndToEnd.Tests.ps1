@@ -559,6 +559,23 @@ Describe 'status and unported commands' {
         }
     }
 
+    It 'canonical paths resolve forward slashes, dot segments and symlinks on every platform' {
+        $dir = New-BoabTestDirectory
+        try {
+            [void][System.IO.Directory]::CreateDirectory((Join-Path $dir 'real' 'sub'))
+            [System.IO.File]::WriteAllText((Join-Path $dir 'real' 'boab.toml'), '')
+            $canonical = { param($P) Resolve-BoabCanonicalPath -Path $P }
+            $expected = InModuleScope Boab -Parameters @{ P = (Join-Path $dir 'real' 'boab.toml') } $canonical
+            InModuleScope Boab -Parameters @{ P = "$dir/real/./sub/../boab.toml" } $canonical | Should -BeExactly $expected
+            if (-not $IsWindows) {
+                # Creating symlinks on Windows needs elevation or developer mode.
+                [void][System.IO.Directory]::CreateSymbolicLink((Join-Path $dir 'link'), (Join-Path $dir 'real'))
+                InModuleScope Boab -Parameters @{ P = "$dir/link/boab.toml" } $canonical | Should -BeExactly $expected
+            }
+        }
+        finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'executes declarative targets with scan run (--dry-run, --target, --snapshot, --report), scan import, and --system' {
         $ws = New-BoabTestDirectory
         try {

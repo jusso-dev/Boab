@@ -362,7 +362,7 @@ function Resolve-BoabTargetBaseDir {
     }
     if ($same) { return $Workspace.Root }
     # Mirror Rust std::path::Path::parent() without rewriting '/' to '\' on Windows.
-    $seps = if ($IsWindows) { [char[]]@('\', '/') } else { [char[]]@('/') }
+    [char[]]$seps = if ($IsWindows) { @('\', '/') } else { @('/') }
     $trimmed = $ManifestPath.TrimEnd($seps)
     $lastSep = $trimmed.LastIndexOfAny($seps)
     if ($lastSep -gt 0) {
