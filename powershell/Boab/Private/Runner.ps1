@@ -316,7 +316,7 @@ function Resolve-BoabSystemFilterId {
 
 function Select-BoabInventoryRow {
     # The `inventory list` filters. Returns a list of @{ Asset; System; Score }.
-    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false, [bool]$Expired = $false, $ExpiringWithin = $null, [bool]$ValidPast2030 = $false, [long]$NowTs = 0)
+    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, $Tag = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false, [bool]$Expired = $false, $ExpiringWithin = $null, [bool]$ValidPast2030 = $false, [long]$NowTs = 0)
     $rows = New-BoabList
     $asd2030Ts = 1924992000L
     foreach ($a in $Inventory) {
@@ -327,6 +327,16 @@ function Select-BoabInventoryRow {
         elseif ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
         if ($null -ne $MigrationStatus -and $a.migration_status -cne $MigrationStatus) { continue }
         if ($null -ne $AssetType -and $a.asset_type -cne $AssetType) { continue }
+        if ($null -ne $Tag) {
+            $wantTag = ([string]$Tag).Trim()
+            $hasTag = $false
+            if ($null -ne $a.tags) {
+                foreach ($et in $a.tags) {
+                    if (Test-BoabAsciiEqualIgnoreCase ([string]$et) $wantTag) { $hasTag = $true; break }
+                }
+            }
+            if (-not $hasTag) { continue }
+        }
         if ($Expired -or $null -ne $ExpiringWithin -or $ValidPast2030) {
             if ($a.asset_type -cne 'certificate') { continue }
             $notAfterNode = Get-BoabJsonField $a.parameter_set 'not_after_unix'
@@ -410,7 +420,7 @@ function Invoke-BoabRunInventory {
                 default { throw (New-BoabException ("unknown sort field: {0} (expected priority, tier, name, algorithm, or last_seen)" -f $normSort)) }
             }
         }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned) -Expired ([bool]$v.expired) -ExpiringWithin $v.expiring_within -ValidPast2030 ([bool]$v.valid_past_2030) -NowTs $nowTs
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -Tag $v.tag -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned) -Expired ([bool]$v.expired) -ExpiringWithin $v.expiring_within -ValidPast2030 ([bool]$v.valid_past_2030) -NowTs $nowTs
         if ($null -ne $sortKey) {
             $rows = Sort-BoabStable -Items $rows -Compare {
                 param($x, $y)
@@ -541,13 +551,26 @@ function Invoke-BoabRunInventory {
             $asset.data_retention_horizon_year = [long]$v.retention_year
         }
         if ($null -ne $v.notes) {
-            $asset.notes = [string]$v.notes
+            $nStr = [string]$v.notes
+            $asset.notes = if ($nStr.Length -eq 0) { $null } else { $nStr }
+        }
+        if ($null -ne $v.remove_tags -and $v.remove_tags.Count -gt 0 -and $null -ne $asset.tags) {
+            $kept = New-BoabList
+            foreach ($existing in $asset.tags) {
+                $drop = $false
+                foreach ($rm in $v.remove_tags) {
+                    $r = ([string]$rm).Trim()
+                    if ($r.Length -gt 0 -and (Test-BoabAsciiEqualIgnoreCase ([string]$existing) $r)) { $drop = $true; break }
+                }
+                if (-not $drop) { $kept.Add($existing) }
+            }
+            $asset.tags = $kept
         }
         if ($null -ne $v.tags -and $v.tags.Count -gt 0) {
             if ($null -eq $asset.tags) { $asset.tags = New-BoabList }
             foreach ($tag in $v.tags) {
                 $t = ([string]$tag).Trim()
-                if ($t.Length -gt 0 -and -not ($asset.tags -contains $t)) {
+                if ($t.Length -gt 0 -and -not ($asset.tags -ccontains $t)) {
                     $asset.tags.Add($t)
                 }
             }
@@ -835,8 +858,23 @@ function Invoke-BoabRunVendor {
                 Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $results)
                 return 0
             }
+            if ($fmt -ceq 'csv') {
+                Write-BoabStdout $Context 'vendor,product,pqc_status,target_date,source_url,source_note'
+                foreach ($e in $results) {
+                    $fields = @(
+                        (Format-BoabCsvCell ([string]$e.vendor) $true),
+                        (Format-BoabCsvCell ([string]$e.product) $true),
+                        [string]$e.pqc_status,
+                        (Format-BoabCsvCell $(if ($null -ne $e.target_date) { [string]$e.target_date } else { '' }) $true),
+                        (Format-BoabCsvCell $(if ($null -ne $e.source_url) { [string]$e.source_url } else { '' }) $true),
+                        (Format-BoabCsvCell $(if ($null -ne $e.source_note) { [string]$e.source_note } else { '' }) $true)
+                    )
+                    Write-BoabStdout $Context ($fields -join ',')
+                }
+                return 0
+            }
             if ($fmt -cne 'table') {
-                throw (New-BoabException ("unknown list format: {0} (expected table or json)" -f $v.format))
+                throw (New-BoabException ("unknown list format: {0} (expected table, json, or csv)" -f $v.format))
             }
             if ($results.Count -eq 0) { Write-BoabStdout $Context ("(no matches for {0})" -f $v.term); return 0 }
             $rows = New-BoabList

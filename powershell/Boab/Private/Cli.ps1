@@ -110,6 +110,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM')
             (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
             (New-BoabArgSpec -Name 'asset_type' -Kind option -Long 'asset-type' -ValueName 'ASSET_TYPE')
+            (New-BoabArgSpec -Name 'tag' -Kind option -Long 'tag' -ValueName 'TAG')
             (New-BoabArgSpec -Name 'broken_only' -Kind flag -Long 'broken-only')
             (New-BoabArgSpec -Name 'expired' -Kind flag -Long 'expired')
             (New-BoabArgSpec -Name 'expiring_within' -Kind option -Long 'expiring-within' -ValueName 'DAYS' -Type u64)
@@ -128,7 +129,8 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'milestone' -Kind option -Long 'milestone' -ValueName 'MILESTONE')
             (New-BoabArgSpec -Name 'retention_year' -Kind option -Long 'retention-year' -ValueName 'RETENTION_YEAR' -Type u16)
             (New-BoabArgSpec -Name 'notes' -Kind option -Long 'notes' -ValueName 'NOTES')
-            (New-BoabArgSpec -Name 'tags' -Kind multi -Long 'tag' -ValueName 'TAGS'))
+            (New-BoabArgSpec -Name 'tags' -Kind multi -Long 'tag' -ValueName 'TAGS')
+            (New-BoabArgSpec -Name 'remove_tags' -Kind multi -Long 'remove-tag' -ValueName 'REMOVE_TAGS'))
     }
     'scan'            = @{ Subcommands = @('codebase', 'tls', 'certs', 'host', 'kms', 'run', 'import'); Args = @() }
     'scan codebase'   = @{ Args = @(

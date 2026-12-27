@@ -555,6 +555,16 @@ public static class Program
             Assert(File.ReadAllText(checkMd).Contains("ASD ISM"), "check Markdown output missing ASD ISM heading");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "json"]) == 0, "report json failed");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "sarif"]) == 0, "report sarif failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "vendor", "list", "--format", "csv"]) == 0, "vendor list csv failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "vendor", "search", "azure", "--format", "csv"]) == 0, "vendor search csv failed");
+
+            var ws = BoabWorkspace.Open(tmp);
+            var firstId = BoabWorkspace.LoadInventory(ws)[0].Id.ToString();
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "inventory", "edit", firstId, "--tag", "internet-facing", "--notes", "Tracked"]) == 0, "inventory edit tag failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "inventory", "list", "--tag", "INTERNET-FACING", "--format", "json"]) == 0, "inventory list --tag failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "inventory", "edit", firstId, "--remove-tag", "Internet-Facing", "--notes", ""]) == 0, "inventory edit --remove-tag failed");
+            var edited = BoabWorkspace.LoadInventory(ws).First(a => a.Id.ToString() == firstId);
+            Assert(edited.Tags.Count == 0 && edited.Notes == null, "remove-tag and empty notes must clear fields");
 
             // Verify --probe-hsts is blocked in air-gapped mode
             bool blocked = false;

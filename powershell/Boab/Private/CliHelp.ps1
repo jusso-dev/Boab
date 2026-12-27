@@ -376,7 +376,7 @@ Options:
   -f, --file <FILE>            Manifest file to read (defaults to boab.toml, then
                                .boab/targets.toml)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
@@ -449,6 +449,7 @@ Options:
                                  migrated, not_applicable
       --asset-type <ASSET_TYPE>  Filter by asset type: algorithm, certificate, key,
                                  library_dependency, protocol_endpoint
+      --tag <TAG>                Filter by exact tag name (case-insensitive)
       --broken-only              Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES,
                                  RSA/DSA <= 1024)
       --expired                  Show only expired certificates
@@ -515,9 +516,11 @@ Options:
       --retention-year <RETENTION_YEAR>
           Data retention horizon year (e.g. 2040) for HNDL scoring
       --notes <NOTES>
-          Free-text triage notes
+          Free-text triage notes (pass empty string "" to clear)
       --tag <TAGS>
           Add a tag to the asset. Repeatable
+      --remove-tag <REMOVE_TAGS>
+          Remove a tag from the asset (case-insensitive). Repeatable
   -h, --help
           Print help
   -V, --version
@@ -1035,7 +1038,7 @@ Arguments:
   <TERM>  
 
 Options:
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR

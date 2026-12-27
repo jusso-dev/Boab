@@ -1409,4 +1409,143 @@ fn certificate_lifecycle_filters_plan_show_csv_and_check_system_scope() {
     assert!(csv_out.contains("'=OpsTeam"));
     assert!(csv_out.contains("\"'+Urgent, Q1\""));
     assert!(csv_out.contains(",2027-06-30,"));
+
+    // Inventory tag filtering, --remove-tag, and clearing notes with --notes "".
+    let inv_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    let asset_id = inv_json[0]["asset"]["id"].as_str().unwrap();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "inventory",
+            "edit",
+            asset_id,
+            "--tag",
+            "internet-facing",
+            "--tag",
+            "owner:payments",
+            "--notes",
+            "Initial triage note",
+        ])
+        .assert()
+        .success();
+
+    let tagged_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--tag",
+                "INTERNET-FACING",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(tagged_json.as_array().unwrap().len(), 1);
+    assert_eq!(tagged_json[0]["asset"]["id"], asset_id);
+    assert_eq!(tagged_json[0]["asset"]["notes"], "Initial triage note");
+
+    // Remove a tag (case-insensitive) and clear notes via empty string.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "inventory",
+            "edit",
+            asset_id,
+            "--remove-tag",
+            "Internet-Facing",
+            "--notes",
+            "",
+        ])
+        .assert()
+        .success();
+    let after_edit: Value = serde_json::from_slice(
+        &boab()
+            .args(["--workspace", ws_str, "inventory", "show", asset_id])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(
+        after_edit["asset"]["tags"],
+        serde_json::json!(["owner:payments"])
+    );
+    assert!(after_edit["asset"]["notes"].is_null());
+
+    // Vendor search CSV export and target list CSV export.
+    let vcsv = String::from_utf8(
+        boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "vendor",
+                "search",
+                "azure",
+                "--format",
+                "csv",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(vcsv.starts_with("vendor,product,pqc_status,target_date,source_url,source_note\n"));
+    assert!(vcsv.to_ascii_lowercase().contains("azure"));
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "target",
+            "add",
+            "--name",
+            "=formula-target",
+            "--kind",
+            "codebase",
+            "--value",
+            "./src",
+            "--system",
+            "Payments",
+        ])
+        .assert()
+        .success();
+    let tcsv = String::from_utf8(
+        boab()
+            .args(["--workspace", ws_str, "target", "list", "--format", "csv"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(tcsv.starts_with("name,kind,target,system\n"));
+    assert!(tcsv.contains("'=formula-target,codebase,./src,Payments"));
 }

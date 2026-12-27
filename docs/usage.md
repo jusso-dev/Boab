@@ -106,7 +106,7 @@ your repo root) so you can re-scan everything with a single command:
 
 ```sh
 boab target add --name app --kind codebase --value ./src --system "Payments"
-boab target list
+boab target list [--format table|json|csv]
 boab scan run --dry-run                       # validate manifest, systems, paths and air-gap rules without scanning
 boab scan run --snapshot baseline --report
 ```
@@ -146,11 +146,13 @@ boab inventory list --unassigned --sort priority
 boab inventory list --tier 1 --system "Payments" --sort priority
 boab inventory list --pqc-status vulnerable --broken-only --format csv
 boab inventory list --asset-type certificate --status not_started --format json
+boab inventory list --tag internet-facing --format csv
 boab inventory list --expired --format csv
 boab inventory list --expiring-within 30
 boab inventory list --valid-past-2030
 boab inventory show <asset-id>
-boab inventory edit <asset-id> --system "Payments" --status in_progress --notes "Migrating to ML-DSA-65"
+boab inventory edit <asset-id> --system "Payments" --status in_progress --tag internet-facing --notes "Migrating to ML-DSA-65"
+boab inventory edit <asset-id> --remove-tag internet-facing --notes ""   # remove a tag and clear notes
 ```
 
 Store tamper-evident baselines (SHA-256 checksummed) and compare progress over

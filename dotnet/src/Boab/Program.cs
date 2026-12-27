@@ -491,6 +491,7 @@ public static class Program
                 var status = statusText == null ? (PqcStatus?)null : EnumParsing.ParsePqcStatus(statusText)
                     ?? throw new InvalidOperationException($"unknown pqc_status: {statusText} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
                 var algorithm = GetOption(rest, "--algorithm");
+                var tagFilter = GetOption(rest, "--tag")?.Trim();
                 var systemText = GetOption(rest, "--system");
                 var unassigned = HasFlag(rest, "--unassigned");
                 if (unassigned && systemText != null)
@@ -509,6 +510,7 @@ public static class Program
                     .Where(a => status == null || a.PqcStatus == status)
                     .Where(a => unassigned ? a.SystemId == null : (system == null || a.SystemId == system.Id))
                     .Where(a => algorithm == null || a.AlgorithmName.Contains(algorithm, StringComparison.OrdinalIgnoreCase))
+                    .Where(a => string.IsNullOrEmpty(tagFilter) || a.Tags.Any(t => t.Equals(tagFilter, StringComparison.OrdinalIgnoreCase)))
                     .Where(a =>
                     {
                         if (!expired && !expiringWithin.HasValue && !validPast2030) return true;
@@ -598,11 +600,23 @@ public static class Program
                 var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("asset id required");
                 if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
                 var asset = inv.FirstOrDefault(a => a.Id == id) ?? throw new InvalidOperationException($"no inventory entry with id {id}");
-                if (GetOption(rest, "--notes") is { } n) asset.Notes = n;
+                if (GetOption(rest, "--notes") is { } n) asset.Notes = n.Length == 0 ? null : n;
                 if ((GetOption(rest, "--status") ?? GetOption(rest, "--migration-status")) is { } ms)
                     asset.MigrationStatus = EnumParsing.ParseMigrationStatus(ms) ?? throw new InvalidOperationException($"unknown migration_status: {ms}");
-                if (GetOption(rest, "--system") is { } sn)
+                if (HasFlag(rest, "--clear-system"))
+                    asset.SystemId = null;
+                else if (GetOption(rest, "--system") is { } sn)
                     asset.SystemId = BoabWorkspace.ResolveSystem(systems, sn)?.Id ?? throw new InvalidOperationException($"system not found: {sn}");
+                foreach (var rm in GetMultiOption(rest, "--remove-tag"))
+                {
+                    var r = rm.Trim();
+                    if (r.Length > 0) asset.Tags.RemoveAll(t => t.Equals(r, StringComparison.OrdinalIgnoreCase));
+                }
+                foreach (var addTag in GetMultiOption(rest, "--tag"))
+                {
+                    var t = addTag.Trim();
+                    if (t.Length > 0 && !asset.Tags.Contains(t, StringComparer.Ordinal)) asset.Tags.Add(t);
+                }
                 BoabWorkspace.SaveInventory(ws, inv);
                 Console.WriteLine($"updated asset {asset.Id}");
                 return 0;
@@ -865,6 +879,20 @@ public static class Program
             case "list":
             {
                 var reg = VendorRegistry.LoadMerged(ws);
+                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
+                if (fmt == "json")
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(reg.Entries, BoabJson.Options));
+                    return 0;
+                }
+                if (fmt == "csv")
+                {
+                    Console.WriteLine("vendor,product,pqc_status,target_date,source_url,source_note");
+                    foreach (var e in reg.Entries)
+                        Console.WriteLine(string.Join(",", CsvCell(e.Vendor), CsvCell(e.Product), e.PqcStatus, CsvCell(e.TargetDate ?? ""), CsvCell(e.SourceUrl ?? ""), CsvCell(e.SourceNote ?? "")));
+                    return 0;
+                }
+                if (fmt != "table") throw new InvalidOperationException($"unknown list format: {fmt} (expected table, json, or csv)");
                 foreach (var e in reg.Entries)
                     Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
                 return 0;
@@ -877,6 +905,20 @@ public static class Program
                     e.Vendor.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     e.Product.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     (e.SourceNote?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
+                if (fmt == "json")
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(hits, BoabJson.Options));
+                    return 0;
+                }
+                if (fmt == "csv")
+                {
+                    Console.WriteLine("vendor,product,pqc_status,target_date,source_url,source_note");
+                    foreach (var e in hits)
+                        Console.WriteLine(string.Join(",", CsvCell(e.Vendor), CsvCell(e.Product), e.PqcStatus, CsvCell(e.TargetDate ?? ""), CsvCell(e.SourceUrl ?? ""), CsvCell(e.SourceNote ?? "")));
+                    return 0;
+                }
+                if (fmt != "table") throw new InvalidOperationException($"unknown list format: {fmt} (expected table, json, or csv)");
                 if (hits.Count == 0) { Console.WriteLine($"(no matches for {term})"); return 0; }
                 foreach (var e in hits)
                     Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
@@ -989,8 +1031,8 @@ public static class Program
         ["check"] = ["--guidance", "--profile", "--system", "--format", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
         ["system show"] = ["--format"],
-        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
-        ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system"],
+        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
+        ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system", "--clear-system!", "--tag", "--remove-tag"],
         ["scan codebase"] = ["--name", "--exclude", "--system"],
         ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!"],
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
@@ -1001,6 +1043,8 @@ public static class Program
         ["diff"] = ["--fail-on-regression!"],
         ["plan generate"] = ["--milestone", "--name"],
         ["plan show"] = ["--format"],
+        ["vendor list"] = ["--format"],
+        ["vendor search"] = ["--format"],
         ["vendor add"] = ["--vendor", "--product", "--pqc-status", "--target-date", "--source-url", "--source-note"],
         ["report"] = ["--format", "--theme", "--title", "--browser", "--output", "-o"]
     };
@@ -1047,7 +1091,7 @@ public static class Program
         var flagsWithNoValue = new HashSet<string>
         {
             "--force", "--yes", "--soci", "--probe-hsts", "--fail-on-regression",
-            "--unassigned", "--broken-only", "--expired", "--valid-past-2030"
+            "--unassigned", "--broken-only", "--expired", "--valid-past-2030", "--clear-system"
         };
         for (int i = 0; i < args.Count; i++)
         {

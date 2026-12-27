@@ -518,6 +518,15 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 })
                 .filter(|a| filter_asset_type.map(|t| a.asset_type == t).unwrap_or(true))
                 .filter(|a| {
+                    args.tag
+                        .as_deref()
+                        .map(|want| {
+                            let w = want.trim();
+                            a.tags.iter().any(|t| t.eq_ignore_ascii_case(w))
+                        })
+                        .unwrap_or(true)
+                })
+                .filter(|a| {
                     if !args.expired && args.expiring_within.is_none() && !args.valid_past_2030 {
                         return true;
                     }
@@ -742,7 +751,19 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 asset.data_retention_horizon_year = Some(year);
             }
             if let Some(notes) = &args.notes {
-                asset.notes = Some(notes.clone());
+                asset.notes = if notes.is_empty() {
+                    None
+                } else {
+                    Some(notes.clone())
+                };
+            }
+            for rm in &args.remove_tags {
+                let r = rm.trim();
+                if !r.is_empty() {
+                    asset
+                        .tags
+                        .retain(|existing| !existing.eq_ignore_ascii_case(r));
+                }
             }
             for tag in &args.tags {
                 let t = tag.trim();
@@ -1868,6 +1889,21 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                     println!("{}", serde_json::to_string_pretty(&results)?);
                     Ok(0)
                 }
+                "csv" => {
+                    println!("vendor,product,pqc_status,target_date,source_url,source_note");
+                    for e in results {
+                        let fields = [
+                            csv_cell(&e.vendor, true),
+                            csv_cell(&e.product, true),
+                            crate::scanners::pqc_status_str(e.pqc_status).to_string(),
+                            csv_cell(e.target_date.as_deref().unwrap_or(""), true),
+                            csv_cell(e.source_url.as_deref().unwrap_or(""), true),
+                            csv_cell(e.source_note.as_deref().unwrap_or(""), true),
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
                 "table" => {
                     if results.is_empty() {
                         println!("(no matches for {})", args.term);
@@ -1888,7 +1924,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                     Ok(0)
                 }
                 other => Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     other
                 )),
             }
@@ -2483,9 +2519,9 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
         }
         TargetCommand::List(args) => {
             let format = args.format.to_ascii_lowercase();
-            if !matches!(format.as_str(), "table" | "json") {
+            if !matches!(format.as_str(), "table" | "json" | "csv") {
                 return Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     args.format
                 ));
             }
@@ -2495,6 +2531,19 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
             };
             if format == "json" {
                 println!("{}", serde_json::to_string_pretty(&targets_vec)?);
+                return Ok(0);
+            }
+            if format == "csv" {
+                println!("name,kind,target,system");
+                for t in &targets_vec {
+                    let fields = [
+                        csv_cell(&t.name, true),
+                        t.kind.as_str().to_string(),
+                        csv_cell(&t.target_summary(), true),
+                        csv_cell(t.system.as_deref().unwrap_or(""), true),
+                    ];
+                    println!("{}", fields.join(","));
+                }
                 return Ok(0);
             }
             if targets_vec.is_empty() {

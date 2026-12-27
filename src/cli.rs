@@ -195,7 +195,7 @@ pub struct TargetListArgs {
     /// Manifest file to read (defaults to boab.toml, then .boab/targets.toml).
     #[arg(long, short = 'f')]
     pub file: Option<PathBuf>,
-    /// Output format: table or json.
+    /// Output format: table, json, or csv.
     #[arg(long, default_value = "table")]
     pub format: String,
 }
@@ -370,12 +370,15 @@ pub struct InventoryEditArgs {
     /// Data retention horizon year (e.g. 2040) for HNDL scoring.
     #[arg(long)]
     pub retention_year: Option<u16>,
-    /// Free-text triage notes.
+    /// Free-text triage notes (pass empty string "" to clear).
     #[arg(long)]
     pub notes: Option<String>,
     /// Add a tag to the asset. Repeatable.
     #[arg(long = "tag")]
     pub tags: Vec<String>,
+    /// Remove a tag from the asset (case-insensitive). Repeatable.
+    #[arg(long = "remove-tag")]
+    pub remove_tags: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -401,6 +404,9 @@ pub struct InventoryListArgs {
     /// Filter by asset type: algorithm, certificate, key, library_dependency, protocol_endpoint.
     #[arg(long)]
     pub asset_type: Option<String>,
+    /// Filter by exact tag name (case-insensitive).
+    #[arg(long)]
+    pub tag: Option<String>,
     /// Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES, RSA/DSA <= 1024).
     #[arg(long)]
     pub broken_only: bool,
@@ -663,7 +669,7 @@ pub struct VendorAddArgs {
 #[derive(Debug, Args)]
 pub struct VendorSearchArgs {
     pub term: String,
-    /// Output format: table or json.
+    /// Output format: table, json, or csv.
     #[arg(long, default_value = "table")]
     pub format: String,
 }
