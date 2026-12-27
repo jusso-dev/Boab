@@ -90,8 +90,17 @@ sent, and the probe is allowed in air-gapped mode. It adds to the endpoint:
   counts as `hybrid` or `resistant`.
   The .NET edition cannot see the classical group and records `null`.
 
-Use the option on every scan of an endpoint, or on none: a later scan without
-it records the classical group again, which `boab diff` reports as a regression.
+To probe on every TLS scan in a workspace, including `boab scan run` and
+`boab quickstart`, turn it on once:
+
+```sh
+boab config set scanner.probe_pqc true
+```
+
+It is off by default. A later scan that does not probe, or gets no clear answer,
+records the classical group again. `boab diff` marks that change
+`post-quantum probe not repeated` and does not count it as a regression. If the
+server now refuses every ML-KEM group (`not_supported`), it is a regression.
 
 HSTS probing requires `--probe-hsts` and is forbidden when
 `scanner.air_gapped = true` in `.boab/config.toml` (when enabled, Boab sends

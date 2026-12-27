@@ -248,6 +248,9 @@ public sealed class BoabWorkspace
                 case "scanner.air_gapped":
                     if (bool.TryParse(val, out var ag)) cfg.AirGapped = ag;
                     break;
+                case "scanner.probe_pqc":
+                    if (bool.TryParse(val, out var pq)) cfg.ProbePqc = pq;
+                    break;
                 case "reporting.default_format":
                     cfg.DefaultFormat = val;
                     break;
@@ -288,6 +291,7 @@ public sealed class BoabWorkspace
         sb.AppendLine($"default_rate_limit = \"{cfg.DefaultRateLimit}\"");
         sb.AppendLine($"tls_timeout_seconds = {cfg.TlsTimeoutSeconds}");
         sb.AppendLine($"air_gapped = {(cfg.AirGapped ? "true" : "false")}");
+        sb.AppendLine($"probe_pqc = {(cfg.ProbePqc ? "true" : "false")}");
         sb.AppendLine();
         sb.AppendLine("[reporting]");
         sb.AppendLine($"default_format = \"{cfg.DefaultFormat}\"");
@@ -310,6 +314,7 @@ public sealed class BoabWorkspace
         "scanner.default_rate_limit" => cfg.DefaultRateLimit,
         "scanner.tls_timeout_seconds" => cfg.TlsTimeoutSeconds.ToString(),
         "scanner.air_gapped" => cfg.AirGapped ? "true" : "false",
+        "scanner.probe_pqc" => cfg.ProbePqc ? "true" : "false",
         "reporting.default_format" => cfg.DefaultFormat,
         "scoring.weights" => cfg.Scoring.FormatCsv(),
         "scoring.algo_vuln_weight" => cfg.Scoring.AlgoVulnWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
@@ -338,6 +343,10 @@ public sealed class BoabWorkspace
             case "scanner.air_gapped":
                 if (!bool.TryParse(value, out var ag)) throw new InvalidOperationException("air_gapped must be true or false");
                 cfg.AirGapped = ag;
+                break;
+            case "scanner.probe_pqc":
+                if (!bool.TryParse(value, out var pq)) throw new InvalidOperationException("probe_pqc must be true or false");
+                cfg.ProbePqc = pq;
                 break;
             case "reporting.default_format":
                 if (value is not ("json" or "md" or "cbom" or "html" or "pdf" or "sarif"))

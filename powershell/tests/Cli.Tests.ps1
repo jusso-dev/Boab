@@ -30,7 +30,7 @@ Describe 'integration.rs' {
         }
         [System.IO.File]::ReadAllText((Join-Path $dir 'systems.json')) | Should -BeExactly "[]`n"
         [System.IO.File]::ReadAllText((Join-Path $dir 'vendor-overrides.json')) | Should -BeExactly "{`"entries`":[]}`n"
-        [System.IO.File]::ReadAllText((Join-Path $dir 'config.toml')) | Should -BeExactly "# Boab configuration`n`nschema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 10`nair_gapped = true`n`n[reporting]`ndefault_format = `"md`"`n"
+        [System.IO.File]::ReadAllText((Join-Path $dir 'config.toml')) | Should -BeExactly "# Boab configuration`n`nschema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 10`nair_gapped = true`nprobe_pqc = false`n`n[reporting]`ndefault_format = `"md`"`n"
     }
 
     It 'init is idempotent and --force requires --yes' {
@@ -92,7 +92,7 @@ Describe 'integration.rs' {
         $r.StdOut | Should -BeExactly "scanner.tls_timeout_seconds = 30`n"
         (Invoke-BoabTest --workspace $script:Tmp config get scanner.tls_timeout_seconds).StdOut | Should -BeExactly "30`n"
         [System.IO.File]::ReadAllText((Join-Path $script:Tmp '.boab' 'config.toml')) |
-            Should -BeExactly "schema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 30`nair_gapped = true`n`n[reporting]`ndefault_format = `"md`"`n"
+            Should -BeExactly "schema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 30`nair_gapped = true`nprobe_pqc = false`n`n[reporting]`ndefault_format = `"md`"`n"
         $r = Invoke-BoabTest --workspace $script:Tmp config get foo
         $r.ExitCode | Should -Be 1
         $r.StdErr | Should -BeExactly "error: unknown config key: foo`n"

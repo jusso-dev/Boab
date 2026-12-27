@@ -577,6 +577,8 @@ public sealed class BoabConfig
     public string DefaultRateLimit { get; set; } = "1/second";
     public int TlsTimeoutSeconds { get; set; } = 10;
     public bool AirGapped { get; set; } = true;
+    /// <summary>Probe every TLS scan for post-quantum key exchange, as --probe-pqc does.</summary>
+    public bool ProbePqc { get; set; }
     public string DefaultFormat { get; set; } = "md";
     public ScoringWeights Scoring { get; set; } = new();
 }

@@ -17,7 +17,7 @@ pub const TARGETS_FILE: &str = "targets.toml";
 pub const MANIFEST_FILE: &str = "boab.toml";
 pub const VENDOR_OVERRIDES_FILE: &str = "vendor-overrides.json";
 
-pub const DEFAULT_CONFIG: &str = "# Boab configuration\n\nschema_version = 1\n\n[scanner]\ndefault_rate_limit = \"1/second\"\ntls_timeout_seconds = 10\nair_gapped = true\n\n[reporting]\ndefault_format = \"md\"\n";
+pub const DEFAULT_CONFIG: &str = "# Boab configuration\n\nschema_version = 1\n\n[scanner]\ndefault_rate_limit = \"1/second\"\ntls_timeout_seconds = 10\nair_gapped = true\nprobe_pqc = false\n\n[reporting]\ndefault_format = \"md\"\n";
 
 /// Represents an initialised Boab workspace.
 #[derive(Debug, Clone)]

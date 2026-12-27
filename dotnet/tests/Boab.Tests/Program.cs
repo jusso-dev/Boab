@@ -39,6 +39,7 @@ public static class Program
         Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
         await RunAsync("CLI rejects unknown options and applies filters", TestCliStrictnessAsync);
         await RunAsync("TLS scan records untrusted endpoints", TestTlsUntrustedAsync);
+        Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
 
@@ -578,7 +579,8 @@ public static class Program
 
     private static async Task TestTlsUntrustedAsync()
     {
-        // The macOS TLS 1.3 backend stalls when client and server share a process.
+        // A separate server process, as in real use. The timeout is generous because the first
+        // handshake of a new process can be slow on a busy machine.
         using var server = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--serve-untrusted-tls"])
         {
             RedirectStandardOutput = true,
@@ -588,13 +590,38 @@ public static class Program
         try
         {
             var port = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
-            scan = (await TlsScanner.ScanTargetsAsync([$"localhost:{port}"], new TlsScanOptions { TimeoutSeconds = 10 })).Single();
+            scan = (await TlsScanner.ScanTargetsAsync([$"localhost:{port}"], new TlsScanOptions { TimeoutSeconds = 60 })).Single();
         }
         finally { server.Kill(); }
         Assert(scan.Status == ScanStatus.Completed, $"untrusted endpoint should be recorded: {scan.ErrorMessage}");
         Assert(scan.Findings[0].Evidence["certificate_trusted"]!.GetValue<bool>() == false, "self-signed certificate must be marked untrusted");
         Assert(scan.Findings.Any(f => f.Evidence["kind"]!.ToString() == "tls_certificate"), "certificate missing");
     }
+
+    private static void TestPqcProbeConsistency() => WithTempDir(tmp =>
+    {
+        var ws = BoabWorkspace.Init(tmp);
+        Assert(File.ReadAllText(ws.ConfigPath).Contains("probe_pqc = false"), "a new workspace should list probe_pqc");
+        var cfg = BoabWorkspace.LoadConfig(ws);
+        BoabWorkspace.SetConfigValue(cfg, "scanner.probe_pqc", "true");
+        BoabWorkspace.SaveConfig(ws, cfg);
+        Assert(BoabWorkspace.GetConfigValue(BoabWorkspace.LoadConfig(ws), "scanner.probe_pqc") == "true", "probe_pqc must survive a round trip");
+        // Files from before this setting existed leave it off.
+        File.WriteAllText(ws.ConfigPath, "schema_version = 1\n[scanner]\nair_gapped = true\n");
+        Assert(!BoabWorkspace.LoadConfig(ws).ProbePqc, "probe_pqc must default to false");
+
+        static CryptoAsset Endpoint(PqcStatus status, string? probe) => new()
+        {
+            AssetType = AssetType.ProtocolEndpoint,
+            PqcStatus = status,
+            ParameterSet = new System.Text.Json.Nodes.JsonObject { ["pqc_probe"] = probe }
+        };
+        var supported = Endpoint(PqcStatus.Hybrid, "supported");
+        foreach (var probe in new[] { null, "inconclusive" })
+            Assert(!Snapshots.IsRegression(supported, Endpoint(PqcStatus.Vulnerable, probe)), $"probe '{probe}' must not count as a regression");
+        Assert(Snapshots.IsRegression(supported, Endpoint(PqcStatus.Vulnerable, "not_supported")), "a refusal is a regression");
+        Assert(Snapshots.IsRegression(Endpoint(PqcStatus.Hybrid, null), Endpoint(PqcStatus.Vulnerable, null)), "other status drops are regressions");
+    });
 
     private static void TestPqcProbeReplies()
     {

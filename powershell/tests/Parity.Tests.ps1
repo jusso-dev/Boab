@@ -173,6 +173,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('config', 'get', 'scanner.default_rate_limit')
         Invoke-ParityStep @('config', 'set', 'scanner.tls_timeout_seconds', '30')
         Invoke-ParityStep @('config', 'set', 'scanner.air_gapped', 'maybe')
+        Invoke-ParityStep @('config', 'set', 'scanner.probe_pqc', 'true')
+        Invoke-ParityStep @('config', 'get', 'scanner.probe_pqc')
+        Invoke-ParityStep @('config', 'set', 'scanner.probe_pqc', 'maybe')
         Invoke-ParityStep @('config', 'get', 'nope')
         Invoke-ParityStep @('config', 'get', 'scoring.weights')
         Invoke-ParityStep @('config', 'set', 'scoring.weights', '0.5,0.2,0.1,0.1,0.1')
@@ -394,6 +397,45 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         }
         finally {
             foreach ($path in $saved.Keys) { [System.IO.File]::WriteAllBytes($path, $saved[$path]) }
+        }
+    }
+
+    It 'diff does not count an unrepeated post-quantum probe as a regression' {
+        $endpoint = {
+            param($Status, $Probe)
+            $ps = [ordered]@{ target = 'portal.example.gov.au:443'; tls_version = 'TLSv1.3' }
+            if ($Probe) { $ps['pqc_probe'] = $Probe }
+            ConvertTo-Json -Depth 8 -InputObject @([ordered]@{
+                    id = '00000000-0000-4000-8000-000000000001'; asset_type = 'protocol_endpoint'; algorithm_name = 'TLS13_AES_256_GCM_SHA384'
+                    algorithm_oid = $null; primitive = $null; parameter_set = $ps; pqc_status = $Status; quantum_vulnerable = $true
+                    name = 'portal.example.gov.au:443'; description = $null; system_id = $null; data_classification = $null
+                    data_retention_horizon_year = $null; migration_difficulty = 'medium'; migration_status = 'not_started'; target_milestone = $null
+                    tags = @(); first_seen_at = '2026-01-01T00:00:00Z'; last_seen_at = '2026-01-01T00:00:00Z'; notes = $null
+                })
+        }
+        $saved = @{}
+        foreach ($ws in $script:RustWs, $script:PsWs) { $f = Join-Path $ws '.boab' 'inventory.json'; $saved[$f] = [System.IO.File]::ReadAllBytes($f) }
+        $write = { param($Text) foreach ($f in $saved.Keys) { [System.IO.File]::WriteAllText($f, $Text) } }
+        try {
+            & $write (& $endpoint 'hybrid' 'supported')
+            # Digests cover system ids, which differ between the two workspaces.
+            foreach ($command in 'save', 'verify') {
+                (Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'snapshot', $command, 'probed')).ExitCode | Should -Be 0
+                (Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', $command, 'probed') -PassThru).ExitCode | Should -Be 0
+            }
+            # The added probe field must hash the same way in both editions.
+            $cross = Join-Path $script:RustWs '.boab' 'snapshots' 'probed.json'
+            (Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', 'verify', $cross) -PassThru).ExitCode | Should -Be 0
+            foreach ($probe in $null, 'inconclusive', 'not_supported') {
+                & $write (& $endpoint 'vulnerable' $probe)
+                foreach ($format in 'json', 'text', 'md') { Invoke-ParityStep @('diff', 'probed', '--format', $format) }
+                $r = Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'diff', 'probed', '--format', 'json') -PassThru
+                ($r.StdOut | ConvertFrom-Json).regression_count | Should -Be $(if ($probe -eq 'not_supported') { 1 } else { 0 })
+            }
+        }
+        finally {
+            foreach ($f in $saved.Keys) { [System.IO.File]::WriteAllBytes($f, $saved[$f]) }
+            foreach ($ws in $script:RustWs, $script:PsWs) { Remove-Item -LiteralPath (Join-Path $ws '.boab' 'snapshots' 'probed.json') -ErrorAction SilentlyContinue }
         }
     }
 

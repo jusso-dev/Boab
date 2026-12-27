@@ -85,7 +85,7 @@ function ConvertTo-BoabSnapshotSummary {
 
 function ConvertTo-BoabSnapshotAsset {
     param($Asset)
-    [ordered]@{
+    $out = [ordered]@{
         dedup_key               = [string]$Asset.dedup_key
         id                      = [string]$Asset.id
         name                    = [string]$Asset.name
@@ -98,6 +98,9 @@ function ConvertTo-BoabSnapshotAsset {
         triage_tier             = [long]$Asset.triage_tier
         algorithm_vulnerability = [long]$Asset.algorithm_vulnerability
     }
+    $probe = Get-BoabJsonStr (Get-BoabJsonField $Asset 'pqc_probe')
+    if ($null -ne $probe) { $out['pqc_probe'] = $probe }
+    $out
 }
 
 function ConvertTo-BoabSnapshotRecord {
@@ -247,7 +250,7 @@ function New-BoabLiveSnapshot {
         $s = $entry.Score
         $sysName = if ($null -ne $entry.System) { [string]$entry.System.name } else { $null }
         $dk = Get-BoabSnapshotKeyForAsset -Asset $a -Workspace $Workspace -Collector $collector
-        $assets.Add([ordered]@{
+        $assets.Add((ConvertTo-BoabSnapshotAsset @{
                 dedup_key               = $dk
                 id                      = [string]$a.id
                 name                    = [string]$a.name
@@ -259,7 +262,8 @@ function New-BoabLiveSnapshot {
                 priority                = [single]$s.priority
                 triage_tier             = [long]$s.triage_tier
                 algorithm_vulnerability = [long]$s.algorithm_vulnerability
-            })
+                pqc_probe               = Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'pqc_probe')
+            }))
     }
     $assets = Sort-BoabStable -Items $assets -Compare {
         param($x, $y)
@@ -374,7 +378,7 @@ function ConvertTo-BoabSnapshotFromNativeReport {
         $s = $entry.Score
         $sysName = if ($null -ne $entry.System) { [string]$entry.System.name } else { $null }
         $dk = if ($keysById.ContainsKey([string]$a.id)) { $keysById[[string]$a.id] } else { Get-BoabAssetDedupKey -Asset $a }
-        $assets.Add([ordered]@{
+        $assets.Add((ConvertTo-BoabSnapshotAsset @{
                 dedup_key               = $dk
                 id                      = [string]$a.id
                 name                    = [string]$a.name
@@ -386,7 +390,8 @@ function ConvertTo-BoabSnapshotFromNativeReport {
                 priority                = [single]$s.priority
                 triage_tier             = [long]$s.triage_tier
                 algorithm_vulnerability = [long]$s.algorithm_vulnerability
-            })
+                pqc_probe               = Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'pqc_probe')
+            }))
     }
     $assets = Sort-BoabStable -Items $assets -Compare {
         param($x, $y)
@@ -432,12 +437,20 @@ function Test-BoabSnapshotExposed {
     $Status -ceq 'vulnerable' -or $Status -ceq 'unknown'
 }
 
+function Test-BoabSnapshotProbeMissing {
+    # Post-quantum support was proven before and the newer scan did not check it
+    # (no probe, or no clear answer). Only a refusal shows it was removed.
+    param($From, $To)
+    ((Get-BoabJsonStr (Get-BoabJsonField $From 'pqc_probe')) -ceq 'supported') -and
+        ((Get-BoabJsonStr (Get-BoabJsonField $To 'pqc_probe')) -cnotin @('supported', 'not_supported'))
+}
+
 function Test-BoabSnapshotAssetRegressed {
     param($From, $To)
     $tierWorsened = [long]$To.triage_tier -lt [long]$From.triage_tier
     $statusWorsened = (-not (Test-BoabSnapshotExposed ([string]$From.pqc_status))) -and (Test-BoabSnapshotExposed ([string]$To.pqc_status))
     $newlyBroken = ([long]$From.algorithm_vulnerability -lt 10L) -and ([long]$To.algorithm_vulnerability -ge 10L)
-    $tierWorsened -or $statusWorsened -or $newlyBroken
+    $newlyBroken -or (($tierWorsened -or $statusWorsened) -and -not (Test-BoabSnapshotProbeMissing -From $From -To $To))
 }
 
 function Compare-BoabSnapshots {
@@ -470,7 +483,7 @@ function Compare-BoabSnapshots {
             if ($modified) {
                 $reg = Test-BoabSnapshotAssetRegressed -From $fromA -To $toA
                 if ($reg) { $regressions++ }
-                $changed.Add([ordered]@{
+                $change = [ordered]@{
                         dedup_key             = $k
                         name                  = [string]$toA.name
                         algorithm_name        = [string]$toA.algorithm_name
@@ -483,7 +496,9 @@ function Compare-BoabSnapshots {
                         from_priority         = [single]$fromA.priority
                         to_priority           = [single]$toA.priority
                         regression            = [bool]$reg
-                    })
+                    }
+                if (Test-BoabSnapshotProbeMissing -From $fromA -To $toA) { $change['probe_missing'] = $true }
+                $changed.Add($change)
             }
         }
     }

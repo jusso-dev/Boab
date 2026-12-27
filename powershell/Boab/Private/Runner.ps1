@@ -911,7 +911,7 @@ function Invoke-BoabRunScanRun {
                         RateLimit      = if (-not [string]::IsNullOrEmpty([string]$target.rate_limit)) { [string]$target.rate_limit } else { [string]$cfg.scanner.default_rate_limit }
                         TimeoutSeconds = if ($null -ne $target.timeout_seconds) { [UInt64]$target.timeout_seconds } else { [UInt64]$cfg.scanner.tls_timeout_seconds }
                         ProbeHsts      = [bool]$target.probe_hsts
-                        ProbePqc       = [bool]$target.probe_pqc
+                        ProbePqc       = [bool]$target.probe_pqc -or [bool]$cfg.scanner.probe_pqc
                         Name           = [string]$target.name
                         AirGapped      = [bool]$cfg.scanner.air_gapped
                     }
@@ -1021,7 +1021,7 @@ function Invoke-BoabRunScan {
                 TimeoutSeconds = $v.timeout_seconds ?? $cfg.scanner.tls_timeout_seconds
                 RateLimit      = $v.rate_limit ?? $cfg.scanner.default_rate_limit
                 ProbeHsts      = [bool]$v.probe_hsts
-                ProbePqc       = [bool]$v.probe_pqc
+                ProbePqc       = [bool]$v.probe_pqc -or [bool]$cfg.scanner.probe_pqc
                 AirGapped      = [bool]$cfg.scanner.air_gapped
             }
             if ($v.exclude.Count -gt 0) { $splat.Exclude = [string[]]$v.exclude }
@@ -1869,7 +1869,7 @@ function Invoke-BoabRunDiff {
                 if ($diff.changed.Count -gt 0) {
                     Write-BoabStdout $Context "`nChanged:"
                     foreach ($c in $diff.changed) {
-                        $tag = if ($c.regression) { ' [REGRESSION]' } else { '' }
+                        $tag = if ($c.regression) { ' [REGRESSION]' } elseif ($c['probe_missing']) { ' [post-quantum probe not repeated]' } else { '' }
                         Write-BoabStdout $Context ("  ~ {0} ({1}): tier {2}->{3}, priority {4}->{5}, pqc {6}->{7}, migration {8}->{9}{10}" -f `
                             $c.name, $c.algorithm_name, $c.from_tier, $c.to_tier,
                             (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
@@ -1917,7 +1917,7 @@ function Invoke-BoabRunDiff {
                         Write-BoabStdout $Context ("| {0} | {1} | {2} -> {3} | {4} -> {5} | ``{6}`` -> ``{7}`` | {8} |" -f `
                             (& $esc $c.name), (& $esc $c.algorithm_name), $c.from_tier, $c.to_tier,
                             (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
-                            $c.from_pqc_status, $c.to_pqc_status, $(if ($c.regression) { '**YES**' } else { 'no' }))
+                            $c.from_pqc_status, $c.to_pqc_status, $(if ($c.regression) { '**YES**' } elseif ($c['probe_missing']) { 'no (post-quantum probe not repeated)' } else { 'no' }))
                     }
                 }
             }

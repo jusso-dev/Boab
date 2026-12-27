@@ -188,7 +188,7 @@ pub struct TargetAddArgs {
     /// Probe HSTS on TLS targets (requires scanner.air_gapped = false).
     #[arg(long)]
     pub probe_hsts: bool,
-    /// Check TLS targets for post-quantum key exchange with one extra handshake.
+    /// Check TLS targets for post-quantum key exchange (default: scanner.probe_pqc).
     #[arg(long)]
     pub probe_pqc: bool,
     /// Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml).
@@ -525,7 +525,7 @@ pub struct ScanTlsArgs {
     /// Probe HSTS via an HTTP GET. Forbidden in air-gapped mode.
     #[arg(long)]
     pub probe_hsts: bool,
-    /// Check for post-quantum key exchange with one extra handshake per target.
+    /// Check for post-quantum key exchange with an extra handshake (default: scanner.probe_pqc).
     #[arg(long)]
     pub probe_pqc: bool,
     /// Targets to exclude (host:port).

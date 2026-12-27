@@ -138,6 +138,7 @@ public static class Program
             {
                 RateLimit = cfg.DefaultRateLimit,
                 TimeoutSeconds = cfg.TlsTimeoutSeconds,
+                ProbePqc = cfg.ProbePqc,
                 AirGapped = cfg.AirGapped
             });
             foreach (var s in scans)
@@ -710,7 +711,7 @@ public static class Program
                     RateLimit = GetOption(rest, "--rate-limit") ?? cfg.DefaultRateLimit,
                     TimeoutSeconds = GetNumber(rest, "--timeout-seconds", 1, 3600) ?? cfg.TlsTimeoutSeconds,
                     ProbeHsts = HasFlag(rest, "--probe-hsts"),
-                    ProbePqc = HasFlag(rest, "--probe-pqc"),
+                    ProbePqc = HasFlag(rest, "--probe-pqc") || cfg.ProbePqc,
                     Exclude = new HashSet<string>(GetMultiOption(rest, "--exclude"), StringComparer.OrdinalIgnoreCase),
                     Name = GetOption(rest, "--name"),
                     AirGapped = cfg.AirGapped
@@ -819,9 +820,15 @@ public static class Program
         Console.WriteLine($"Diff against '{fromSnap.Label}': +{added.Count} added, -{removed.Count} removed, ~{changed.Count} changed");
         foreach (var a in added) Console.WriteLine($"  + {a.Name} ({a.AlgorithmName}, {a.PqcStatus.WireName()})");
         foreach (var r in removed) Console.WriteLine($"  - {r.Name} ({r.AlgorithmName})");
-        foreach (var (b, a) in changed) Console.WriteLine($"  ~ {a.Name}: {b.PqcStatus.WireName()} -> {a.PqcStatus.WireName()}");
+        foreach (var (b, a) in changed)
+        {
+            var note = Snapshots.IsRegression(b, a) ? " [REGRESSION]"
+                : Snapshots.ProbeMissing(b, a) ? " [post-quantum probe not repeated]" : "";
+            Console.WriteLine($"  ~ {a.Name}: {b.PqcStatus.WireName()} -> {a.PqcStatus.WireName()}{note}");
+        }
 
-        if (HasFlag(args, "--fail-on-regression") && added.Any(a => a.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown))
+        if (HasFlag(args, "--fail-on-regression") &&
+            (added.Any(a => Snapshots.IsExposed(a.PqcStatus)) || changed.Any(c => Snapshots.IsRegression(c.Before, c.After))))
             return 1;
         return 0;
     }

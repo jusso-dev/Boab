@@ -1007,7 +1007,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                     .timeout_seconds
                     .unwrap_or(cfg.scanner.tls_timeout_seconds),
                 probe_hsts: args.probe_hsts,
-                probe_pqc: args.probe_pqc,
+                probe_pqc: args.probe_pqc || cfg.scanner.probe_pqc,
                 exclude: args.exclude.clone(),
                 name: args.name.clone(),
                 air_gapped: cfg.scanner.air_gapped,
@@ -1314,7 +1314,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                         .timeout_seconds
                         .unwrap_or(cfg.scanner.tls_timeout_seconds),
                     probe_hsts: target.probe_hsts,
-                    probe_pqc: target.probe_pqc,
+                    probe_pqc: target.probe_pqc || cfg.scanner.probe_pqc,
                     exclude: target.exclude.clone(),
                     name: Some(target.name.clone()),
                     air_gapped: cfg.scanner.air_gapped,
@@ -2874,7 +2874,11 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                         c.to_pqc_status,
                         c.from_migration_status,
                         c.to_migration_status,
-                        if c.regression { " [REGRESSION]" } else { "" }
+                        match (c.regression, c.probe_missing) {
+                            (true, _) => " [REGRESSION]",
+                            (false, true) => " [post-quantum probe not repeated]",
+                            (false, false) => "",
+                        }
                     );
                 }
             }
@@ -2962,7 +2966,11 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                         c.to_priority,
                         crate::scanners::pqc_status_str(c.from_pqc_status),
                         crate::scanners::pqc_status_str(c.to_pqc_status),
-                        if c.regression { "**YES**" } else { "no" }
+                        match (c.regression, c.probe_missing) {
+                            (true, _) => "**YES**",
+                            (false, true) => "no (post-quantum probe not repeated)",
+                            (false, false) => "no",
+                        }
                     );
                 }
             }

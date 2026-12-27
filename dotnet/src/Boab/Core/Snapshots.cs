@@ -85,6 +85,20 @@ public static class Snapshots
         return BoabWorkspace.Sha256Hex(JsonSerializer.Serialize(payload, BoabJson.CompactOptions));
     }
 
+    public static bool IsExposed(PqcStatus status) => status is PqcStatus.Vulnerable or PqcStatus.Unknown;
+
+    /// <summary>
+    /// Post-quantum support was proven before and the newer scan did not check it (no probe, or no
+    /// clear answer). Only a refusal shows it was removed.
+    /// </summary>
+    public static bool ProbeMissing(CryptoAsset before, CryptoAsset after) =>
+        ProbeOutcome(before) == "supported" && ProbeOutcome(after) is not ("supported" or "not_supported");
+
+    public static bool IsRegression(CryptoAsset before, CryptoAsset after) =>
+        !IsExposed(before.PqcStatus) && IsExposed(after.PqcStatus) && !ProbeMissing(before, after);
+
+    private static string? ProbeOutcome(CryptoAsset asset) => asset.ParameterSet["pqc_probe"]?.GetValue<string>();
+
     public static (List<CryptoAsset> Added, List<CryptoAsset> Removed, List<(CryptoAsset Before, CryptoAsset After)> Changed) Diff(
         List<CryptoAsset> from, List<CryptoAsset> to)
     {

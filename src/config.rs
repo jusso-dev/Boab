@@ -133,6 +133,8 @@ pub struct ScannerConfig {
     pub default_rate_limit: String,
     pub tls_timeout_seconds: u64,
     pub air_gapped: bool,
+    /// Probe every TLS scan for post-quantum key exchange, as `--probe-pqc` does.
+    pub probe_pqc: bool,
 }
 
 impl Default for ScannerConfig {
@@ -141,6 +143,7 @@ impl Default for ScannerConfig {
             default_rate_limit: "1/second".to_string(),
             tls_timeout_seconds: 10,
             air_gapped: true,
+            probe_pqc: false,
         }
     }
 }
@@ -191,6 +194,7 @@ pub fn get_value(cfg: &Config, key: &str) -> Option<String> {
         "scanner.default_rate_limit" => Some(cfg.scanner.default_rate_limit.clone()),
         "scanner.tls_timeout_seconds" => Some(cfg.scanner.tls_timeout_seconds.to_string()),
         "scanner.air_gapped" => Some(cfg.scanner.air_gapped.to_string()),
+        "scanner.probe_pqc" => Some(cfg.scanner.probe_pqc.to_string()),
         "reporting.default_format" => Some(cfg.reporting.default_format.clone()),
         "scoring.weights" => Some(cfg.scoring.format_csv()),
         "scoring.algo_vuln_weight" => Some(cfg.scoring.algo_vuln_weight.to_string()),
@@ -218,6 +222,9 @@ pub fn set_value(cfg: &mut Config, key: &str, value: &str) -> Result<()> {
         }
         "scanner.air_gapped" => {
             cfg.scanner.air_gapped = value.parse().context("air_gapped must be true or false")?;
+        }
+        "scanner.probe_pqc" => {
+            cfg.scanner.probe_pqc = value.parse().context("probe_pqc must be true or false")?;
         }
         "reporting.default_format" => {
             if !matches!(value, "json" | "md" | "cbom" | "html" | "pdf" | "sarif") {

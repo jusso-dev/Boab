@@ -63,6 +63,9 @@ pub struct SnapshotAsset {
     pub priority: f32,
     pub triage_tier: u8,
     pub algorithm_vulnerability: u8,
+    /// Outcome of the post-quantum TLS probe, when the endpoint was probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pqc_probe: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +95,9 @@ pub struct AssetChange {
     pub from_priority: f32,
     pub to_priority: f32,
     pub regression: bool,
+    /// The endpoint looks worse only because its post-quantum probe was not repeated.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub probe_missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -341,6 +347,7 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
                 .and_then(|id| systems.iter().find(|sys| sys.id == id))
                 .map(|sys| sys.name.clone());
             let dedup_key = snapshot_key(&a, ws, collector);
+            let pqc_probe = pqc_probe_of(&a);
             SnapshotAsset {
                 dedup_key,
                 id: a.id,
@@ -353,6 +360,7 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
                 priority: s.priority,
                 triage_tier: s.triage_tier,
                 algorithm_vulnerability: s.algorithm_vulnerability,
+                pqc_probe,
             }
         })
         .collect();
@@ -548,6 +556,7 @@ fn snapshot_from_native_report(path: &Path, raw: Value) -> Result<Snapshot> {
                 .system_id
                 .and_then(|id| rep.systems.iter().find(|sys| sys.id == id))
                 .map(|sys| sys.name.clone());
+            let pqc_probe = pqc_probe_of(&a);
             SnapshotAsset {
                 dedup_key: keys
                     .get(&a.id)
@@ -563,6 +572,7 @@ fn snapshot_from_native_report(path: &Path, raw: Value) -> Result<Snapshot> {
                 priority: s.priority,
                 triage_tier: s.triage_tier,
                 algorithm_vulnerability: s.algorithm_vulnerability,
+                pqc_probe,
             }
         })
         .collect();
@@ -589,13 +599,26 @@ fn is_exposed(status: PqcStatus) -> bool {
     matches!(status, PqcStatus::Vulnerable | PqcStatus::Unknown)
 }
 
+fn pqc_probe_of(asset: &CryptoAsset) -> Option<String> {
+    asset.parameter_set["pqc_probe"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// True when post-quantum support was proven before and the newer scan did not
+/// check it (no probe, or no clear answer). Only a refusal shows it was removed.
+fn probe_missing(from: &SnapshotAsset, to: &SnapshotAsset) -> bool {
+    from.pqc_probe.as_deref() == Some("supported")
+        && !matches!(to.pqc_probe.as_deref(), Some("supported" | "not_supported"))
+}
+
 fn asset_regressed(from: &SnapshotAsset, to: &SnapshotAsset) -> bool {
     // Tier 1 is highest urgency; a lower numeric tier means higher risk.
     let tier_worsened = to.triage_tier < from.triage_tier;
     let status_worsened = !is_exposed(from.pqc_status) && is_exposed(to.pqc_status);
     let newly_broken = from.algorithm_vulnerability < scoring::CLASSICALLY_BROKEN
         && to.algorithm_vulnerability >= scoring::CLASSICALLY_BROKEN;
-    tier_worsened || status_worsened || newly_broken
+    newly_broken || (!probe_missing(from, to) && (tier_worsened || status_worsened))
 }
 
 /// Compare two snapshots and classify additions, removals, changes, and regressions.
@@ -649,6 +672,7 @@ pub fn diff(from: &Snapshot, to: &Snapshot) -> SnapshotDiff {
                         from_priority: from_asset.priority,
                         to_priority: to_asset.priority,
                         regression,
+                        probe_missing: probe_missing(from_asset, to_asset),
                     });
                 }
             }
@@ -698,6 +722,44 @@ mod tests {
     use super::*;
     use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus};
     use tempfile::TempDir;
+
+    #[test]
+    fn unrepeated_post_quantum_probe_is_not_a_regression() {
+        let dir = TempDir::new().unwrap();
+        let (ws, _) = Workspace::init(dir.path(), false).unwrap();
+        let mut endpoint = CryptoAsset::new(
+            AssetType::ProtocolEndpoint,
+            "TLS13_AES_256_GCM_SHA384".into(),
+            "portal.example.gov.au:443".into(),
+            PqcStatus::Hybrid,
+            true,
+            MigrationDifficulty::Medium,
+        );
+        let mut snapshot_with = |status: PqcStatus, probe: Option<&str>| {
+            endpoint.pqc_status = status;
+            endpoint.parameter_set = serde_json::json!({
+                "target": "portal.example.gov.au:443",
+                "tls_version": "TLSv1.3",
+            });
+            if let Some(outcome) = probe {
+                endpoint.parameter_set["pqc_probe"] = outcome.into();
+            }
+            storage::save_inventory(&ws, std::slice::from_ref(&endpoint)).unwrap();
+            let snap = build_live(&ws, "live".into()).unwrap();
+            assert!(verify(&snap).unwrap());
+            snap
+        };
+        let supported = snapshot_with(PqcStatus::Hybrid, Some("supported"));
+        for probe in [None, Some("inconclusive")] {
+            let d = diff(&supported, &snapshot_with(PqcStatus::Vulnerable, probe));
+            assert_eq!(d.regression_count, 0, "{probe:?}");
+            assert!(d.changed[0].probe_missing);
+        }
+        let refused = snapshot_with(PqcStatus::Vulnerable, Some("not_supported"));
+        let d = diff(&supported, &refused);
+        assert_eq!(d.regression_count, 1);
+        assert!(!d.changed[0].probe_missing);
+    }
 
     #[test]
     fn validates_snapshot_labels_against_traversal() {

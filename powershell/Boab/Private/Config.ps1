@@ -86,6 +86,7 @@ function New-BoabDefaultConfig {
             default_rate_limit  = '1/second'
             tls_timeout_seconds = [long]10
             air_gapped          = $true
+            probe_pqc           = $false
         }
         reporting      = [ordered]@{
             default_format = 'md'
@@ -181,6 +182,7 @@ function ConvertTo-BoabConfigToml {
     [void]$sb.Append('default_rate_limit = ').Append((ConvertTo-BoabTomlString -Value $Config.scanner.default_rate_limit)).Append("`n")
     [void]$sb.Append('tls_timeout_seconds = ').Append($Config.scanner.tls_timeout_seconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)).Append("`n")
     [void]$sb.Append('air_gapped = ').Append((& $b $Config.scanner.air_gapped)).Append("`n")
+    [void]$sb.Append('probe_pqc = ').Append((& $b $Config.scanner.probe_pqc)).Append("`n")
     [void]$sb.Append("`n[reporting]`n")
     [void]$sb.Append('default_format = ').Append((ConvertTo-BoabTomlString -Value $Config.reporting.default_format)).Append("`n")
     if ($Config.Contains('scoring') -and -not (Test-BoabDefaultScoringConfig $Config.scoring)) {
@@ -511,6 +513,7 @@ function ConvertTo-BoabConfigRecord {
         if ($sc.Contains('default_rate_limit')) { $cfg.scanner.default_rate_limit = & $s $sc['default_rate_limit'] }
         if ($sc.Contains('tls_timeout_seconds')) { $cfg.scanner.tls_timeout_seconds = & $u $sc['tls_timeout_seconds'] ([ulong]::MaxValue) '64' }
         if ($sc.Contains('air_gapped')) { $cfg.scanner.air_gapped = & $bo $sc['air_gapped'] }
+        if ($sc.Contains('probe_pqc')) { $cfg.scanner.probe_pqc = & $bo $sc['probe_pqc'] }
     }
     if ($Table.Contains('reporting')) {
         $rp = $Table['reporting']
@@ -595,6 +598,7 @@ function Get-BoabConfigValue {
         'scanner.default_rate_limit' { return [string]$Config.scanner.default_rate_limit }
         'scanner.tls_timeout_seconds' { return $Config.scanner.tls_timeout_seconds.ToString([System.Globalization.CultureInfo]::InvariantCulture) }
         'scanner.air_gapped' { return $(if ($Config.scanner.air_gapped) { 'true' } else { 'false' }) }
+        'scanner.probe_pqc' { return $(if ($Config.scanner.probe_pqc) { 'true' } else { 'false' }) }
         'reporting.default_format' { return [string]$Config.reporting.default_format }
         'scoring.weights' {
             $s = if ($Config.Contains('scoring')) { $Config.scoring } else { New-BoabDefaultScoringConfig }
@@ -635,6 +639,11 @@ function Set-BoabConfigValue {
         'scanner.air_gapped' {
             try { $Config.scanner.air_gapped = ConvertFrom-BoabRustBool -Text $Value }
             catch { throw (New-BoabException ("air_gapped must be true or false: {0}" -f (Get-BoabErrorMessage $_))) }
+            return
+        }
+        'scanner.probe_pqc' {
+            try { $Config.scanner.probe_pqc = ConvertFrom-BoabRustBool -Text $Value }
+            catch { throw (New-BoabException ("probe_pqc must be true or false: {0}" -f (Get-BoabErrorMessage $_))) }
             return
         }
         'reporting.default_format' {

@@ -359,7 +359,7 @@ Options:
       --probe-hsts
           Probe HSTS on TLS targets (requires scanner.air_gapped = false)
       --probe-pqc
-          Check TLS targets for post-quantum key exchange with one extra handshake
+          Check TLS targets for post-quantum key exchange (default: scanner.probe_pqc)
   -f, --file <FILE>
           Manifest file to edit (defaults to boab.toml if present, then .boab/targets.toml)
   -h, --help
@@ -610,7 +610,7 @@ Options:
       --probe-hsts
           Probe HSTS via an HTTP GET. Forbidden in air-gapped mode
       --probe-pqc
-          Check for post-quantum key exchange with one extra handshake per target
+          Check for post-quantum key exchange with an extra handshake (default: scanner.probe_pqc)
       --exclude <EXCLUDE>
           Targets to exclude (host:port)
       --name <NAME>

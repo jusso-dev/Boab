@@ -165,7 +165,7 @@ Describe 'TOML config (toml::to_string_pretty parity)' {
     It 'serialises the default config exactly like the Rust crate' {
         InModuleScope Boab {
             ConvertTo-BoabConfigToml -Config (New-BoabDefaultConfig) |
-                Should -BeExactly "schema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 10`nair_gapped = true`n`n[reporting]`ndefault_format = `"md`"`n"
+                Should -BeExactly "schema_version = 1`n`n[scanner]`ndefault_rate_limit = `"1/second`"`ntls_timeout_seconds = 10`nair_gapped = true`nprobe_pqc = false`n`n[reporting]`ndefault_format = `"md`"`n"
         }
     }
 

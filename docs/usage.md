@@ -88,7 +88,9 @@ hybrid and pure PQ key exchange groups by IANA codepoint (`0x11EC`
 
 Add `--probe-pqc` to check whether each server supports post-quantum key
 exchange. This makes one extra handshake per target and sends no application
-data. See [TLS endpoint scanner](scanners.md#tls-endpoint-scanner).
+data. Run `boab config set scanner.probe_pqc true` to do this on every TLS
+scan, so results stay comparable over time. See
+[TLS endpoint scanner](scanners.md#tls-endpoint-scanner).
 
 Rate limit is 1 host/second by default. Override with `--rate-limit`.
 HSTS probing (`--probe-hsts`) is forbidden when the workspace is in
