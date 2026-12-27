@@ -98,40 +98,13 @@ internal static class SarifReport
         return uri.ToString();
     }
 
-    /// <summary>
-    /// Every place each asset was found by the newest code scan that saw it, with paths relative to the
-    /// workspace, which is normally the repository. Paths in a folder outside the workspace stay relative to
-    /// that folder.
-    /// </summary>
-    private static Dictionary<Guid, List<(string Path, long? Line)>> CodePlaces(BoabWorkspace ws, IEnumerable<Scan> scans)
-    {
-        var places = new Dictionary<Guid, List<(string Path, long? Line)>>();
-        var root = ws.Root.Replace('\\', '/').TrimEnd('/');
-        foreach (var scan in scans.Where(s => s.ScanType == ScanType.Codebase).OrderBy(s => s.StartedAt).ThenBy(s => s.Id))
-        {
-            var target = scan.Target.Replace('\\', '/');
-            var folder = target == root ? "" : target.StartsWith(root + "/", StringComparison.Ordinal) ? target[(root.Length + 1)..] : null;
-            string PathOf(string file) => file.Length == 0
-                ? folder ?? target[(target.LastIndexOf('/') + 1)..] // the target is one file
-                : string.IsNullOrEmpty(folder) ? file : $"{folder}/{file}";
-            foreach (var found in scan.Findings.Where(f => f.CryptoAssetId is not null).GroupBy(f => f.CryptoAssetId!.Value))
-                places[found.Key] = found.Select(f =>
-                {
-                    var line = f.Evidence["line"] is JsonValue v && v.TryGetValue<long>(out var n) ? n : (long?)null;
-                    var file = f.SourceLocation.Replace('\\', '/');
-                    return (Path: PathOf(line is not null && file.EndsWith($":{line}", StringComparison.Ordinal) ? file[..file.LastIndexOf(':')] : file), Line: line);
-                }).Distinct().OrderBy(p => p.Path, StringComparer.Ordinal).ThenBy(p => p.Line ?? 0).ToList();
-        }
-        return places;
-    }
-
     public static JsonObject Build(BoabWorkspace ws)
     {
         var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var scans = BoabWorkspace.ListScans(ws);
         var coverage = ScanCoverage.Of(ws, scans);
-        var places = CodePlaces(ws, scans);
+        var places = CodePlaces.Find(ws, scans);
         var today = DateTimeOffset.UtcNow;
         var rootPrefix = RootPrefix(ws);
 

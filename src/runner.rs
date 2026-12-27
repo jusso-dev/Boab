@@ -2810,10 +2810,44 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
         None => crate::snapshot::build_live(&ws, "workspace (live)".to_string())?,
     };
     let diff = crate::snapshot::diff(&from, &to);
+    // The files and lines behind added and changed code findings. Only the live
+    // workspace has the scans to tell.
+    let mut places = std::collections::BTreeMap::new();
+    if args.to.is_none() {
+        let found = crate::code_places::find(&ws)?;
+        let shown = diff
+            .added
+            .iter()
+            .map(|a| &a.dedup_key)
+            .chain(diff.changed.iter().map(|c| &c.dedup_key))
+            .collect::<std::collections::HashSet<_>>();
+        for asset in to.assets.iter().filter(|a| shown.contains(&a.dedup_key)) {
+            if let Some(at) = found.get(&asset.id) {
+                let at: Vec<String> = at.iter().map(ToString::to_string).collect();
+                places.insert(asset.dedup_key.clone(), at);
+            }
+        }
+    }
+    let place = |key: &str| match places.get(key) {
+        Some(at) => Some(crate::code_places::summary(at)),
+        None => crate::code_places::folder_of_key(key),
+    };
+    let line = |key: &str| place(key).map_or(String::new(), |p| format!("\n      at {p}"));
 
     match args.format.to_ascii_lowercase().as_str() {
         "json" => {
-            println!("{}", serde_json::to_string_pretty(&diff)?);
+            #[derive(serde::Serialize)]
+            struct Output<'a> {
+                #[serde(flatten)]
+                diff: &'a crate::snapshot::SnapshotDiff,
+                #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+                locations: &'a std::collections::BTreeMap<String, Vec<String>>,
+            }
+            let output = Output {
+                diff: &diff,
+                locations: &places,
+            };
+            println!("{}", serde_json::to_string_pretty(&output)?);
         }
         "text" => {
             let fmt_delta = |n: isize| {
@@ -2848,8 +2882,13 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 println!("\nAdded:");
                 for a in &diff.added {
                     println!(
-                        "  + {} ({}, pqc={:?}, tier={}, priority={:.1})",
-                        a.name, a.algorithm_name, a.pqc_status, a.triage_tier, a.priority
+                        "  + {} ({}, pqc={:?}, tier={}, priority={:.1}){}",
+                        a.name,
+                        a.algorithm_name,
+                        a.pqc_status,
+                        a.triage_tier,
+                        a.priority,
+                        line(&a.dedup_key)
                     );
                 }
             }
@@ -2857,8 +2896,12 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 println!("\nRemoved:");
                 for a in &diff.removed {
                     println!(
-                        "  - {} ({}, pqc={:?}, tier={})",
-                        a.name, a.algorithm_name, a.pqc_status, a.triage_tier
+                        "  - {} ({}, pqc={:?}, tier={}){}",
+                        a.name,
+                        a.algorithm_name,
+                        a.pqc_status,
+                        a.triage_tier,
+                        line(&a.dedup_key)
                     );
                 }
             }
@@ -2866,7 +2909,7 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 println!("\nChanged:");
                 for c in &diff.changed {
                     println!(
-                        "  ~ {} ({}): tier {}->{}, priority {:.1}->{:.1}, pqc {:?}->{:?}, migration {:?}->{:?}{}",
+                        "  ~ {} ({}): tier {}->{}, priority {:.1}->{:.1}, pqc {:?}->{:?}, migration {:?}->{:?}{}{}",
                         c.name,
                         c.algorithm_name,
                         c.from_tier,
@@ -2881,7 +2924,8 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                             (true, _) => " [REGRESSION]",
                             (false, true) => " [post-quantum probe not repeated]",
                             (false, false) => "",
-                        }
+                        },
+                        line(&c.dedup_key)
                     );
                 }
             }
@@ -2895,6 +2939,10 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 }
             };
             let esc = |s: &str| s.replace('|', "\\|").replace(['\r', '\n'], " ");
+            let named = |name: &str, key: &str| match place(key) {
+                Some(p) => esc(&format!("{name} ({p})")),
+                None => esc(name),
+            };
             println!(
                 "## Boab PQC Diff: `{}` -> `{}`\n",
                 esc(&diff.from_label),
@@ -2932,7 +2980,7 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 for a in &diff.added {
                     println!(
                         "| {} | {} | `{}` | {} | {:.1} |",
-                        esc(&a.name),
+                        named(&a.name, &a.dedup_key),
                         esc(&a.algorithm_name),
                         crate::scanners::pqc_status_str(a.pqc_status),
                         a.triage_tier,
@@ -2947,7 +2995,7 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 for a in &diff.removed {
                     println!(
                         "| {} | {} | `{}` | {} |",
-                        esc(&a.name),
+                        named(&a.name, &a.dedup_key),
                         esc(&a.algorithm_name),
                         crate::scanners::pqc_status_str(a.pqc_status),
                         a.triage_tier
@@ -2961,7 +3009,7 @@ fn cmd_diff(workspace_root: &std::path::Path, args: &DiffArgs) -> Result<i32> {
                 for c in &diff.changed {
                     println!(
                         "| {} | {} | {} -> {} | {:.1} -> {:.1} | `{}` -> `{}` | {} |",
-                        esc(&c.name),
+                        named(&c.name, &c.dedup_key),
                         esc(&c.algorithm_name),
                         c.from_tier,
                         c.to_tier,
@@ -3052,6 +3100,7 @@ fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> 
         &weights,
     );
     report.system = scoped_name;
+    crate::guidance::add_locations(&mut report, &ws)?;
     let rendered = match args.format.to_ascii_lowercase().as_str() {
         "json" => format!("{}\n", serde_json::to_string_pretty(&report)?),
         "text" => crate::guidance::render_text(&report, args.limit),
@@ -3218,7 +3267,7 @@ fn cmd_quickstart(
     );
     let ws = ws.locked()?;
     let weights = config::load_scoring(&ws)?;
-    let report = crate::guidance::check_with_profile_and_weights(
+    let mut report = crate::guidance::check_with_profile_and_weights(
         profile,
         &storage::load_inventory(&ws)?,
         &storage::load_systems(&ws)?,
@@ -3226,6 +3275,7 @@ fn cmd_quickstart(
         time::OffsetDateTime::now_utc(),
         &weights,
     );
+    crate::guidance::add_locations(&mut report, &ws)?;
     print!("{}", crate::guidance::render_text(&report, 3));
     println!("\nNext steps:");
     if args.system.is_none() {

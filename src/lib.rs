@@ -7,6 +7,7 @@
 #![deny(rust_2018_idioms)]
 
 pub mod cli;
+mod code_places;
 pub mod config;
 pub mod dedup;
 pub mod guidance;

@@ -1266,6 +1266,15 @@ public static class Program
         // Exact halves go to the even digit, as in the other editions.
         Assert(CanonicalJson.Fixed(6.25) == "6.2" && CanonicalJson.Fixed(18.75) == "18.8" && CanonicalJson.Fixed(0.125, 2) == "0.12" && CanonicalJson.Fixed(7) == "7.0", "rounding differs from the Rust edition");
 
+        // Snapshot keys hold the folder a code finding was in.
+        foreach (var (key, folder) in new[]
+        {
+            ("codebase:2:./:algo:md5:_:src", "src"), ("codebase:10:./payments:algo:md5:_:src", "payments/src"), ("codebase:10:./payments:lib:node:crypto:_", "payments"),
+            ("codebase:4:./é:algo:rsa:2048:x", "é/x"), ("codebase:2:./:algo:md5:_:_", null), ("codebase:999:./:algo", null), ("codebase:x", null), ("cert:abc", null)
+        })
+            Assert(CodePlaces.FolderOfKey(key) == folder, $"folder of '{key}' is '{CodePlaces.FolderOfKey(key)}'");
+        Assert(CodePlaces.Summary(["a:1", "a:2", "a:3", "a:4"]) == "a:1, a:2, a:3 (+1 more)", "long lists are shortened");
+
         var ws = BoabWorkspace.Init(tmp);
         const string Attack = "<img src=x onerror=\"alert('é')\">";
         var system = new BoabSystem { Name = Attack, IsSoci = true };

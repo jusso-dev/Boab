@@ -323,6 +323,9 @@ pub struct CheckItem {
     /// Applicable published control or standard identifiers (e.g. ASD ISM-1917, NIST FIPS 203).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controls: Vec<String>,
+    /// Files and lines, for assets found in source code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locations: Vec<String>,
     pub priority: f32,
 }
 
@@ -430,6 +433,20 @@ pub fn check_with_profile(
     )
 }
 
+/// Say where in the code each item is, from the scans in the workspace.
+pub(crate) fn add_locations(
+    report: &mut CheckReport,
+    ws: &crate::workspace::Workspace,
+) -> anyhow::Result<()> {
+    let places = crate::code_places::find(ws)?;
+    for item in report.actions.iter_mut().flat_map(|a| &mut a.items) {
+        if let Some(found) = places.get(&item.asset_id) {
+            item.locations = found.iter().map(ToString::to_string).collect();
+        }
+    }
+    Ok(())
+}
+
 /// Assess the inventory against a selected guidance profile using custom scoring weights.
 pub fn check_with_profile_and_weights(
     profile: GuidanceProfile,
@@ -490,6 +507,7 @@ pub fn check_with_profile_and_weights(
             recommendation: a.recommendation,
             high_value: high_value_reasons(asset, system, a.root, today),
             controls: controls_for_item(profile, a.action, asset),
+            locations: Vec::new(),
             priority: score.priority,
         };
         let slot = &mut actions[usize::from(a.action - 1)];
@@ -1916,6 +1934,13 @@ pub fn render_text(report: &CheckReport, limit: usize) -> String {
                 format!(" [high value: {}]", item.high_value.join(", "))
             };
             let _ = writeln!(out, "   {:<6} {}{}", item.severity.label(), item.asset, hv);
+            if !item.locations.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "          at {}",
+                    crate::code_places::summary(&item.locations)
+                );
+            }
             let _ = writeln!(out, "          {}", item.issue);
             let _ = writeln!(out, "          -> {}", item.recommendation);
             if !item.controls.is_empty() {
@@ -2050,7 +2075,15 @@ pub fn render_markdown(report: &CheckReport, limit: usize) -> String {
                     out,
                     "| `{}` | {} | {} | {} | {} | {} |",
                     item.severity.label(),
-                    esc(&item.asset),
+                    esc(&if item.locations.is_empty() {
+                        item.asset.clone()
+                    } else {
+                        format!(
+                            "{} ({})",
+                            item.asset,
+                            crate::code_places::summary(&item.locations)
+                        )
+                    }),
                     ctrls,
                     hv,
                     esc(&item.issue),

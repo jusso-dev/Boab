@@ -820,7 +820,7 @@ function Get-BoabGuidanceHighValueReasons {
 }
 
 function Invoke-BoabGuidanceCheck {
-    param([string]$Profile, $Inventory, $Systems, $Scans, [datetimeoffset]$Today, [AllowNull()][string]$ScopedSystemName = $null, [AllowNull()]$Weights = $null)
+    param([string]$Profile, $Inventory, $Systems, $Scans, [datetimeoffset]$Today, [AllowNull()][string]$ScopedSystemName = $null, [AllowNull()]$Weights = $null, [AllowNull()]$Places = $null)
     $meta = Get-BoabGuidanceProfileMeta -Profile $Profile
     $actions = New-BoabList
     for ($i = 0; $i -lt 6; $i++) {
@@ -864,6 +864,8 @@ function Invoke-BoabGuidanceCheck {
             high_value     = $hv
         }
         if ($ctrls.Count -gt 0) { $item['controls'] = $ctrls }
+        $found = $null
+        if ($null -ne $Places -and $Places.TryGetValue([string]$asset.id, [ref]$found)) { $item['locations'] = ConvertTo-BoabPlaceText $found }
         $item['priority'] = [single]$score.priority
         $item['__sev_rank'] = [int]$a.Severity
 
@@ -968,6 +970,7 @@ function Format-BoabGuidanceText {
             $hv = if ($item.high_value.Count -eq 0) { '' } else { " [high value: {0}]" -f ($item.high_value -join ', ') }
             $sevLbl = $item.severity.ToUpperInvariant().PadRight(6)
             [void]$sb.AppendLine(("   {0} {1}{2}" -f $sevLbl, $item.asset, $hv))
+            if ($item.Contains('locations')) { [void]$sb.AppendLine(("          at {0}" -f (Format-BoabPlaceSummary $item.locations))) }
             [void]$sb.AppendLine(("          {0}" -f $item.issue))
             [void]$sb.AppendLine(("          -> {0}" -f $item.recommendation))
             if ($item.Contains('controls') -and $item.controls.Count -gt 0) {
@@ -1044,7 +1047,7 @@ function Format-BoabGuidanceMarkdown {
                     (@($item.controls | ForEach-Object { "``{0}``" -f (& $esc $_) })) -join ', '
                 }
                 [void]$sb.AppendLine(("| ``{0}`` | {1} | {2} | {3} | {4} | {5} |" -f `
-                    $item.severity.ToUpperInvariant(), (& $esc $item.asset), $ctrls, $hv, (& $esc $item.issue), (& $esc $item.recommendation)))
+                    $item.severity.ToUpperInvariant(), (& $esc $(if ($item.Contains('locations')) { "$($item.asset) ($(Format-BoabPlaceSummary $item.locations))" } else { $item.asset })), $ctrls, $hv, (& $esc $item.issue), (& $esc $item.recommendation)))
             }
             if ($open.Count -gt $shown) {
                 [void]$sb.AppendLine(("`n_... and {0} more (use ``--limit 0`` to show all)._" -f ($open.Count - $shown)))

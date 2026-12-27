@@ -67,8 +67,10 @@ public static partial class Program
                 break;
             case "table":
                 if (snapshots.Count == 0) Console.WriteLine("(no snapshots)");
-                foreach (var s in snapshots)
-                    Console.WriteLine($"{s.Label}  {s.CreatedAt}  {s.Count("total_assets")} assets  {s.Count("vulnerable")} vulnerable  tier 1: {s.Count("tier_1")}  {s.Posture}  {(IsIntact(s) ? "ok" : "TAMPERED")}");
+                else PrintTable(["LABEL", "CREATED", "ASSETS", "VULN", "TIER1", "BROKEN", "POSTURE", "INTEGRITY"], snapshots.Select(s => new[]
+                {
+                    s.Label, s.CreatedAt, $"{s.Count("total_assets")}", $"{s.Count("vulnerable")}", $"{s.Count("tier_1")}", $"{s.Count("classically_broken")}", s.Posture, IsIntact(s) ? "ok" : "TAMPERED"
+                }));
                 break;
             default:
                 throw new InvalidOperationException($"unknown list format: {format} (expected table, json, or csv)");
@@ -87,9 +89,24 @@ public static partial class Program
         var to = wanted.Count > 1 ? Snapshots.LoadForDiff(ws, wanted[1]) : Snapshots.BuildLive(ws, "workspace (live)");
         var diff = Snapshots.Diff(from, to);
 
-        if (format == "json") Console.WriteLine(CanonicalJson.Pretty(DiffJson(diff)));
-        else if (format == "text") PrintDiff(diff);
-        else PrintDiffMarkdown(diff);
+        // The files and lines behind added and changed code findings. Only the live workspace has the scans to tell.
+        var places = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        if (wanted.Count == 1)
+        {
+            var found = CodePlaces.Find(ws, BoabWorkspace.ListScans(ws));
+            foreach (var asset in diff.Added.Concat(diff.Changed.Select(c => c.To)))
+                if (found.TryGetValue(asset.Id, out var at)) places[asset.Key] = CodePlaces.Text(at);
+        }
+        string? Place(SnapshotAsset asset) => places.TryGetValue(asset.Key, out var at) ? CodePlaces.Summary(at) : CodePlaces.FolderOfKey(asset.Key);
+
+        if (format == "json")
+        {
+            var json = DiffJson(diff);
+            if (places.Count > 0) json["locations"] = Node(places);
+            Console.WriteLine(CanonicalJson.Pretty(json));
+        }
+        else if (format == "text") PrintDiff(diff, Place);
+        else PrintDiffMarkdown(diff, Place);
 
         if (!HasFlag(args, "--fail-on-regression")) return 0;
         if (!to.FullyAssessed) throw new InvalidOperationException("regression gate requires complete scan coverage");
@@ -102,7 +119,7 @@ public static partial class Program
 
     private static int Delta(SnapshotDiff diff, string field) => diff.To.Count(field) - diff.From.Count(field);
     private static string Signed(int n) => n > 0 ? $"+{n}" : n.ToString(CultureInfo.InvariantCulture);
-    private static string OneDecimal(double n) => n.ToString("F1", CultureInfo.InvariantCulture);
+    private static string OneDecimal(double n) => CanonicalJson.Fixed(n);
 
     private static JsonObject DiffJson(SnapshotDiff diff)
     {
@@ -142,26 +159,28 @@ public static partial class Program
         };
     }
 
-    private static void PrintDiff(SnapshotDiff diff)
+    private static void PrintDiff(SnapshotDiff diff, Func<SnapshotAsset, string?> place)
     {
+        string At(SnapshotAsset asset) => place(asset) is { } p ? $"\n      at {p}" : "";
         Console.WriteLine($"Diff: {diff.From.Label} -> {diff.To.Label}");
         Console.WriteLine($"Posture: {diff.From.Posture.ToUpperInvariant()} -> {diff.To.Posture.ToUpperInvariant()}");
         Console.WriteLine($"Delta:   assets {Signed(Delta(diff, "total_assets"))} | vulnerable {Signed(Delta(diff, "vulnerable"))} | tier1 {Signed(Delta(diff, "tier_1"))} | broken {Signed(Delta(diff, "classically_broken"))} | migrated {Signed(Delta(diff, "migrated"))}");
         Console.WriteLine($"Changes: +{diff.Added.Count} added, -{diff.Removed.Count} removed, ~{diff.Changed.Count} changed ({diff.Regressions} regression(s))");
         if (diff.Added.Count > 0) Console.WriteLine("\nAdded:");
-        foreach (var a in diff.Added) Console.WriteLine($"  + {a.Name} ({a.Algorithm}, pqc={a.Status}, tier={a.Tier}, priority={OneDecimal(a.Priority)})");
+        foreach (var a in diff.Added) Console.WriteLine($"  + {a.Name} ({a.Algorithm}, pqc={a.Status}, tier={a.Tier}, priority={OneDecimal(a.Priority)}){At(a)}");
         if (diff.Removed.Count > 0) Console.WriteLine("\nRemoved:");
-        foreach (var a in diff.Removed) Console.WriteLine($"  - {a.Name} ({a.Algorithm}, pqc={a.Status}, tier={a.Tier})");
+        foreach (var a in diff.Removed) Console.WriteLine($"  - {a.Name} ({a.Algorithm}, pqc={a.Status}, tier={a.Tier}){At(a)}");
         if (diff.Changed.Count > 0) Console.WriteLine("\nChanged:");
         foreach (var (f, t, regression, probeMissing) in diff.Changed)
         {
             var note = regression ? " [REGRESSION]" : probeMissing ? " [post-quantum probe not repeated]" : "";
-            Console.WriteLine($"  ~ {t.Name} ({t.Algorithm}): tier {f.Tier}->{t.Tier}, priority {OneDecimal(f.Priority)}->{OneDecimal(t.Priority)}, pqc {f.Status}->{t.Status}, migration {f.Migration}->{t.Migration}{note}");
+            Console.WriteLine($"  ~ {t.Name} ({t.Algorithm}): tier {f.Tier}->{t.Tier}, priority {OneDecimal(f.Priority)}->{OneDecimal(t.Priority)}, pqc {f.Status}->{t.Status}, migration {f.Migration}->{t.Migration}{note}{At(t)}");
         }
     }
 
-    private static void PrintDiffMarkdown(SnapshotDiff diff)
+    private static void PrintDiffMarkdown(SnapshotDiff diff, Func<SnapshotAsset, string?> place)
     {
+        string Named(SnapshotAsset asset) => Cell(place(asset) is { } p ? $"{asset.Name} ({p})" : asset.Name);
         static string Cell(string text) => text.Replace("|", "\\|").Replace('\r', ' ').Replace('\n', ' ');
         Console.WriteLine($"## Boab PQC Diff: `{Cell(diff.From.Label)}` -> `{Cell(diff.To.Label)}`\n");
         Console.WriteLine($"- **Posture:** `{diff.From.Posture.ToUpperInvariant()}` -> `{diff.To.Posture.ToUpperInvariant()}`");
@@ -170,14 +189,14 @@ public static partial class Program
         foreach (var (label, field) in new[] { ("Total assets", "total_assets"), ("Quantum-vulnerable", "vulnerable"), ("Tier 1", "tier_1"), ("Classically broken", "classically_broken"), ("Migrated", "migrated") })
             Console.WriteLine($"| {label} | {Signed(Delta(diff, field))} |");
         if (diff.Added.Count > 0) Console.WriteLine($"\n### Added ({diff.Added.Count})\n\n| Asset | Algorithm | PQC Status | Tier | Priority |\n| --- | --- | --- | ---: | ---: |");
-        foreach (var a in diff.Added) Console.WriteLine($"| {Cell(a.Name)} | {Cell(a.Algorithm)} | `{a.Status.WireName()}` | {a.Tier} | {OneDecimal(a.Priority)} |");
+        foreach (var a in diff.Added) Console.WriteLine($"| {Named(a)} | {Cell(a.Algorithm)} | `{a.Status.WireName()}` | {a.Tier} | {OneDecimal(a.Priority)} |");
         if (diff.Removed.Count > 0) Console.WriteLine($"\n### Removed ({diff.Removed.Count})\n\n| Asset | Algorithm | PQC Status | Tier |\n| --- | --- | --- | ---: |");
-        foreach (var a in diff.Removed) Console.WriteLine($"| {Cell(a.Name)} | {Cell(a.Algorithm)} | `{a.Status.WireName()}` | {a.Tier} |");
+        foreach (var a in diff.Removed) Console.WriteLine($"| {Named(a)} | {Cell(a.Algorithm)} | `{a.Status.WireName()}` | {a.Tier} |");
         if (diff.Changed.Count > 0) Console.WriteLine($"\n### Changed ({diff.Changed.Count})\n\n| Asset | Algorithm | Tier | Priority | PQC Status | Regression |\n| --- | --- | --- | --- | --- | --- |");
         foreach (var (f, t, regression, probeMissing) in diff.Changed)
         {
             var note = regression ? "**YES**" : probeMissing ? "no (post-quantum probe not repeated)" : "no";
-            Console.WriteLine($"| {Cell(t.Name)} | {Cell(t.Algorithm)} | {f.Tier} -> {t.Tier} | {OneDecimal(f.Priority)} -> {OneDecimal(t.Priority)} | `{f.Status.WireName()}` -> `{t.Status.WireName()}` | {note} |");
+            Console.WriteLine($"| {Named(t)} | {Cell(t.Algorithm)} | {f.Tier} -> {t.Tier} | {OneDecimal(f.Priority)} -> {OneDecimal(t.Priority)} | `{f.Status.WireName()}` -> `{t.Status.WireName()}` | {note} |");
         }
     }
 }

@@ -1880,9 +1880,27 @@ function Invoke-BoabRunDiff {
         $diff = Compare-BoabSnapshots -From $from -To $to
         $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
         $fmtDelta = { param([long]$n) if ($n -gt 0) { "+$n" } else { [string]$n } }
+        # The files and lines behind added and changed code findings. Only the live
+        # workspace has the scans to tell.
+        $places = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        if ($null -eq $v.to) {
+            $code = Get-BoabCodePlace -Workspace $ws
+            $shown = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($a in @($diff.added) + @($diff.changed)) { [void]$shown.Add([string]$a.dedup_key) }
+            foreach ($a in $to.assets) {
+                $at = $null
+                if ($shown.Contains([string]$a.dedup_key) -and $code.TryGetValue([string]$a.id, [ref]$at)) { $places[[string]$a.dedup_key] = ConvertTo-BoabPlaceText $at }
+            }
+        }
+        $place = { param([string]$Key) $at = $null; if ($places.TryGetValue($Key, [ref]$at)) { Format-BoabPlaceSummary $at } else { Get-BoabFolderOfKey $Key } }
+        $line = { param([string]$Key) $p = & $place $Key; if ($p) { "`n      at $p" } else { '' } }
 
         switch -CaseSensitive ($fmt) {
             'json' {
+                if ($places.Count -gt 0) {
+                    $diff['locations'] = [ordered]@{}
+                    foreach ($entry in $places.GetEnumerator()) { $diff['locations'][$entry.Key] = $entry.Value }
+                }
                 Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $diff)
             }
             'text' {
@@ -1899,31 +1917,32 @@ function Invoke-BoabRunDiff {
                 if ($diff.added.Count -gt 0) {
                     Write-BoabStdout $Context "`nAdded:"
                     foreach ($a in $diff.added) {
-                        Write-BoabStdout $Context ("  + {0} ({1}, pqc={2}, tier={3}, priority={4})" -f `
-                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1))
+                        Write-BoabStdout $Context ("  + {0} ({1}, pqc={2}, tier={3}, priority={4}){5}" -f `
+                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1), (& $line $a.dedup_key))
                     }
                 }
                 if ($diff.removed.Count -gt 0) {
                     Write-BoabStdout $Context "`nRemoved:"
                     foreach ($a in $diff.removed) {
-                        Write-BoabStdout $Context ("  - {0} ({1}, pqc={2}, tier={3})" -f `
-                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier)
+                        Write-BoabStdout $Context ("  - {0} ({1}, pqc={2}, tier={3}){4}" -f `
+                            $a.name, $a.algorithm_name, (Get-BoabDebugName $a.pqc_status), $a.triage_tier, (& $line $a.dedup_key))
                     }
                 }
                 if ($diff.changed.Count -gt 0) {
                     Write-BoabStdout $Context "`nChanged:"
                     foreach ($c in $diff.changed) {
                         $tag = if ($c.regression) { ' [REGRESSION]' } elseif ($c['probe_missing']) { ' [post-quantum probe not repeated]' } else { '' }
-                        Write-BoabStdout $Context ("  ~ {0} ({1}): tier {2}->{3}, priority {4}->{5}, pqc {6}->{7}, migration {8}->{9}{10}" -f `
+                        Write-BoabStdout $Context ("  ~ {0} ({1}): tier {2}->{3}, priority {4}->{5}, pqc {6}->{7}, migration {8}->{9}{10}{11}" -f `
                             $c.name, $c.algorithm_name, $c.from_tier, $c.to_tier,
                             (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
                             (Get-BoabDebugName $c.from_pqc_status), (Get-BoabDebugName $c.to_pqc_status),
-                            (Get-BoabDebugName $c.from_migration_status), (Get-BoabDebugName $c.to_migration_status), $tag)
+                            (Get-BoabDebugName $c.from_migration_status), (Get-BoabDebugName $c.to_migration_status), $tag, (& $line $c.dedup_key))
                     }
                 }
             }
             { $_ -in @('md', 'markdown') } {
                 $esc = { param([string]$s) $s.Replace('|', '\|').Replace("`r", ' ').Replace("`n", ' ') }
+                $named = { param($Item) $p = & $place $Item.dedup_key; & $esc $(if ($p) { "$($Item.name) ($p)" } else { $Item.name }) }
                 Write-BoabStdout $Context ("## Boab PQC Diff: ``{0}`` -> ``{1}```n" -f (& $esc $diff.from_label), (& $esc $diff.to_label))
                 Write-BoabStdout $Context ("- **Posture:** ``{0}`` -> ``{1}```n- **Changes:** +{2} added, -{3} removed, ~{4} changed (**{5} regression(s)**)`n" -f `
                     $diff.from_posture.ToUpperInvariant(), $diff.to_posture.ToUpperInvariant(),
@@ -1941,7 +1960,7 @@ function Invoke-BoabRunDiff {
                     Write-BoabStdout $Context '| --- | --- | --- | ---: | ---: |'
                     foreach ($a in $diff.added) {
                         Write-BoabStdout $Context ("| {0} | {1} | ``{2}`` | {3} | {4} |" -f `
-                            (& $esc $a.name), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1))
+                            (& $named $a), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier, (Format-BoabFixed ([single]$a.priority) 1))
                     }
                 }
                 if ($diff.removed.Count -gt 0) {
@@ -1950,7 +1969,7 @@ function Invoke-BoabRunDiff {
                     Write-BoabStdout $Context '| --- | --- | --- | ---: |'
                     foreach ($a in $diff.removed) {
                         Write-BoabStdout $Context ("| {0} | {1} | ``{2}`` | {3} |" -f `
-                            (& $esc $a.name), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier)
+                            (& $named $a), (& $esc $a.algorithm_name), $a.pqc_status, $a.triage_tier)
                     }
                 }
                 if ($diff.changed.Count -gt 0) {
@@ -1959,7 +1978,7 @@ function Invoke-BoabRunDiff {
                     Write-BoabStdout $Context '| --- | --- | --- | --- | --- | --- |'
                     foreach ($c in $diff.changed) {
                         Write-BoabStdout $Context ("| {0} | {1} | {2} -> {3} | {4} -> {5} | ``{6}`` -> ``{7}`` | {8} |" -f `
-                            (& $esc $c.name), (& $esc $c.algorithm_name), $c.from_tier, $c.to_tier,
+                            (& $named $c), (& $esc $c.algorithm_name), $c.from_tier, $c.to_tier,
                             (Format-BoabFixed ([single]$c.from_priority) 1), (Format-BoabFixed ([single]$c.to_priority) 1),
                             $c.from_pqc_status, $c.to_pqc_status, $(if ($c.regression) { '**YES**' } elseif ($c['probe_missing']) { 'no (post-quantum probe not repeated)' } else { 'no' }))
                     }
@@ -2019,7 +2038,7 @@ function Invoke-BoabRunCheck {
             $scopedInv = $allInventory
         }
         $limit = [long]($v.limit ?? 5L)
-        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $scopedInv -Systems $scopedSystems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $scopedName -Weights $weights
+        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $scopedInv -Systems $scopedSystems -Scans $scans -Places (Get-BoabCodePlace -Workspace $ws) -Today (Get-BoabNow) -ScopedSystemName $scopedName -Weights $weights
         $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
         $rendered = switch -CaseSensitive ($fmt) {
             'json' { (ConvertTo-BoabJson -InputObject $res.Report) + "`n" }
@@ -2323,7 +2342,7 @@ function Invoke-BoabRunQuickstart {
         $inventory = Get-BoabStoredInventory -Workspace $ws
         $systems = Get-BoabStoredSystem -Workspace $ws
         $scans = Get-BoabScanSummaries $ws
-        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $inventory -Systems $systems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $null -Weights $weights
+        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $inventory -Systems $systems -Scans $scans -Places (Get-BoabCodePlace -Workspace $ws) -Today (Get-BoabNow) -ScopedSystemName $null -Weights $weights
         $rendered = Format-BoabGuidanceText -Report $res.Report -Meta $res.Meta -Limit 3
         [void]$Context.Out.Append($rendered)
         if ($Context.Stream) { [Console]::Out.Write($rendered); [Console]::Out.Flush() }

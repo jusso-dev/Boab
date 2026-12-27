@@ -1,7 +1,7 @@
 //! OASIS SARIF 2.1.0 report writer for CI code-scanning integration
 //! (GitHub Code Scanning, Azure DevOps, GitLab, and compatible tooling).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -9,10 +9,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 use crate::model::asset::{AssetType, CryptoAsset, MigrationStatus, PqcStatus};
-use crate::model::scan::ScanType;
 use crate::model::score::RiskScore;
 use crate::model::system::System;
 use crate::scoring;
@@ -244,60 +242,6 @@ fn uri_reference(path: &str) -> String {
     out
 }
 
-/// Where a scan found something in source code.
-struct Place {
-    path: String,
-    line: Option<u64>,
-}
-
-/// Every place each asset was found by the newest code scan that saw it, with
-/// paths relative to the workspace, which is normally the repository. Paths in a
-/// folder outside the workspace stay relative to that folder.
-fn code_places(ws: &Workspace) -> Result<HashMap<Uuid, Vec<Place>>> {
-    let mut scans = storage::list_scans(ws)?;
-    scans.retain(|s| s.scan_type == ScanType::Codebase);
-    scans.sort_by_key(|s| (s.started_at, s.id));
-    let root = ws.root().display().to_string().replace('\\', "/");
-    let mut places = HashMap::new();
-    for scan in scans {
-        let target = scan.target.replace('\\', "/");
-        let inside = target
-            .strip_prefix(root.trim_end_matches('/'))
-            .and_then(|p| {
-                if p.is_empty() {
-                    Some("")
-                } else {
-                    p.strip_prefix('/')
-                }
-            });
-        let mut seen: HashMap<Uuid, Vec<Place>> = HashMap::new();
-        for finding in &scan.findings {
-            let Some(id) = finding.crypto_asset_id else {
-                continue;
-            };
-            let line = finding.evidence.get("line").and_then(Value::as_u64);
-            let location = finding.source_location.replace('\\', "/");
-            let file = line
-                .and_then(|n| location.strip_suffix(&format!(":{n}")))
-                .unwrap_or(&location);
-            let path = match (inside, file) {
-                // The target is one file, so its findings have no path of their own.
-                (Some(folder), "") => folder.to_string(),
-                (None, "") => target.rsplit('/').next().unwrap_or_default().to_string(),
-                (Some(folder), file) if !folder.is_empty() => format!("{folder}/{file}"),
-                (_, file) => file.to_string(),
-            };
-            seen.entry(id).or_default().push(Place { path, line });
-        }
-        for found in seen.values_mut() {
-            found.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
-            found.dedup_by(|a, b| (&a.path, a.line) == (&b.path, b.line));
-        }
-        places.extend(seen);
-    }
-    Ok(places)
-}
-
 fn build_message(
     asset: &CryptoAsset,
     sys: Option<&System>,
@@ -399,7 +343,7 @@ pub fn build(ws: &Workspace) -> Result<Value> {
             .then_with(|| a.asset.name.cmp(&b.asset.name))
     });
 
-    let places = code_places(ws)?;
+    let places = crate::code_places::find(ws)?;
     let digest = |text: &str| hex::encode(Sha256::digest(text.as_bytes()));
     let mut results: Vec<Value> = Vec::new();
     // Overlapping scans, such as `.` and `./src`, see the same line twice.

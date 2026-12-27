@@ -679,41 +679,6 @@ function Get-BoabSarifFingerprintKey {
     $key.Replace($rootPrefix, './')
 }
 
-function Get-BoabSarifCodePlace {
-    # Every place each asset was found by the newest code scan that saw it, with
-    # paths relative to the workspace, which is normally the repository. Paths in a
-    # folder outside the workspace stay relative to that folder.
-    param([hashtable]$Workspace)
-    $places = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
-    $root = $Workspace.Root.Replace('\', '/').TrimEnd('/')
-    $scans = Sort-BoabStable -Items @((Get-BoabStoredScan -Workspace $Workspace).Where({ $_.scan_type -ceq 'codebase' })) -Compare {
-        param($x, $y)
-        $c = (Get-BoabRfc3339Key $x.started_at).CompareTo((Get-BoabRfc3339Key $y.started_at))
-        if ($c -ne 0) { return $c }
-        [System.StringComparer]::Ordinal.Compare([string]$x.id, [string]$y.id)
-    }
-    foreach ($scan in $scans) {
-        $target = ([string]$scan.target).Replace('\', '/')
-        $folder = if ($target -ceq $root) { '' } elseif ($target.StartsWith("$root/", [System.StringComparison]::Ordinal)) { $target.Substring($root.Length + 1) } else { $null }
-        $seen = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
-        foreach ($f in $scan.findings) {
-            if (-not $f.crypto_asset_id) { continue }
-            $line = Get-BoabJsonU64 (Get-BoabJsonField $f.evidence 'line')
-            $file = ([string]$f.source_location).Replace('\', '/')
-            if ($null -ne $line -and $file.EndsWith(":$line", [System.StringComparison]::Ordinal)) { $file = $file.Substring(0, $file.LastIndexOf(':')) }
-            # An empty path means the target is one file.
-            $path = if ($file.Length -gt 0) { if ($folder) { "$folder/$file" } else { $file } }
-            elseif ($null -ne $folder) { $folder }
-            else { $target.Substring($target.LastIndexOf('/') + 1) }
-            if (-not $seen.ContainsKey($f.crypto_asset_id)) { $seen[$f.crypto_asset_id] = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal) }
-            # Lines are padded so they sort as numbers; a NUL sorts before any path character.
-            $seen[$f.crypto_asset_id]["$path`0$('{0:D20}' -f [ulong]($line ?? 0))"] = @{ Path = $path; Line = $line }
-        }
-        foreach ($entry in $seen.GetEnumerator()) { $places[$entry.Key] = @($entry.Value.Values) }
-    }
-    $places
-}
-
 function New-BoabSarifReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace)
@@ -770,7 +735,7 @@ function New-BoabSarifReport {
         [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
     }
 
-    $places = Get-BoabSarifCodePlace -Workspace $Workspace
+    $places = Get-BoabCodePlace -Workspace $Workspace
     # Overlapping scans, such as `.` and `./src`, see the same line twice.
     $reported = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $sha = [System.Security.Cryptography.SHA256]::Create()

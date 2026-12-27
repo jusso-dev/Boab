@@ -171,6 +171,10 @@ since the baseline:
   `vulnerable` or `unknown`, or
 - an asset became classically broken.
 
+For code, `diff` and `check` say which files and lines each finding is about,
+such as `at src/pay.py:42`. An asset that has been removed shows the folder it
+was in. JSON output lists every place under `locations`.
+
 To also fail on workspace posture severity or any asset that is outside your
 chosen guidance profile (not just new regressions), add:
 

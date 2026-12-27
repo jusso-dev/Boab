@@ -1959,3 +1959,51 @@ fn settings_that_do_nothing_are_reported_once() {
     .unwrap();
     assert_eq!(run(&["target", "list"]), "");
 }
+
+/// "RSA" on its own tells nobody what a failed build is about.
+#[test]
+fn diff_and_check_say_where_in_the_code_each_finding_is() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let src = tmp.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::write(src.join("old.py"), "hashlib.md5(a)\n").unwrap();
+    let run = |args: &[&str]| {
+        let out = boab()
+            .arg("--workspace")
+            .arg(tmp.path())
+            .args(args)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let root = tmp.path().to_str().unwrap();
+    run(&["init"]);
+    run(&["scan", "codebase", root]);
+    run(&["snapshot", "save", "base"]);
+    std::fs::remove_file(src.join("old.py")).unwrap();
+    for i in 1..=4 {
+        std::fs::write(src.join(format!("k{i}.py")), "\nkey = 'RSA-2048'\n").unwrap();
+    }
+    run(&["scan", "codebase", root]);
+
+    let at = "at src/k1.py:2, src/k2.py:2, src/k3.py:2 (+1 more)";
+    let text = run(&["diff", "base"]);
+    assert!(text.contains(at), "{text}");
+    // What has gone is known only by its folder.
+    assert!(
+        text.contains("- MD5 (MD5, pqc=Vulnerable, tier=1)\n      at src\n"),
+        "{text}"
+    );
+    let json: Value = serde_json::from_str(&run(&["diff", "base", "--format", "json"])).unwrap();
+    let places = json["locations"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(places.as_array().unwrap().len(), 4);
+    assert_eq!(json["added"][0]["priority"], 5.4);
+
+    assert!(run(&["check"]).contains(at));
+    assert!(run(&["check", "--format", "md"]).contains("| RSA (src/k1.py:2,"));
+}

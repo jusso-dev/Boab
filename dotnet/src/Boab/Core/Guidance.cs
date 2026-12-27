@@ -11,7 +11,7 @@ public enum Severity { Ok, Low, Medium, High }
 
 /// <param name="HighValue">Why the asset is high value; empty when it is not.</param>
 /// <param name="Controls">Published control or standard identifiers, such as ISM-1917.</param>
-public sealed record CheckItem(Severity Severity, CryptoAsset Asset, string? System, string Issue, string Recommendation, List<string> HighValue, List<string> Controls, double Priority);
+public sealed record CheckItem(Severity Severity, CryptoAsset Asset, string? System, string Issue, string Recommendation, List<string> HighValue, List<string> Controls, List<string> Locations, double Priority);
 
 public sealed record CheckAction(int Number, string Title, string Guidance, List<CheckItem> Items)
 {
@@ -443,6 +443,7 @@ public static partial class Guidance
 
         var texts = p switch { Profile.Nsa => NsaActions, Profile.Asd => AsdActions, _ => NistActions };
         var actions = texts.Select((t, i) => new CheckAction(i + 1, t.Title, t.Guidance, [])).ToList();
+        var places = CodePlaces.Find(ws, scans);
         int accepted = 0, notInScope = 0;
         foreach (var asset in inventory)
         {
@@ -452,7 +453,7 @@ public static partial class Guidance
                 found = found with { Action = 6, Recommendation = HardwareLockedAdvice(p) };
             var system = systems.FirstOrDefault(s => s.Id == asset.SystemId);
             actions[found.Action - 1].Items.Add(new CheckItem(found.Severity, asset, system?.Name, found.Issue, found.Recommendation,
-                HighValueReasons(asset, system, found.Root, today), Controls(p, found.Action, asset), Scoring.ScoreAsset(asset, system, today, weights).Priority));
+                HighValueReasons(asset, system, found.Root, today), Controls(p, found.Action, asset), places.TryGetValue(asset.Id, out var at) ? CodePlaces.Text(at) : [], Scoring.ScoreAsset(asset, system, today, weights).Priority));
         }
         foreach (var action in actions)
         {
@@ -491,6 +492,7 @@ public static partial class Guidance
                 ["high_value"] = Strings(i.HighValue)
             };
             if (i.Controls.Count > 0) item["controls"] = Strings(i.Controls);
+            if (i.Locations.Count > 0) item["locations"] = Strings(i.Locations);
             item["priority"] = CanonicalJson.Score(i.Priority);
             return item;
         }
@@ -546,6 +548,7 @@ public static partial class Guidance
             foreach (var i in open.Take(shown))
             {
                 Line($"   {i.Severity.ToString().ToUpperInvariant(),-6} {i.Asset.Name}{(i.HighValue.Count > 0 ? $" [high value: {string.Join(", ", i.HighValue)}]" : "")}");
+                if (i.Locations.Count > 0) Line($"          at {CodePlaces.Summary(i.Locations)}");
                 Line($"          {i.Issue}");
                 Line($"          -> {i.Recommendation}");
                 if (i.Controls.Count > 0) Line($"          controls: {string.Join(", ", i.Controls)}");
@@ -592,7 +595,7 @@ public static partial class Guidance
             if (shown == 0) continue;
             Line("| Severity | Asset | Controls | High-value factors | Issue | Recommendation |\n| --- | --- | --- | --- | --- | --- |");
             foreach (var i in open.Take(shown))
-                Line($"| `{i.Severity.ToString().ToUpperInvariant()}` | {Cell(i.Asset.Name)} | {(i.Controls.Count > 0 ? string.Join(", ", i.Controls.Select(c => $"`{Cell(c)}`")) : "-")} | {(i.HighValue.Count > 0 ? Cell(string.Join(", ", i.HighValue)) : "-")} | {Cell(i.Issue)} | {Cell(i.Recommendation)} |");
+                Line($"| `{i.Severity.ToString().ToUpperInvariant()}` | {Cell(i.Locations.Count > 0 ? $"{i.Asset.Name} ({CodePlaces.Summary(i.Locations)})" : i.Asset.Name)} | {(i.Controls.Count > 0 ? string.Join(", ", i.Controls.Select(c => $"`{Cell(c)}`")) : "-")} | {(i.HighValue.Count > 0 ? Cell(string.Join(", ", i.HighValue)) : "-")} | {Cell(i.Issue)} | {Cell(i.Recommendation)} |");
             if (open.Count > shown) Line($"\n_... and {open.Count - shown} more (use `--limit 0` to show all)._");
             Line();
         }
