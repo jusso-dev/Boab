@@ -119,10 +119,14 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     md.push_str("| # | Name | Algorithm | PQC | Priority | Tier | Recommended action |\n");
     md.push_str("|---|------|-----------|-----|----------|------|--------------------|\n");
     for (i, (asset, score)) in scored.iter().take(25).enumerate() {
+        let name = match super::code_location(asset) {
+            Some(place) => format!("{} ({place})", asset.name),
+            None => asset.name.clone(),
+        };
         md.push_str(&format!(
             "| {} | {} | {} | {} | {:.1} | {} | {} |\n",
             i + 1,
-            escape_md(&asset.name),
+            escape_md(&name),
             escape_md(&asset.algorithm_name),
             pqc_status_str(asset.pqc_status),
             score.priority,
@@ -197,7 +201,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
         "Triage tier 1 indicates an asset that must be migrated within the 2028 milestone window. Tier 2 fits comfortably inside the 2028 milestone, tier 3 within the 2029 to 2030 window, and tier 4 requires monitoring only.\n\n",
     );
     md.push_str(
-        "Refer to the ASD Information Security Manual for control mappings. Boab does not map to specific ISM control IDs in v1; that work is on the v1.1 backlog.\n\n",
+        "Run `boab check --guidance asd-pqc` for findings mapped to ASD Information Security Manual control IDs.\n\n",
     );
 
     md.push_str(&format!(
@@ -220,4 +224,36 @@ fn pqc_status_str(s: PqcStatus) -> &'static str {
 
 fn escape_md(s: &str) -> String {
     s.replace('|', "\\|").replace('\n', " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The .NET suite checks the same file. Set `BOAB_UPDATE_GOLDEN=1` to rewrite
+    /// it after an intended change.
+    #[test]
+    fn markdown_matches_the_golden_file_shared_with_dotnet() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
+        let dir = tempfile::tempdir().unwrap();
+        let (ws, _) = Workspace::init(dir.path(), false).unwrap();
+        std::fs::copy(fixtures.join("inventory.json"), ws.inventory_path()).unwrap();
+        let out = dir.path().join("readiness.md");
+        write(&ws, &out).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        // The third line says when the report was generated.
+        let mut lines: Vec<&str> = text.split('\n').collect();
+        lines.remove(2);
+        let text = lines.join("\n");
+        let golden = fixtures.join("readiness.golden.md");
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            std::fs::write(&golden, &text).unwrap();
+        }
+        let expected = std::fs::read_to_string(golden).unwrap();
+        assert_eq!(text, expected.replace("\r\n", "\n"));
+        assert!(
+            text.contains(" (codebase/"),
+            "code findings need a location"
+        );
+    }
 }

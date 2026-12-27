@@ -33,6 +33,10 @@ public static class VendorRegistry
         return merged;
     }
 
+    /// <summary>Entries by vendor, then product, whatever their case.</summary>
+    public static IEnumerable<VendorEntry> Sorted(VendorRegistryFile registry) =>
+        registry.Entries.OrderBy(e => e.Vendor.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(e => e.Product.ToLowerInvariant(), StringComparer.Ordinal);
+
     public static void SaveOverride(BoabWorkspace ws, VendorEntry entry)
     {
         var file = File.Exists(ws.VendorOverridesPath)

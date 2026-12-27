@@ -37,7 +37,7 @@ public static class Program
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
-        Run("CBOM and SARIF match the Rust edition", () => TestReportGoldens(repoRoot));
+        Run("CBOM, SARIF and Markdown match the Rust edition", () => TestReportGoldens(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
@@ -1207,6 +1207,12 @@ public static class Program
         foreach (var (expected, result) in golden.Zip(actual))
             Assert(JsonNode.DeepEquals(expected, result), $"SARIF result differs: {expected!.ToJsonString()} vs {result!.ToJsonString()}");
         Assert(JsonNode.DeepEquals(JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "sarif.golden.json"))), run), "SARIF run metadata differs");
+
+        ReportWriters.WriteMarkdown(ws, path);
+        var lines = File.ReadAllText(path).Split('\n').ToList();
+        lines.RemoveAt(2); // when it was generated
+        foreach (var (expected, line) in File.ReadAllText(Path.Combine(fixtures, "readiness.golden.md")).ReplaceLineEndings("\n").Split('\n').Zip(lines))
+            Assert(expected == line, $"Markdown differs: '{expected}' vs '{line}'");
     });
 
     private static async Task TestStatusAsync(string repoRoot)
@@ -1310,7 +1316,8 @@ public static class Program
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "json", "-o", customJsonOut]) == 0, "custom weight json report failed");
             Assert(File.ReadAllText(customJsonOut).Contains("\"scoring_weights\""), "custom weight json report missing scoring_weights");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "md", "-o", customMdOut]) == 0, "custom weight md report failed");
-            Assert(File.ReadAllText(customMdOut).Contains("100% algorithm vulnerability"), "custom weight md report missing active weight percentages");
+            var customMd = File.ReadAllText(customMdOut);
+            Assert(customMd.Contains("priority = round(algo_vuln * 1.00 + hndl * 0.00") && customMd.Contains("Custom workspace scoring weights are active"), "the Markdown report must show the weights in use");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "default"]) == 0, "reset scoring weights failed");
 
             // Verify X-Wing maps to NIST Level 3 in CBOM and PQC/age private keys are redacted in snippets

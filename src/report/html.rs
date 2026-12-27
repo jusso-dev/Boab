@@ -746,12 +746,12 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     h.push_str("<dl>\n");
     h.push_str("<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>\n");
     h.push_str("<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>\n");
-    h.push_str("<dt>Data sensitivity and system criticality</dt><dd>Taken from the protective marking and criticality of the linked business system; SOCI-regulated systems score as mission critical.</dd>\n");
+    h.push_str("<dt>Data sensitivity and system criticality</dt><dd>Data sensitivity is the asset&rsquo;s own classification. Criticality comes from the linked business system, and SOCI-regulated systems score as mission critical.</dd>\n");
     h.push_str("<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>\n");
     h.push_str("</dl>\n");
     h.push_str("<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>\n");
     h.push_str("<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>\n");
-    h.push_str("<p>Refer to the ASD Information Security Manual for control mappings. Boab does not map findings to specific ISM control IDs in this version.</p>\n");
+    h.push_str("<p>Run <code>boab check --guidance asd-pqc</code> for findings mapped to ASD Information Security Manual control IDs.</p>\n");
     h.push_str("</section>\n</main>\n");
 
     // Footer -------------------------------------------------------------------
@@ -798,6 +798,8 @@ fn asset_table<'a>(
         n += 1;
         let p = fmt1(score.priority);
         let (short, subject) = display_name(&asset.name);
+        let place = super::code_location(asset);
+        let subject = subject.or(place.as_deref());
         let broken = score.algorithm_vulnerability >= 10;
         h.push_str(&format!(
             "<tr><td class=\"num\">{}</td><td><span class=\"an\" title=\"{}\">{}{}</span><span class=\"aa\">{} &middot; <code>{}</code>{}</span></td><td>{}</td><td>{}</td><td><span class=\"score\"><span class=\"meter\"><span class=\"mf t-{}\" style=\"width:{}%\"></span></span>{}</span></td><td>{}</td><td>{}</td></tr>\n",

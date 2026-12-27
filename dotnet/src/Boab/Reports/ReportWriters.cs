@@ -69,7 +69,7 @@ public static class ReportWriters
             ["total"] = registry.Entries.Count,
             ["by_status"] = new JsonObject(registry.Entries.GroupBy(e => e.PqcStatus.Replace("_", "")).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count())))
         };
-        report["vendor_registry"] = new JsonObject { ["entries"] = Node(registry.Entries.OrderBy(e => e.Vendor.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(e => e.Product.ToLowerInvariant(), StringComparer.Ordinal)) };
+        report["vendor_registry"] = new JsonObject { ["entries"] = Node(VendorRegistry.Sorted(registry)) };
         BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(report) + "\n");
     }
 
@@ -110,63 +110,7 @@ public static class ReportWriters
         BoabWorkspace.WriteTextAtomic(outPath, bom.ToJsonString(BoabJson.Options) + "\n");
     }
 
-    public static void WriteMarkdown(BoabWorkspace ws, string outPath)
-    {
-        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
-        var systems = BoabWorkspace.LoadSystems(ws);
-        var inventory = BoabWorkspace.LoadInventory(ws);
-        var plans = BoabWorkspace.ListPlans(ws);
-        var today = DateTimeOffset.UtcNow;
-
-        var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights)))
-            .OrderByDescending(x => x.Score.Priority)
-            .ToList();
-
-        int total = scored.Count;
-        int exposed = scored.Count(x => x.Asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown);
-        int t1 = scored.Count(x => x.Score.TriageTier == 1);
-        int t2 = scored.Count(x => x.Score.TriageTier == 2);
-        int broken = scored.Count(x => x.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
-
-        var sb = new StringBuilder();
-        sb.AppendLine("# Boab PQC Readiness Report");
-        sb.AppendLine();
-        sb.AppendLine($"Generated {today:d MMMM yyyy} by Boab {Version} (.NET) | {RepoUrl}");
-        sb.AppendLine();
-        sb.AppendLine("## Executive summary");
-        sb.AppendLine();
-        sb.AppendLine($"- **Assets inventoried:** {total} across {systems.Count} system(s)");
-        sb.AppendLine($"- **Quantum-vulnerable / unclassified:** {exposed} ({(total == 0 ? 0.0 : exposed * 100.0 / total):F1}%)");
-        sb.AppendLine($"- **ASD 2028 window (Tier 1 & Tier 2):** {t1 + t2} (Tier 1: {t1}, Tier 2: {t2})");
-        sb.AppendLine($"- **Classically broken today:** {broken}");
-        sb.AppendLine($"- **Transition plans on file:** {plans.Count}");
-        sb.AppendLine();
-        sb.AppendLine("## ASD LATICE phase status");
-        sb.AppendLine();
-        sb.AppendLine("| Milestone | Focus | Plan on file |");
-        sb.AppendLine("| --- | --- | --- |");
-        sb.AppendLine($"| 2026 | Refined transition plan & baseline inventory | {(plans.Count > 0 ? "Yes" : "In progress")} |");
-        sb.AppendLine($"| 2028 | High-priority migration (Tier 1 & 2) | {(plans.Any(p => p.Milestone == TargetMilestone.Y2028) ? "Yes" : "Pending")} |");
-        sb.AppendLine($"| 2030 | Classical asymmetric retirement | {(plans.Any(p => p.Milestone == TargetMilestone.Y2030) ? "Yes" : "Pending")} |");
-        sb.AppendLine();
-        sb.AppendLine("## Top 25 highest-priority assets");
-        sb.AppendLine();
-        sb.AppendLine("| # | Asset | Algorithm | Status | Score | Tier | Recommended action |");
-        sb.AppendLine("| ---: | --- | --- | --- | ---: | --- | --- |");
-        for (int i = 0; i < Math.Min(25, scored.Count); i++)
-        {
-            var (a, s) = scored[i];
-            sb.AppendLine($"| {i + 1} | `{a.Name}` | `{a.AlgorithmName}` | {a.PqcStatus.WireName()} | {s.Priority:F1} | Tier {s.TriageTier} | {s.RecommendedAction} |");
-        }
-        sb.AppendLine();
-        sb.AppendLine("## Methodology");
-        sb.AppendLine();
-        sb.AppendLine($"Assets are scored 0–10 against the ASD LATICE rubric ({weights.AlgoVulnWeight * 100:F0}% algorithm vulnerability, {weights.HndlWeight * 100:F0}% HNDL retention exposure, {weights.DataSensWeight * 100:F0}% data sensitivity, {weights.SysCritWeight * 100:F0}% system criticality, {weights.MigDiffWeight * 100:F0}% migration difficulty).");
-        if (!weights.IsDefault)
-            sb.AppendLine("\nCustom workspace scoring weights are active (ASD LATICE defaults: 30% / 30% / 15% / 15% / 10%).");
-        BoabWorkspace.WriteTextAtomic(outPath, sb.ToString());
-    }
+    public static void WriteMarkdown(BoabWorkspace ws, string outPath) => BoabWorkspace.WriteTextAtomic(outPath, MarkdownReport.Build(ws));
 
     public static void WriteSarif(BoabWorkspace ws, string outPath) =>
         BoabWorkspace.WriteTextAtomic(outPath, SarifReport.Build(ws).ToJsonString(BoabJson.Options) + "\n");

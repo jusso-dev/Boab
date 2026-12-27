@@ -315,6 +315,7 @@ function Add-BoabHtmlAssetTable {
         $sys = Find-BoabSystemById -Systems $Systems -Id $asset.system_id
         $sysName = if ($null -ne $sys) { ConvertTo-BoabHtmlEscaped $sys.name } else { '&ndash;' }
         $display = Get-BoabHtmlDisplayName $asset.name
+        if ($null -eq $display.Subject) { $display.Subject = Get-BoabCodeLocation $asset }
         $broken = [int]$score.algorithm_vulnerability -ge 10
         $brokenTag = if ($broken) { ' <span class="tag tag-broken">Broken today</span>' } else { '' }
         $subject = if ($null -ne $display.Subject) { ' &middot; ' + (ConvertTo-BoabHtmlEscaped $display.Subject) } else { '' }
@@ -803,12 +804,12 @@ function New-BoabHtmlReport {
     & $add "<dl>`n"
     & $add "<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>`n"
     & $add "<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>`n"
-    & $add "<dt>Data sensitivity and system criticality</dt><dd>Taken from the protective marking and criticality of the linked business system; SOCI-regulated systems score as mission critical.</dd>`n"
+    & $add "<dt>Data sensitivity and system criticality</dt><dd>Data sensitivity is the asset&rsquo;s own classification. Criticality comes from the linked business system, and SOCI-regulated systems score as mission critical.</dd>`n"
     & $add "<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>`n"
     & $add "</dl>`n"
     & $add "<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>`n"
     & $add "<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>`n"
-    & $add "<p>Refer to the ASD Information Security Manual for control mappings. Boab does not map findings to specific ISM control IDs in this version.</p>`n"
+    & $add "<p>Run <code>boab check --guidance asd-pqc</code> for findings mapped to ASD Information Security Manual control IDs.</p>`n"
     & $add "</section>`n</main>`n"
 
     # Footer

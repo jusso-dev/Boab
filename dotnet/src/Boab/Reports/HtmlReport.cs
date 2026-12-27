@@ -111,7 +111,7 @@ public static class HtmlReport
             for (int i = 0; i < Math.Min(15, scored.Count); i++)
             {
                 var (a, s) = scored[i];
-                sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td><span class=\"an-host\">{WebUtility.HtmlEncode(a.Name)}</span></td><td>{WebUtility.HtmlEncode(a.AlgorithmName)}</td><td>{WebUtility.HtmlEncode(a.PqcStatus.WireName())}</td><td class=\"num\"><strong>{s.Priority:F1}</strong></td><td>Tier {s.TriageTier}</td><td>{WebUtility.HtmlEncode(s.RecommendedAction)}</td></tr>");
+                sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td><span class=\"an-host\">{WebUtility.HtmlEncode(MarkdownReport.CodeLocation(a) is { } place ? $"{a.Name} ({place})" : a.Name)}</span></td><td>{WebUtility.HtmlEncode(a.AlgorithmName)}</td><td>{WebUtility.HtmlEncode(a.PqcStatus.WireName())}</td><td class=\"num\"><strong>{s.Priority:F1}</strong></td><td>Tier {s.TriageTier}</td><td>{WebUtility.HtmlEncode(s.RecommendedAction)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }
