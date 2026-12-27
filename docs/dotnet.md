@@ -8,7 +8,7 @@ Boab ships a zero-NuGet-dependency **.NET 11 (`net11.0`) C#** edition under `dot
 - **Self-contained single-file binary:** Publishes a standalone executable containing the .NET 11 runtime, bundled vendor PQC registry (`data/vendor-pqc-registry.json`), and Boab tree banner (`assets/boab-logo-banner.png`), ready to drop onto air-gapped Windows, Linux, or macOS hosts without installing a runtime.
 - **Workspace interoperability:** Workspaces created or updated by the `.NET` binary open directly in the Rust CLI and PowerShell module (and vice versa), and all three share one workspace lock. Snapshots are the exception: the .NET and Rust editions use different snapshot formats, so verify and diff a snapshot with the edition that saved it.
 - **TLS key exchange:** .NET does not report the negotiated key exchange group, so TLS endpoints are recorded as `unknown`. Use the Rust CLI to see the group.
-- **All 5 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
+- **All 6 report formats:** Supports `json`, `cbom` (CycloneDX 1.6), `sarif` (OASIS SARIF 2.1.0), `md`, `html` (all 6 themes), and public-styled `pdf` (`--theme`, `--title`, `--browser`).
 
 ## Build & Test
 
@@ -47,7 +47,8 @@ dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
 ./dotnet/publish/osx-arm64/boab system add --name "Public Portal" --criticality essential
 ./dotnet/publish/osx-arm64/boab scan tls example.com:443 --system "Public Portal"
 ./dotnet/publish/osx-arm64/boab scan codebase ./src --system "Public Portal"
-./dotnet/publish/osx-arm64/boab status
-./dotnet/publish/osx-arm64/boab check
+./dotnet/publish/osx-arm64/boab status --format md
+./dotnet/publish/osx-arm64/boab check --guidance asd-pqc
+./dotnet/publish/osx-arm64/boab report --format sarif -o boab.sarif.json
 ./dotnet/publish/osx-arm64/boab report --format pdf --title "Public Portal" -o readiness.pdf
 ```

@@ -186,61 +186,127 @@ public static class Program
         int t2 = scored.Count(x => x.Item2.TriageTier == 2);
         int t3 = scored.Count(x => x.Item2.TriageTier == 3);
         int t4 = scored.Count(x => x.Item2.TriageTier == 4);
-        int broken = scored.Count(x => x.Item2.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
+        int broken = scored.Count(x => !Scoring.IsTlsEndpoint(x.a) && x.Item2.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
+        string posture = (broken > 0 || t1 > 0) ? "critical" : (t2 > 0 ? "high" : ((vuln > 0 || unk > 0) ? "moderate" : "low"));
 
-        var format = GetOption(args, "--format") ?? "text";
-        if (format.ToLowerInvariant() is not ("text" or "json"))
-            throw new InvalidOperationException($"unknown status format: {format} (expected text or json)");
-        if (format.Equals("json", StringComparison.OrdinalIgnoreCase))
+        var failOn = GetOption(args, "--fail-on");
+        int? failThreshold = null;
+        if (!string.IsNullOrWhiteSpace(failOn))
+        {
+            failThreshold = PostureRank(failOn)
+                ?? throw new InvalidOperationException($"unknown posture threshold: {failOn} (expected critical, high, moderate, or low)");
+        }
+
+        var format = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
+        if (format is not ("text" or "json" or "md" or "markdown"))
+            throw new InvalidOperationException($"unknown status format: {format} (expected text, json, or md)");
+
+        if (format == "json")
         {
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 workspace = ws.Root,
                 air_gapped = cfg.AirGapped,
+                posture,
                 systems = systems.Count,
                 assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
                 triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
                 artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
             }, BoabJson.Options));
-            return 0;
+        }
+        else if (format is "md" or "markdown")
+        {
+            Console.WriteLine($"## Boab PQC Posture: `{posture.ToUpperInvariant()}`");
+            Console.WriteLine();
+            Console.WriteLine($"- **Workspace:** `{ws.Root}`");
+            Console.WriteLine($"- **Systems:** {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
+            Console.WriteLine($"- **Assets:** {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
+            Console.WriteLine($"- **Triage:** Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
+            Console.WriteLine($"- **Artefacts:** {scans.Count} scan(s) | {plans.Count} plan(s) | {snaps.Count} snapshot(s)");
+        }
+        else
+        {
+            Console.WriteLine($"Workspace:  {ws.Root}");
+            Console.WriteLine($"Runtime:    .NET {Environment.Version.Major}.{Environment.Version.Minor} (self-contained C#)");
+            Console.WriteLine($"Posture:    {posture.ToUpperInvariant()}");
+            Console.WriteLine($"Security:   air_gapped = {(cfg.AirGapped ? "true (offline default)" : "false")}");
+            Console.WriteLine($"Systems:    {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
+            Console.WriteLine($"Assets:     {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
+            Console.WriteLine($"Triage:     Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
+            Console.WriteLine($"Artefacts:  {scans.Count} scan(s) | {plans.Count} plan(s) | {snaps.Count} snapshot(s)");
         }
 
-        Console.WriteLine($"Workspace:  {ws.Root}");
-        Console.WriteLine($"Runtime:    .NET {Environment.Version.Major}.{Environment.Version.Minor} (self-contained C#)");
-        Console.WriteLine($"Security:   air_gapped = {(cfg.AirGapped ? "true (offline default)" : "false")}");
-        Console.WriteLine($"Systems:    {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
-        Console.WriteLine($"Assets:     {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
-        Console.WriteLine($"Triage:     Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
-        Console.WriteLine($"Artefacts:  {scans.Count} scan(s) | {plans.Count} plan(s) | {snaps.Count} snapshot(s)");
+        if (failThreshold.HasValue && (PostureRank(posture) ?? 0) >= failThreshold.Value)
+        {
+            Console.Error.WriteLine($"posture '{posture}' meets or exceeds --fail-on '{failOn}'");
+            return 1;
+        }
         return 0;
     }
+
+    private static int? PostureRank(string posture) => posture.Trim().ToLowerInvariant() switch
+    {
+        "low" => 0,
+        "moderate" => 1,
+        "high" => 2,
+        "critical" => 3,
+        _ => null
+    };
 
     private static int CmdCheck(string workspace, List<string> args)
     {
         var ws = BoabWorkspace.Open(workspace);
-        var findings = Guidance.CheckNsaImmediateActions(ws);
+        var guidanceArg = GetOption(args, "--guidance") ?? GetOption(args, "--profile") ?? "nsa-pqc-2026";
+        var report = Guidance.Check(ws, guidanceArg);
         var failOn = GetOption(args, "--fail-on");
-        var fmt = GetOption(args, "--format") ?? "text";
-        if (fmt.ToLowerInvariant() is not ("text" or "json"))
-            throw new InvalidOperationException($"unknown check format: {fmt} (expected text or json)");
+        var outputPath = GetOption(args, "--output", "-o");
+        var fmt = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
+        if (fmt is not ("text" or "json" or "md" or "markdown"))
+            throw new InvalidOperationException($"unknown check format: {fmt} (expected text, json, or md)");
 
-        if (fmt.Equals("json", StringComparison.OrdinalIgnoreCase))
+        string rendered;
+        if (fmt == "json")
         {
-            Console.WriteLine(JsonSerializer.Serialize(new { guidance = "nsa-pqc-2026", findings }, BoabJson.Options));
+            rendered = JsonSerializer.Serialize(new
+            {
+                guidance = report.Profile,
+                heading = report.Heading,
+                sources = report.Sources,
+                findings = report.Findings
+            }, BoabJson.Options) + "\n";
+        }
+        else if (fmt is "md" or "markdown")
+        {
+            rendered = Guidance.RenderMarkdown(report);
         }
         else
         {
-            Console.WriteLine("NSA post-quantum immediate actions check (PP-26-4956)");
-            Console.WriteLine($"Findings: {findings.Count} (high: {findings.Count(f => f.Severity == "high")}, medium: {findings.Count(f => f.Severity == "medium")}, low: {findings.Count(f => f.Severity == "low")})");
-            foreach (var f in findings.Take(20))
-                Console.WriteLine($"  [{f.Severity.ToUpperInvariant()}] {f.AssetName}: {f.Reason}\n         -> {f.Recommendation}");
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(report.Heading);
+            sb.AppendLine($"Findings: {report.Findings.Count} (high: {report.Findings.Count(f => f.Severity == "high")}, medium: {report.Findings.Count(f => f.Severity == "medium")}, low: {report.Findings.Count(f => f.Severity == "low")})");
+            foreach (var f in report.Findings.Take(20))
+                sb.AppendLine($"  [{f.Severity.ToUpperInvariant()}] {f.AssetName}: {f.Reason}\n         -> {f.Recommendation}");
+            sb.AppendLine("Sources:");
+            foreach (var src in report.Sources)
+                sb.AppendLine($"  - {src.Title}: {src.Url}");
+            rendered = sb.ToString();
+        }
+
+        if (!string.IsNullOrWhiteSpace(outputPath))
+        {
+            BoabWorkspace.WriteTextAtomic(Path.GetFullPath(outputPath), rendered);
+            Console.WriteLine($"wrote {fmt} check report to {outputPath}");
+        }
+        else
+        {
+            Console.Write(rendered);
         }
 
         if (!string.IsNullOrWhiteSpace(failOn))
         {
             int threshold = Guidance.SeverityRank(failOn);
             if (threshold == 0) throw new InvalidOperationException($"invalid --fail-on severity: {failOn} (expected high, medium, or low)");
-            if (findings.Any(f => Guidance.SeverityRank(f.Severity) >= threshold)) return 1;
+            if (report.Findings.Any(f => Guidance.SeverityRank(f.Severity) >= threshold)) return 1;
         }
         return 0;
     }
@@ -270,7 +336,7 @@ public static class Program
 
     private static int CmdSystem(string workspace, List<string> args)
     {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab system <add|list|edit|delete>");
+        if (args.Count == 0) throw new InvalidOperationException("usage: boab system <add|list|show|delete>");
         var ws = BoabWorkspace.Open(workspace);
         var systems = BoabWorkspace.LoadSystems(ws);
         var sub = args[0].ToLowerInvariant();
@@ -308,6 +374,70 @@ public static class Program
                 if (systems.Count == 0) { Console.WriteLine("(no systems registered)"); return 0; }
                 foreach (var s in systems)
                     Console.WriteLine($"{s.Id}  {s.Name}  [{s.Classification.WireName()} | {s.Criticality.WireName()}{(s.IsSoci ? " | SOCI" : "")}]");
+                return 0;
+            }
+            case "show":
+            {
+                var fmt = (GetOption(rest, "--format") ?? "text").ToLowerInvariant();
+                if (fmt is not ("text" or "json"))
+                    throw new InvalidOperationException($"unknown system show format: {fmt} (expected text or json)");
+                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("system id or name required");
+                var sys = BoabWorkspace.ResolveSystem(systems, idStr) ?? throw new InvalidOperationException($"system not found: {idStr}");
+                var inv = BoabWorkspace.LoadInventory(ws);
+                var today = DateTimeOffset.UtcNow;
+                var linked = inv
+                    .Where(a => a.SystemId == sys.Id)
+                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, sys, today)))
+                    .OrderByDescending(x => x.Score.Priority)
+                    .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)
+                    .ToList();
+                int broken = linked.Count(x => !Scoring.IsTlsEndpoint(x.Asset) && x.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
+                double maxPriority = linked.Count == 0 ? 0.0 : linked.Max(x => x.Score.Priority);
+
+                if (fmt == "json")
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        system = sys,
+                        summary = new
+                        {
+                            total_assets = linked.Count,
+                            classically_broken = broken,
+                            max_priority = maxPriority,
+                            by_pqc_status = new
+                            {
+                                vulnerable = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Vulnerable),
+                                hybrid = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Hybrid),
+                                resistant = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Resistant),
+                                symmetric_ok = linked.Count(x => x.Asset.PqcStatus == PqcStatus.SymmetricOk),
+                                unknown = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Unknown)
+                            },
+                            by_tier = new
+                            {
+                                tier1 = linked.Count(x => x.Score.TriageTier == 1),
+                                tier2 = linked.Count(x => x.Score.TriageTier == 2),
+                                tier3 = linked.Count(x => x.Score.TriageTier == 3),
+                                tier4 = linked.Count(x => x.Score.TriageTier == 4)
+                            }
+                        },
+                        assets = linked.Select(x => new { asset = x.Asset, score = x.Score }).ToList()
+                    }, BoabJson.Options));
+                    return 0;
+                }
+
+                Console.WriteLine($"System: {sys.Name} ({sys.Id})");
+                if (!string.IsNullOrWhiteSpace(sys.Description))
+                    Console.WriteLine($"Description: {sys.Description}");
+                var life = sys.ExpectedDataLifetimeYears.HasValue ? $"{sys.ExpectedDataLifetimeYears.Value}y" : "-";
+                Console.WriteLine($"Classification: {sys.Classification.WireName()} | Criticality: {sys.Criticality.WireName()} | SOCI: {(sys.IsSoci ? "yes" : "no")} | Data lifetime: {life}");
+                Console.WriteLine($"Assets: {linked.Count} (classically broken: {broken}, max priority: {maxPriority:F1})");
+                if (linked.Count == 0)
+                {
+                    Console.WriteLine("(no assets linked to this system)");
+                    return 0;
+                }
+                foreach (var (a, sc) in linked)
+                    Console.WriteLine($"  {a.Id}  T{sc.TriageTier} ({sc.Priority:F1})  {a.PqcStatus.WireName(),-12}  {a.AlgorithmName,-20}  {a.Name}");
                 return 0;
             }
             case "delete":
@@ -681,6 +811,7 @@ public static class Program
             "md" => "readiness.md",
             "html" => "readiness.html",
             "pdf" => "readiness.pdf",
+            "sarif" => "boab.sarif.json",
             _ => throw new InvalidOperationException($"unknown report format: {format}")
         };
         var outPath = string.IsNullOrWhiteSpace(output) ? Path.Combine(ws.ReportsDir, defaultName) : Path.GetFullPath(output);
@@ -692,6 +823,7 @@ public static class Program
             case "md": ReportWriters.WriteMarkdown(ws, outPath); break;
             case "html": HtmlReport.Write(ws, outPath, theme); break;
             case "pdf": PdfReport.Write(ws, outPath, new PdfOptions { Theme = theme, Title = title, Browser = browser }); break;
+            case "sarif": ReportWriters.WriteSarif(ws, outPath); break;
         }
         Console.WriteLine($"wrote {format} report to {outPath}");
         return 0;
@@ -729,9 +861,10 @@ public static class Program
     {
         ["init"] = ["--force!", "--yes!"],
         ["quickstart"] = ["--endpoint", "--system", "--criticality"],
-        ["status"] = ["--format"],
-        ["check"] = ["--format", "--fail-on"],
+        ["status"] = ["--format", "--fail-on"],
+        ["check"] = ["--guidance", "--profile", "--format", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
+        ["system show"] = ["--format"],
         ["inventory list"] = ["--tier", "--pqc-status", "--system", "--algorithm"],
         ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system"],
         ["scan codebase"] = ["--name", "--exclude", "--system"],
@@ -799,16 +932,16 @@ Usage: boab [OPTIONS] <COMMAND>
 Commands:
   init        Initialise a Boab workspace in the current directory
   quickstart  One command to get started: init, scan, report, and status
-  status      Show workspace posture summary (--format text|json)
-  check       Check inventory against NSA PQC immediate actions (PP-26-4956)
-  system      Manage business systems (add, list, delete)
+  status      Show workspace posture summary (--format text|json|md, --fail-on)
+  check       Check inventory against PQC guidance (nsa-pqc-2026, asd-pqc, nist-ir-8547)
+  system      Manage business systems (add, list, show, delete)
   inventory   Manage deduplicated cryptographic inventory (list, show, edit)
   scan        Scan codebase, tls, certs, host, kms, or import scan JSONs
   snapshot    Save, list, and verify SHA-256 inventory snapshots
   diff        Compare a baseline snapshot against another snapshot or workspace
   plan        Generate, list, show, or regenerate ASD 2026/2028/2030 plans
   vendor      List, search, or add vendor PQC registry entries
-  report      Export json, cbom, md, html, or styled pdf (--theme, --title, --browser)
+  report      Export json, cbom, sarif, md, html, or styled pdf (--theme, --title, --browser)
   config      Get or set workspace configuration values
 
 Options:

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Boab.Core;
@@ -5,7 +6,7 @@ using Boab.Models;
 
 namespace Boab.Reports;
 
-/// <summary>Native JSON, CycloneDX 1.6 CBOM, and board-ready Markdown report writers.</summary>
+/// <summary>Native JSON, CycloneDX 1.6 CBOM, OASIS SARIF 2.1.0, and board-ready Markdown report writers.</summary>
 public static class ReportWriters
 {
     public const string Version = "0.1.0";
@@ -61,6 +62,37 @@ public static class ReportWriters
         BoabWorkspace.WriteTextAtomic(outPath, JsonSerializer.Serialize(doc, BoabJson.Options) + "\n");
     }
 
+    public static int NistQuantumSecurityLevel(CryptoAsset asset)
+    {
+        if (asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown) return 0;
+        var algo = asset.AlgorithmName.ToLowerInvariant();
+        if (algo.Contains("ml-kem-512") || algo.Contains("mlkem-512") || algo.Contains("mlkem512") || algo.Contains("kyber512")) return 1;
+        if (algo.Contains("ml-kem-768") || algo.Contains("mlkem-768") || algo.Contains("mlkem768") || algo.Contains("kyber768")) return 3;
+        if (algo.Contains("ml-kem-1024") || algo.Contains("mlkem-1024") || algo.Contains("mlkem1024") || algo.Contains("kyber1024")) return 5;
+        if (algo.Contains("ml-dsa-44") || algo.Contains("mldsa-44") || algo.Contains("mldsa44") || algo.Contains("dilithium2")) return 2;
+        if (algo.Contains("ml-dsa-65") || algo.Contains("mldsa-65") || algo.Contains("mldsa65") || algo.Contains("dilithium3")) return 3;
+        if (algo.Contains("ml-dsa-87") || algo.Contains("mldsa-87") || algo.Contains("mldsa87") || algo.Contains("dilithium5")) return 5;
+        if (algo.Contains("slh-dsa") || algo.Contains("slhdsa") || algo.Contains("sphincs"))
+        {
+            if (algo.Contains("256")) return 5;
+            if (algo.Contains("192")) return 3;
+            if (algo.Contains("128")) return 1;
+        }
+        if (algo.Contains("fn-dsa") || algo.Contains("fndsa") || algo.Contains("falcon"))
+        {
+            if (algo.Contains("1024")) return 5;
+            if (algo.Contains("512")) return 1;
+        }
+        if (algo.Contains("hqc"))
+        {
+            if (algo.Contains("256")) return 5;
+            if (algo.Contains("192")) return 3;
+            if (algo.Contains("128")) return 1;
+        }
+        if (asset.PqcStatus is PqcStatus.SymmetricOk or PqcStatus.Resistant) return 1;
+        return 0;
+    }
+
     public static void WriteCbom(BoabWorkspace ws, string outPath)
     {
         var inventory = BoabWorkspace.LoadInventory(ws);
@@ -68,13 +100,7 @@ public static class ReportWriters
 
         var components = inventory.Select(a =>
         {
-            var nistLevel = a.PqcStatus switch
-            {
-                PqcStatus.Resistant => 3,
-                PqcStatus.SymmetricOk => 5,
-                PqcStatus.Hybrid => 3,
-                _ => 0
-            };
+            var nistLevel = NistQuantumSecurityLevel(a);
             return new Dictionary<string, object?>
             {
                 ["type"] = "cryptographic-asset",
@@ -179,5 +205,178 @@ public static class ReportWriters
         sb.AppendLine();
         sb.AppendLine("Assets are scored 0–10 against the ASD LATICE rubric (30% algorithm vulnerability, 30% HNDL retention exposure, 15% data sensitivity, 15% system criticality, 10% migration difficulty).");
         BoabWorkspace.WriteTextAtomic(outPath, sb.ToString());
+    }
+
+    public static void WriteSarif(BoabWorkspace ws, string outPath)
+    {
+        const long EndOf2030Unix = 1_924_992_000;
+        var systems = BoabWorkspace.LoadSystems(ws);
+        var inventory = BoabWorkspace.LoadInventory(ws);
+        var today = DateTimeOffset.UtcNow;
+
+        var rules = new object[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["id"] = "BOAB-PQC-001",
+                ["name"] = "ClassicallyBrokenCryptography",
+                ["shortDescription"] = new { text = "Classically broken or prohibited cryptographic primitive" },
+                ["helpUri"] = Guidance.AsdIsmCryptoUrl,
+                ["defaultConfiguration"] = new { level = "error" },
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "9.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism" } }
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "BOAB-PQC-002",
+                ["name"] = "ExpiredOrPost2030Certificate",
+                ["shortDescription"] = new { text = "Expired or post-2030 quantum-vulnerable certificate" },
+                ["helpUri"] = Guidance.AsdPlanningPqcUrl,
+                ["defaultConfiguration"] = new { level = "error" },
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "8.0", ["tags"] = new[] { "security", "cryptography", "pqc", "certificates", "asd-ism" } }
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "BOAB-PQC-003",
+                ["name"] = "HighPriorityQuantumVulnerableAsset",
+                ["shortDescription"] = new { text = "High-priority quantum-vulnerable cryptographic asset (Tier 1 or 2)" },
+                ["helpUri"] = Guidance.NistIr8547Url,
+                ["defaultConfiguration"] = new { level = "error" },
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "7.5", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "nist-ir-8547" } }
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "BOAB-PQC-004",
+                ["name"] = "QuantumVulnerableAsset",
+                ["shortDescription"] = new { text = "Quantum-vulnerable cryptographic asset requiring migration by 2030" },
+                ["helpUri"] = Guidance.NistIr8547Url,
+                ["defaultConfiguration"] = new { level = "warning" },
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "5.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "nist-ir-8547" } }
+            },
+            new Dictionary<string, object?>
+            {
+                ["id"] = "BOAB-PQC-005",
+                ["name"] = "TransitionalOrUnclassifiedCryptoAsset",
+                ["shortDescription"] = new { text = "Transitional PQ/T hybrid or unclassified cryptographic asset" },
+                ["helpUri"] = Guidance.AsdVendorQuestionsUrl,
+                ["defaultConfiguration"] = new { level = "note" },
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "3.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism" } }
+            }
+        };
+
+        var scored = inventory
+            .Select(a =>
+            {
+                var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
+                return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today));
+            })
+            .OrderByDescending(x => x.Score.Priority)
+            .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var results = new List<object>();
+        foreach (var (a, sys, sc) in scored)
+        {
+            if (a.MigrationStatus is MigrationStatus.Migrated or MigrationStatus.NotApplicable)
+                continue;
+
+            bool broken = !Scoring.IsTlsEndpoint(a) && sc.AlgorithmVulnerability >= Scoring.ClassicallyBroken;
+            if (!broken && a.PqcStatus is PqcStatus.Resistant or PqcStatus.SymmetricOk)
+                continue;
+
+            long? notAfter = a.ParameterSet["not_after_unix"] is System.Text.Json.Nodes.JsonValue nv && nv.TryGetValue<long>(out var ts)
+                ? ts
+                : null;
+            bool certIssue = a.AssetType == AssetType.Certificate && notAfter.HasValue &&
+                (notAfter.Value < today.ToUnixTimeSeconds() ||
+                 (a.PqcStatus == PqcStatus.Vulnerable && notAfter.Value > EndOf2030Unix));
+
+            string ruleId, level;
+            if (broken) { ruleId = "BOAB-PQC-001"; level = "error"; }
+            else if (certIssue) { ruleId = "BOAB-PQC-002"; level = "error"; }
+            else if (a.PqcStatus == PqcStatus.Vulnerable && sc.TriageTier <= 2) { ruleId = "BOAB-PQC-003"; level = "error"; }
+            else if (a.PqcStatus == PqcStatus.Vulnerable) { ruleId = "BOAB-PQC-004"; level = "warning"; }
+            else { ruleId = "BOAB-PQC-005"; level = "note"; }
+
+            var rawLoc = a.ParameterSet["location"]?.GetValue<string>()
+                ?? a.ParameterSet["target"]?.GetValue<string>()
+                ?? a.Name;
+            var uri = SafeSarifUri(rawLoc);
+            var assetTypeWire = a.AssetType switch
+            {
+                AssetType.Algorithm => "algorithm",
+                AssetType.Certificate => "certificate",
+                AssetType.Key => "key",
+                AssetType.LibraryDependency => "library_dependency",
+                AssetType.ProtocolEndpoint => "protocol_endpoint",
+                _ => "algorithm"
+            };
+            var key = $"{assetTypeWire}|{a.AlgorithmName}|{rawLoc}|{a.Name}";
+            var fp = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+
+            results.Add(new Dictionary<string, object?>
+            {
+                ["ruleId"] = ruleId,
+                ["level"] = level,
+                ["message"] = new { text = $"{a.AlgorithmName} ({a.PqcStatus.WireName()}, Tier {sc.TriageTier}, score {sc.Priority:F1}): {sc.RecommendedAction}" },
+                ["locations"] = new[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["physicalLocation"] = new Dictionary<string, object?>
+                        {
+                            ["artifactLocation"] = new Dictionary<string, object?> { ["uri"] = uri }
+                        }
+                    }
+                },
+                ["partialFingerprints"] = new Dictionary<string, string>
+                {
+                    ["boab/snapshotKey/v1"] = fp
+                },
+                ["properties"] = new Dictionary<string, object?>
+                {
+                    ["assetId"] = a.Id.ToString(),
+                    ["algorithm"] = a.AlgorithmName,
+                    ["pqcStatus"] = a.PqcStatus.WireName(),
+                    ["triageTier"] = sc.TriageTier,
+                    ["priority"] = sc.Priority,
+                    ["system"] = sys?.Name
+                }
+            });
+        }
+
+        var sarif = new Dictionary<string, object?>
+        {
+            ["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json",
+            ["version"] = "2.1.0",
+            ["runs"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["tool"] = new Dictionary<string, object?>
+                    {
+                        ["driver"] = new Dictionary<string, object?>
+                        {
+                            ["name"] = "Boab",
+                            ["version"] = Version,
+                            ["informationUri"] = RepoUrl,
+                            ["rules"] = rules
+                        }
+                    },
+                    ["results"] = results
+                }
+            }
+        };
+
+        BoabWorkspace.WriteTextAtomic(outPath, JsonSerializer.Serialize(sarif, BoabJson.Options) + "\n");
+    }
+
+    private static string SafeSarifUri(string raw)
+    {
+        var cleaned = raw.Replace('\\', '/').Trim().TrimStart('/');
+        if (string.IsNullOrEmpty(cleaned)) return "boab-inventory";
+        // Avoid host:port or drive-letter scheme confusion in relative SARIF URIs.
+        var firstSeg = cleaned.Split('/')[0];
+        if (firstSeg.Contains(':')) cleaned = "endpoint/" + cleaned.Replace(':', '_');
+        return Uri.EscapeDataString(cleaned).Replace("%2F", "/");
     }
 }

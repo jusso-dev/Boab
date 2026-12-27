@@ -29,7 +29,7 @@ public static class Program
         Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         Run("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheck(repoRoot));
-        Run("All 5 report formats (JSON, CBOM, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
@@ -111,8 +111,19 @@ public static class Program
         Assert(Scoring.AlgoVulnScore(rsa4096) == 8, "RSA-4096 should score 8");
 
         Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "ML-KEM-768", PqcStatus = PqcStatus.Resistant }) == 1, "ML-KEM should score 1");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "XMSS", PqcStatus = PqcStatus.Unknown }) == 1, "XMSS should score 1");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "FN-DSA-512", PqcStatus = PqcStatus.Unknown }) == 1, "FN-DSA-512 should score 1");
         Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "X25519MLKEM768", PqcStatus = PqcStatus.Hybrid }) == 5, "Hybrid should score 5");
+        Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "SecP384r1MLKEM1024", PqcStatus = PqcStatus.Unknown }) == 5, "SecP384r1MLKEM1024 should score 5 before P-384");
         Assert(Scoring.AlgoVulnScore(new CryptoAsset { AlgorithmName = "AES-256-GCM", PqcStatus = PqcStatus.SymmetricOk }) == 0, "AES-256 should score 0");
+
+        // CBOM NIST quantum security levels match FIPS 203/204/205 and HQC/FN-DSA parameter sets.
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "ML-KEM-1024", PqcStatus = PqcStatus.Resistant }) == 5, "ML-KEM-1024 level 5");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "ML-DSA-44", PqcStatus = PqcStatus.Resistant }) == 2, "ML-DSA-44 level 2");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "SLH-DSA-SHA2-192f", PqcStatus = PqcStatus.Resistant }) == 3, "SLH-DSA-192 level 3");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "FN-DSA-1024", PqcStatus = PqcStatus.Resistant }) == 5, "FN-DSA-1024 level 5");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "HQC-128", PqcStatus = PqcStatus.Resistant }) == 1, "HQC-128 level 1");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "RSA-2048", PqcStatus = PqcStatus.Vulnerable }) == 0, "RSA-2048 level 0");
 
         var sys = new BoabSystem { Name = "Payments", Classification = Classification.Protected, Criticality = Criticality.MissionCritical, IsSoci = true, ExpectedDataLifetimeYears = 15 };
         var sc = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, MigrationDifficulty = MigrationDifficulty.Medium }, sys, DateTimeOffset.UtcNow);
@@ -236,6 +247,13 @@ public static class Program
 
             var checkFindings = Guidance.CheckNsaImmediateActions(ws);
             Assert(checkFindings.Count > 0, "expected NSA check findings on fixture codebase");
+
+            var asdReport = Guidance.Check(ws, "asd-pqc");
+            Assert(asdReport.Profile == "asd-pqc" && asdReport.Sources.Any(s => s.Url.Contains("cyber.gov.au")), "ASD profile missing cyber.gov.au source");
+            var nistReport = Guidance.Check(ws, "nist-ir-8547");
+            Assert(nistReport.Profile == "nist-ir-8547" && nistReport.Sources.Any(s => s.Url.Contains("csrc.nist.gov")), "NIST profile missing csrc.nist.gov source");
+            var mdCheck = Guidance.RenderMarkdown(asdReport);
+            Assert(mdCheck.Contains("## Official sources") && mdCheck.Contains("cyber.gov.au"), "Markdown guidance report missing sources");
         }
         finally { Directory.Delete(tmp, true); }
     }
@@ -265,6 +283,18 @@ public static class Program
             var mdOut = Path.Combine(tmp, "readiness.md");
             ReportWriters.WriteMarkdown(ws, mdOut);
             Assert(File.ReadAllText(mdOut).Contains("# Boab PQC Readiness Report"), "Markdown heading missing");
+
+            var sarifOut = Path.Combine(tmp, "boab.sarif.json");
+            ReportWriters.WriteSarif(ws, sarifOut);
+            using (var doc = JsonDocument.Parse(File.ReadAllText(sarifOut)))
+            {
+                Assert(doc.RootElement.GetProperty("version").GetString() == "2.1.0", "SARIF version mismatch");
+                var run0 = doc.RootElement.GetProperty("runs")[0];
+                Assert(run0.GetProperty("tool").GetProperty("driver").GetProperty("rules").GetArrayLength() == 5, "expected 5 SARIF rules");
+                var results = run0.GetProperty("results");
+                Assert(results.GetArrayLength() > 0, "expected SARIF results on fixture codebase");
+                Assert(!string.IsNullOrEmpty(results[0].GetProperty("partialFingerprints").GetProperty("boab/snapshotKey/v1").GetString()), "missing SARIF fingerprint");
+            }
 
             foreach (var th in new[] { HtmlTheme.Auto, HtmlTheme.Light, HtmlTheme.Dark, HtmlTheme.Kimberley, HtmlTheme.Ocean, HtmlTheme.HighContrast })
             {
@@ -457,7 +487,14 @@ public static class Program
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "system", "add", "--name", "Core API", "--criticality", "essential"]) == 0, "system add failed");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "scan", "codebase", Path.Combine(repoRoot, "tests", "fixtures", "codebase"), "--system", "Core API"]) == 0, "codebase scan failed");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status"]) == 0, "status failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--format", "md"]) == 0, "status md failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--fail-on", "critical"]) == 1, "status --fail-on critical should fail on broken fixture");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "system", "show", "Core API", "--format", "json"]) == 0, "system show json failed");
+            var checkMd = Path.Combine(tmp, "check-asd.md");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "check", "--guidance", "asd-pqc", "--format", "md", "-o", checkMd]) == 0, "check asd-pqc md failed");
+            Assert(File.ReadAllText(checkMd).Contains("ASD ISM"), "check Markdown output missing ASD ISM heading");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "json"]) == 0, "report json failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "sarif"]) == 0, "report sarif failed");
 
             // Verify --probe-hsts is blocked in air-gapped mode
             bool blocked = false;
