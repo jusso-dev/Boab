@@ -1,4 +1,4 @@
-using System.Net;
+using System.Reflection;
 using System.Text;
 using Boab.Core;
 using Boab.Models;
@@ -22,9 +22,27 @@ public static class HtmlThemes
     };
 }
 
-/// <summary>Self-contained executive HTML readiness report supporting all 6 Boab themes.</summary>
+/// <summary>
+/// Self-contained executive HTML readiness report. Writes the same bytes as the Rust and PowerShell editions
+/// (`src/report/html.rs`), so keep the three in step.
+/// </summary>
 public static class HtmlReport
 {
+    private const int TopAssets = 10;
+    private const string PrintScriptHash = "sha256-8U7RJlWgu7WepxDnJbVVXadHk7k8MSogCSxej3/N0oo=";
+
+    /// <summary>Appendices are written open so they print without JavaScript; on screen this closes them.</summary>
+    private const string PrintScript = "document.querySelectorAll('details[data-collapse]').forEach(function(d){d.open=false;});window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true;});});";
+
+    private static readonly PqcStatus[] StatusOrder = [PqcStatus.Vulnerable, PqcStatus.Unknown, PqcStatus.Hybrid, PqcStatus.Resistant, PqcStatus.SymmetricOk];
+
+    private static readonly (int Year, string Title, string Description)[] Milestones =
+    [
+        (2026, "Refined transition plan", "Cryptographic inventory complete and a prioritised, funded transition plan agreed."),
+        (2028, "Implementation begins", "Tier 1 and Tier 2 assets migrated or actively in flight."),
+        (2030, "Implementation complete", "Classical public-key cryptography retired from in-scope systems.")
+    ];
+
     public static void Write(BoabWorkspace ws, string outPath, HtmlTheme theme = HtmlTheme.Auto) =>
         BoabWorkspace.WriteTextAtomic(outPath, Render(ws, theme));
 
@@ -32,96 +50,367 @@ public static class HtmlReport
     {
         var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
-        var inventory = BoabWorkspace.LoadInventory(ws);
+        var byId = systems.ToDictionary(s => s.Id);
         var plans = BoabWorkspace.ListPlans(ws);
         var scans = BoabWorkspace.ListScans(ws);
+        var coverage = ScanCoverage.Of(ws, scans);
+        var vendors = VendorRegistry.Sorted(VendorRegistry.LoadMerged(ws)).ToList();
         var today = DateTimeOffset.UtcNow;
-
-        var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights)))
-            .OrderByDescending(x => x.Score.Priority)
+        var scored = BoabWorkspace.LoadInventory(ws)
+            .Select(a =>
+            {
+                var system = a.SystemId is { } id ? byId.GetValueOrDefault(id) : null;
+                return new Row(a, system, Scoring.ScoreAsset(a, system, today, weights));
+            })
+            .OrderByDescending(r => r.Score.Priority)
             .ToList();
+        var marking = systems.Count == 0 ? null : systems.Max(s => s.Classification).ProtectiveLabel();
+        var h = new StringBuilder();
 
-        int total = scored.Count;
-        int exposed = scored.Count(x => x.Asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown);
-        int t1 = scored.Count(x => x.Score.TriageTier == 1);
-        int t2 = scored.Count(x => x.Score.TriageTier == 2);
-        int broken = scored.Count(x => x.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
-        double exposedPct = total == 0 ? 0.0 : exposed * 100.0 / total;
+        Head(h, theme, marking);
+        Masthead(h, scans, today);
+        Summary(h, scored, systems, plans, coverage);
+        Charts(h, scored);
+        MilestoneList(h, plans);
 
-        string? marking = systems.Count == 0
-            ? null
-            : systems.Max(s => s.Classification).ProtectiveLabel();
+        h.Append($"<section class=\"card\">\n<h2>Highest-priority assets</h2>\n<p class=\"sub\">Top {TopAssets} by priority score (0&ndash;10)</p>\n");
+        AssetTable(h, scored.Take(TopAssets), "No assets inventoried yet.");
+        h.Append("</section>\n");
 
-        var colorScheme = theme switch
-        {
-            HtmlTheme.Auto => "light dark",
-            HtmlTheme.Dark => "dark",
-            _ => "light"
-        };
+        SystemTable(h, scored, systems);
+        PlanTable(h, plans);
+        VendorTable(h, vendors);
 
-        var sb = new StringBuilder();
-        sb.AppendLine("<!DOCTYPE html>");
-        sb.AppendLine("<html lang=\"en\">");
-        sb.AppendLine("<head>");
-        sb.AppendLine("<meta charset=\"utf-8\">");
-        sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-        sb.AppendLine("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">");
-        sb.AppendLine($"<meta name=\"color-scheme\" content=\"{colorScheme}\">");
-        sb.AppendLine($"<meta name=\"generator\" content=\"Boab {ReportWriters.Version} (.NET)\">");
-        sb.AppendLine("<title>Post-Quantum Cryptography Readiness Report</title>");
-        sb.AppendLine("<style>");
-        sb.AppendLine(PdfReport.BaseCss);
-        sb.AppendLine(PdfReport.ThemeOverrideCss(theme == HtmlTheme.Auto ? HtmlTheme.Light : theme));
-        if (theme == HtmlTheme.Dark)
-            sb.AppendLine(":root{color-scheme:dark;--page:#0b1017;--surface:#131b26;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9ab0;--line:#243144;--track:#1c2738;--brand:#0c1729;--brand-2:#162d4d;--accent:#f97316}body{background:var(--page)}");
-        if (marking != null)
-            sb.AppendLine($".marking{{text-align:center;font-weight:700;font-size:12px;letter-spacing:.08em;padding:6px 12px;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line)}}@media print{{@page{{@top-center{{content:\"{marking}\"}}@bottom-center{{content:\"{marking}\"}}}}}}");
-        sb.AppendLine("</style>");
-        sb.AppendLine("</head>");
-        sb.AppendLine("<body>");
-        if (marking != null) sb.AppendLine($"<div class=\"marking\">{WebUtility.HtmlEncode(marking)}</div>");
-
-        sb.AppendLine("<div style=\"max-width:1080px;margin:0 auto;padding:18px 22px\">");
-        sb.AppendLine("<header class=\"masthead\" style=\"border-radius:10px;margin-bottom:14px\">");
-        sb.AppendLine("<h1>Post-Quantum Cryptography Readiness Report</h1>");
-        sb.AppendLine($"<p class=\"meta\">Prepared {today:d MMMM yyyy} &middot; Boab {ReportWriters.Version} (.NET) &middot; {scans.Count} scan(s) &middot; {total} asset(s)</p>");
-        sb.AppendLine("</header>");
-
-        string tone = total == 0 ? "tone-neutral" : (t1 > 0 ? "tone-critical" : (t2 > 0 ? "tone-serious" : (exposed > 0 ? "tone-warning" : "tone-good")));
-        string posture = total == 0 ? "Not yet assessed" : (t1 > 0 ? "Critical exposure" : (t2 > 0 ? "High exposure" : (exposed > 0 ? "Moderate exposure" : "Low exposure")));
-        sb.AppendLine($"<section class=\"hero {tone}\"><div><p class=\"eyebrow\">Overall posture</p><p class=\"posture\"><span class=\"pip\"></span>{posture}</p><p class=\"headline\">{exposed} of {total} ({exposedPct:F1}%) inventoried assets rely on quantum-vulnerable or unclassified cryptography.</p></div><div class=\"hero-figure\"><span class=\"big\">{exposedPct:F1}%</span><span class=\"cap\">exposed or unclassified</span></div></section>");
-
-        sb.AppendLine("<section class=\"kpis\">");
-        sb.AppendLine($"<div class=\"kpi\"><span class=\"kl\">Assets inventoried</span><span class=\"kv\">{total}</span><span class=\"ks\">across {systems.Count} system(s)</span></div>");
-        sb.AppendLine($"<div class=\"kpi\"><span class=\"kl\">Quantum-vulnerable</span><span class=\"kv\">{exposed}</span><span class=\"ks\">{exposedPct:F1}% of inventory</span></div>");
-        sb.AppendLine($"<div class=\"kpi\"><span class=\"kl\">Migrate by 2028</span><span class=\"kv\">{t1 + t2}</span><span class=\"ks\">Tier 1: {t1} &middot; Tier 2: {t2}</span></div>");
-        sb.AppendLine($"<div class=\"kpi\"><span class=\"kl\">Classically broken</span><span class=\"kv\">{broken}</span><span class=\"ks\">weak today</span></div>");
-        sb.AppendLine($"<div class=\"kpi\"><span class=\"kl\">Plans on file</span><span class=\"kv\">{plans.Count}</span><span class=\"ks\">ASD milestones</span></div>");
-        sb.AppendLine("</section>");
-
-        sb.AppendLine("<section class=\"card\"><h2>Highest-priority assets</h2><p class=\"sub\">Top 15 assets by Boab priority score</p>");
-        if (scored.Count == 0)
-        {
-            sb.AppendLine("<p class=\"sub\">No assets inventoried yet.</p>");
-        }
+        h.Append("<section class=\"card\">\n<h2>Appendix A &middot; Full cryptographic inventory</h2>\n");
+        h.Append($"<p class=\"sub\">{Plural(scored.Count, "asset", "assets")}, ranked by priority</p>\n");
+        if (scored.Count == 0) h.Append("<p class=\"empty\">No assets inventoried yet.</p>\n");
         else
         {
-            sb.AppendLine("<table><thead><tr><th class=\"num\">#</th><th>Asset</th><th>Algorithm</th><th>Status</th><th class=\"num\">Score</th><th>Tier</th><th>Action</th></tr></thead><tbody>");
-            for (int i = 0; i < Math.Min(15, scored.Count); i++)
-            {
-                var (a, s) = scored[i];
-                sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td><span class=\"an-host\">{WebUtility.HtmlEncode(MarkdownReport.CodeLocation(a) is { } place ? $"{a.Name} ({place})" : a.Name)}</span></td><td>{WebUtility.HtmlEncode(a.AlgorithmName)}</td><td>{WebUtility.HtmlEncode(a.PqcStatus.WireName())}</td><td class=\"num\"><strong>{s.Priority:F1}</strong></td><td>Tier {s.TriageTier}</td><td>{WebUtility.HtmlEncode(s.RecommendedAction)}</td></tr>");
-            }
-            sb.AppendLine("</tbody></table>");
+            h.Append($"<details open data-collapse>\n<summary>View all {Plural(scored.Count, "asset", "assets")}</summary>\n");
+            AssetTable(h, scored, "");
+            h.Append("</details>\n");
         }
-        sb.AppendLine("</section>");
+        h.Append("</section>\n");
 
-        sb.AppendLine($"<footer style=\"color:var(--muted);font-size:11px;text-align:center;padding:8px 0\">Generated by Boab {ReportWriters.Version} (.NET) &middot; <a href=\"{ReportWriters.RepoUrl}\">{ReportWriters.RepoUrl}</a></footer>");
-        sb.AppendLine("</div>");
-        if (marking != null) sb.AppendLine($"<div class=\"marking\">{WebUtility.HtmlEncode(marking)}</div>");
-        sb.AppendLine("</body>");
-        sb.AppendLine("</html>");
-        return sb.ToString();
+        Methodology(h, weights);
+        var at = CanonicalJson.Time(today);
+        h.Append($"<footer class=\"wrap\">Generated by Boab {ReportWriters.Version} at <time datetime=\"{at}\">{at}</time>. This report is self-contained and loads nothing from the network.{(marking is null ? "" : " The protective marking is the highest classification of the systems in scope; confirm it before release.")}</footer>\n");
+        if (marking is not null) h.Append($"<div class=\"marking\">{marking}</div>\n");
+        h.Append($"<script>{PrintScript}</script>\n</body>\n</html>\n");
+        return h.ToString();
     }
+
+    private sealed record Row(CryptoAsset Asset, BoabSystem? System, RiskScore Score)
+    {
+        public bool Exposed => Asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown;
+        public bool Broken => Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken;
+    }
+
+    private static void Head(StringBuilder h, HtmlTheme theme, string? marking)
+    {
+        var scheme = theme switch { HtmlTheme.Auto => "light dark", HtmlTheme.Dark => "dark", _ => "light" };
+        h.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
+        h.Append($"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src '{PrintScriptHash}'; base-uri 'none'; form-action 'none'\">\n");
+        h.Append($"<meta name=\"color-scheme\" content=\"{scheme}\">\n<meta name=\"generator\" content=\"Boab {ReportWriters.Version}\">\n");
+        h.Append("<title>Post-Quantum Cryptography Readiness Report</title>\n<style>\n");
+        h.Append(Css("base"));
+        if (theme != HtmlTheme.Auto) h.Append(Css(theme == HtmlTheme.HighContrast ? "high-contrast" : theme.ToString().ToLowerInvariant()));
+        h.Append("</style>\n");
+        // On screen, and in every printed page's header and footer.
+        if (marking is not null)
+            h.Append($"<style>@media print{{@page{{@top-center{{content:\"{marking}\"}}@bottom-center{{content:\"{marking}\"}}}}}}</style>\n");
+        h.Append("</head>\n<body>\n");
+        if (marking is not null) h.Append($"<div class=\"marking\">{marking}</div>\n");
+    }
+
+    private static void Masthead(StringBuilder h, List<Scan> scans, DateTimeOffset today)
+    {
+        int Scans(ScanType type) => scans.Count(s => s.ScanType == type);
+        h.Append("<header class=\"masthead\">\n<div class=\"wrap\">\n<div class=\"brand\">").Append(LogoSvg);
+        h.Append("<span class=\"brand-name\">Boab</span><span class=\"brand-tag\">Transitioning to post-quantum security</span></div>\n<h1>Post-Quantum Cryptography Readiness Report</h1>\n");
+        h.Append($"<p class=\"meta\">Prepared {HumanDate(today)} &middot; Boab {ReportWriters.Version} &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>\n");
+        var scope = new List<string>
+        {
+            Plural(Scans(ScanType.Codebase), "codebase scan", "codebase scans"),
+            Plural(Scans(ScanType.TlsEndpoint), "TLS endpoint scan", "TLS endpoint scans"),
+            Plural(Scans(ScanType.CertificateStore), "certificate store scan", "certificate store scans")
+        };
+        // Only when present: most workspaces have neither.
+        if (Scans(ScanType.HostCrypto) is > 0 and var hosts) scope.Add(Plural(hosts, "host crypto scan", "host crypto scans"));
+        if (Scans(ScanType.KmsListing) is > 0 and var listings) scope.Add(Plural(listings, "KMS listing import", "KMS listing imports"));
+        h.Append($"<p class=\"meta\">Assessment scope: {string.Join(" &middot; ", scope)}</p>\n</div>\n</header>\n<main class=\"wrap\">\n");
+    }
+
+    /// <summary>Overall posture, key figures and recommended actions.</summary>
+    private static void Summary(StringBuilder h, List<Row> scored, List<BoabSystem> systems, List<TransitionPlan> plans, ScanCoverage coverage)
+    {
+        var total = scored.Count;
+        var exposed = scored.Count(r => r.Exposed);
+        var unknown = scored.Count(r => r.Asset.PqcStatus == PqcStatus.Unknown);
+        var broken = scored.Count(r => r.Broken);
+        var unassigned = scored.Count(r => r.System is null);
+        var (t1, t2, t3) = (Tier(scored, 1), Tier(scored, 2), Tier(scored, 3));
+        var share = CanonicalJson.Fixed(total == 0 ? 0f : exposed * 100f / total);
+
+        var (tone, posture) =
+            coverage.Incomplete > 0 ? ("warning", coverage.Label)
+            : total == 0 ? ("neutral", "Not yet assessed")
+            : t1 > 0 ? ("critical", "Critical exposure")
+            : t2 > 0 || exposed * 2 >= total ? ("serious", "High exposure")
+            : exposed > 0 ? ("warning", "Moderate exposure")
+            : ("good", "Low exposure");
+        string headline;
+        if (coverage.Incomplete > 0) headline = "Collection was incomplete. Findings below cover observed assets only.";
+        else if (total == 0) headline = "No cryptographic assets have been inventoried yet. Run the Boab codebase, TLS and certificate scanners to establish a baseline before the end-of-2026 planning milestone.";
+        else
+        {
+            headline = $"{Group(exposed)} of {Plural(total, "inventoried cryptographic asset", "inventoried cryptographic assets")} ({share}%) {(exposed == 1 ? "relies" : "rely")} on cryptography that a future quantum computer could break, or {(exposed == 1 ? "is" : "are")} not yet classified. ";
+            headline += t1 + t2 > 0 ? $"{Plural(t1 + t2, "asset", "assets")} {(t1 + t2 == 1 ? "needs" : "need")} migration inside the 2028 implementation window."
+                : exposed > 0 ? "None require migration inside the 2028 window; the remainder fall into the 2029&ndash;2030 rollout or monitoring."
+                : "No quantum-vulnerable cryptography was found in scope.";
+        }
+        h.Append($"<section class=\"hero tone-{tone}\" aria-label=\"Overall posture\">\n<div class=\"hero-text\">\n<p class=\"eyebrow\">Overall posture</p>\n");
+        h.Append($"<p class=\"posture\"><span class=\"pip\" aria-hidden=\"true\"></span>{posture}</p>\n<p class=\"headline\">{headline}</p>\n</div>\n<div class=\"hero-figure\">\n");
+        h.Append($"<span class=\"big\">{(total == 0 ? "&ndash;" : share + "%")}</span>\n<span class=\"cap\">of inventoried assets are quantum-vulnerable or unclassified</span>\n</div>\n</section>\n");
+
+        void Figure(string label, string value, string sub) =>
+            h.Append($"<div class=\"kpi\"><span class=\"kl\">{label}</span><span class=\"kv\">{value}</span><span class=\"ks\">{sub}</span></div>\n");
+        // Any plan on file meets the 2026 "refined transition plan" milestone.
+        var covered = new[] { plans.Count > 0, HasPlan(plans, 2028), HasPlan(plans, 2030) }.Count(met => met);
+        h.Append("<section class=\"kpis\" aria-label=\"Key figures\">\n");
+        Figure("Assets inventoried", Group(total), unassigned > 0 ? $"{Group(unassigned)} not linked to a system" : $"across {Plural(systems.Count, "system", "systems")}");
+        Figure("Quantum-vulnerable", Group(exposed), $"{share}% of inventory");
+        Figure("Migrate by 2028", Group(t1 + t2), $"Tier 1: {Group(t1)} &middot; Tier 2: {Group(t2)}");
+        Figure("Classically broken", Group(broken), "weak even without a quantum computer");
+        Figure("Plans on file", Group(plans.Count), $"covering {covered} of 3 ASD milestones");
+        h.Append("</section>\n");
+
+        var actions = new List<string>();
+        if (t1 > 0) actions.Add($"<strong>Migrate {Plural(t1, "Tier 1 asset", "Tier 1 assets")} now.</strong> {(t1 == 1 ? "It combines" : "They combine")} high exposure with a practical migration path and should be completed before the 2028 milestone.");
+        if (broken > 0) actions.Add($"<strong>Replace {Plural(broken, "asset", "assets")} using classically broken algorithms now</strong> (such as MD5, SHA-1, RSA-1024, 3DES and RC4). These are already weak against conventional attacks, so they are triaged as Tier 1 (Tier 2 where migration is hard) and marked <em>Broken today</em> below.");
+        if (t2 > 0) actions.Add($"<strong>Schedule {Plural(t2, "Tier 2 asset", "Tier 2 assets")} inside the 2028 window</strong>, starting with hardware-locked and long-lived systems that take longest to change.");
+        if (plans.Count == 0) actions.Add("<strong>Generate and agree a transition plan</strong> to meet the ASD end-of-2026 milestone for a refined plan (<code>boab plan generate --milestone 2030</code> covers every tier).");
+        if (unknown > 0) actions.Add($"<strong>Classify {Plural(unknown, "asset", "assets")} with unknown quantum status.</strong> Unknowns are scored conservatively until they are reviewed.");
+        if (unassigned > 0) actions.Add($"<strong>Link {Plural(unassigned, "asset", "assets")} to business systems</strong> so data classification, SOCI status and retention are weighted correctly.");
+        if (t3 > 0) actions.Add($"<strong>Track {Plural(t3, "Tier 3 asset", "Tier 3 assets")}</strong> for replacement during the 2029&ndash;2030 rollout window.");
+        if (actions.Count == 0) actions.Add("<strong>Maintain the inventory.</strong> Rescan after significant changes and keep monitoring vendor post-quantum roadmaps.");
+        h.Append("<section class=\"card\">\n<h2>Recommended actions</h2>\n<ol class=\"actions\">\n");
+        foreach (var action in actions) h.Append($"<li>{action}</li>\n");
+        h.Append("</ol>\n</section>\n");
+    }
+
+    private static void Charts(StringBuilder h, List<Row> scored)
+    {
+        var counts = StatusOrder.Select(s => (Status: s, Count: scored.Count(r => r.Asset.PqcStatus == s))).ToList();
+        h.Append("<div class=\"grid2\">\n<section class=\"card\">\n<h2>Quantum exposure</h2>\n<p class=\"sub\">Inventoried assets by post-quantum status</p>\n");
+        if (scored.Count == 0) h.Append("<p class=\"empty\">No assets inventoried yet.</p>\n");
+        else
+        {
+            h.Append($"<div class=\"stack\" role=\"img\" aria-label=\"{string.Join(", ", counts.Select(c => $"{Label(c.Status)} {c.Count}"))}\">");
+            foreach (var (status, count) in counts.Where(c => c.Count > 0))
+                h.Append($"<span class=\"seg s-{Key(status)}\" style=\"flex-grow:{count}\" title=\"{Label(status)}: {count}\"></span>");
+            h.Append("</div>\n");
+        }
+        h.Append("<ul class=\"legend\">\n");
+        foreach (var (status, count) in counts)
+            h.Append($"<li><span class=\"key s-{Key(status)}\" aria-hidden=\"true\"></span><span class=\"lk\">{Label(status)}</span><span class=\"lv\">{Group(count)}</span><span class=\"ld\">{Blurb(status)}</span></li>\n");
+        h.Append("</ul>\n</section>\n");
+
+        h.Append("<section class=\"card\">\n<h2>Migration priority</h2>\n<p class=\"sub\">Inventoried assets by triage tier</p>\n<ul class=\"bars\">\n");
+        var tiers = new[] { (1, "Migrate before 2028"), (2, "Inside the 2028 window"), (3, "Replace 2029&ndash;2030"), (4, "Monitor") };
+        var most = tiers.Max(t => Tier(scored, t.Item1));
+        foreach (var (tier, blurb) in tiers)
+        {
+            var count = Tier(scored, tier);
+            var width = most == 0 ? 0 : count * 1000L / most;
+            h.Append($"<li><span class=\"bl\"><strong>Tier {tier}</strong><span>{blurb}</span></span><span class=\"track\"><span class=\"fill t-{tier}\" style=\"width:{width / 10}.{width % 10}%\" title=\"Tier {tier}: {count}\"></span></span><span class=\"bv\">{Group(count)}</span></li>\n");
+        }
+        h.Append("</ul>\n</section>\n</div>\n");
+    }
+
+    private static void MilestoneList(StringBuilder h, List<TransitionPlan> plans)
+    {
+        h.Append("<section class=\"card\">\n<h2>ASD transition milestones</h2>\n<p class=\"sub\">Australian Signals Directorate (ASD) guidance for post-quantum migration</p>\n<ol class=\"milestones\">\n");
+        foreach (var (year, title, description) in Milestones)
+        {
+            var items = plans.Where(p => p.Milestone.Year() == year).SelectMany(p => p.Items).ToList();
+            var done = items.Count(i => i.Status == PlanItemStatus.Complete);
+            var (tone, label) =
+                (year == 2026 ? plans.Count == 0 : !HasPlan(plans, year)) ? ("warning", "Plan outstanding")
+                : year == 2026 ? ("neutral", "Plan on file")
+                : items.Count == 0 ? ("neutral", "Plan on file &middot; no items")
+                : done == items.Count ? ("good", "All plan items complete")
+                : ("neutral", $"Plan on file &middot; {done * 100L / items.Count}% complete");
+            h.Append($"<li><span class=\"year\">{year}</span><span class=\"mt\">{title}</span><span class=\"md\">{description}</span>{Badge(tone, label)}</li>\n");
+        }
+        h.Append("</ol>\n</section>\n");
+    }
+
+    private static void AssetTable(StringBuilder h, IEnumerable<Row> rows, string empty)
+    {
+        h.Append("<div class=\"tw\"><table class=\"assets\">\n<colgroup><col class=\"c-n\"><col class=\"c-a\"><col class=\"c-s\"><col class=\"c-st\"><col class=\"c-p\"><col class=\"c-t\"><col class=\"c-r\"></colgroup>\n<thead><tr><th class=\"num\">#</th><th>Asset</th><th>System</th><th>Status</th><th>Priority</th><th>Tier</th><th>Recommended action</th></tr></thead>\n<tbody>\n");
+        var n = 0;
+        foreach (var row in rows)
+        {
+            var (asset, tier) = (row.Asset, row.Score.TriageTier);
+            var priority = CanonicalJson.Fixed(row.Score.Priority);
+            var (name, subject) = DisplayName(asset.Name);
+            subject ??= MarkdownReport.CodeLocation(asset);
+            h.Append($"<tr><td class=\"num\">{++n}</td><td><span class=\"an\" title=\"{Esc(asset.Name)}\">{Esc(name)}{(row.Broken ? " <span class=\"tag tag-broken\">Broken today</span>" : "")}</span>");
+            h.Append($"<span class=\"aa\">{TypeLabel(asset.AssetType)} &middot; <code>{Esc(asset.AlgorithmName)}</code>{(subject is null ? "" : $" &middot; {Esc(subject)}")}</span></td><td>{(row.System is { } s ? Esc(s.Name) : "&ndash;")}</td><td>{Badge(asset.PqcStatus)}</td>");
+            h.Append($"<td><span class=\"score\"><span class=\"meter\"><span class=\"mf t-{tier}\" style=\"width:{int.Parse(priority.Replace(".", ""))}%\"></span></span>{priority}</span></td><td>{Badge($"t{tier}", $"Tier {tier}")}</td><td>{Esc(row.Score.RecommendedAction)}</td></tr>\n");
+        }
+        if (n == 0) h.Append($"<tr><td colspan=\"7\" class=\"empty\">{empty}</td></tr>\n");
+        h.Append("</tbody>\n</table></div>\n");
+    }
+
+    private static void SystemTable(StringBuilder h, List<Row> scored, List<BoabSystem> systems)
+    {
+        var unassigned = scored.Where(r => r.System is null).ToList();
+        h.Append($"<section class=\"card\">\n<h2>Exposure by business system</h2>\n<p class=\"sub\">{Plural(systems.Count, "system", "systems")} in scope, {Group(systems.Count(s => s.IsSoci))} SOCI-regulated</p>\n");
+        if (systems.Count == 0 && unassigned.Count == 0)
+        {
+            h.Append("<p class=\"empty\">No business systems recorded. Add them with <code>boab system add</code> so risk is weighted by classification and criticality.</p>\n</section>\n");
+            return;
+        }
+        void System(string name, string classification, string criticality, List<Row> mine) =>
+            h.Append($"<tr><td>{name}</td><td>{classification}</td><td>{criticality}</td><td class=\"num\">{Group(mine.Count)}</td><td class=\"num\">{Group(mine.Count(r => r.Exposed))}</td><td class=\"num\">{Group(mine.Count(r => r.Score.TriageTier <= 2))}</td><td class=\"num\">{(mine.Count == 0 ? "&ndash;" : CanonicalJson.Fixed(mine.Max(r => r.Score.Priority)))}</td></tr>\n");
+        h.Append("<div class=\"tw\"><table>\n<thead><tr><th>System</th><th>Classification</th><th>Criticality</th><th class=\"num\">Assets</th><th class=\"num\">Vulnerable</th><th class=\"num\">Tier 1&ndash;2</th><th class=\"num\">Peak priority</th></tr></thead>\n<tbody>\n");
+        foreach (var sys in systems)
+        {
+            var criticality = sys.Criticality switch { Criticality.Low => "Low", Criticality.Standard => "Standard", Criticality.Essential => "Essential", _ => "Mission critical" };
+            System(Esc(sys.Name) + (sys.IsSoci ? " <span class=\"tag\">SOCI</span>" : ""), sys.Classification.ProtectiveLabel(), criticality, scored.Where(r => r.Asset.SystemId == sys.Id).ToList());
+        }
+        if (unassigned.Count > 0) System("<em>Not linked to a system</em>", "&ndash;", "&ndash;", unassigned);
+        h.Append("</tbody>\n</table></div>\n</section>\n");
+    }
+
+    private static void PlanTable(StringBuilder h, List<TransitionPlan> plans)
+    {
+        h.Append("<section class=\"card\">\n<h2>Transition plans</h2>\n");
+        if (plans.Count == 0)
+        {
+            h.Append("<p class=\"empty\">No transition plans generated yet. Create one with <code>boab plan generate --milestone 2028</code>.</p>\n</section>\n");
+            return;
+        }
+        h.Append("<div class=\"tw\"><table>\n<thead><tr><th>Plan</th><th>Milestone</th><th class=\"num\">Items</th><th class=\"num\">In progress</th><th class=\"num\">Complete</th><th>Progress</th><th>Generated</th></tr></thead>\n<tbody>\n");
+        foreach (var p in plans)
+        {
+            var done = p.Items.Count(i => i.Status == PlanItemStatus.Complete);
+            var percent = p.Items.Count == 0 ? 0 : done * 100L / p.Items.Count;
+            h.Append($"<tr><td>{Esc(p.Name)}</td><td>{p.Milestone.Year()}</td><td class=\"num\">{Group(p.Items.Count)}</td><td class=\"num\">{Group(p.Items.Count(i => i.Status == PlanItemStatus.InProgress))}</td><td class=\"num\">{Group(done)}</td>");
+            h.Append($"<td><span class=\"meter\"><span class=\"mf\" style=\"width:{percent}%\"></span></span> {percent}%</td><td><time datetime=\"{CanonicalJson.Time(p.GeneratedAt)}\">{HumanDate(p.GeneratedAt)}</time></td></tr>\n");
+        }
+        h.Append("</tbody>\n</table></div>\n</section>\n");
+    }
+
+    private static void VendorTable(StringBuilder h, List<VendorEntry> vendors)
+    {
+        static PqcStatus Status(VendorEntry e) => EnumParsing.ParsePqcStatus(e.PqcStatus) ?? PqcStatus.Unknown;
+        h.Append($"<section class=\"card\">\n<h2>Vendor PQC dependencies</h2>\n<p class=\"sub\">Post-quantum readiness of {Plural(vendors.Count, "tracked product", "tracked products")} in the vendor registry</p>\n<ul class=\"chips\">\n");
+        foreach (var status in new[] { PqcStatus.Resistant, PqcStatus.Hybrid, PqcStatus.Vulnerable, PqcStatus.Unknown, PqcStatus.SymmetricOk })
+            if (vendors.Count(e => Status(e) == status) is var count && (count > 0 || status != PqcStatus.SymmetricOk))
+                h.Append($"<li><span class=\"key s-{Key(status)}\" aria-hidden=\"true\"></span>{Label(status)} <strong>{Group(count)}</strong></li>\n");
+        h.Append("</ul>\n");
+        if (vendors.Count > 0)
+        {
+            h.Append($"<details open data-collapse>\n<summary>View all {Group(vendors.Count)} vendor products</summary>\n<div class=\"tw\"><table>\n<thead><tr><th>Vendor</th><th>Product</th><th>Status</th><th>Target</th><th>Source</th></tr></thead>\n<tbody>\n");
+            foreach (var e in vendors)
+            {
+                // Anything else, such as `javascript:`, stays text.
+                var linked = e.SourceUrl is { } url && (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+                var source = linked ? $"<a href=\"{Esc(e.SourceUrl!)}\" rel=\"noopener noreferrer\">{Esc(e.SourceNote ?? "source")}</a>" : e.SourceNote is { } note ? Esc(note) : "&ndash;";
+                h.Append($"<tr><td>{Esc(e.Vendor)}</td><td>{Esc(e.Product)}</td><td>{Badge(Status(e))}</td><td>{(e.TargetDate is { } target ? Esc(target) : "&ndash;")}</td><td>{source}</td></tr>\n");
+            }
+            h.Append("</tbody>\n</table></div>\n</details>\n");
+        }
+        h.Append("</section>\n");
+    }
+
+    private static void Methodology(StringBuilder h, ScoringWeights weights)
+    {
+        h.Append("<section class=\"card method\">\n<h2>Appendix B &middot; Methodology</h2>\n");
+        h.Append("<p>Each asset is scored with Boab&rsquo;s LATICE risk rubric, aligned to ASD guidance, on five axes, each from 0 to 10, and combined into a priority score:</p>\n");
+        h.Append($"<p class=\"formula\"><code>priority = algo_vuln &times; {CanonicalJson.Fixed(weights.AlgoVulnWeight, 2)} + hndl &times; {CanonicalJson.Fixed(weights.HndlWeight, 2)} + data_sens &times; {CanonicalJson.Fixed(weights.DataSensWeight, 2)} + sys_crit &times; {CanonicalJson.Fixed(weights.SysCritWeight, 2)} + mig_diff &times; {CanonicalJson.Fixed(weights.MigDiffWeight, 2)}</code></p>\n");
+        if (!weights.IsDefault) h.Append("<p><em>Custom workspace scoring weights are active (ASD LATICE defaults: 0.30 / 0.30 / 0.15 / 0.15 / 0.10).</em></p>\n");
+        h.Append("<dl>\n");
+        h.Append("<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>\n");
+        h.Append("<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>\n");
+        h.Append("<dt>Data sensitivity and system criticality</dt><dd>Data sensitivity is the asset&rsquo;s own classification. Criticality comes from the linked business system, and SOCI-regulated systems score as mission critical.</dd>\n");
+        h.Append("<dt>Migration difficulty</dt><dd>Effort to replace the asset, from trivial configuration changes to hardware-locked devices.</dd>\n");
+        h.Append("</dl>\n");
+        h.Append("<p><strong>Triage tiers.</strong> Tier 1: priority &ge; 7, or a classically broken algorithm, with a practical migration path; migrate before 2028. Tier 2: priority &ge; 6, or hardware-locked and clearly vulnerable, migrate inside the 2028 window. Tier 3: vulnerable algorithm, replace during 2029&ndash;2030. Tier 4: monitor. Classically broken algorithms are also marked <em>Broken today</em> and should be replaced now.</p>\n");
+        h.Append("<p><strong>Overall posture.</strong> Critical when any Tier 1 asset exists; high when any Tier 2 asset exists or at least half of the inventory is quantum-vulnerable or unclassified; moderate when any vulnerable or unclassified asset remains; otherwise low.</p>\n");
+        h.Append("<p>Run <code>boab check --guidance asd-pqc</code> for findings mapped to ASD Information Security Manual control IDs.</p>\n");
+        h.Append("</section>\n</main>\n");
+    }
+
+    /// <summary>
+    /// The part of an asset name to headline, and its subject if it has one: scanners often join the two, as in
+    /// `/abs/path/cert.pem|CN=example`. An absolute path is shortened to its file name.
+    /// </summary>
+    public static (string Name, string? Subject) DisplayName(string name)
+    {
+        var bar = name.IndexOf('|');
+        var (head, subject) = bar < 0 ? (name, null) : (name[..bar], name[(bar + 1)..]);
+        var isPath = head.StartsWith('/') || head.StartsWith('\\') || (head.Length >= 3 && char.IsAsciiLetter(head[0]) && head[1] == ':' && head[2] is '\\' or '/');
+        var file = isPath ? head[(head.LastIndexOfAny(['/', '\\']) + 1)..] : head;
+        if (file.Length == 0) file = head;
+        return file.Length == 0 ? (name, null) : (file, string.IsNullOrEmpty(subject) ? null : subject);
+    }
+
+    private static int Tier(List<Row> rows, int tier) => rows.Count(r => r.Score.TriageTier == tier);
+    private static bool HasPlan(List<TransitionPlan> plans, int year) => plans.Any(p => p.Milestone.Year() == year);
+
+    private static string Badge(string tone, string label) => $"<span class=\"badge b-{tone}\"><span class=\"pip\" aria-hidden=\"true\"></span>{label}</span>";
+    private static string Badge(PqcStatus status) => Badge(Key(status), Label(status));
+
+    private static string Key(PqcStatus status) => status == PqcStatus.SymmetricOk ? "symmetric" : status.WireName();
+
+    private static string Label(PqcStatus status) => status switch
+    {
+        PqcStatus.Vulnerable => "Vulnerable",
+        PqcStatus.Hybrid => "Hybrid PQ/T",
+        PqcStatus.Resistant => "Quantum-resistant",
+        PqcStatus.SymmetricOk => "Symmetric OK",
+        _ => "Unknown"
+    };
+
+    private static string Blurb(PqcStatus status) => status switch
+    {
+        PqcStatus.Vulnerable => "Breakable by a quantum computer",
+        PqcStatus.Hybrid => "Classical plus post-quantum",
+        PqcStatus.Resistant => "NIST post-quantum standard",
+        PqcStatus.SymmetricOk => "Strong symmetric or hash",
+        _ => "Not yet classified"
+    };
+
+    private static string TypeLabel(AssetType type) => type switch
+    {
+        AssetType.Certificate => "Certificate",
+        AssetType.Key => "Key",
+        AssetType.ProtocolEndpoint => "TLS endpoint",
+        AssetType.LibraryDependency => "Library",
+        _ => "Algorithm"
+    };
+
+    private static string HumanDate(DateTimeOffset at) => at.UtcDateTime.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>`1234567` as `1,234,567`.</summary>
+    private static string Group(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Plural(int n, string one, string many) => $"{Group(n)} {(n == 1 ? one : many)}";
+
+    /// <summary>For element content and quoted attributes. Unlike WebUtility, leaves accented letters alone.</summary>
+    internal static string Esc(string text) =>
+        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
+
+    /// <summary>A stylesheet from `assets/report`, shared with the Rust edition.</summary>
+    private static string Css(string name)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"Boab.Assets.report.{name}.css")
+            ?? throw new InvalidOperationException($"embedded stylesheet {name}.css not found");
+        return new StreamReader(stream).ReadToEnd().ReplaceLineEndings("\n");
+    }
+
+    private const string LogoSvg = "<svg class=\"logo\" viewBox=\"0 0 32 36\" width=\"30\" height=\"34\" aria-hidden=\"true\"><path d=\"M16 1L30 6V17C30 26 24 32 16 35C8 32 2 26 2 17V6Z\" fill=\"#2a78d6\"/><path d=\"M16 1L30 6V17C30 26 24 32 16 35Z\" fill=\"#d9622b\"/><path d=\"M14.4 29C14 24 13.6 20.5 12.2 17.6C10.2 16.8 8.4 15.4 7.6 13.4C9.8 13.8 11.8 14.8 13.3 15.8C13.3 13.4 12.4 11.4 11 9.8C13.4 10.8 15 12.8 16 15.2C17 12.8 18.6 10.8 21 9.8C19.6 11.4 18.7 13.4 18.7 15.8C20.2 14.8 22.2 13.8 24.4 13.4C23.6 15.4 21.8 16.8 19.8 17.6C18.4 20.5 18 24 17.6 29Z\" fill=\"#ffffff\"/></svg>";
 }

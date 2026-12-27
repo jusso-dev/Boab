@@ -32,6 +32,7 @@
     <EmbeddedResource Include="..\..\..\data\vendor-pqc-registry.json" LogicalName="Boab.Data.vendor-pqc-registry.json" />
     <EmbeddedResource Include="..\..\..\data\codebase-patterns.json" LogicalName="Boab.Data.codebase-patterns.json" />
     <EmbeddedResource Include="..\..\..\assets\boab-logo-banner.png" LogicalName="Boab.Assets.boab-logo-banner.png" />
+    <EmbeddedResource Include="..\..\..\assets\report\*.css" LogicalName="Boab.Assets.report.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -17,7 +17,7 @@ public static partial class Program
         return format is "table" or "json" or "csv" ? format : throw new InvalidOperationException($"unknown {what} format: {format} (expected table, json, or csv)");
     }
 
-    private static string Fixed(double priority) => ((float)priority).ToString("F1", CultureInfo.InvariantCulture);
+    private static string Fixed(double priority) => CanonicalJson.Fixed(priority);
 
     /// <summary>Columns padded to line up. Without borders, so long certificate names wrap readably.</summary>
     private static void PrintTable(string[] headers, IEnumerable<string[]> rows)

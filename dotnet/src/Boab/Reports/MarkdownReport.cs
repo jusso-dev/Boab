@@ -47,7 +47,7 @@ internal static class MarkdownReport
         Line("## Executive summary\n");
         Line($"- Scan coverage: **{coverage.Label}** ({coverage.Assessed} assessed, {coverage.Incomplete} incomplete)");
         Line($"- Total inventory: **{scored.Count}** assets");
-        Number($"- Quantum-vulnerable or unknown: **{exposed} ({share:F1}%)**");
+        Number($"- Quantum-vulnerable or unknown: **{exposed} ({CanonicalJson.Fixed(share)}%)**");
         Line($"- Systems in scope: **{systems.Count}**");
         Line($"- Plans on file: **{plans.Count}**\n");
 
@@ -62,7 +62,7 @@ internal static class MarkdownReport
         foreach (var (index, (asset, score)) in scored.Take(25).Index())
         {
             var name = CodeLocation(asset) is { } place ? $"{asset.Name} ({place})" : asset.Name;
-            Number($"| {index + 1} | {Cell(name)} | {Cell(asset.AlgorithmName)} | {asset.PqcStatus.WireName()} | {score.Priority:F1} | {score.TriageTier} | {Cell(score.RecommendedAction)} |");
+            Number($"| {index + 1} | {Cell(name)} | {Cell(asset.AlgorithmName)} | {asset.PqcStatus.WireName()} | {CanonicalJson.Fixed(score.Priority)} | {score.TriageTier} | {Cell(score.RecommendedAction)} |");
         }
         Line();
 

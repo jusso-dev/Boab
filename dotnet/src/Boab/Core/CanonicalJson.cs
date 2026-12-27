@@ -10,7 +10,7 @@ namespace Boab.Core;
 /// JSON written byte for byte as the Rust edition writes it. Snapshot digests cover these bytes, so any
 /// edition can verify a snapshot another one saved.
 /// </summary>
-internal static class CanonicalJson
+public static class CanonicalJson
 {
     /// <summary>One line without spaces, as covered by digests.</summary>
     public static string Compact(JsonNode? node)
@@ -40,6 +40,10 @@ internal static class CanonicalJson
         var text = ((float)value).ToString("R", CultureInfo.InvariantCulture);
         return JsonNode.Parse(text.Contains('.') ? text : text + ".0")!;
     }
+
+    /// <summary>A number to so many places, with exact halves going to the even digit as Rust prints them.</summary>
+    public static string Fixed(double value, int places = 1) =>
+        Math.Round((decimal)(double)(float)value, places, MidpointRounding.ToEven).ToString("F" + places, CultureInfo.InvariantCulture);
 
     /// <summary>RFC 3339 in UTC, with a fraction only when there is one.</summary>
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);

@@ -324,6 +324,16 @@ Describe 'CBOM and SARIF reports' {
                 Test-BoabJsonEqual $run.results[$i] $golden.results[$i] | Should -BeTrue -Because (ConvertTo-BoabJson $run.results[$i] -Compress)
             }
             Test-BoabJsonEqual $run $golden | Should -BeTrue
+
+            Export-BoabHtmlReport -Workspace $ws -Path $path
+            $page = [System.IO.File]::ReadAllText($path)
+            $from = $page.IndexOf("<style>`n", [StringComparison]::Ordinal)
+            $to = $page.IndexOf("</style>`n", [StringComparison]::Ordinal)
+            $page.Substring($from + 8, $to - $from - 8) | Should -BeExactly ([System.IO.File]::ReadAllText((Join-Path $Fixtures '..' '..' '..' 'assets' 'report' 'base.css')).Replace("`r`n", "`n"))
+            $html = @(($page.Substring(0, $from) + $page.Substring($to + 9)).Split("`n").Where({ -not $_.Contains('Prepared ') -and -not $_.StartsWith('<footer', [StringComparison]::Ordinal) }))
+            $golden = [System.IO.File]::ReadAllText((Join-Path $Fixtures 'readiness.golden.html')).Replace("`r`n", "`n").Split("`n")
+            for ($i = 0; $i -lt $golden.Count; $i++) { $html[$i] | Should -BeExactly $golden[$i] }
+            $html.Count | Should -Be $golden.Count
         }
     }
 }

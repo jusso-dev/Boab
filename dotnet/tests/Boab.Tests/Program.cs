@@ -52,6 +52,7 @@ public static class Program
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
         await RunAsync("Push sends the CBOM once, retries only what can recover and hides the token", TestPushAsync);
         Run("Text files written by Windows tools are read", () => TestWindowsText(repoRoot));
+        Run("HTML report escapes workspace text and shortens names", TestHtmlEscaping);
         Run("Saving a workspace file changes only what changed", () => TestStableFiles(repoRoot));
         Run("Config is read as TOML and settings that do nothing are reported", TestConfigSettings);
         await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
@@ -1253,6 +1254,29 @@ public static class Program
             """.ReplaceLineEndings("\n"), () => BoabWorkspace.SavePlan(ws, BoabWorkspace.LoadPlan(ws, id)));
     });
 
+    private static void TestHtmlEscaping() => WithTempDir(tmp =>
+    {
+        foreach (var (name, expected) in new (string, (string, string?))[]
+        {
+            ("/home/u/certs/a.pem|CN=x|y", ("a.pem", "CN=x|y")), ("C:\\certs\\b.crt", ("b.crt", null)), ("crypto/sha1", ("crypto/sha1", null)),
+            ("/", ("/", null)), ("|", ("|", null)), ("|bar", ("|bar", null)), ("foo|", ("foo", null))
+        })
+            Assert(HtmlReport.DisplayName(name) == expected, $"display name of '{name}' is {HtmlReport.DisplayName(name)}");
+        // Exact halves go to the even digit, as in the other editions.
+        Assert(CanonicalJson.Fixed(6.25) == "6.2" && CanonicalJson.Fixed(18.75) == "18.8" && CanonicalJson.Fixed(0.125, 2) == "0.12" && CanonicalJson.Fixed(7) == "7.0", "rounding differs from the Rust edition");
+
+        var ws = BoabWorkspace.Init(tmp);
+        const string Attack = "<img src=x onerror=\"alert('é')\">";
+        var system = new BoabSystem { Name = Attack, IsSoci = true };
+        BoabWorkspace.SaveSystems(ws, [system]);
+        BoabWorkspace.SaveInventory(ws, [new CryptoAsset { Name = Attack, AlgorithmName = Attack, SystemId = system.Id, PqcStatus = PqcStatus.Vulnerable }]);
+        Plans.Generate(ws, TargetMilestone.Y2030, Attack);
+        VendorRegistry.SaveOverride(ws, new VendorEntry { Vendor = Attack, Product = Attack, PqcStatus = "hybrid", TargetDate = Attack, SourceUrl = "javascript:alert(1)", SourceNote = Attack });
+        var html = HtmlReport.Render(ws);
+        Assert(!html.Contains("<img") && html.Contains("&lt;img src=x onerror=&quot;alert(&#39;é&#39;)&quot;&gt;"), "workspace text is not escaped");
+        Assert(!html.Contains("javascript:"), "a script URL became a link");
+    });
+
     private static void TestReportGoldens(string repoRoot) => WithTempDir(tmp =>
     {
         // The Rust and PowerShell suites check the same file, so all editions stay in step.
@@ -1284,6 +1308,15 @@ public static class Program
         lines.RemoveAt(2); // when it was generated
         foreach (var (expected, line) in File.ReadAllText(Path.Combine(fixtures, "readiness.golden.md")).ReplaceLineEndings("\n").Split('\n').Zip(lines))
             Assert(expected == line, $"Markdown differs: '{expected}' vs '{line}'");
+
+        // Everything but the stylesheet and when the report was generated.
+        var page = HtmlReport.Render(ws);
+        var (from, to) = (page.IndexOf("<style>\n", StringComparison.Ordinal), page.IndexOf("</style>\n", StringComparison.Ordinal));
+        Assert(page[(from + 8)..to] == File.ReadAllText(Path.Combine(repoRoot, "assets", "report", "base.css")).ReplaceLineEndings("\n"), "HTML stylesheet differs");
+        var html = (page[..from] + page[(to + 9)..]).Split('\n').Where(l => !l.Contains("Prepared ") && !l.StartsWith("<footer", StringComparison.Ordinal)).ToList();
+        var wantedHtml = File.ReadAllText(Path.Combine(fixtures, "readiness.golden.html")).ReplaceLineEndings("\n").Split('\n');
+        foreach (var (expected, line) in wantedHtml.Zip(html)) Assert(expected == line, $"HTML differs: '{expected}' vs '{line}'");
+        Assert(wantedHtml.Length == html.Count, "HTML has a different number of lines");
 
         // Compared as text because 32-bit priorities print differently as numbers.
         var checks = string.Concat(new[] { "nsa", "asd", "nist" }.Select(p => Guidance.RenderJson(Guidance.Check(ws, p))));
