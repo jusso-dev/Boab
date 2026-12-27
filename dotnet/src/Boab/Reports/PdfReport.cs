@@ -289,39 +289,50 @@ public static class PdfReport
                 var fileUri = new Uri(htmlPath).AbsoluteUri;
                 bool ok = false;
                 string lastErr = "";
+                int attempt = 0;
                 foreach (var flag in new[] { "--headless=new", "--headless" })
                 {
+                    var attemptProfile = Path.Combine(profileDir, $"attempt-{attempt++}");
                     var psi = new ProcessStartInfo(enginePath) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
                     psi.ArgumentList.Add(flag);
                     psi.ArgumentList.Add("--disable-gpu");
                     psi.ArgumentList.Add("--no-first-run");
                     psi.ArgumentList.Add("--no-default-browser-check");
                     psi.ArgumentList.Add("--disable-background-networking");
+                    psi.ArgumentList.Add("--disable-component-update");
+                    psi.ArgumentList.Add("--disable-crash-reporter");
                     psi.ArgumentList.Add("--disable-extensions");
                     psi.ArgumentList.Add("--disable-sync");
                     psi.ArgumentList.Add("--no-pdf-header-footer");
                     if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) psi.ArgumentList.Add("--no-sandbox");
-                    psi.ArgumentList.Add($"--user-data-dir={profileDir}");
+                    psi.ArgumentList.Add($"--user-data-dir={attemptProfile}");
                     psi.ArgumentList.Add($"--print-to-pdf={pdfPath}");
                     psi.ArgumentList.Add(fileUri);
 
                     using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"failed to launch {enginePath}");
                     lastErr = proc.StandardError.ReadToEnd();
                     proc.WaitForExit();
-                    if (proc.ExitCode == 0 && File.Exists(pdfPath)) { ok = true; break; }
+                    if (File.Exists(pdfPath) && IsCompletePdf(File.ReadAllBytes(pdfPath))) { ok = true; break; }
                 }
                 if (!ok) throw new InvalidOperationException($"headless browser PDF render failed ({enginePath}): {lastErr.Trim()}");
             }
 
             var bytes = File.ReadAllBytes(pdfPath);
-            if (bytes.Length < 5 || Encoding.ASCII.GetString(bytes, 0, 5) != "%PDF-")
-                throw new InvalidOperationException($"PDF renderer at {enginePath} did not produce a valid PDF header");
+            if (!IsCompletePdf(bytes))
+                throw new InvalidOperationException($"PDF renderer at {enginePath} did not produce a valid, complete PDF");
             BoabWorkspace.WriteBytesAtomic(outPath, bytes);
         }
         finally
         {
             try { Directory.Delete(tmpDir, true); } catch { }
         }
+    }
+
+    private static bool IsCompletePdf(byte[] bytes)
+    {
+        if (bytes.Length < 16 || Encoding.ASCII.GetString(bytes, 0, 5) != "%PDF-") return false;
+        int tailStart = Math.Max(0, bytes.Length - 1024);
+        return Encoding.ASCII.GetString(bytes, tailStart, bytes.Length - tailStart).Contains("%%EOF", StringComparison.Ordinal);
     }
 
     private static (string Path, bool IsWeasyPrint) ResolvePdfEngine(string? explicitBrowser)

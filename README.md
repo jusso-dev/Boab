@@ -137,9 +137,9 @@ organisations:
    board-ready Markdown readiness report, a self-contained HTML report
    themed for executives, or a styled A4 PDF.
 6. **Check.** `boab check` evaluates every asset against published PQC
-   guidance profiles (`--profile nsa-pqc-2026`, `asd-pqc`, or
-   `nist-ir-8547`) with official sources cited and high-value assets
-   ranked first. See [docs/nsa-pqc-immediate-actions.md](docs/nsa-pqc-immediate-actions.md).
+   guidance profiles (`--guidance nsa-pqc-2026`, `asd-pqc`, or
+   `nist-ir-8547`) with official sources cited, text/JSON/Markdown output,
+   and high-value assets ranked first. See [docs/nsa-pqc-immediate-actions.md](docs/nsa-pqc-immediate-actions.md).
 
 ## Scoring rubric
 
@@ -254,7 +254,7 @@ boab scan run --snapshot baseline --report
 boab status --fail-on high
 boab inventory list --tier 1 --sort priority --format json
 boab inventory edit <asset-id> --status in_progress --notes "Migrating to ML-DSA-65"
-boab check --profile asd-pqc --fail-on high
+boab check --guidance asd-pqc --fail-on high
 boab snapshot verify baseline
 boab diff baseline --fail-on-regression
 

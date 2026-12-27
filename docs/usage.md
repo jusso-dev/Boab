@@ -121,9 +121,9 @@ boab scan import ./relay-scans/*.json --system "Perimeter"
 ## Quickstart and PQC guidance checks
 
 ```sh
-boab quickstart [PATH] --system "Payments" --criticality mission_critical \
-  [--endpoint host:443 ...] [--host-root /]
-boab check [--profile nsa-pqc-2026|asd-pqc|nist-ir-8547] [--format text|json] [--limit N] [--fail-on high|medium|low]
+boab quickstart [PATH] --system "Payments" --classification protected --criticality mission_critical --soci \
+  --guidance asd-pqc [--endpoint host:443 ...] [--host-root /]
+boab check [--guidance nsa-pqc-2026|asd-pqc|nist-ir-8547] [--format text|json|md] [--output PATH] [--limit N] [--fail-on high|medium|low]
 ```
 
 `quickstart` runs init, system registration, target setup, `scan run --report`

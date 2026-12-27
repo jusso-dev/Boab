@@ -84,7 +84,7 @@ replacement files have owner-only permissions and retain stricter owner bits.
 ```sh
 boab status                              # human-readable dashboard + suggested next steps
 boab status --format json --fail-on high # machine-readable posture summary + CI gate
-boab check --profile asd-pqc             # ASD ISM / 2026-2030 roadmap check (or nsa-pqc-2026 / nist-ir-8547)
+boab check --guidance asd-pqc            # ASD ISM / 2026-2030 roadmap check (or nsa-pqc-2026 / nist-ir-8547)
 boab inventory list --format csv         # spreadsheet-ready export (formula-injection safe)
 ```
 
@@ -172,7 +172,7 @@ chosen guidance profile (not just new regressions), add:
 
 ```sh
 boab status --fail-on high
-boab check --profile asd-pqc --fail-on high
+boab check --guidance asd-pqc --fail-on high
 boab report --format sarif --output boab.sarif.json
 ```
 

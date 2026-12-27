@@ -129,6 +129,15 @@ function ConvertTo-BoabPublicPdfHtml {
     return $html
 }
 
+function Test-BoabCompletePdfBytes {
+    param([byte[]]$Bytes)
+    if ($null -eq $Bytes -or $Bytes.Length -lt 16) { return $false }
+    if ([System.Text.Encoding]::ASCII.GetString($Bytes, 0, 5) -cne '%PDF-') { return $false }
+    $tailStart = [Math]::Max(0, $Bytes.Length - 1024)
+    $tail = [System.Text.Encoding]::ASCII.GetString($Bytes, $tailStart, $Bytes.Length - $tailStart)
+    return $tail.Contains('%%EOF')
+}
+
 function Export-BoabPdfReport {
     [CmdletBinding()]
     param(
@@ -168,6 +177,8 @@ function Export-BoabPdfReport {
                     '--no-first-run',
                     '--no-default-browser-check',
                     '--disable-background-networking',
+                    '--disable-component-update',
+                    '--disable-crash-reporter',
                     '--disable-extensions',
                     '--disable-sync',
                     '--no-pdf-header-footer',
@@ -177,7 +188,9 @@ function Export-BoabPdfReport {
                 )
                 if ($IsLinux) { $argsList = @('--no-sandbox') + $argsList }
                 & $engine.Path @argsList 2>$null | Out-Null
-                if ($LASTEXITCODE -eq 0 -and [System.IO.File]::Exists($pdfPath)) {
+                # Chromium on macOS occasionally triggers its teardown watchdog after
+                # writing a complete PDF; accept when the output passes %PDF-/%%EOF checks.
+                if ([System.IO.File]::Exists($pdfPath) -and (Test-BoabCompletePdfBytes ([System.IO.File]::ReadAllBytes($pdfPath)))) {
                     $ok = $true
                     break
                 }
@@ -188,8 +201,8 @@ function Export-BoabPdfReport {
         }
 
         $bytes = [System.IO.File]::ReadAllBytes($pdfPath)
-        if ($bytes.Length -lt 5 -or [System.Text.Encoding]::ASCII.GetString($bytes, 0, 5) -ne '%PDF-') {
-            throw (New-BoabException ("PDF renderer at {0} did not produce a valid PDF header" -f $engine.Path))
+        if (-not (Test-BoabCompletePdfBytes $bytes)) {
+            throw (New-BoabException ("PDF renderer at {0} did not produce a valid, complete PDF" -f $engine.Path))
         }
         $parent = [System.IO.Path]::GetDirectoryName($Path)
         if ($parent -and -not [System.IO.Directory]::Exists($parent)) {

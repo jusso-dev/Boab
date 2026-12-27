@@ -10,7 +10,7 @@ pqc-readiness:
     - boab scan run --report
     - boab report --format sarif --output .boab/reports/boab.sarif.json
     - boab status
-    - boab check --profile asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
+    - boab check --guidance asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
     - |
       boab snapshot verify .boab-baselines/baseline.json
       boab diff .boab-baselines/baseline.json --fail-on-regression

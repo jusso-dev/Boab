@@ -1655,7 +1655,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             );
         }
         next_steps.push(
-            "Check high-value assets against published PQC guidance: boab check --profile asd-pqc (or nsa-pqc-2026 / nist-ir-8547)"
+            "Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)"
                 .into(),
         );
         next_steps.push("Generate executive report: boab report --format html".into());
@@ -2262,15 +2262,22 @@ fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> 
         &storage::list_scan_summaries(&ws)?,
         time::OffsetDateTime::now_utc(),
     );
-    match args.format.to_ascii_lowercase().as_str() {
-        "json" => println!("{}", serde_json::to_string_pretty(&report)?),
-        "text" => print!("{}", crate::guidance::render_text(&report, args.limit)),
+    let rendered = match args.format.to_ascii_lowercase().as_str() {
+        "json" => format!("{}\n", serde_json::to_string_pretty(&report)?),
+        "text" => crate::guidance::render_text(&report, args.limit),
+        "md" | "markdown" => crate::guidance::render_markdown(&report, args.limit),
         other => {
             return Err(anyhow!(
-                "unknown check format: {} (expected text or json)",
+                "unknown check format: {} (expected text, json, or md)",
                 other
             ))
         }
+    };
+    if let Some(out) = args.output.as_deref() {
+        storage::write_bytes_atomic(out, rendered.as_bytes())?;
+        println!("wrote check report to {}", out.display());
+    } else {
+        print!("{}", rendered);
     }
     Ok(i32::from(fail_on.is_some_and(|s| report.worst() >= s)))
 }
@@ -2280,6 +2287,12 @@ fn cmd_quickstart(
     args: &crate::cli::QuickstartArgs,
 ) -> Result<i32> {
     use crate::targets::{self, ScanTarget, TargetKind};
+
+    let profile = crate::guidance::GuidanceProfile::parse(&args.guidance)?;
+    let classification = Classification::parse(&args.classification)
+        .with_context(|| format!("unknown classification: {}", args.classification))?;
+    let criticality = Criticality::parse(&args.criticality)
+        .with_context(|| format!("unknown criticality: {}", args.criticality))?;
 
     let (ws, existed) = Workspace::init(workspace_root, false)?;
     println!(
@@ -2294,14 +2307,12 @@ fn cmd_quickstart(
         if let Some(s) = systems.iter().find(|s| s.name.eq_ignore_ascii_case(name)) {
             println!("[2/4] using system {} ({})", s.name, s.id);
         } else {
-            let criticality = Criticality::parse(&args.criticality)
-                .with_context(|| format!("unknown criticality: {}", args.criticality))?;
             let sys = System::new(
                 name.to_string(),
                 None,
-                Classification::Official,
+                classification,
                 criticality,
-                false,
+                args.soci,
                 None,
             );
             println!(
@@ -2404,9 +2415,14 @@ fn cmd_quickstart(
         },
     )?;
 
-    println!("\n[4/4] NSA PQC immediate actions (top items per action; full list: boab check --limit 0)\n");
+    println!(
+        "\n[4/4] {} (top items per action; full list: boab check --guidance {} --limit 0)\n",
+        profile.heading(),
+        profile.as_str()
+    );
     let ws = ws.locked()?;
-    let report = crate::guidance::check(
+    let report = crate::guidance::check_with_profile(
+        profile,
         &storage::load_inventory(&ws)?,
         &storage::load_systems(&ws)?,
         &storage::list_scan_summaries(&ws)?,
@@ -2429,6 +2445,9 @@ fn cmd_quickstart(
         "  - Open the executive report: {}",
         ws.reports_dir().join("readiness.html").display()
     );
-    println!("  - Gate CI on CNSA 2.0 regressions: boab check --fail-on high");
+    println!(
+        "  - Gate CI on guidance gaps: boab check --guidance {} --fail-on high",
+        profile.as_str()
+    );
     Ok(scan_code)
 }

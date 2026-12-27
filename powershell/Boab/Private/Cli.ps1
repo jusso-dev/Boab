@@ -33,12 +33,16 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'endpoints' -Kind multi -Long 'endpoint' -ValueName 'HOST:PORT')
             (New-BoabArgSpec -Name 'host_root' -Kind option -Long 'host-root' -ValueName 'PATH' -Type path)
             (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
-            (New-BoabArgSpec -Name 'criticality' -Kind option -Long 'criticality' -ValueName 'CRITICALITY' -Default 'standard'))
+            (New-BoabArgSpec -Name 'classification' -Kind option -Long 'classification' -ValueName 'CLASSIFICATION' -Default 'official')
+            (New-BoabArgSpec -Name 'criticality' -Kind option -Long 'criticality' -ValueName 'CRITICALITY' -Default 'standard')
+            (New-BoabArgSpec -Name 'soci' -Kind flag -Long 'soci')
+            (New-BoabArgSpec -Name 'guidance' -Kind option -Long 'guidance' -ValueName 'GUIDANCE' -Default 'nsa-pqc-2026'))
     }
     'check'           = @{ Args = @(
             (New-BoabArgSpec -Name 'guidance' -Kind option -Long 'guidance' -ValueName 'GUIDANCE' -Default 'nsa-pqc-2026')
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
             (New-BoabArgSpec -Name 'limit' -Kind option -Long 'limit' -ValueName 'LIMIT' -Type u64 -Default ([long]5))
+            (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'PATH' -Type path)
             (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'SEVERITY'))
     }
     'status'          = @{ Args = @(

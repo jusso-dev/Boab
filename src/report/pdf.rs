@@ -912,13 +912,21 @@ pub fn render_html_to_pdf(
 
     let bytes = std::fs::read(&pdf_path)
         .with_context(|| format!("read rendered PDF from {}", pdf_path.display()))?;
-    if !bytes.starts_with(b"%PDF-") {
+    if !is_complete_pdf(&bytes) {
         return Err(anyhow!(
-            "PDF renderer at {} did not produce a valid PDF header",
+            "PDF renderer at {} did not produce a valid, complete PDF",
             engine.path.display()
         ));
     }
     storage::write_bytes_atomic(out_path, &bytes)
+}
+
+fn is_complete_pdf(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(b"%PDF-") || bytes.len() < 16 {
+        return false;
+    }
+    let tail_start = bytes.len().saturating_sub(1024);
+    bytes[tail_start..].windows(5).any(|w| w == b"%%EOF")
 }
 
 fn run_chromium_print(
@@ -936,6 +944,8 @@ fn run_chromium_print(
             .arg("--no-first-run")
             .arg("--no-default-browser-check")
             .arg("--disable-background-networking")
+            .arg("--disable-component-update")
+            .arg("--disable-crash-reporter")
             .arg("--disable-extensions")
             .arg("--disable-sync")
             .arg("--no-pdf-header-footer")
@@ -948,8 +958,16 @@ fn run_chromium_print(
         let output = cmd
             .output()
             .with_context(|| format!("launch headless browser at {}", browser.display()))?;
-        if output.status.success() && pdf_path.exists() {
-            return Ok(());
+        if let Ok(bytes) = std::fs::read(pdf_path) {
+            if is_complete_pdf(&bytes) {
+                if !output.status.success() {
+                    tracing::debug!(
+                        "headless browser exited with {} during teardown after writing a complete PDF",
+                        output.status
+                    );
+                }
+                return Ok(());
+            }
         }
         if headless_flag == "--headless" {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1878,5 +1896,12 @@ mod tests {
         assert_eq!(effective_pdf_theme(HtmlTheme::Auto), HtmlTheme::Kimberley);
         assert_eq!(effective_pdf_theme(HtmlTheme::Dark), HtmlTheme::Light);
         assert_eq!(effective_pdf_theme(HtmlTheme::Ocean), HtmlTheme::Ocean);
+    }
+
+    #[test]
+    fn complete_pdf_check_requires_header_and_eof() {
+        assert!(is_complete_pdf(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n"));
+        assert!(!is_complete_pdf(b"%PDF-1.4\ntruncated without eof"));
+        assert!(!is_complete_pdf(b"<html>not a pdf</html>%%EOF"));
     }
 }

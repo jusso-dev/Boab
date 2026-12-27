@@ -65,20 +65,37 @@ Arguments:
   [PATH]  Directory to inventory for code and certificates (default: the workspace root)
 
 Options:
-      --endpoint <HOST:PORT>       TLS endpoint to probe, as host:port. Repeatable. The only option
-                                   that opens network connections
-      --workspace <WORKSPACE>      Workspace root directory (default: current directory) [default:
-                                   .]
-      --host-root <PATH>           Filesystem root to read SSH and OpenSSL config from (/ for this
-                                   machine, or a mounted image)
-      --verbose                    Increase log verbosity to DEBUG
-      --quiet                      Reduce log verbosity to ERROR
-      --system <SYSTEM>            Business system to link findings to. Created if it does not exist
-      --criticality <CRITICALITY>  Criticality for a newly created system: low, standard, essential,
-                                   mission_critical [default: standard]
-      --no-progress                Disable progress bars and spinners
-  -h, --help                       Print help
-  -V, --version                    Print version
+      --endpoint <HOST:PORT>
+          TLS endpoint to probe, as host:port. Repeatable. The only option that opens network
+          connections
+      --workspace <WORKSPACE>
+          Workspace root directory (default: current directory) [default: .]
+      --host-root <PATH>
+          Filesystem root to read SSH and OpenSSL config from (/ for this machine, or a mounted
+          image)
+      --verbose
+          Increase log verbosity to DEBUG
+      --quiet
+          Reduce log verbosity to ERROR
+      --system <SYSTEM>
+          Business system to link findings to. Created if it does not exist
+      --classification <CLASSIFICATION>
+          ASD ISM classification for a newly created system: unofficial, official,
+          official_sensitive, protected, secret, top_secret [default: official]
+      --no-progress
+          Disable progress bars and spinners
+      --criticality <CRITICALITY>
+          Criticality for a newly created system: low, standard, essential, mission_critical
+          [default: standard]
+      --soci
+          Flag a newly created system as a SOCI critical asset
+      --guidance <GUIDANCE>
+          Guidance profile for the final check: nsa-pqc-2026, asd-pqc, or nist-ir-8547 [default:
+          nsa-pqc-2026]
+  -h, --help
+          Print help
+  -V, --version
+          Print version
 '@
     }
     'status' = @{
@@ -111,13 +128,15 @@ Options:
       --guidance <GUIDANCE>    Guidance profile to check against: nsa-pqc-2026, asd-pqc, or
                                nist-ir-8547 [default: nsa-pqc-2026]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --format <FORMAT>        Output format: text or json [default: text]
+      --format <FORMAT>        Output format: text, json, or md [default: text]
       --verbose                Increase log verbosity to DEBUG
-      --limit <LIMIT>          Items shown per action in text output (0 shows all) [default: 5]
+      --limit <LIMIT>          Items shown per action in text and Markdown output (0 shows all)
+                               [default: 5]
       --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -o, --output <PATH>          Write output to a file instead of stdout
       --fail-on <SEVERITY>     Exit with code 1 if any asset needs attention at this severity or
                                above: high, medium, or low
-      --no-progress            Disable progress bars and spinners
   -h, --help                   Print help
   -V, --version                Print version
 '@

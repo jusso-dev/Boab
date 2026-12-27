@@ -45,8 +45,8 @@ jobs:
 
       - name: PQC guidance check (ASD ISM / 2026-2030 roadmap)
         # Informational. Use `--fail-on high` to fail the build on guidance gaps,
-        # or switch to `--profile nsa-pqc-2026` / `--profile nist-ir-8547`.
-        run: boab check --profile asd-pqc --limit 0
+        # or switch to `--guidance nsa-pqc-2026` / `--guidance nist-ir-8547`.
+        run: boab check --guidance asd-pqc --limit 0
 
       - name: Gate against regressions
         run: |

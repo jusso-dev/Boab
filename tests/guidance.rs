@@ -61,7 +61,9 @@ fn quickstart_initialises_scans_reports_and_checks_in_one_command() {
         .args(["--host-root", "rhel9"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("[4/4] NSA PQC immediate actions"))
+        .stdout(predicate::str::contains(
+            "[4/4] NSA post-quantum immediate actions check",
+        ))
         .stdout(predicate::str::contains(
             "3. Stand up PQC Certificate Authorities and roots of trust",
         ))
@@ -237,6 +239,63 @@ fn check_supports_asd_and_nist_profiles_with_cited_sources() {
         ))
         .stdout(predicate::str::contains("Sources:"))
         .stdout(predicate::str::contains("cyber.gov.au"));
+
+    // Markdown output + --output file + --profile alias.
+    let md_path = tmp.path().join("asd-check.md");
+    boab(ws)
+        .args([
+            "check",
+            "--profile",
+            "asd-pqc",
+            "--format",
+            "md",
+            "--output",
+            md_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("wrote check report"));
+    let md = std::fs::read_to_string(&md_path).unwrap();
+    assert!(md.contains("# ASD post-quantum cryptography readiness check"));
+    assert!(md.contains("## Summary"));
+    assert!(md.contains("## Sources"));
+    assert!(md.contains("cyber.gov.au"));
+    assert!(!md.contains('\u{2014}'));
+}
+
+#[test]
+fn quickstart_supports_asd_guidance_classification_and_soci() {
+    let tmp = fixture_tree();
+    let ws = tmp.path();
+    boab(ws)
+        .args([
+            "quickstart",
+            "--system",
+            "Core Banking",
+            "--classification",
+            "protected",
+            "--criticality",
+            "mission_critical",
+            "--soci",
+            "--guidance",
+            "asd-pqc",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "ASD post-quantum cryptography readiness check",
+        ))
+        .stdout(predicate::str::contains(
+            "--guidance asd-pqc --fail-on high",
+        ));
+
+    let systems: Value =
+        serde_json::from_str(&std::fs::read_to_string(ws.join(".boab/systems.json")).unwrap())
+            .unwrap();
+    let sys = &systems.as_array().unwrap()[0];
+    assert_eq!(sys["name"], "Core Banking");
+    assert_eq!(sys["classification"], "protected");
+    assert_eq!(sys["is_soci"], true);
 }
 
 #[test]

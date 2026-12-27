@@ -74,7 +74,7 @@ impl GuidanceProfile {
         }
     }
 
-    fn heading(self) -> &'static str {
+    pub fn heading(self) -> &'static str {
         match self {
             Self::NsaPqc2026 => "NSA post-quantum immediate actions check",
             Self::AsdPqc => "ASD post-quantum cryptography readiness check",
@@ -1825,6 +1825,119 @@ pub fn render_text(report: &CheckReport, limit: usize) -> String {
         let _ = writeln!(out, "Sources:");
         for src in &report.sources {
             let _ = writeln!(out, "  - {}: {}", src.title, src.url);
+        }
+    }
+    out
+}
+
+/// GitHub-flavoured Markdown guidance report. `limit` caps listed items per action (0 = all).
+pub fn render_markdown(report: &CheckReport, limit: usize) -> String {
+    use std::fmt::Write;
+    let profile = GuidanceProfile::parse(report.guidance).unwrap_or(GuidanceProfile::NsaPqc2026);
+    let esc = |s: &str| s.replace('|', "\\|").replace(['\r', '\n'], " ");
+    let mut out = String::new();
+    let _ = writeln!(out, "# {}\n", profile.heading());
+    let _ = writeln!(out, "- **Guidance:** {}", report.title);
+    let _ = writeln!(out, "- **Target:** {}", report.target_profile);
+    let _ = writeln!(
+        out,
+        "- **Systems:** {} registered, {} high value (mission-critical, essential, or SOCI)\n",
+        report.systems, report.high_value_systems
+    );
+
+    let t = &report.totals;
+    let _ = writeln!(out, "## Summary\n");
+    let _ = writeln!(
+        out,
+        "| High | Medium | Low | Meets {} | Migrated / accepted | Outside scope |",
+        esc(profile.summary_target_label())
+    );
+    let _ = writeln!(out, "| ---: | ---: | ---: | ---: | ---: | ---: |");
+    let _ = writeln!(
+        out,
+        "| {} | {} | {} | {} | {} | {} |\n",
+        t.high, t.medium, t.low, t.ok, report.accepted, report.not_in_scope
+    );
+
+    for action in &report.actions {
+        let c = &action.counts;
+        let _ = writeln!(
+            out,
+            "## {}. {} (high: {}, medium: {}, low: {}, ok: {})\n",
+            action.action, action.title, c.high, c.medium, c.low, c.ok
+        );
+        let _ = writeln!(out, "{}\n", action.guidance);
+        if action.action == 1 {
+            for cov in &report.coverage {
+                if cov.scans > 0 {
+                    let _ = writeln!(out, "- [x] **{}:** {} scan(s)", cov.area, cov.scans);
+                } else {
+                    let _ = writeln!(out, "- [ ] **{}:** not scanned (`{}`)", cov.area, cov.hint);
+                }
+            }
+            if report.systems == 0 {
+                let _ = writeln!(
+                    out,
+                    "- [ ] **Business systems:** none registered (`boab system add --name \"Payments\" --criticality mission_critical`)"
+                );
+            }
+            let _ = writeln!(out);
+        }
+        if action.action == 6 && action.items.is_empty() {
+            let _ = writeln!(
+                out,
+                "_Mark assets that cannot be upgraded with `boab inventory edit <id> --difficulty hardware_locked` to build the triage list._\n"
+            );
+        }
+        let open: Vec<_> = action
+            .items
+            .iter()
+            .filter(|i| i.severity > Severity::Ok)
+            .collect();
+        let shown = if limit == 0 {
+            open.len()
+        } else {
+            limit.min(open.len())
+        };
+        if shown > 0 {
+            let _ = writeln!(
+                out,
+                "| Severity | Asset | High-value factors | Issue | Recommendation |"
+            );
+            let _ = writeln!(out, "| --- | --- | --- | --- | --- |");
+            for item in &open[..shown] {
+                let hv = if item.high_value.is_empty() {
+                    "-".to_string()
+                } else {
+                    esc(&item.high_value.join(", "))
+                };
+                let _ = writeln!(
+                    out,
+                    "| `{}` | {} | {} | {} | {} |",
+                    item.severity.label(),
+                    esc(&item.asset),
+                    hv,
+                    esc(&item.issue),
+                    esc(&item.recommendation)
+                );
+            }
+            if open.len() > shown {
+                let _ = writeln!(
+                    out,
+                    "\n_... and {} more (use `--limit 0` to show all)._",
+                    open.len() - shown
+                );
+            }
+            let _ = writeln!(out);
+        }
+    }
+
+    let _ = writeln!(out, "## Sources\n");
+    if report.sources.is_empty() {
+        let _ = writeln!(out, "- {}", report.source);
+    } else {
+        for src in &report.sources {
+            let _ = writeln!(out, "- [{}]({})", src.title, src.url);
         }
     }
     out

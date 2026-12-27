@@ -98,22 +98,34 @@ pub struct QuickstartArgs {
     /// Business system to link findings to. Created if it does not exist.
     #[arg(long)]
     pub system: Option<String>,
+    /// ASD ISM classification for a newly created system: unofficial, official, official_sensitive, protected, secret, top_secret.
+    #[arg(long, default_value = "official")]
+    pub classification: String,
     /// Criticality for a newly created system: low, standard, essential, mission_critical.
     #[arg(long, default_value = "standard")]
     pub criticality: String,
+    /// Flag a newly created system as a SOCI critical asset.
+    #[arg(long)]
+    pub soci: bool,
+    /// Guidance profile for the final check: nsa-pqc-2026, asd-pqc, or nist-ir-8547.
+    #[arg(long, alias = "profile", default_value = "nsa-pqc-2026")]
+    pub guidance: String,
 }
 
 #[derive(Debug, Args)]
 pub struct CheckArgs {
     /// Guidance profile to check against: nsa-pqc-2026, asd-pqc, or nist-ir-8547.
-    #[arg(long, default_value = "nsa-pqc-2026")]
+    #[arg(long, alias = "profile", default_value = "nsa-pqc-2026")]
     pub guidance: String,
-    /// Output format: text or json.
+    /// Output format: text, json, or md.
     #[arg(long, default_value = "text")]
     pub format: String,
-    /// Items shown per action in text output (0 shows all).
+    /// Items shown per action in text and Markdown output (0 shows all).
     #[arg(long, default_value_t = 5usize)]
     pub limit: usize,
+    /// Write output to a file instead of stdout.
+    #[arg(long, short = 'o', value_name = "PATH")]
+    pub output: Option<PathBuf>,
     /// Exit with code 1 if any asset needs attention at this severity or above: high, medium, or low.
     #[arg(long, value_name = "SEVERITY")]
     pub fail_on: Option<String>,
