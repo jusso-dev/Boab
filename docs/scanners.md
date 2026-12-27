@@ -55,10 +55,46 @@ both:
 - Certificate/keystore extensions
   (`.pem`, `.crt`, `.cer`, `.der`, `.p12`, `.pfx`, `.jks`, `.jceks`, `.key`).
 
+### Library versions
+
+An import shows that a library is used. Whether it can do post-quantum
+cryptography depends on its version, so the scan also reads the versions that
+these files pin: `Cargo.lock`, `go.mod`, `package-lock.json`, `yarn.lock`,
+`pnpm-lock.yaml`, `requirements*.txt` (`==` only), `poetry.lock`, `uv.lock`,
+`pdm.lock`, `Pipfile.lock`, `pom.xml`, `build.gradle`, `gradle.lockfile`, .NET
+project files, `Directory.Packages.props`, `packages.config`,
+`packages.lock.json` and `Gemfile.lock`.
+
+| Library | First version | What it added |
+| --- | --- | --- |
+| aws-lc-rs (`aws-lc-rs`) | [1.10.0](https://github.com/aws/aws-lc-rs/blob/v1.10.0/aws-lc-rs/src/kem.rs) | ML-KEM |
+| rustls (`rustls`) | [0.23.22](https://github.com/rustls/rustls/blob/v/0.23.22/rustls/Cargo.toml) | X25519MLKEM768 key exchange |
+| Go (`go`) | [1.24](https://go.dev/doc/go1.24) | X25519MLKEM768 key exchange in crypto/tls |
+| golang.org/x/crypto (`golang.org/x/crypto`) | [0.38.0](https://github.com/golang/crypto/blob/v0.38.0/ssh/mlkem.go) | mlkem768x25519-sha256 key exchange in ssh |
+| Bouncy Castle (`bcprov-jdk15to18`, `bcprov-jdk18on`) | [1.79](https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md) | ML-KEM, ML-DSA and SLH-DSA |
+| jose (`jose`) | [6.1.0](https://github.com/panva/jose/blob/main/CHANGELOG.md) | ML-DSA signatures |
+| Bouncy Castle (`BouncyCastle.Cryptography`) | [2.5.0](https://www.bouncycastle.org/resources/nist-pqc-support-and-more-bouncy-castle-c-net-2-5-0/) | ML-KEM, ML-DSA and SLH-DSA |
+| cryptography (`cryptography`) | [48.0.0](https://github.com/pyca/cryptography/blob/main/CHANGELOG.rst) | ML-KEM and ML-DSA in its published wheels |
+| paramiko (`paramiko`) | [5.1.0](https://github.com/paramiko/paramiko/blob/main/sites/www/changelog.rst) | mlkem768x25519-sha256 key exchange |
+| PyCryptodome (`pycryptodome`, `pycryptodomex`) | [4.2.0](https://github.com/Legrandin/pycryptodome/blob/master/Changelog.rst) | ML-KEM and ML-DSA |
+| net-ssh (`net-ssh`) | [8.3.0](https://github.com/net-ssh/net-ssh/blob/master/CHANGES.txt) | mlkem768x25519-sha256 key exchange |
+
+Each library in each file is one `library_dependency` asset, such as
+`rustls 0.21.12`. If the file pins several versions, the oldest decides:
+`vulnerable` before the first version above, and `unknown` from it on, because
+having the algorithms is not the same as using them. `parameter_set.pqc_reason`
+says which. An upgrade updates the asset rather than adding another. The version
+of Go is reported only when Go source in the same scan uses cryptography.
+
+`data/library-support.json` holds the table, with a source for each version.
+Files that a package manager writes are not searched for algorithm names: their
+hashes check downloads, and are not the project's own cryptography. No text from
+package files is stored, because they can hold addresses with credentials.
+
 Confidence rubric:
 
 - High: explicit named algorithm string or a parameterised constructor
-  with literal arguments.
+  with literal arguments, or a pinned library version.
 - Medium: a crypto library import, which does not say which algorithm is used.
 - Low: cert/key files matched by extension.
 

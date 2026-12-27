@@ -1529,6 +1529,21 @@ fn assess_for_profile(
             rate_signature_for_profile(profile, name, bits(asset)),
             "Reissue the credential on approved algorithms and record an owner.",
         )),
+        AssetType::LibraryDependency if param_str(asset, "library_version").is_some() => {
+            let level = match profile {
+                GuidanceProfile::NsaPqc2026 => "ML-KEM-1024 and ML-DSA-87",
+                GuidanceProfile::AsdPqc => "ML-KEM-768 or 1024, and ML-DSA-65 or 87",
+                GuidanceProfile::NistIr8547 => "the algorithms in FIPS 203, 204 and 205",
+            };
+            let since = param_str(asset, "post_quantum_since").unwrap_or_default();
+            let (severity, rec) = if asset.pqc_status == PqcStatus::Vulnerable {
+                (Severity::Medium, format!("Upgrade {name} to {since} or later, then use {level} where the library offers them."))
+            } else {
+                (Severity::Low, format!("Use {level} where {name} offers them, then mark this entry `--status migrated`."))
+            };
+            let reason = param_str(asset, "pqc_reason").unwrap_or_default();
+            Some(a(5, (severity, reason.to_string()), &rec))
+        }
         AssetType::LibraryDependency => {
             let rec = match profile {
                 GuidanceProfile::NsaPqc2026 => "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",

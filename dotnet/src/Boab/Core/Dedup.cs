@@ -262,6 +262,7 @@ public static class Dedup
                 var existing = inventory[matchedIdx.Value];
                 if (now >= existing.LastSeenAt && refreshOnRescan)
                 {
+                    if (isCodebase) SetOccurrence(candidate, key, scan.Target, rawKey);
                     existing.AlgorithmName = candidate.AlgorithmName;
                     existing.AlgorithmOid = candidate.AlgorithmOid;
                     existing.Primitive = candidate.Primitive;
@@ -290,9 +291,7 @@ public static class Dedup
 
             if (isCodebase)
             {
-                candidate.ParameterSet["occurrence_key"] = key;
-                candidate.ParameterSet["scan_target"] = scan.Target;
-                candidate.ParameterSet["local_key"] = rawKey;
+                SetOccurrence(candidate, key, scan.Target, rawKey);
             }
             else if (rawKey.StartsWith("cert:unresolved:", StringComparison.Ordinal))
             {
@@ -529,6 +528,14 @@ public static class Dedup
         return PqcStatus.Unknown;
     }
 
+    /// <summary>What tells a code asset apart from the same one in another scan target.</summary>
+    private static void SetOccurrence(CryptoAsset asset, string key, string scanTarget, string localKey)
+    {
+        asset.ParameterSet["occurrence_key"] = key;
+        asset.ParameterSet["scan_target"] = scanTarget;
+        asset.ParameterSet["local_key"] = localKey;
+    }
+
     private static (string Key, CryptoAsset Asset, bool RefreshOnRescan)? BuildAssetFromFinding(
         Scan scan, Finding f, Guid? systemId, DateTimeOffset now)
     {
@@ -702,6 +709,30 @@ public static class Dedup
                     FirstSeenAt = now,
                     LastSeenAt = now
                 }, false);
+            }
+            case "library_version":
+            {
+                // Each file has its own entry. The version is left out, so that an upgrade updates the entry
+                // instead of replacing it.
+                var ps = new JsonObject { ["source_root"] = sourceRoot };
+                foreach (var (name, value) in f.Evidence["parameter_set"] as JsonObject ?? []) ps.TryAdd(name, value?.DeepClone());
+                var colon = f.SourceLocation.LastIndexOf(':');
+                var file = (colon < 0 ? f.SourceLocation : f.SourceLocation[..colon]).Replace('\\', '/');
+                var status = EnumParsing.ParsePqcStatus(GetStr(f.Evidence, "pqc_status") ?? "unknown") ?? PqcStatus.Unknown;
+                var library = GetStr(f.Evidence, "algorithm_name") ?? "unknown";
+                return ($"dep:{GetStr(ps, "ecosystem") ?? "unknown"}:{(GetStr(ps, "package") ?? "unknown").ToLowerInvariant()}:{file}", new CryptoAsset
+                {
+                    AssetType = AssetType.LibraryDependency,
+                    AlgorithmName = library,
+                    ParameterSet = ps,
+                    PqcStatus = status,
+                    QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
+                    Name = GetStr(f.Evidence, "asset_name") ?? library,
+                    SystemId = systemId,
+                    MigrationDifficulty = MigrationDifficulty.Low,
+                    FirstSeenAt = now,
+                    LastSeenAt = now
+                }, true);
             }
             case "library_import":
             {

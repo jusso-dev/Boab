@@ -44,6 +44,7 @@ public static class Program
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Library calls, configuration and commands are found in code", () => TestCryptoCalls(repoRoot));
+        Run("Pinned library versions are compared with the first post-quantum release", () => TestLibraryVersions(repoRoot));
         Run("Crypto libraries are recognised in each language", () => TestCryptoImports(repoRoot));
         Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
@@ -720,6 +721,35 @@ public static class Program
         {
             var (algorithm, names) = (line[0].Trim(), found[$"{n:D3}"].ToList());
             Assert(algorithm.Length == 0 ? names.Count == 0 : names.Any(f => f == algorithm || f.StartsWith(algorithm + "-", StringComparison.Ordinal)), $"{string.Join('|', line)}: found {string.Join(", ", names)}");
+        }
+    });
+
+    /// <summary>
+    /// The Rust and PowerShell suites check the same files. The lock files are kept in one text file because GitHub
+    /// reports real ones as dependencies of this project.
+    /// </summary>
+    private static void TestLibraryVersions(string repoRoot) => WithTempDir(tmp =>
+    {
+        var code = Path.Combine(tmp, "code");
+        foreach (var section in File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "library-versions.txt")).Split("### ").Skip(1))
+        {
+            var parts = section.Split('\n', 2);
+            var path = Path.Combine(code, parts[0].Trim());
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, parts[1]);
+        }
+        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+        Dedup.PromoteIntoWorkspace(ws, CodebaseScanner.ScanDirectory(code));
+        var found = BoabWorkspace.LoadInventory(ws).Where(a => a.ParameterSet.ContainsKey("library_version")).ToDictionary(a => a.ParameterSet["local_key"]!.GetValue<string>());
+        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "library-versions.golden.json")))!.AsArray();
+        Assert(found.Count == golden.Count, $"expected {golden.Count} library versions, got {found.Count}");
+        foreach (var expected in golden)
+        {
+            var asset = found[expected!["parameter_set"]!["local_key"]!.GetValue<string>()];
+            asset.ParameterSet.Remove("occurrence_key");
+            asset.ParameterSet.Remove("scan_target");
+            Assert(JsonNode.DeepEquals(expected["parameter_set"], asset.ParameterSet), $"{expected["name"]}: {asset.ParameterSet.ToJsonString()}");
+            Assert(asset.Name == expected["name"]!.GetValue<string>() && asset.PqcStatus.WireName() == expected["pqc_status"]!.GetValue<string>(), $"{asset.Name}: {asset.PqcStatus}");
         }
     });
 

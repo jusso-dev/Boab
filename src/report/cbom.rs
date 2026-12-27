@@ -620,6 +620,10 @@ const PROPERTY_FIELDS: &[&str] = &[
     "ike_version",
     "negotiated_group",
     "pqc_probe",
+    "ecosystem",
+    "package",
+    "library_version",
+    "post_quantum_since",
 ];
 
 fn boab_properties(

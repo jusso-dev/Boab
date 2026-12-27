@@ -243,6 +243,32 @@ Describe 'Scan model' {
 }
 
 Describe 'Pattern packs' {
+    It 'compares pinned library versions like the other editions' {
+        # Lock files are kept in one text file because GitHub reports real ones as
+        # dependencies of this project.
+        $code = Join-Path $TestDrive 'locks'
+        $all = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'tests' 'fixtures' 'library-versions.txt'))
+        foreach ($section in ($all.Split('### ') | Select-Object -Skip 1)) {
+            $name, $text = $section.Split([char]10, 2)
+            $path = Join-Path $code $name.Trim()
+            [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+            [System.IO.File]::WriteAllText($path, $text)
+        }
+        $scan = Invoke-BoabCodebaseScan -Path $code
+        $golden = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'tests' 'fixtures' 'library-versions.golden.json')) | ConvertFrom-Json -AsHashtable
+        $found = @($scan.findings.Where({ $_.evidence.kind -ceq 'library_version' }))
+        $found.Count | Should -Be $golden.Count
+        foreach ($expected in $golden) {
+            $file = $expected.parameter_set.local_key.Split(':', 4)[3]
+            $match = @($found.Where({ $_.source_location.Replace('\', '/').StartsWith("${file}:") -and $_.evidence.parameter_set.package -ceq $expected.parameter_set.package }))
+            $match.Count | Should -Be 1 -Because $file
+            $match[0].evidence.asset_name | Should -BeExactly $expected.name
+            $match[0].evidence.pqc_status | Should -BeExactly $expected.pqc_status
+            $match[0].evidence.parameter_set.pqc_reason | Should -BeExactly $expected.parameter_set.pqc_reason
+            $match[0].evidence.parameter_set.library_versions -join ' ' | Should -BeExactly ($expected.parameter_set.library_versions -join ' ')
+        }
+    }
+
     It 'has every Rust pattern' {
         # Both copies are written and checked by the Rust test suite.
         $shared = Join-Path $script:RepoRoot 'data' 'codebase-patterns.json'

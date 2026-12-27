@@ -854,7 +854,8 @@ function Get-BoabCodebaseFileFindings {
     # Where two patterns match the same text for the same algorithm, the first,
     # which may know the key size, wins.
     $taken = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[int]]]::new([System.StringComparer]::Ordinal)
-    foreach ($pat in (Get-BoabGenericPatterns)) {
+    $patterns = if (Test-BoabLockFile ([System.IO.Path]::GetFileName($File))) { @() } else { Get-BoabGenericPatterns }
+    foreach ($pat in $patterns) {
         $found = [System.Collections.Generic.List[object]]::new()
         $used = $null
         [void]$taken.TryGetValue($pat.AlgorithmName, [ref]$used)
@@ -886,6 +887,18 @@ function Get-BoabCodebaseFileFindings {
             }
             $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'file' -SourceLocation "${rel}:$($ls[0])" -Evidence $evidence -Confidence $pat.Confidence))
         }
+    }
+
+    # Versions that a lock file or project file pins. No snippet is kept: package files
+    # can hold addresses with credentials in them.
+    foreach ($pinned in (Find-BoabLibraryVersion -FileName ([System.IO.Path]::GetFileName($File)) -Content $content)) {
+        if ($Budget.recorded -ge $script:BoabMaxFindings) { return , $out }
+        $Budget.recorded++
+        $line = [Array]::BinarySearch($nlArr, [int]$pinned.Offset)
+        if ($line -lt 0) { $line = -bnot $line }
+        $line++
+        $pinned.Evidence['line'] = [int]$line
+        $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'file' -SourceLocation "${rel}:$line" -Evidence $pinned.Evidence -Confidence 'high'))
     }
 
     foreach ($pat in (Get-BoabLibraryPatterns)) {
@@ -1036,6 +1049,8 @@ function Invoke-BoabCodebaseScan {
             Write-Debug "skip ${file}: $($_.Exception.Message)"
         }
     }
+
+    Remove-BoabIrrelevantLibrary -Findings $scan.findings
 
     if ($budget.recorded -ge $script:BoabMaxFindings) { $scan.error_message="incomplete collection: more than $script:BoabMaxFindings findings" }
     elseif ($unreadable.count -or $options['walk_failed']) { $scan.error_message="incomplete collection: $($unreadable.count + [int]$options['walk_failed']) file(s) or folder(s) could not be read" }

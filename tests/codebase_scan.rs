@@ -307,3 +307,111 @@ fn imports_are_reported_on_their_own_line() {
         [("a.py:4", "import ssl"), ("b.c:3", "  #include <openssl/")]
     );
 }
+
+/// Write the lock files in `library-versions.txt` to `dir`. They are kept in one
+/// text file because GitHub reports real ones as dependencies of this project.
+fn write_lock_files(dir: &std::path::Path) {
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let all = std::fs::read_to_string(fixtures.join("library-versions.txt")).unwrap();
+    for section in all.split("### ").skip(1) {
+        let (path, text) = section.split_once('\n').unwrap();
+        let path = dir.join(path.trim());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+fn scan_code(workspace: &std::path::Path, code: &std::path::Path) -> Vec<serde_json::Value> {
+    let workspace = workspace.to_str().unwrap();
+    bin()
+        .args(["--workspace", workspace, "init"])
+        .assert()
+        .success();
+    let code = code.to_str().unwrap();
+    bin()
+        .args(["--workspace", workspace, "scan", "codebase", code])
+        .assert()
+        .success();
+    let path = PathBuf::from(workspace).join(".boab/inventory.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The .NET and PowerShell suites check the same file. Set `BOAB_UPDATE_GOLDEN=1`
+/// to rewrite it after an intended change.
+#[test]
+fn pinned_library_versions_match_the_golden_file_shared_with_the_other_editions() {
+    let (ws, code) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    write_lock_files(code.path());
+    let inventory = scan_code(ws.path(), code.path());
+    // The hashes in package-lock.json are the package manager's.
+    assert!(inventory.iter().all(|a| a["algorithm_name"] != "SHA-512"));
+    assert!(inventory.iter().all(|a| a["algorithm_name"] != "MD5"));
+    let mut found: Vec<serde_json::Value> = inventory
+        .into_iter()
+        .filter(|a| a["parameter_set"]["library_version"].is_string())
+        .map(|a| {
+            let mut params = a["parameter_set"].clone();
+            for key in ["occurrence_key", "scan_target"] {
+                assert!(params.as_object_mut().unwrap().remove(key).is_some());
+            }
+            serde_json::json!({
+                "name": a["name"],
+                "algorithm_name": a["algorithm_name"],
+                "asset_type": a["asset_type"],
+                "pqc_status": a["pqc_status"],
+                "parameter_set": params,
+            })
+        })
+        .collect();
+    found.sort_by_key(|a| a["parameter_set"]["local_key"].to_string());
+    let golden = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/library-versions.golden.json");
+    if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&found).unwrap() + "\n";
+        std::fs::write(&golden, text).unwrap();
+    }
+    let expected: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(golden).unwrap()).unwrap();
+    assert_eq!(found, expected);
+}
+
+/// Dependabot moves versions every week, so an upgrade must not look like one
+/// library going away and another arriving.
+#[test]
+fn an_upgraded_library_keeps_its_entry() {
+    let (ws, code) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let lock = code.path().join("Cargo.lock");
+    let pin = |v: &str| {
+        std::fs::write(
+            &lock,
+            format!("[[package]]\nname = \"rustls\"\nversion = \"{v}\"\n"),
+        )
+    };
+    pin("0.21.12").unwrap();
+    let before = scan_code(ws.path(), code.path());
+    pin("0.23.31").unwrap();
+    let after = scan_code(ws.path(), code.path());
+    assert_eq!((before.len(), after.len()), (1, 1));
+    assert_eq!(before[0]["id"], after[0]["id"]);
+    assert_eq!(before[0]["pqc_status"], "vulnerable");
+    assert_eq!(after[0]["pqc_status"], "unknown");
+    assert_eq!(after[0]["name"], "rustls 0.23.31");
+    let key = |a: &serde_json::Value| a["parameter_set"]["occurrence_key"].clone();
+    assert_eq!(key(&before[0]), key(&after[0]));
+}
+
+/// Every Go project names a version of Go, whether or not it uses cryptography.
+#[test]
+fn the_go_version_is_reported_only_for_code_that_uses_cryptography() {
+    let (ws, code) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    std::fs::write(code.path().join("go.mod"), "module x\n\ngo 1.22\n").unwrap();
+    std::fs::write(code.path().join("main.go"), "package main\n").unwrap();
+    assert!(scan_code(ws.path(), code.path()).is_empty());
+    let source = "package main\n\nimport \"crypto/tls\"\n";
+    std::fs::write(code.path().join("main.go"), source).unwrap();
+    let names: Vec<_> = scan_code(ws.path(), code.path())
+        .iter()
+        .map(|a| a["name"].to_string())
+        .collect();
+    assert!(names.contains(&"\"Go 1.22\"".to_string()), "{names:?}");
+}

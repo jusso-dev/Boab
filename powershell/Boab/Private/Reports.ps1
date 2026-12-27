@@ -190,7 +190,7 @@ $script:BoabCbomPropertyFields = @(
     'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
     'policy', 'min_protocol', 'max_protocol', 'cipher_string', 'protocol',
     'connection', 'server_software', 'server_name', 'ike_version',
-    'negotiated_group', 'pqc_probe'
+    'negotiated_group', 'pqc_probe', 'ecosystem', 'package', 'library_version', 'post_quantum_since'
 )
 
 function Get-BoabCbomParamStr {
@@ -788,9 +788,10 @@ function New-BoabSarifReport {
             $sysSuffix = if ($null -ne $c.System) { " on system '$($c.System.name)'" } else { '' }
             $brokenNote = if ($c.Broken) { ' [classically broken]' } else { '' }
             # Code findings are named after their algorithm.
-            $uses = if ($a.name -ceq $a.algorithm_name) { 'Uses' } else { "$($a.name) uses" }
-            $msg = "{0} {1}{2}{3} (pqc_status={4}, tier {5}, priority {6}){7}. Recommended action: {8}" -f `
-                $uses, $a.algorithm_name, $bitsSuffix, $brokenNote, $a.pqc_status, $s.triage_tier, `
+            # A library's name has its version, such as `rustls 0.21.12`.
+            $uses = if ($a.name -ceq $a.algorithm_name -or $a.asset_type -ceq 'library_dependency') { "Uses $($a.name)" } else { "$($a.name) uses $($a.algorithm_name)" }
+            $msg = "{0}{1}{2} (pqc_status={3}, tier {4}, priority {5}){6}. Recommended action: {7}" -f `
+                $uses, $bitsSuffix, $brokenNote, $a.pqc_status, $s.triage_tier, `
                 (Format-BoabFixed -Value ([double]$s.priority) -Decimals 1), $sysSuffix, $s.recommended_action
             $priority = [Math]::Round(([double]$s.priority) * 10.0, [System.MidpointRounding]::AwayFromZero) / 10.0
 

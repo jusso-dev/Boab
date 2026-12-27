@@ -259,14 +259,16 @@ fn build_message(
         .unwrap_or_default();
     let broken_note = if broken { " [classically broken]" } else { "" };
     // Code findings are named after their algorithm.
-    let uses = if asset.name == asset.algorithm_name {
-        "Uses".to_string()
+    // A library's name has its version, such as `rustls 0.21.12`.
+    let named =
+        asset.name == asset.algorithm_name || asset.asset_type == AssetType::LibraryDependency;
+    let uses = if named {
+        format!("Uses {}", asset.name)
     } else {
-        format!("{} uses", asset.name)
+        format!("{} uses {}", asset.name, asset.algorithm_name)
     };
     format!(
-        "{uses} {}{}{} (pqc_status={}, tier {}, priority {:.1}){}. Recommended action: {}",
-        asset.algorithm_name,
+        "{uses}{}{} (pqc_status={}, tier {}, priority {:.1}){}. Recommended action: {}",
         bits_suffix,
         broken_note,
         pqc_status_str(asset.pqc_status),

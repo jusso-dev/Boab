@@ -84,7 +84,11 @@ pub fn promote_findings(
                 && (key_data.asset_name.is_some()
                     || matches!(key_data.asset_type, AssetType::ProtocolEndpoint))
             {
-                let fresh = build_asset_from_finding(finding, key_data)?;
+                let raw_key = key_data.dedup_key.clone();
+                let mut fresh = build_asset_from_finding(finding, key_data)?;
+                if codebase {
+                    set_occurrence(&mut fresh, &key, &scan_target, &raw_key);
+                }
                 refresh_scanner_fields(&mut inventory[existing_idx], fresh);
             } else if now >= inventory[existing_idx].last_seen_at
                 && finding.evidence["kind"] == "tls_certificate"
@@ -100,9 +104,7 @@ pub fn promote_findings(
         let raw_key = key_data.dedup_key.clone();
         let mut asset = build_asset_from_finding(finding, key_data)?;
         if codebase {
-            asset.parameter_set["occurrence_key"] = Value::from(key);
-            asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
-            asset.parameter_set["local_key"] = Value::from(raw_key);
+            set_occurrence(&mut asset, &key, &scan_target, &raw_key);
         } else if raw_key.starts_with("cert:unresolved:") {
             asset.parameter_set["scan_target"] = Value::from(scan_target.clone());
         }
@@ -115,6 +117,13 @@ pub fn promote_findings(
     }
 
     Ok(inventory)
+}
+
+/// What tells a code asset apart from the same one in another scan target.
+fn set_occurrence(asset: &mut CryptoAsset, key: &str, scan_target: &str, local_key: &str) {
+    asset.parameter_set["occurrence_key"] = Value::from(key);
+    asset.parameter_set["scan_target"] = Value::from(scan_target);
+    asset.parameter_set["local_key"] = Value::from(local_key);
 }
 
 /// Copy the fields a scanner owns from a freshly built asset. Keeps the id,
@@ -299,6 +308,34 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                 source_root,
                 library_name: Some(lib),
                 asset_name: None,
+                computed_fingerprint: None,
+            })
+        }
+        "library_version" => {
+            let evidence = &finding.evidence;
+            let text = |v: &Value| v.as_str().unwrap_or("unknown").to_string();
+            let params = &evidence["parameter_set"];
+            // Each file has its own entry. The version is left out, so that an
+            // upgrade updates the entry instead of replacing it.
+            let file = finding
+                .source_location
+                .rsplit_once(':')
+                .map_or(finding.source_location.as_str(), |(file, _)| file);
+            Ok(FindingKey {
+                dedup_key: format!(
+                    "dep:{}:{}:{}",
+                    text(&params["ecosystem"]),
+                    text(&params["package"]).to_ascii_lowercase(),
+                    file.replace('\\', "/")
+                ),
+                asset_type: AssetType::LibraryDependency,
+                algorithm_name: text(&evidence["algorithm_name"]),
+                pqc_status: parse_pqc_status(&evidence["pqc_status"]),
+                primitive: None,
+                key_size_bits: None,
+                source_root,
+                library_name: None,
+                asset_name: Some(text(&evidence["asset_name"])),
                 computed_fingerprint: None,
             })
         }

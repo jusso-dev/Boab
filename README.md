@@ -427,6 +427,8 @@ semantics (default excludes: `node_modules`, `vendor`, `.venv`,
 `venv`, `target`, `dist`, `build`, `.git`). For each file, Boab
 applies a language-agnostic algorithm-name pattern pack plus a
 per-language crypto-library import pattern pack.
+It also reads the library versions that lock files and project files pin, and
+says which came before the library's first post-quantum release.
 
 **Languages detected by file extension:**
 

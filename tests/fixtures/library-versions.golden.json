@@ -1,0 +1,400 @@
+[
+  {
+    "name": "aws-lc-rs 1.14.0",
+    "algorithm_name": "aws-lc-rs",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "services",
+      "ecosystem": "cargo",
+      "package": "aws-lc-rs",
+      "library_version": "1.14.0",
+      "library_versions": [
+        "1.14.0"
+      ],
+      "post_quantum_since": "1.10.0",
+      "pqc_reason": "aws-lc-rs 1.14.0 has ML-KEM: check that it is used",
+      "local_key": "dep:cargo:aws-lc-rs:services/api/Cargo.lock"
+    }
+  },
+  {
+    "name": "rustls 0.21.12, 0.23.31",
+    "algorithm_name": "rustls",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "services",
+      "ecosystem": "cargo",
+      "package": "rustls",
+      "library_version": "0.21.12",
+      "library_versions": [
+        "0.21.12",
+        "0.23.31"
+      ],
+      "post_quantum_since": "0.23.22",
+      "pqc_reason": "rustls 0.21.12 does not have X25519MLKEM768 key exchange, which arrived in 0.23.22",
+      "local_key": "dep:cargo:rustls:services/api/Cargo.lock"
+    }
+  },
+  {
+    "name": "Go 1.23",
+    "algorithm_name": "Go",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "services",
+      "ecosystem": "go",
+      "package": "go",
+      "library_version": "1.23",
+      "library_versions": [
+        "1.23"
+      ],
+      "post_quantum_since": "1.24",
+      "pqc_reason": "Go 1.23 does not have X25519MLKEM768 key exchange in crypto/tls, which arrived in 1.24",
+      "local_key": "dep:go:go:services/worker/go.mod"
+    }
+  },
+  {
+    "name": "Go 1.24.2",
+    "algorithm_name": "Go",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "single",
+      "ecosystem": "go",
+      "package": "go",
+      "library_version": "1.24.2",
+      "library_versions": [
+        "1.24.2"
+      ],
+      "post_quantum_since": "1.24",
+      "pqc_reason": "Go 1.24.2 has X25519MLKEM768 key exchange in crypto/tls: check that it is used",
+      "local_key": "dep:go:go:single/go.mod"
+    }
+  },
+  {
+    "name": "golang.org/x/crypto 0.38.0",
+    "algorithm_name": "golang.org/x/crypto",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "services",
+      "ecosystem": "go",
+      "package": "golang.org/x/crypto",
+      "library_version": "0.38.0",
+      "library_versions": [
+        "0.38.0"
+      ],
+      "post_quantum_since": "0.38.0",
+      "pqc_reason": "golang.org/x/crypto 0.38.0 has mlkem768x25519-sha256 key exchange in ssh: check that it is used",
+      "local_key": "dep:go:golang.org/x/crypto:services/worker/go.mod"
+    }
+  },
+  {
+    "name": "golang.org/x/crypto 0.9.0",
+    "algorithm_name": "golang.org/x/crypto",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "single",
+      "ecosystem": "go",
+      "package": "golang.org/x/crypto",
+      "library_version": "0.9.0",
+      "library_versions": [
+        "0.9.0"
+      ],
+      "post_quantum_since": "0.38.0",
+      "pqc_reason": "golang.org/x/crypto 0.9.0 does not have mlkem768x25519-sha256 key exchange in ssh, which arrived in 0.38.0",
+      "local_key": "dep:go:golang.org/x/crypto:single/go.mod"
+    }
+  },
+  {
+    "name": "Bouncy Castle 1.84",
+    "algorithm_name": "Bouncy Castle",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "java",
+      "ecosystem": "maven",
+      "package": "bcprov-jdk18on",
+      "library_version": "1.84",
+      "library_versions": [
+        "1.84"
+      ],
+      "post_quantum_since": "1.79",
+      "pqc_reason": "Bouncy Castle 1.84 has ML-KEM, ML-DSA and SLH-DSA: check that it is used",
+      "local_key": "dep:maven:bcprov-jdk18on:java/build.gradle.kts"
+    }
+  },
+  {
+    "name": "Bouncy Castle 1.78.1",
+    "algorithm_name": "Bouncy Castle",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "java",
+      "ecosystem": "maven",
+      "package": "bcprov-jdk18on",
+      "library_version": "1.78.1",
+      "library_versions": [
+        "1.78.1"
+      ],
+      "post_quantum_since": "1.79",
+      "pqc_reason": "Bouncy Castle 1.78.1 does not have ML-KEM, ML-DSA and SLH-DSA, which arrived in 1.79",
+      "local_key": "dep:maven:bcprov-jdk18on:java/pom.xml"
+    }
+  },
+  {
+    "name": "jose 5.10.0, 6.1.0",
+    "algorithm_name": "jose",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "js",
+      "ecosystem": "npm",
+      "package": "jose",
+      "library_version": "5.10.0",
+      "library_versions": [
+        "5.10.0",
+        "6.1.0"
+      ],
+      "post_quantum_since": "6.1.0",
+      "pqc_reason": "jose 5.10.0 does not have ML-DSA signatures, which arrived in 6.1.0",
+      "local_key": "dep:npm:jose:js/package-lock.json"
+    }
+  },
+  {
+    "name": "jose 4.15.9",
+    "algorithm_name": "jose",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "js1",
+      "ecosystem": "npm",
+      "package": "jose",
+      "library_version": "4.15.9",
+      "library_versions": [
+        "4.15.9"
+      ],
+      "post_quantum_since": "6.1.0",
+      "pqc_reason": "jose 4.15.9 does not have ML-DSA signatures, which arrived in 6.1.0",
+      "local_key": "dep:npm:jose:js1/yarn.lock"
+    }
+  },
+  {
+    "name": "jose 6.3.0",
+    "algorithm_name": "jose",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "js2",
+      "ecosystem": "npm",
+      "package": "jose",
+      "library_version": "6.3.0",
+      "library_versions": [
+        "6.3.0"
+      ],
+      "post_quantum_since": "6.1.0",
+      "pqc_reason": "jose 6.3.0 has ML-DSA signatures: check that it is used",
+      "local_key": "dep:npm:jose:js2/yarn.lock"
+    }
+  },
+  {
+    "name": "jose 6.0.9",
+    "algorithm_name": "jose",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "js3",
+      "ecosystem": "npm",
+      "package": "jose",
+      "library_version": "6.0.9",
+      "library_versions": [
+        "6.0.9"
+      ],
+      "post_quantum_since": "6.1.0",
+      "pqc_reason": "jose 6.0.9 does not have ML-DSA signatures, which arrived in 6.1.0",
+      "local_key": "dep:npm:jose:js3/pnpm-lock.yaml"
+    }
+  },
+  {
+    "name": "Bouncy Castle 2.4.0",
+    "algorithm_name": "Bouncy Castle",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "dotnet",
+      "ecosystem": "nuget",
+      "package": "BouncyCastle.Cryptography",
+      "library_version": "2.4.0",
+      "library_versions": [
+        "2.4.0"
+      ],
+      "post_quantum_since": "2.5.0",
+      "pqc_reason": "Bouncy Castle 2.4.0 does not have ML-KEM, ML-DSA and SLH-DSA, which arrived in 2.5.0",
+      "local_key": "dep:nuget:bouncycastle.cryptography:dotnet/App.csproj"
+    }
+  },
+  {
+    "name": "Bouncy Castle 2.6.2",
+    "algorithm_name": "Bouncy Castle",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "dotnet",
+      "ecosystem": "nuget",
+      "package": "BouncyCastle.Cryptography",
+      "library_version": "2.6.2",
+      "library_versions": [
+        "2.6.2"
+      ],
+      "post_quantum_since": "2.5.0",
+      "pqc_reason": "Bouncy Castle 2.6.2 has ML-KEM, ML-DSA and SLH-DSA: check that it is used",
+      "local_key": "dep:nuget:bouncycastle.cryptography:dotnet/packages.config"
+    }
+  },
+  {
+    "name": "Bouncy Castle 2.3.1",
+    "algorithm_name": "Bouncy Castle",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "dotnet",
+      "ecosystem": "nuget",
+      "package": "BouncyCastle.Cryptography",
+      "library_version": "2.3.1",
+      "library_versions": [
+        "2.3.1"
+      ],
+      "post_quantum_since": "2.5.0",
+      "pqc_reason": "Bouncy Castle 2.3.1 does not have ML-KEM, ML-DSA and SLH-DSA, which arrived in 2.5.0",
+      "local_key": "dep:nuget:bouncycastle.cryptography:dotnet/packages.lock.json"
+    }
+  },
+  {
+    "name": "cryptography 42.0.5",
+    "algorithm_name": "cryptography",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "cryptography",
+      "library_version": "42.0.5",
+      "library_versions": [
+        "42.0.5"
+      ],
+      "post_quantum_since": "48.0.0",
+      "pqc_reason": "cryptography 42.0.5 does not have ML-KEM and ML-DSA in its published wheels, which arrived in 48.0.0",
+      "local_key": "dep:pypi:cryptography:py/Pipfile.lock"
+    }
+  },
+  {
+    "name": "cryptography 48.0.0",
+    "algorithm_name": "cryptography",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "cryptography",
+      "library_version": "48.0.0",
+      "library_versions": [
+        "48.0.0"
+      ],
+      "post_quantum_since": "48.0.0",
+      "pqc_reason": "cryptography 48.0.0 has ML-KEM and ML-DSA in its published wheels: check that it is used",
+      "local_key": "dep:pypi:cryptography:py/requirements-dev.txt"
+    }
+  },
+  {
+    "name": "cryptography 41.0.7",
+    "algorithm_name": "cryptography",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "cryptography",
+      "library_version": "41.0.7",
+      "library_versions": [
+        "41.0.7"
+      ],
+      "post_quantum_since": "48.0.0",
+      "pqc_reason": "cryptography 41.0.7 does not have ML-KEM and ML-DSA in its published wheels, which arrived in 48.0.0",
+      "local_key": "dep:pypi:cryptography:py/requirements.txt"
+    }
+  },
+  {
+    "name": "cryptography 48.0.1",
+    "algorithm_name": "cryptography",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "cryptography",
+      "library_version": "48.0.1",
+      "library_versions": [
+        "48.0.1"
+      ],
+      "post_quantum_since": "48.0.0",
+      "pqc_reason": "cryptography 48.0.1 has ML-KEM and ML-DSA in its published wheels: check that it is used",
+      "local_key": "dep:pypi:cryptography:py/uv.lock"
+    }
+  },
+  {
+    "name": "paramiko 5.1.0",
+    "algorithm_name": "paramiko",
+    "asset_type": "library_dependency",
+    "pqc_status": "unknown",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "paramiko",
+      "library_version": "5.1.0",
+      "library_versions": [
+        "5.1.0"
+      ],
+      "post_quantum_since": "5.1.0",
+      "pqc_reason": "paramiko 5.1.0 has mlkem768x25519-sha256 key exchange: check that it is used",
+      "local_key": "dep:pypi:paramiko:py/requirements.txt"
+    }
+  },
+  {
+    "name": "PyCryptodome 3.20.0",
+    "algorithm_name": "PyCryptodome",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "py",
+      "ecosystem": "pypi",
+      "package": "pycryptodome",
+      "library_version": "3.20.0",
+      "library_versions": [
+        "3.20.0"
+      ],
+      "post_quantum_since": "4.2.0",
+      "pqc_reason": "PyCryptodome 3.20.0 does not have ML-KEM and ML-DSA, which arrived in 4.2.0",
+      "local_key": "dep:pypi:pycryptodome:py/poetry.lock"
+    }
+  },
+  {
+    "name": "net-ssh 7.2.0",
+    "algorithm_name": "net-ssh",
+    "asset_type": "library_dependency",
+    "pqc_status": "vulnerable",
+    "parameter_set": {
+      "source_root": "ruby",
+      "ecosystem": "rubygems",
+      "package": "net-ssh",
+      "library_version": "7.2.0",
+      "library_versions": [
+        "7.2.0"
+      ],
+      "post_quantum_since": "8.3.0",
+      "pqc_reason": "net-ssh 7.2.0 does not have mlkem768x25519-sha256 key exchange, which arrived in 8.3.0",
+      "local_key": "dep:rubygems:net-ssh:ruby/Gemfile.lock"
+    }
+  }
+]

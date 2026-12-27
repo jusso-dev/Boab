@@ -187,6 +187,17 @@ public static partial class Guidance
                 return AssessCertificate(p, asset, today);
             case AssetType.Key:
                 return A(4, RateSignature(p, name, bits), "Reissue the credential on approved algorithms and record an owner.");
+            case AssetType.LibraryDependency when Text(asset, "library_version") is not null:
+                var level = p switch
+                {
+                    Profile.Nsa => "ML-KEM-1024 and ML-DSA-87",
+                    Profile.Asd => "ML-KEM-768 or 1024, and ML-DSA-65 or 87",
+                    _ => "the algorithms in FIPS 203, 204 and 205"
+                };
+                var outdated = asset.PqcStatus == PqcStatus.Vulnerable;
+                return A(5, (outdated ? Severity.Medium : Severity.Low, Text(asset, "pqc_reason") ?? ""), outdated
+                    ? $"Upgrade {name} to {Text(asset, "post_quantum_since")} or later, then use {level} where the library offers them."
+                    : $"Use {level} where {name} offers them, then mark this entry `--status migrated`.");
             case AssetType.LibraryDependency:
                 return A(5, (Severity.Low, $"cryptographic library {name} in use"), LibraryAdvice(p));
             case AssetType.ProtocolEndpoint:

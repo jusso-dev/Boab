@@ -1,0 +1,241 @@
+{
+  "libraries": [
+    {
+      "ecosystem": "cargo",
+      "package": "aws-lc-rs",
+      "library": "aws-lc-rs",
+      "since": "1.10.0",
+      "adds": "ML-KEM",
+      "source": "https://github.com/aws/aws-lc-rs/blob/v1.10.0/aws-lc-rs/src/kem.rs"
+    },
+    {
+      "ecosystem": "cargo",
+      "package": "rustls",
+      "library": "rustls",
+      "since": "0.23.22",
+      "adds": "X25519MLKEM768 key exchange",
+      "source": "https://github.com/rustls/rustls/blob/v/0.23.22/rustls/Cargo.toml"
+    },
+    {
+      "ecosystem": "go",
+      "package": "go",
+      "library": "Go",
+      "since": "1.24",
+      "adds": "X25519MLKEM768 key exchange in crypto/tls",
+      "source": "https://go.dev/doc/go1.24",
+      "only_with": "Go"
+    },
+    {
+      "ecosystem": "go",
+      "package": "golang.org/x/crypto",
+      "library": "golang.org/x/crypto",
+      "since": "0.38.0",
+      "adds": "mlkem768x25519-sha256 key exchange in ssh",
+      "source": "https://github.com/golang/crypto/blob/v0.38.0/ssh/mlkem.go"
+    },
+    {
+      "ecosystem": "maven",
+      "package": "bcprov-jdk15to18",
+      "library": "Bouncy Castle",
+      "since": "1.79",
+      "adds": "ML-KEM, ML-DSA and SLH-DSA",
+      "source": "https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md"
+    },
+    {
+      "ecosystem": "maven",
+      "package": "bcprov-jdk18on",
+      "library": "Bouncy Castle",
+      "since": "1.79",
+      "adds": "ML-KEM, ML-DSA and SLH-DSA",
+      "source": "https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md"
+    },
+    {
+      "ecosystem": "npm",
+      "package": "jose",
+      "library": "jose",
+      "since": "6.1.0",
+      "adds": "ML-DSA signatures",
+      "source": "https://github.com/panva/jose/blob/main/CHANGELOG.md"
+    },
+    {
+      "ecosystem": "nuget",
+      "package": "BouncyCastle.Cryptography",
+      "library": "Bouncy Castle",
+      "since": "2.5.0",
+      "adds": "ML-KEM, ML-DSA and SLH-DSA",
+      "source": "https://www.bouncycastle.org/resources/nist-pqc-support-and-more-bouncy-castle-c-net-2-5-0/"
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "cryptography",
+      "library": "cryptography",
+      "since": "48.0.0",
+      "adds": "ML-KEM and ML-DSA in its published wheels",
+      "source": "https://github.com/pyca/cryptography/blob/main/CHANGELOG.rst"
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "paramiko",
+      "library": "paramiko",
+      "since": "5.1.0",
+      "adds": "mlkem768x25519-sha256 key exchange",
+      "source": "https://github.com/paramiko/paramiko/blob/main/sites/www/changelog.rst"
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "pycryptodome",
+      "library": "PyCryptodome",
+      "since": "4.2.0",
+      "adds": "ML-KEM and ML-DSA",
+      "source": "https://github.com/Legrandin/pycryptodome/blob/master/Changelog.rst"
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "pycryptodomex",
+      "library": "PyCryptodome",
+      "since": "4.2.0",
+      "adds": "ML-KEM and ML-DSA",
+      "source": "https://github.com/Legrandin/pycryptodome/blob/master/Changelog.rst"
+    },
+    {
+      "ecosystem": "rubygems",
+      "package": "net-ssh",
+      "library": "net-ssh",
+      "since": "8.3.0",
+      "adds": "mlkem768x25519-sha256 key exchange",
+      "source": "https://github.com/net-ssh/net-ssh/blob/master/CHANGES.txt"
+    }
+  ],
+  "manifests": [
+    {
+      "files": [
+        "Cargo.lock"
+      ],
+      "ecosystem": "cargo",
+      "pattern": "(?m)^name = \"{package}\"\\r?\\nversion = \"([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "poetry.lock",
+        "uv.lock",
+        "pdm.lock"
+      ],
+      "ecosystem": "pypi",
+      "pattern": "(?i)(?m)^name = \"{package}\"\\r?\\nversion = \"([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "requirements*.txt"
+      ],
+      "ecosystem": "pypi",
+      "pattern": "(?im)^[ \\t]*{package}[ \\t]*(?:\\[[^\\]\\r\\n]*\\])?[ \\t]*===?[ \\t]*([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "Pipfile.lock"
+      ],
+      "ecosystem": "pypi",
+      "pattern": "(?i)\"{package}\": \\{[^{}]*?\"version\": \"==?=?([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "go.mod"
+      ],
+      "ecosystem": "go",
+      "pattern": "(?m)^(?:require[ \\t]+|[ \\t]+)?{package}[ \\t]+v?([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "package-lock.json",
+        "npm-shrinkwrap.json"
+      ],
+      "ecosystem": "npm",
+      "pattern": "\"(?:[^\"\\r\\n]*node_modules/)?{package}\": \\{\\s*\"version\": \"([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "yarn.lock"
+      ],
+      "ecosystem": "npm",
+      "pattern": "(?m)^\"?{package}@[^\\r\\n]*:\\r?\\n[ \\t]+version:? \"?([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "pnpm-lock.yaml"
+      ],
+      "ecosystem": "npm",
+      "pattern": "(?m)^[ \\t]+['\\\"]?/?{package}@([0-9]+(?:\\.[0-9]+)+)[^\\r\\n]*:[ \\t]*\\r?$"
+    },
+    {
+      "files": [
+        "pom.xml"
+      ],
+      "ecosystem": "maven",
+      "pattern": "<artifactId>\\s*{package}\\s*</artifactId>\\s*<version>\\s*([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "build.gradle",
+        "build.gradle.kts",
+        "gradle.lockfile"
+      ],
+      "ecosystem": "maven",
+      "pattern": "\\borg\\.bouncycastle:{package}:([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "*.csproj",
+        "*.fsproj",
+        "*.vbproj",
+        "Directory.Packages.props",
+        "Directory.Build.props"
+      ],
+      "ecosystem": "nuget",
+      "pattern": "(?i)<Package(?:Reference|Version)[ \\t]+(?:Include|Update)=\"{package}\"[ \\t]+Version=\"\\[?([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "packages.config"
+      ],
+      "ecosystem": "nuget",
+      "pattern": "(?i)<package[ \\t]+id=\"{package}\"[ \\t]+version=\"([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "packages.lock.json"
+      ],
+      "ecosystem": "nuget",
+      "pattern": "(?i)\"{package}\": \\{[^{}]*?\"resolved\": \"([0-9]+(?:\\.[0-9]+)+)"
+    },
+    {
+      "files": [
+        "Gemfile.lock"
+      ],
+      "ecosystem": "rubygems",
+      "pattern": "(?m)^ {4}{package} \\(([0-9]+(?:\\.[0-9]+)+)"
+    }
+  ],
+  "lock_files": [
+    ".terraform.lock.hcl",
+    "Cargo.lock",
+    "Gemfile.lock",
+    "Package.resolved",
+    "Pipfile.lock",
+    "Podfile.lock",
+    "bun.lock",
+    "composer.lock",
+    "flake.lock",
+    "go.sum",
+    "gradle.lockfile",
+    "mix.lock",
+    "npm-shrinkwrap.json",
+    "package-lock.json",
+    "packages.lock.json",
+    "pdm.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "pubspec.lock",
+    "uv.lock",
+    "yarn.lock"
+  ]
+}

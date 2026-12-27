@@ -18,6 +18,7 @@ use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 use time::OffsetDateTime;
 
+mod manifests;
 pub mod patterns;
 
 use patterns::{for_each_algorithm, Language, LIBRARIES};
@@ -138,6 +139,8 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
             }
         }
     }
+
+    manifests::drop_irrelevant(&mut scan.findings);
 
     if recorder.full() {
         scan.error_message = Some(format!(
@@ -278,8 +281,14 @@ fn scan_file(
         .chain(content.match_indices('\n').map(|(i, _)| i + 1))
         .collect();
     let folder = rel.split(['/', '\\']).next().unwrap_or_default();
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
     // Algorithm-name patterns (generic, language-agnostic).
-    for_each_algorithm(&content, |pat, first, m| {
+    let text = if manifests::is_lock_file(&name) {
+        ""
+    } else {
+        content.as_str()
+    };
+    for_each_algorithm(text, |pat, first, m| {
         if recorder.full() {
             return false;
         }
@@ -313,6 +322,24 @@ fn scan_file(
         ));
         true
     });
+
+    // Versions that a lock file or project file pins. No snippet is kept: package
+    // files can hold addresses with credentials in them.
+    for mut pinned in manifests::find(&name, &content) {
+        if recorder.full() {
+            return Ok(out);
+        }
+        recorder.recorded += 1;
+        let line = starts.partition_point(|offset| *offset <= pinned.offset);
+        pinned.evidence["line"] = json!(line);
+        out.push(Finding::new(
+            scan_id,
+            SourceType::File,
+            format!("{rel}:{line}"),
+            pinned.evidence,
+            Confidence::High,
+        ));
+    }
 
     // Library-import patterns: only those matching the language.
     for pat in LIBRARIES.iter() {

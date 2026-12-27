@@ -76,6 +76,14 @@ function Get-BoabHostCryptoDedupKey {
     $null
 }
 
+function Set-BoabOccurrence {
+    # What tells a code asset apart from the same one in another scan target.
+    param($Asset, [string]$Key, [string]$ScanTarget, [string]$LocalKey)
+    $Asset.parameter_set['occurrence_key'] = $Key
+    $Asset.parameter_set['scan_target'] = $ScanTarget
+    $Asset.parameter_set['local_key'] = $LocalKey
+}
+
 function Get-BoabFindingKey {
     # dedup::finding_dedup_key. Returns a hashtable describing the asset to create.
     [CmdletBinding()]
@@ -133,6 +141,20 @@ function Get-BoabFindingKey {
             $key.PqcStatus = $pqc
             $key.Primitive = $primitive
             $key.KeySizeBits = $bits
+            return $key
+        }
+        'library_version' {
+            # Each file has its own entry. The version is left out, so that an upgrade
+            # updates the entry instead of replacing it.
+            $params = Get-BoabJsonField $ev 'parameter_set'
+            $colon = $Finding.source_location.LastIndexOf(':')
+            $file = if ($colon -lt 0) { $Finding.source_location } else { $Finding.source_location.Substring(0, $colon) }
+            $key.DedupKey = 'dep:{0}:{1}:{2}' -f ((Get-BoabJsonStr (Get-BoabJsonField $params 'ecosystem')) ?? 'unknown'),
+                (ConvertTo-BoabAsciiLower ((Get-BoabJsonStr (Get-BoabJsonField $params 'package')) ?? 'unknown')), $file.Replace('\', '/')
+            $key.AssetType = 'library_dependency'
+            $key.AlgorithmName = (Get-BoabJsonStr (Get-BoabJsonField $ev 'algorithm_name')) ?? 'unknown'
+            $key.PqcStatus = ConvertFrom-BoabPqcStatusValue (Get-BoabJsonField $ev 'pqc_status')
+            $key.AssetName = (Get-BoabJsonStr (Get-BoabJsonField $ev 'asset_name')) ?? 'unknown'
             return $key
         }
         'library_import' {
@@ -347,6 +369,7 @@ function Merge-BoabFindingIntoInventory {
             $newer=(Get-BoabRfc3339Key $now) -ge (Get-BoabRfc3339Key $existing.last_seen_at)
             if ($newer -and ($null -ne $keyData.AssetName -or $keyData.AssetType -eq "protocol_endpoint")) {
                 $fresh = New-BoabAssetFromFinding -Finding $finding -Key $keyData
+                if ($Scan.scan_type -ceq 'codebase') { Set-BoabOccurrence -Asset $fresh -Key $k -ScanTarget $scanTarget -LocalKey $keyData.DedupKey }
                 $existing.algorithm_name = $fresh.algorithm_name
                 $existing.algorithm_oid = $fresh.algorithm_oid
                 $existing.primitive = $fresh.primitive
@@ -373,9 +396,7 @@ function Merge-BoabFindingIntoInventory {
         }
         $asset = New-BoabAssetFromFinding -Finding $finding -Key $keyData
         if ($Scan.scan_type -ceq 'codebase') {
-            $asset.parameter_set['occurrence_key']=$k
-            $asset.parameter_set['scan_target']=$scanTarget
-            $asset.parameter_set['local_key']=$keyData.DedupKey
+            Set-BoabOccurrence -Asset $asset -Key $k -ScanTarget $scanTarget -LocalKey $keyData.DedupKey
         }
         elseif ($keyData.DedupKey.StartsWith('cert:unresolved:', [System.StringComparison]::Ordinal)) {
             $asset.parameter_set['scan_target']=$scanTarget

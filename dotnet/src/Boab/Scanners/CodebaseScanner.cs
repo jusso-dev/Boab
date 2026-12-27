@@ -82,6 +82,7 @@ public static class CodebaseScanner
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable++; }
         }
         unreadable += tree.Unreadable;
+        LibraryVersions.DropIrrelevant(scan.Findings);
 
         if (recorder.Full) scan.ErrorMessage = $"incomplete collection: more than {MaxFindings} findings";
         else if (unreadable > 0) scan.ErrorMessage = $"incomplete collection: {unreadable} file(s) or folder(s) could not be read";
@@ -143,7 +144,7 @@ public static class CodebaseScanner
 
         // Where two patterns match the same text for the same algorithm, the first, which may know the key size, wins.
         var taken = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
-        foreach (var pattern in Patterns.Value.Algorithms)
+        foreach (var pattern in LibraryVersions.IsLockFile(Path.GetFileName(file)) ? [] : Patterns.Value.Algorithms)
         {
             var earlier = taken.GetValueOrDefault(pattern.Name, []);
             var matches = new List<Match>();
@@ -175,6 +176,15 @@ public static class CodebaseScanner
                     ["snippet"] = snippet
                 }, pattern.Confidence);
             }
+        }
+        // Versions that a lock file or project file pins. No snippet is kept: package files can hold addresses
+        // with credentials in them.
+        foreach (var (offset, evidence) in LibraryVersions.Find(Path.GetFileName(file), content))
+        {
+            if (recorder.Full) return;
+            var line = source.LineAt(offset);
+            evidence["line"] = line;
+            Add($"{relative}:{line}", evidence, Confidence.High);
         }
         foreach (var pattern in Patterns.Value.Libraries.Where(p => p.Language == language))
         {
@@ -214,11 +224,17 @@ public static class CodebaseScanner
     {
         private readonly int[] _starts = [0, .. Enumerable.Range(0, content.Length).Where(i => content[i] == '\n').Select(i => i + 1)];
 
+        /// <summary>The 1-based line of an offset.</summary>
+        public int LineAt(int start)
+        {
+            var index = Array.BinarySearch(_starts, start);
+            return index >= 0 ? index + 1 : ~index;
+        }
+
         /// <summary>The 1-based line of a match, and that line with its neighbours, cut to a bounded window.</summary>
         public (int Line, string Snippet) LineAndSnippet(int start, ref int clipped)
         {
-            var index = Array.BinarySearch(_starts, start);
-            var line = index >= 0 ? index + 1 : ~index;
+            var line = LineAt(start);
             var low = _starts[Math.Max(line - 2, 0)];
             var high = line + 1 < _starts.Length ? _starts[line + 1] : content.Length;
             // The window is 1024 UTF-8 bytes from at most 512 before the match. Encode only the

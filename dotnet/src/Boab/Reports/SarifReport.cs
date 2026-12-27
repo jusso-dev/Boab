@@ -197,7 +197,7 @@ internal static class SarifReport
     private static string Message(CryptoAsset asset, BoabSystem? system, RiskScore score, bool broken)
     {
         // Code findings are named after their algorithm.
-        var text = new StringBuilder(asset.Name == asset.AlgorithmName ? $"Uses {asset.AlgorithmName}" : $"{asset.Name} uses {asset.AlgorithmName}");
+        var text = new StringBuilder(asset.Name == asset.AlgorithmName || asset.AssetType == AssetType.LibraryDependency ? $"Uses {asset.Name}" : $"{asset.Name} uses {asset.AlgorithmName}");
         if (asset.ParameterSet["key_size_bits"] is JsonValue v && v.TryGetValue<long>(out var bits)) text.Append(CultureInfo.InvariantCulture, $" ({bits}-bit)");
         if (broken) text.Append(" [classically broken]");
         text.Append(CultureInfo.InvariantCulture, $" (pqc_status={asset.PqcStatus.WireName()}, tier {score.TriageTier}, priority {CanonicalJson.Fixed(score.Priority)})");

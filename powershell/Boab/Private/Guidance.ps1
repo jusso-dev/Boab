@@ -785,6 +785,17 @@ function Invoke-BoabAssessAsset {
             return @{ Action = 4; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = 'Reissue the credential on approved algorithms and record an owner.'; Root = $false }
         }
         'library_dependency' {
+            if ($null -ne (Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'library_version'))) {
+                $level = switch -CaseSensitive ($Profile) {
+                    'nsa-pqc-2026' { 'ML-KEM-1024 and ML-DSA-87' }
+                    'asd-pqc' { 'ML-KEM-768 or 1024, and ML-DSA-65 or 87' }
+                    default { 'the algorithms in FIPS 203, 204 and 205' }
+                }
+                $old = $Asset.pqc_status -ceq 'vulnerable'
+                $rec = if ($old) { "Upgrade $name to $(Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'post_quantum_since')) or later, then use $level where the library offers them." }
+                else { "Use $level where $name offers them, then mark this entry ``--status migrated``." }
+                return @{ Action = 5; Severity = $(if ($old) { 2 } else { 1 }); Issue = [string](Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'pqc_reason')); Recommendation = $rec; Root = $false }
+            }
             $rec = switch -CaseSensitive ($Profile) {
                 'nsa-pqc-2026' { 'Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD''s "Post-quantum questions to ask your vendors"; `boab vendor search`).' }
                 'asd-pqc' { 'Confirm the library version supports FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87, plan upgrades ahead of the 2028 ASD implementation milestone, and consult `boab vendor search`.' }
