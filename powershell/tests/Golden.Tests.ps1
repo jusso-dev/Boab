@@ -298,3 +298,22 @@ Describe 'Host scans' {
         }
     }
 }
+
+Describe 'CBOM components' {
+    It 'match the golden file shared with the Rust and .NET suites' {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'reports'); Dir = (Join-Path $TestDrive 'cbom') } {
+            param($Fixtures, $Dir)
+            [void][System.IO.Directory]::CreateDirectory($Dir)
+            $ws = (Initialize-BoabWorkspaceLayout -Root $Dir).Workspace
+            [System.IO.File]::Copy((Join-Path $Fixtures 'inventory.json'), (Get-BoabWorkspacePath -Workspace $ws -Kind Inventory), $true)
+            $path = Join-Path $Dir 'bom.json'
+            Export-BoabCbomReport -Workspace $ws -Path $path
+            $actual = (ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText($path))).components
+            $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'cbom.golden.json')))
+            $actual.Count | Should -Be $golden.Count
+            for ($i = 0; $i -lt $golden.Count; $i++) {
+                Test-BoabJsonEqual $actual[$i] $golden[$i] | Should -BeTrue -Because (ConvertTo-BoabJson $actual[$i] -Compress)
+            }
+        }
+    }
+}

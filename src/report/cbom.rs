@@ -508,6 +508,9 @@ pub const HOST_CRYPTO_PROPERTY_FIELDS: &[&str] = &[
     "min_protocol",
     "max_protocol",
     "cipher_string",
+    "protocol",
+    "connection",
+    "ike_version",
 ];
 
 fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
@@ -550,7 +553,13 @@ fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
             push(field, v.to_string());
         }
     }
-    for list in ["allowed_protocols", "groups", "ciphersuites", "subpolicies"] {
+    for list in [
+        "allowed_protocols",
+        "groups",
+        "ciphersuites",
+        "subpolicies",
+        "key_exchanges",
+    ] {
         if let Some(a) = asset.parameter_set.get(list).and_then(|v| v.as_array()) {
             let joined: Vec<&str> = a.iter().filter_map(|v| v.as_str()).collect();
             if !joined.is_empty() {
@@ -564,6 +573,22 @@ fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The PowerShell and .NET suites check the same file, so all editions stay in
+    /// step. Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+    #[test]
+    fn cbom_matches_the_golden_file_shared_with_the_other_editions() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+        let inventory: Vec<CryptoAsset> = serde_json::from_str(&read("inventory.json")).unwrap();
+        let components = build_bom(&inventory).unwrap()["components"].take();
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            let text = serde_json::to_string_pretty(&components).unwrap() + "\n";
+            std::fs::write(dir.join("cbom.golden.json"), text).unwrap();
+        }
+        let expected: Value = serde_json::from_str(&read("cbom.golden.json")).unwrap();
+        assert_eq!(components, expected);
+    }
 
     fn algo_asset(name: &str, status: PqcStatus) -> CryptoAsset {
         CryptoAsset::new(

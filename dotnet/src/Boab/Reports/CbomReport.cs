@@ -1,0 +1,191 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Boab.Core;
+using Boab.Models;
+
+namespace Boab.Reports;
+
+/// <summary>
+/// CycloneDX 1.6 CBOM. Port of the Rust edition's `src/report/cbom.rs`. docs/cbom.md describes the fields
+/// importers rely on; change both together.
+/// </summary>
+internal static class CbomReport
+{
+    /// <summary>`parameter_set` text copied into `boab:` properties when present, in this order.</summary>
+    private static readonly string[] PropertyFields =
+    [
+        "provider", "key_id", "key_ref", "key_spec", "key_usage", "key_state", "protection_level", "key_manager", "alias", "store_type", "entry_type", "subject",
+        "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "ike_version"
+    ];
+    private static readonly string[] PropertyLists = ["allowed_protocols", "groups", "ciphersuites", "subpolicies", "key_exchanges"];
+
+    public static JsonObject Build(IEnumerable<CryptoAsset> inventory, string coverage) => new()
+    {
+        ["bomFormat"] = "CycloneDX",
+        ["specVersion"] = "1.6",
+        ["serialNumber"] = $"urn:uuid:{Guid.NewGuid()}",
+        ["version"] = 1,
+        ["metadata"] = new JsonObject
+        {
+            ["timestamp"] = Rfc3339(DateTimeOffset.UtcNow),
+            ["tools"] = new JsonObject { ["components"] = new JsonArray(new JsonObject { ["type"] = "application", ["name"] = "boab", ["version"] = ReportWriters.Version }) },
+            ["properties"] = new JsonArray(Property("coverage", coverage))
+        },
+        ["components"] = new JsonArray(inventory.Select(a => (JsonNode?)Component(a)).ToArray())
+    };
+
+    private static JsonObject Property(string name, string value) => new() { ["name"] = $"boab:{name}", ["value"] = value };
+
+    private static string Rfc3339(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>Text from `parameter_set`, or null when it is missing or empty.</summary>
+    private static string? Text(CryptoAsset asset, string key) =>
+        asset.ParameterSet[key] is JsonValue v && v.TryGetValue<string>(out var text) && text.Length > 0 ? text : null;
+
+    private static long? Number(CryptoAsset asset, string key) =>
+        asset.ParameterSet[key] is JsonValue v && v.TryGetValue<long>(out var n) ? n : null;
+
+    private static List<string> TextList(CryptoAsset asset, string key) =>
+        asset.ParameterSet[key] is JsonArray list ? list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToList() : [];
+
+    private static string? UnixTime(CryptoAsset asset, string key)
+    {
+        try { return Number(asset, key) is { } seconds ? Rfc3339(DateTimeOffset.FromUnixTimeSeconds(seconds)) : null; }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    private static string? Time(string? value) =>
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && value!.Contains('T')
+            ? at.ToString(at.Offset == TimeSpan.Zero ? "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'" : "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture)
+            : null;
+
+    private static JsonObject Component(CryptoAsset asset)
+    {
+        var kind = Text(asset, "kind") is { } k && Dedup.IsHostCryptoKind(k) ? k : null;
+        var component = new JsonObject { ["type"] = "cryptographic-asset", ["bom-ref"] = $"boab:{asset.Id}", ["name"] = asset.Name };
+        // CycloneDX requires a string; omit rather than write null.
+        if (asset.Description is not null) component["description"] = asset.Description;
+        component["cryptoProperties"] = CryptoProperties(asset, kind);
+        if (kind is null) return component;
+        component["evidence"] = new JsonObject { ["occurrences"] = new JsonArray(new JsonObject { ["location"] = Text(asset, "location") ?? "" }) };
+        component["properties"] = HostProperties(asset, kind);
+        return component;
+    }
+
+    private static JsonObject CryptoProperties(CryptoAsset asset, string? kind)
+    {
+        var crypto = new JsonObject();
+        switch (asset.AssetType)
+        {
+            case AssetType.Certificate when kind is null:
+                crypto["assetType"] = "certificate";
+                crypto["certificateProperties"] = new JsonObject
+                {
+                    ["subjectName"] = asset.ParameterSet["subject"] is JsonValue s && s.TryGetValue<string>(out var subject) ? subject : asset.Name,
+                    ["issuerName"] = Text(asset, "issuer") ?? "",
+                    ["notValidBefore"] = UnixTime(asset, "not_before_unix") ?? "",
+                    ["notValidAfter"] = UnixTime(asset, "not_after_unix") ?? "",
+                    ["signatureAlgorithmRef"] = asset.AlgorithmName,
+                    ["certificateFormat"] = "X.509"
+                };
+                break;
+            case AssetType.Key:
+                crypto["assetType"] = "related-crypto-material";
+                crypto["relatedCryptoMaterialProperties"] = kind is null
+                    ? new JsonObject { ["type"] = "key", ["format"] = "raw", ["size"] = Number(asset, "key_size_bits") ?? 0 }
+                    : KeyMaterial(asset, kind);
+                break;
+            case AssetType.ProtocolEndpoint:
+                crypto["assetType"] = "protocol";
+                crypto["protocolProperties"] = kind is null
+                    ? Protocol("tls", Text(asset, "tls_version"), [asset.AlgorithmName])
+                    : Protocol(kind == "openssl_config" ? "tls" : "other", Text(asset, "min_protocol"), TextList(asset, "ciphersuites").Append(Text(asset, "cipher_string")).OfType<string>());
+                break;
+            default:
+                crypto["assetType"] = "algorithm";
+                crypto["algorithmProperties"] = new JsonObject
+                {
+                    ["primitive"] = PrimitiveName(asset.Primitive),
+                    ["parameterSetIdentifier"] = asset.ParameterSet["key_size_bits"] is { } bits ? $"{bits.ToJsonString()} bits" : asset.AlgorithmName,
+                    ["executionEnvironment"] = "software-plain-ram",
+                    ["implementationPlatform"] = "generic",
+                    ["certificationLevel"] = new JsonArray("none"),
+                    ["cryptoFunctions"] = new JsonArray("generate", "verify"),
+                    ["nistQuantumSecurityLevel"] = ReportWriters.NistQuantumSecurityLevel(asset)
+                };
+                break;
+        }
+        if (kind is null) crypto["oid"] = asset.AlgorithmOid ?? "";
+        else if ((asset.AlgorithmOid ?? Text(asset, "public_key_algorithm_oid")) is { } oid) crypto["oid"] = oid;
+        return crypto;
+    }
+
+    private static JsonObject Protocol(string type, string? version, IEnumerable<string> suites) => new()
+    {
+        ["type"] = type,
+        ["version"] = version ?? "unknown",
+        ["cipherSuites"] = new JsonArray(suites.Select(s => (JsonNode?)new JsonObject { ["name"] = s }).ToArray())
+    };
+
+    private static string PrimitiveName(Primitive? primitive) => primitive switch
+    {
+        null => "unknown",
+        Primitive.KeyAgreement => "key-agree",
+        { } p => p.WireName().Replace('_', '-')
+    };
+
+    private static JsonObject KeyMaterial(CryptoAsset asset, string kind)
+    {
+        var ssh = kind is "ssh_host_key" or "ssh_authorized_key";
+        var kms = kind == "kms_key";
+        var material = new JsonObject
+        {
+            ["type"] = kind switch
+            {
+                "kms_key" => asset.ParameterSet["symmetric"] is JsonValue v && v.TryGetValue<bool>(out var symmetric) && symmetric ? "secret-key" : "private-key",
+                "keystore_entry" => Text(asset, "entry_type") switch { "private_key" => "private-key", "secret_key" => "secret-key", _ => "public-key" },
+                _ => "public-key"
+            }
+        };
+        void Put(string name, JsonNode? value)
+        {
+            if (value is not null) material[name] = value;
+        }
+        Put("id", Text(asset, kms ? "key_ref" : ssh ? "fingerprint_sha256" : "certificate_sha256"));
+        Put("state", Text(asset, "key_state")?.ToLowerInvariant() switch
+        {
+            "enabled" => "active",
+            "disabled" => "suspended",
+            "pendingimport" or "pending_import" or "pending_generation" or "creating" => "pre-activation",
+            "pendingdeletion" or "pendingreplicadeletion" or "destroy_scheduled" or "unavailable" => "deactivated",
+            "destroyed" => "destroyed",
+            _ => null
+        });
+        Put("creationDate", kms ? Time(Text(asset, "created")) : UnixTime(asset, "not_before_unix"));
+        Put("expirationDate", kms ? Time(Text(asset, "expires")) : UnixTime(asset, "not_after_unix"));
+        Put("size", Number(asset, "key_size_bits"));
+        Put("format", ssh ? "OpenSSH" : kind == "keystore_entry" ? Text(asset, "store_type") : null);
+        return material;
+    }
+
+    private static JsonArray HostProperties(CryptoAsset asset, string kind)
+    {
+        var properties = new JsonArray
+        {
+            Property("asset_type", asset.AssetType.WireName()),
+            Property("kind", kind),
+            Property("host", Text(asset, "host") ?? ""),
+            Property("location", Text(asset, "location") ?? ""),
+            Property("algorithm", asset.AlgorithmName),
+            Property("pqc_status", asset.PqcStatus.WireName()),
+            Property("quantum_vulnerable", asset.QuantumVulnerable ? "true" : "false")
+        };
+        if (Number(asset, "key_size_bits") is { } bits) properties.Add(Property("key_size_bits", bits.ToString(CultureInfo.InvariantCulture)));
+        foreach (var field in PropertyFields.Prepend("asset_key"))
+            if (Text(asset, field) is { } value) properties.Add(Property(field, value));
+        foreach (var field in PropertyLists)
+            if (TextList(asset, field) is { Count: > 0 } values) properties.Add(Property(field, string.Join(',', values)));
+        return properties;
+    }
+}

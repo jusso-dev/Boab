@@ -1,0 +1,2523 @@
+[
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000001",
+    "name": "node:crypto",
+    "description": "Issued by the \"old\" CA",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "unknown",
+        "parameterSetIdentifier": "node:crypto",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000002",
+    "name": "x/crypto",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "unknown",
+        "parameterSetIdentifier": "x/crypto",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000003",
+    "name": "SHA-1",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "hash",
+        "parameterSetIdentifier": "SHA-1",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": "1.2.3.4"
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000004",
+    "name": "https://example-vault.vault.azure.net/keys/legacy-ec",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "https://example-vault.vault.azure.net/keys/legacy-ec",
+        "state": "deactivated",
+        "creationDate": "2026-01-02T03:04:05.12+11:00"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "https://example-vault.vault.azure.net/keys/legacy-ec"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "azure:example-vault"
+      },
+      {
+        "name": "boab:location",
+        "value": "https://example-vault.vault.azure.net/keys/legacy-ec"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:azure:https://example-vault.vault.azure.net/keys/legacy-ec"
+      },
+      {
+        "name": "boab:provider",
+        "value": "azure"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "https://example-vault.vault.azure.net/keys/legacy-ec"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "https://example-vault.vault.azure.net/keys/legacy-ec"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "PendingDeletion"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000005",
+    "name": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "signature",
+        "parameterSetIdentifier": "256 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/crypto-policies/back-ends/opensshserver.config"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/crypto-policies/back-ends/opensshserver.config"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDSA-P256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:HostKeyAlgorithms:ecdsa-sha2-nistp256"
+      },
+      {
+        "name": "boab:directive",
+        "value": "HostKeyAlgorithms"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "ecdsa-sha2-nistp256"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000006",
+    "name": "SHA-512",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "hash",
+        "parameterSetIdentifier": "SHA-512",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000007",
+    "name": "SLH-DSA",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "signature",
+        "parameterSetIdentifier": "SLH-DSA",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000008",
+    "name": "hashlib",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "unknown",
+        "parameterSetIdentifier": "hashlib",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000009",
+    "name": "SHA-1",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "hash",
+        "parameterSetIdentifier": "SHA-1",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000a",
+    "name": "web01.example.internal sshd Ciphers: aes256-gcm@openssh.com",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "block-cipher",
+        "parameterSetIdentifier": "256 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/sshd_config"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/sshd_config"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "AES-256-GCM"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:Ciphers:aes256-gcm@openssh.com"
+      },
+      {
+        "name": "boab:directive",
+        "value": "Ciphers"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "aes256-gcm@openssh.com"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000b",
+    "name": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+        "creationDate": "2026-01-02T03:04:05Z",
+        "expirationDate": "2027-01-02T03:04:05.5Z",
+        "size": 2048
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "aws:111122223333:ap-southeast-2"
+      },
+      {
+        "name": "boab:location",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "2048"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      },
+      {
+        "name": "boab:provider",
+        "value": "aws"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "1234abcd-12ab-34cd-56ef-1234567890ab"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "RSA_2048"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "SIGN_VERIFY"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "SomethingNew"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "HSM (AWS KMS)"
+      },
+      {
+        "name": "boab:key_manager",
+        "value": "CUSTOMER"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000c",
+    "name": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+    "cryptoProperties": {
+      "assetType": "certificate",
+      "certificateProperties": {
+        "subjectName": "CN=p521.example, O=Boab Test, C=AU",
+        "issuerName": "CN=p521.example, O=Boab Test, C=AU",
+        "notValidBefore": "2026-11-17T02:05:39Z",
+        "notValidAfter": "2036-11-14T02:05:39Z",
+        "signatureAlgorithmRef": "ecdsa-with-SHA256",
+        "certificateFormat": "X.509"
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000d",
+    "name": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+    "cryptoProperties": {
+      "assetType": "certificate",
+      "certificateProperties": {
+        "subjectName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "issuerName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "notValidBefore": "2026-12-27T13:06:36Z",
+        "notValidAfter": "2037-12-09T13:06:36Z",
+        "signatureAlgorithmRef": "ecdsa-with-SHA256",
+        "certificateFormat": "X.509"
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000e",
+    "name": "vpn01.example.internal:/etc/ipsec.conf:lab",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "ECDH-P384+ML-KEM-1024",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 5
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ipsec.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "vpn_connection"
+      },
+      {
+        "name": "boab:host",
+        "value": "vpn01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ipsec.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDH-P384+ML-KEM-1024"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "hybrid"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "vpn:vpn01.example.internal:/etc/ipsec.conf:lab"
+      },
+      {
+        "name": "boab:protocol",
+        "value": "ipsec"
+      },
+      {
+        "name": "boab:connection",
+        "value": "lab"
+      },
+      {
+        "name": "boab:ike_version",
+        "value": "IKEv2"
+      },
+      {
+        "name": "boab:key_exchanges",
+        "value": "ECDH-P384,ML-KEM-1024"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000000f",
+    "name": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "public-key",
+        "id": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+        "creationDate": "2026-05-19T01:40:43Z",
+        "expirationDate": "2027-05-19T01:40:43Z",
+        "size": 256,
+        "format": "JKS"
+      },
+      "oid": "1.2.840.10045.2.1"
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/keystores/app.jks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "keystore_entry"
+      },
+      {
+        "name": "boab:host",
+        "value": "app"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/keystores/app.jks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDSA-P256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:partner-ca"
+      },
+      {
+        "name": "boab:alias",
+        "value": "partner-ca"
+      },
+      {
+        "name": "boab:store_type",
+        "value": "JKS"
+      },
+      {
+        "name": "boab:entry_type",
+        "value": "trusted_certificate"
+      },
+      {
+        "name": "boab:subject",
+        "value": "CN=ecdsa-p256.example, O=Boab Demo, C=AU"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000010",
+    "name": "RSA",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "signature",
+        "parameterSetIdentifier": "2048 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000011",
+    "name": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "X25519MLKEM768",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 3
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/sshd_config.d/40-pqc.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/sshd_config.d/40-pqc.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "X25519MLKEM768"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "hybrid"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:KexAlgorithms:mlkem768x25519-sha256"
+      },
+      {
+        "name": "boab:directive",
+        "value": "KexAlgorithms"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "mlkem768x25519-sha256"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000012",
+    "name": "HMAC-SHA256",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "mac",
+        "parameterSetIdentifier": "HMAC-SHA256",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000013",
+    "name": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        "state": "deactivated",
+        "creationDate": "2025-07-01T00:00:00Z",
+        "size": 384
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "aws:111122223333:ap-southeast-2"
+      },
+      {
+        "name": "boab:location",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDSA-P384"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "384"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      },
+      {
+        "name": "boab:provider",
+        "value": "aws"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "ECC_NIST_P384"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "SIGN_VERIFY"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "PendingDeletion"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "HSM (AWS KMS)"
+      },
+      {
+        "name": "boab:key_manager",
+        "value": "CUSTOMER"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000014",
+    "name": "ML-KEM",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "ML-KEM",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000015",
+    "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "public-key",
+        "id": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+        "creationDate": "2026-05-19T01:40:43Z",
+        "expirationDate": "2027-05-19T01:40:43Z",
+        "size": 256,
+        "format": "JCEKS"
+      },
+      "oid": "1.2.840.10045.2.1"
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "keystore_entry"
+      },
+      {
+        "name": "boab:host",
+        "value": "app"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDSA-P256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:zz-partner"
+      },
+      {
+        "name": "boab:alias",
+        "value": "zz-partner"
+      },
+      {
+        "name": "boab:store_type",
+        "value": "JCEKS"
+      },
+      {
+        "name": "boab:entry_type",
+        "value": "trusted_certificate"
+      },
+      {
+        "name": "boab:subject",
+        "value": "CN=ecdsa-p256.example, O=Boab Demo, C=AU"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000016",
+    "name": "SHA-256",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "hash",
+        "parameterSetIdentifier": "SHA-256",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000017",
+    "name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+        "state": "active",
+        "creationDate": "2024-02-01T00:00:00Z",
+        "size": 256
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "gcp:example-project/australia-southeast1/app-ring"
+      },
+      {
+        "name": "boab:location",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDSA-P256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      },
+      {
+        "name": "boab:provider",
+        "value": "gcp"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "EC_SIGN_P256_SHA256"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "ASYMMETRIC_SIGN"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "ENABLED"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "HSM"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000018",
+    "name": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "secret-key",
+        "id": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+        "state": "active",
+        "creationDate": "2024-06-01T00:00:00Z",
+        "size": 256
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "aws:111122223333:ap-southeast-2"
+      },
+      {
+        "name": "boab:location",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "AES-256-GCM"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321"
+      },
+      {
+        "name": "boab:provider",
+        "value": "aws"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "0987dcba-09fe-87dc-65ba-ab0987654321"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "SYMMETRIC_DEFAULT"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "ENCRYPT_DECRYPT"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "Enabled"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "HSM (AWS KMS)"
+      },
+      {
+        "name": "boab:key_manager",
+        "value": "AWS"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000019",
+    "name": "ML-KEM",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "ML-KEM",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001a",
+    "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "key-agree",
+        "parameterSetIdentifier": "2048 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/swanctl/swanctl.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "vpn_connection"
+      },
+      {
+        "name": "boab:host",
+        "value": "vpn01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/swanctl/swanctl.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "DH"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "2048"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:branch"
+      },
+      {
+        "name": "boab:protocol",
+        "value": "ipsec"
+      },
+      {
+        "name": "boab:connection",
+        "value": "branch"
+      },
+      {
+        "name": "boab:ike_version",
+        "value": "IKEv2"
+      },
+      {
+        "name": "boab:key_exchanges",
+        "value": "X25519,ML-KEM-768,DH-2048"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001b",
+    "name": "web01.example.internal sshd MACs: hmac-sha2-256-etm@openssh.com",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "mac",
+        "parameterSetIdentifier": "256 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 1
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/sshd_config"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/sshd_config"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "HMAC-SHA256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:MACs:hmac-sha2-256-etm@openssh.com"
+      },
+      {
+        "name": "boab:directive",
+        "value": "MACs"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "hmac-sha2-256-etm@openssh.com"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001c",
+    "name": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "signature",
+        "parameterSetIdentifier": "RSA-SHA-1",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/crypto-policies/back-ends/opensshserver.config"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/crypto-policies/back-ends/opensshserver.config"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA-SHA-1"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:HostKeyAlgorithms:ssh-rsa"
+      },
+      {
+        "name": "boab:directive",
+        "value": "HostKeyAlgorithms"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "ssh-rsa"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001d",
+    "name": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "public-key",
+        "id": "SHA256:EP+kjZCuS1Vd1djXjRJEMge0fMjGbR5A5hFcEOICK58",
+        "size": 3072,
+        "format": "OpenSSH"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/ssh_host_rsa_key.pub"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_host_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/ssh_host_rsa_key.pub"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "3072"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_host_key:web01.example.internal:SHA256:EP+kjZCuS1Vd1djXjRJEMge0fMjGbR5A5hFcEOICK58"
+      },
+      {
+        "name": "boab:ssh_key_type",
+        "value": "ssh-rsa"
+      },
+      {
+        "name": "boab:fingerprint_sha256",
+        "value": "SHA256:EP+kjZCuS1Vd1djXjRJEMge0fMjGbR5A5hFcEOICK58"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001e",
+    "name": "web01.example.internal:/etc/pki/tls/openssl.cnf",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "tls",
+        "version": "TLSv1.2",
+        "cipherSuites": [
+          {
+            "name": "TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "name": "TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "name": "TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "name": "@SECLEVEL=1:kEECDH:kRSA:kEDH:kPSK:kDHEPSK:kECDHEPSK:-aDSS:-3DES:!DES:!RC4:!RC2:!IDEA:-SEED:!eNULL:!aNULL:!MD5:-SHA384:-CAMELLIA:-ARIA:-AESCCM8"
+          }
+        ]
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/pki/tls/openssl.cnf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:kind",
+        "value": "openssl_config"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/pki/tls/openssl.cnf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "OpenSSL MinProtocol TLSv1.2"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "openssl_config:web01.example.internal:/etc/pki/tls/openssl.cnf"
+      },
+      {
+        "name": "boab:min_protocol",
+        "value": "TLSv1.2"
+      },
+      {
+        "name": "boab:max_protocol",
+        "value": "TLSv1.3"
+      },
+      {
+        "name": "boab:cipher_string",
+        "value": "@SECLEVEL=1:kEECDH:kRSA:kEDH:kPSK:kDHEPSK:kECDHEPSK:-aDSS:-3DES:!DES:!RC4:!RC2:!IDEA:-SEED:!eNULL:!aNULL:!MD5:-SHA384:-CAMELLIA:-ARIA:-AESCCM8"
+      },
+      {
+        "name": "boab:allowed_protocols",
+        "value": "TLSv1.2,TLSv1.3"
+      },
+      {
+        "name": "boab:groups",
+        "value": "X25519,secp256r1,X448,secp521r1,secp384r1,ffdhe2048,ffdhe3072"
+      },
+      {
+        "name": "boab:ciphersuites",
+        "value": "TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256,TLS_AES_128_GCM_SHA256"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000001f",
+    "name": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "key-agree",
+        "parameterSetIdentifier": "256 bits",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/wireguard/wg0.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "vpn_connection"
+      },
+      {
+        "name": "boab:host",
+        "value": "vpn01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/wireguard/wg0.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "X25519"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "vpn:vpn01.example.internal:/etc/wireguard/wg0.conf:wg0"
+      },
+      {
+        "name": "boab:protocol",
+        "value": "wireguard"
+      },
+      {
+        "name": "boab:connection",
+        "value": "wg0"
+      },
+      {
+        "name": "boab:key_exchanges",
+        "value": "X25519"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000020",
+    "name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+        "creationDate": "2025-10-01T00:00:00Z"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "gcp:example-project/australia-southeast1/app-ring"
+      },
+      {
+        "name": "boab:location",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      },
+      {
+        "name": "boab:provider",
+        "value": "gcp"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "ASYMMETRIC_SIGN"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "SOFTWARE"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000021",
+    "name": "web01.example.internal:/etc/ssh/ssh_host_dsa_key",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "public-key",
+        "size": 1024,
+        "format": "OpenSSH"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/ssh_host_dsa_key"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_host_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/ssh_host_dsa_key"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "DSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "1024"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_host_key:web01.example.internal:/etc/ssh/ssh_host_dsa_key"
+      },
+      {
+        "name": "boab:ssh_key_type",
+        "value": "ssh-dss"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000022",
+    "name": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "ECDH-P384+ML-KEM-1024",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 5
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/swanctl/swanctl.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "vpn_connection"
+      },
+      {
+        "name": "boab:host",
+        "value": "vpn01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/swanctl/swanctl.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ECDH-P384+ML-KEM-1024"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "hybrid"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "vpn:vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office"
+      },
+      {
+        "name": "boab:protocol",
+        "value": "ipsec"
+      },
+      {
+        "name": "boab:connection",
+        "value": "head-office"
+      },
+      {
+        "name": "boab:ike_version",
+        "value": "IKEv2"
+      },
+      {
+        "name": "boab:key_exchanges",
+        "value": "ECDH-P384,ML-KEM-1024"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000023",
+    "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "tls",
+        "version": "TLSv1.2",
+        "cipherSuites": [
+          {
+            "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          }
+        ]
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000024",
+    "name": "TLS13_AES_256_GCM_SHA384@127.0.0.1",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "tls",
+        "version": "TLSv1.3",
+        "cipherSuites": [
+          {
+            "name": "TLS13_AES_256_GCM_SHA384"
+          }
+        ]
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000025",
+    "name": "web01.example.internal crypto-policies DEFAULT:SHA1",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "other",
+        "version": "TLSv1.2",
+        "cipherSuites": [
+          {
+            "name": "TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "name": "TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "name": "TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "name": "@SECLEVEL=1:kEECDH:kRSA:kEDH:kPSK:kDHEPSK:kECDHEPSK:-aDSS:-3DES:!DES:!RC4:!RC2:!IDEA:-SEED:!eNULL:!aNULL:!MD5:-SHA384:-CAMELLIA:-ARIA:-AESCCM8"
+          }
+        ]
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/crypto-policies/state/current"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:kind",
+        "value": "os_crypto_policy"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/crypto-policies/state/current"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "crypto-policies:DEFAULT:SHA1"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "crypto_policy:web01.example.internal"
+      },
+      {
+        "name": "boab:policy",
+        "value": "DEFAULT:SHA1"
+      },
+      {
+        "name": "boab:min_protocol",
+        "value": "TLSv1.2"
+      },
+      {
+        "name": "boab:max_protocol",
+        "value": "TLSv1.3"
+      },
+      {
+        "name": "boab:cipher_string",
+        "value": "@SECLEVEL=1:kEECDH:kRSA:kEDH:kPSK:kDHEPSK:kECDHEPSK:-aDSS:-3DES:!DES:!RC4:!RC2:!IDEA:-SEED:!eNULL:!aNULL:!MD5:-SHA384:-CAMELLIA:-ARIA:-AESCCM8"
+      },
+      {
+        "name": "boab:allowed_protocols",
+        "value": "TLSv1.2,TLSv1.3"
+      },
+      {
+        "name": "boab:groups",
+        "value": "X25519,secp256r1,X448,secp521r1,secp384r1,ffdhe2048,ffdhe3072"
+      },
+      {
+        "name": "boab:ciphersuites",
+        "value": "TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256,TLS_AES_128_GCM_SHA256"
+      },
+      {
+        "name": "boab:subpolicies",
+        "value": "SHA1"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000026",
+    "name": "/srv/certs/ML-DSA-65.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+    "cryptoProperties": {
+      "assetType": "certificate",
+      "certificateProperties": {
+        "subjectName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "issuerName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "notValidBefore": "2026-12-27T13:06:37Z",
+        "notValidAfter": "2037-12-09T13:06:37Z",
+        "signatureAlgorithmRef": "ML-DSA-65",
+        "certificateFormat": "X.509"
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000027",
+    "name": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com",
+    "cryptoProperties": {
+      "assetType": "algorithm",
+      "algorithmProperties": {
+        "primitive": "kem",
+        "parameterSetIdentifier": "sntrup761x25519",
+        "executionEnvironment": "software-plain-ram",
+        "implementationPlatform": "generic",
+        "certificationLevel": [
+          "none"
+        ],
+        "cryptoFunctions": [
+          "generate",
+          "verify"
+        ],
+        "nistQuantumSecurityLevel": 0
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/etc/ssh/sshd_config.d/40-pqc.conf"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:kind",
+        "value": "ssh_config_algorithm"
+      },
+      {
+        "name": "boab:host",
+        "value": "web01.example.internal"
+      },
+      {
+        "name": "boab:location",
+        "value": "/etc/ssh/sshd_config.d/40-pqc.conf"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "sntrup761x25519"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "hybrid"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "ssh_alg:web01.example.internal:KexAlgorithms:sntrup761x25519-sha512@openssh.com"
+      },
+      {
+        "name": "boab:directive",
+        "value": "KexAlgorithms"
+      },
+      {
+        "name": "boab:ssh_name",
+        "value": "sntrup761x25519-sha512@openssh.com"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000028",
+    "name": "/srv/certs/SLH-DSA-SHA2-128f.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+    "cryptoProperties": {
+      "assetType": "certificate",
+      "certificateProperties": {
+        "subjectName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "issuerName": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+        "notValidBefore": "2026-12-27T13:06:37Z",
+        "notValidAfter": "2037-12-09T13:06:37Z",
+        "signatureAlgorithmRef": "SLH-DSA-SHA2-128f",
+        "certificateFormat": "X.509"
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000029",
+    "name": "https://example-vault.vault.azure.net/keys/payments-signing",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "https://example-vault.vault.azure.net/keys/payments-signing",
+        "state": "active",
+        "creationDate": "2024-05-10T01:00:00Z",
+        "size": 3072
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "https://example-vault.vault.azure.net/keys/payments-signing"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "azure:example-vault"
+      },
+      {
+        "name": "boab:location",
+        "value": "https://example-vault.vault.azure.net/keys/payments-signing"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "3072"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:azure:https://example-vault.vault.azure.net/keys/payments-signing"
+      },
+      {
+        "name": "boab:provider",
+        "value": "azure"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "https://example-vault.vault.azure.net/keys/payments-signing"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "https://example-vault.vault.azure.net/keys/payments-signing"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "RSA-HSM"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "sign,verify"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "Enabled"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "HSM"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000002a",
+    "name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "secret-key",
+        "id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+        "state": "active",
+        "creationDate": "2024-02-01T00:00:00Z",
+        "size": 256
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "kms_key"
+      },
+      {
+        "name": "boab:host",
+        "value": "gcp:example-project/australia-southeast1/app-ring"
+      },
+      {
+        "name": "boab:location",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "AES-256-GCM"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+      },
+      {
+        "name": "boab:provider",
+        "value": "gcp"
+      },
+      {
+        "name": "boab:key_id",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+      },
+      {
+        "name": "boab:key_ref",
+        "value": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+      },
+      {
+        "name": "boab:key_spec",
+        "value": "GOOGLE_SYMMETRIC_ENCRYPTION"
+      },
+      {
+        "name": "boab:key_usage",
+        "value": "ENCRYPT_DECRYPT"
+      },
+      {
+        "name": "boab:key_state",
+        "value": "ENABLED"
+      },
+      {
+        "name": "boab:protection_level",
+        "value": "SOFTWARE"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000002b",
+    "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "secret-key",
+        "format": "JCEKS"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "keystore_entry"
+      },
+      {
+        "name": "boab:host",
+        "value": "app"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:aes-data"
+      },
+      {
+        "name": "boab:alias",
+        "value": "aes-data"
+      },
+      {
+        "name": "boab:store_type",
+        "value": "JCEKS"
+      },
+      {
+        "name": "boab:entry_type",
+        "value": "secret_key"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000002c",
+    "name": "/srv/app/tests/fixtures/keystores/app.jks|tomcat",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "private-key",
+        "id": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e",
+        "creationDate": "2026-05-18T22:56:08Z",
+        "expirationDate": "2036-05-15T22:56:08Z",
+        "size": 2048,
+        "format": "JKS"
+      },
+      "oid": "1.2.840.113549.1.1.1"
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/keystores/app.jks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "keystore_entry"
+      },
+      {
+        "name": "boab:host",
+        "value": "app"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/keystores/app.jks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "2048"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "keystore:app:/srv/app/tests/fixtures/keystores/app.jks:tomcat"
+      },
+      {
+        "name": "boab:alias",
+        "value": "tomcat"
+      },
+      {
+        "name": "boab:store_type",
+        "value": "JKS"
+      },
+      {
+        "name": "boab:entry_type",
+        "value": "private_key"
+      },
+      {
+        "name": "boab:subject",
+        "value": "CN=boab-test, O=Boab, C=AU"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-00000000002d",
+    "name": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "secret-key",
+        "format": "JCEKS"
+      }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:kind",
+        "value": "keystore_entry"
+      },
+      {
+        "name": "boab:host",
+        "value": "app"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/jceks/secrets.jceks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:asset_key",
+        "value": "keystore:app:/srv/app/tests/fixtures/jceks/secrets.jceks:hmac-sig"
+      },
+      {
+        "name": "boab:alias",
+        "value": "hmac-sig"
+      },
+      {
+        "name": "boab:store_type",
+        "value": "JCEKS"
+      },
+      {
+        "name": "boab:entry_type",
+        "value": "secret_key"
+      }
+    ]
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000384",
+    "name": "Unplaced key",
+    "cryptoProperties": {
+      "assetType": "related-crypto-material",
+      "relatedCryptoMaterialProperties": {
+        "type": "key",
+        "format": "raw",
+        "size": 2048
+      },
+      "oid": ""
+    }
+  }
+]

@@ -37,6 +37,7 @@ public static class Program
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
+        Run("CBOM matches the Rust edition", () => TestCbomGolden(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
@@ -1147,6 +1148,23 @@ public static class Program
         }
         finally { Directory.Delete(tmp, true); }
     }
+
+    private static void TestCbomGolden(string repoRoot) => WithTempDir(tmp =>
+    {
+        // The Rust and PowerShell suites check the same file, so all editions stay in step.
+        var fixtures = Path.Combine(repoRoot, "tests", "fixtures", "reports");
+        var ws = BoabWorkspace.Init(tmp);
+        File.Copy(Path.Combine(fixtures, "inventory.json"), ws.InventoryPath, overwrite: true);
+        var path = Path.Combine(tmp, "bom.json");
+        ReportWriters.WriteCbom(ws, path);
+        var bom = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert(bom["metadata"]!["properties"]![0]!["value"]!.GetValue<string>() == "unassessed", "coverage is missing");
+        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "cbom.golden.json")))!.AsArray();
+        var actual = bom["components"]!.AsArray();
+        Assert(actual.Count == golden.Count, $"expected {golden.Count} components, got {actual.Count}");
+        foreach (var (expected, component) in golden.Zip(actual))
+            Assert(JsonNode.DeepEquals(expected, component), $"component differs: {expected!.ToJsonString()} vs {component!.ToJsonString()}");
+    });
 
     private static async Task TestStatusAsync(string repoRoot)
     {

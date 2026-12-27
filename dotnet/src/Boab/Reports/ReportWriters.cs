@@ -107,61 +107,8 @@ public static class ReportWriters
 
     public static void WriteCbom(BoabWorkspace ws, string outPath)
     {
-        var inventory = BoabWorkspace.LoadInventory(ws);
-        var today = DateTimeOffset.UtcNow;
-
-        var components = inventory.Select(a =>
-        {
-            var nistLevel = NistQuantumSecurityLevel(a);
-            return new Dictionary<string, object?>
-            {
-                ["type"] = "cryptographic-asset",
-                ["bom-ref"] = $"boab:{a.Id}",
-                ["name"] = a.Name,
-                ["cryptoProperties"] = new Dictionary<string, object?>
-                {
-                    ["assetType"] = a.AssetType switch
-                    {
-                        AssetType.Certificate => "certificate",
-                        AssetType.ProtocolEndpoint => "protocol",
-                        AssetType.Key => "related-crypto-material",
-                        _ => "algorithm"
-                    },
-                    ["algorithmProperties"] = new Dictionary<string, object?>
-                    {
-                        ["primitive"] = a.Primitive?.ToString().ToLowerInvariant() ?? "other",
-                        ["nistQuantumSecurityLevel"] = nistLevel
-                    }
-                },
-                ["properties"] = new[]
-                {
-                    new { name = "boab:algorithm", value = a.AlgorithmName },
-                    new { name = "boab:pqc_status", value = a.PqcStatus.WireName() }
-                }
-            };
-        }).ToList();
-
-        var bom = new Dictionary<string, object?>
-        {
-            ["bomFormat"] = "CycloneDX",
-            ["specVersion"] = "1.6",
-            ["serialNumber"] = $"urn:uuid:{Guid.NewGuid()}",
-            ["version"] = 1,
-            ["metadata"] = new Dictionary<string, object?>
-            {
-                ["timestamp"] = today.ToString("O"),
-                ["tools"] = new Dictionary<string, object?>
-                {
-                    ["components"] = new[]
-                    {
-                        new { type = "application", name = "boab", version = Version }
-                    }
-                }
-            },
-            ["components"] = components
-        };
-
-        BoabWorkspace.WriteTextAtomic(outPath, JsonSerializer.Serialize(bom, BoabJson.Options) + "\n");
+        var bom = CbomReport.Build(BoabWorkspace.LoadInventory(ws), ScanCoverage.Of(ws, BoabWorkspace.ListScans(ws)).Label);
+        BoabWorkspace.WriteTextAtomic(outPath, bom.ToJsonString(BoabJson.Options) + "\n");
     }
 
     public static void WriteMarkdown(BoabWorkspace ws, string outPath)

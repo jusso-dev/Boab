@@ -148,7 +148,8 @@ Each new asset becomes one component with `type` =
 | `boab:ssh_key_type`, `boab:fingerprint_sha256` | SSH host key and user key fields |
 | `boab:directive`, `boab:ssh_name` | sshd algorithm fields |
 | `boab:policy`, `boab:min_protocol`, `boab:max_protocol`, `boab:cipher_string` | Policy and OpenSSL fields |
-| `boab:allowed_protocols`, `boab:groups`, `boab:ciphersuites`, `boab:subpolicies` | Comma-joined lists |
+| `boab:protocol`, `boab:connection`, `boab:ike_version` | VPN connections: `ipsec` or `wireguard`, the connection name, and the IKE version when known |
+| `boab:allowed_protocols`, `boab:groups`, `boab:ciphersuites`, `boab:subpolicies`, `boab:key_exchanges` | Comma-joined lists |
 
 `cryptoProperties` by asset type:
 

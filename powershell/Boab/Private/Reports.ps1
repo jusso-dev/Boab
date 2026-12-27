@@ -149,7 +149,8 @@ $script:BoabHostCryptoPropertyFields = @(
     'provider', 'key_id', 'key_ref', 'key_spec', 'key_usage', 'key_state',
     'protection_level', 'key_manager', 'alias', 'store_type', 'entry_type',
     'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
-    'policy', 'min_protocol', 'max_protocol', 'cipher_string'
+    'policy', 'min_protocol', 'max_protocol', 'cipher_string', 'protocol',
+    'connection', 'ike_version'
 )
 
 function Get-BoabCbomParamStr {
@@ -292,7 +293,7 @@ function Get-BoabHostCryptoCbomComponent {
         $fv = Get-BoabCbomParamStr $Asset $f
         if ($null -ne $fv) { & $pushProp $f $fv }
     }
-    foreach ($listName in @('allowed_protocols', 'groups', 'ciphersuites', 'subpolicies')) {
+    foreach ($listName in @('allowed_protocols', 'groups', 'ciphersuites', 'subpolicies', 'key_exchanges')) {
         $arr = Get-BoabJsonField $ps $listName
         if ($null -ne $arr -and $arr -isnot [string] -and $arr -is [System.Collections.IEnumerable]) {
             $strs = New-BoabList

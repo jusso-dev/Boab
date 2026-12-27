@@ -28,6 +28,9 @@ public static class Dedup
         "openssl_config", "keystore_entry", "kms_key", "vpn_connection"
     };
 
+    /// <summary>A key, setting or policy in a named place on a host, in a keystore or in a KMS.</summary>
+    internal static bool IsHostCryptoKind(string kind) => HostCryptoKinds.Contains(kind);
+
     private static readonly HashSet<int> HybridTlsGroups = new()
     {
         0x11ec, // X25519MLKEM768

@@ -28,20 +28,6 @@ public static partial class Program
         return new CertificateHealth(total, expired, soon, past, missing);
     }
 
-    /// <summary>
-    /// How many scopes the newest scan covered fully, and how many it did not. A saved target that could
-    /// not be scanned counts as incomplete until it is.
-    /// </summary>
-    private static (int Assessed, int Incomplete) Coverage(BoabWorkspace ws, IEnumerable<Scan> scans)
-    {
-        var latest = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var scan in scans.OrderBy(s => s.StartedAt).ThenBy(s => s.Id))
-            latest[Dedup.Scope(scan)] = scan.Status == ScanStatus.Completed && scan.ErrorMessage is null
-                && !(scan.Config["coverage_complete"] is JsonValue v && v.TryGetValue<bool>(out var covered) && !covered);
-        var incomplete = latest.Values.Count(complete => !complete);
-        return (latest.Count - incomplete, incomplete + Targets.FailedOutcomes(ws));
-    }
-
     private static string Posture(int total, int exposed, int tier1, int tier2) =>
         tier1 > 0 ? "critical"
         : tier2 > 0 || (total > 0 && exposed * 100f / total >= 50f) ? "high"
@@ -86,10 +72,9 @@ public static partial class Program
         int Status(PqcStatus status) => inventory.Count(a => a.PqcStatus == status);
         int Tier(int tier) => scores.Count(s => s.TriageTier == tier);
         int Migration(MigrationStatus status) => inventory.Count(a => a.MigrationStatus == status);
-        var (assessed, incomplete) = Coverage(ws, scans);
+        var coverage = ScanCoverage.Of(ws, scans);
         // A scan that is missing or incomplete can hide anything, so it outranks what was found.
-        var posture = assessed == 0 ? "unassessed"
-            : incomplete > 0 ? "incomplete"
+        var posture = coverage.Label != "assessed" ? coverage.Label
             : Posture(inventory.Count, Status(PqcStatus.Vulnerable) + Status(PqcStatus.Unknown), Tier(1), Tier(2));
         var summary = new JsonObject
         {
@@ -110,7 +95,7 @@ public static partial class Program
             ["planned"] = Migration(MigrationStatus.Planned),
             ["not_started"] = Migration(MigrationStatus.NotStarted),
             ["posture"] = posture,
-            ["coverage"] = new JsonObject { ["assessed"] = assessed, ["incomplete"] = incomplete }
+            ["coverage"] = new JsonObject { ["assessed"] = coverage.Assessed, ["incomplete"] = coverage.Incomplete }
         };
         var certificates = SummariseCertificates(inventory, today);
         var steps = NextSteps(scoped, systems.Count, summary, certificates, targets, snapshots, plans.Any(p => p.Milestone == TargetMilestone.Y2028));
@@ -188,7 +173,7 @@ public static partial class Program
         }
 
         if (failOn is null) return 0;
-        if (assessed == 0 || incomplete > 0)
+        if (coverage.Label != "assessed")
         {
             Console.Error.WriteLine($"error: status gate requires complete scan coverage (posture: {posture})");
             return 1;
