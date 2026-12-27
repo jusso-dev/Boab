@@ -421,7 +421,7 @@ public static partial class Guidance
         BoabSystem? scoped = null;
         if (!string.IsNullOrWhiteSpace(systemFilter))
         {
-            scoped = BoabWorkspace.ResolveSystem(systems, systemFilter.Trim()) ?? throw new InvalidOperationException($"no system named '{systemFilter.Trim()}' (run `boab system list` to view registered systems)");
+            scoped = BoabWorkspace.RequireSystem(systems, systemFilter);
             systems = [scoped];
             inventory = inventory.Where(a => a.SystemId == scoped.Id).ToList();
         }

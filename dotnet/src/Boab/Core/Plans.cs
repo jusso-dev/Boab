@@ -1,3 +1,4 @@
+using System.Globalization;
 using Boab.Models;
 
 namespace Boab.Core;
@@ -95,6 +96,31 @@ public static class Plans
         BoabWorkspace.SavePlan(ws, fresh);
         return fresh;
     }
+
+    /// <summary>Change one item, found by its own id or its asset's. An empty assignee, date or note clears it.</summary>
+    public static PlanItem Edit(BoabWorkspace ws, Guid planId, Guid itemOrAsset, string? status, string? assignee, string? targetDate, string? action, string? notes)
+    {
+        if ((status ?? assignee ?? targetDate ?? action ?? notes) is null)
+            throw new InvalidOperationException("no changes specified; pass at least one of --status, --assignee, --target-date, --action, or --notes");
+        var plan = BoabWorkspace.LoadPlan(ws, planId);
+        var item = plan.Items.FirstOrDefault(i => i.Id == itemOrAsset || i.CryptoAssetId == itemOrAsset)
+            ?? throw new InvalidOperationException($"no item or asset {itemOrAsset} found in plan {planId}");
+        if (status is not null)
+            item.Status = EnumParsing.ParsePlanItemStatus(status)
+                ?? throw new InvalidOperationException($"unknown plan item status: {status} (expected pending|in_progress|complete|deferred|not_applicable)");
+        if (assignee is not null) item.Assignee = assignee.Length == 0 ? null : assignee;
+        if (targetDate is not null) item.TargetDate = string.IsNullOrWhiteSpace(targetDate) ? null : ParseDate(targetDate);
+        if (action is not null)
+            item.TargetAction = string.IsNullOrWhiteSpace(action) ? throw new InvalidOperationException("--action cannot be empty") : action.Trim();
+        if (notes is not null) item.Notes = notes.Length == 0 ? null : notes;
+        BoabWorkspace.SavePlan(ws, plan);
+        return item;
+    }
+
+    private static DateTimeOffset ParseDate(string text) =>
+        DateTimeOffset.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+            ? date
+            : throw new InvalidOperationException($"invalid target_date '{text}': expected a calendar date as YYYY-MM-DD");
 
     private static bool IsDefaultAction(int tier, AssetType assetType, string action) =>
         string.Equals(Scoring.RecommendedAction(tier, assetType, 0), action, StringComparison.Ordinal)

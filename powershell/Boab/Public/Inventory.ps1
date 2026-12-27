@@ -8,7 +8,7 @@ function Get-BoabInventory {
     Returns one object per inventory asset with an added RiskScore property
     (the LATICE score computed exactly as the Rust tool does). Filters behave like
     the CLI: -PqcStatus matches the Rust Debug name case-insensitively
-    (e.g. 'vulnerable', 'symmetricok'), -Algorithm is a case-insensitive substring.
+    (e.g. 'vulnerable', 'symmetric_ok'), -Algorithm is a case-insensitive substring.
 
     .EXAMPLE
     Get-BoabInventory -Tier 1 | Sort-Object { $_.RiskScore.priority } -Descending

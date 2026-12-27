@@ -307,7 +307,7 @@ public static class EnumParsing
         "vulnerable" => PqcStatus.Vulnerable,
         "hybrid" => PqcStatus.Hybrid,
         "resistant" => PqcStatus.Resistant,
-        "symmetric_ok" or "symmetric-ok" => PqcStatus.SymmetricOk,
+        "symmetric_ok" or "symmetric-ok" or "symmetricok" => PqcStatus.SymmetricOk,
         "unknown" => PqcStatus.Unknown,
         _ => null
     };
@@ -329,6 +329,16 @@ public static class EnumParsing
         "in_progress" or "in-progress" => MigrationStatus.InProgress,
         "migrated" => MigrationStatus.Migrated,
         "not_applicable" or "not-applicable" => MigrationStatus.NotApplicable,
+        _ => null
+    };
+
+    public static PlanItemStatus? ParsePlanItemStatus(string s) => s.Trim().ToLowerInvariant().Replace('-', '_') switch
+    {
+        "pending" => PlanItemStatus.Pending,
+        "in_progress" => PlanItemStatus.InProgress,
+        "complete" => PlanItemStatus.Complete,
+        "deferred" => PlanItemStatus.Deferred,
+        "not_applicable" => PlanItemStatus.NotApplicable,
         _ => null
     };
 
@@ -380,6 +390,7 @@ public static class EnumParsing
     };
 
     public static string WireName(this MigrationStatus m) => JsonNamingPolicy.SnakeCaseLower.ConvertName(m.ToString());
+    public static string WireName(this PlanItemStatus s) => JsonNamingPolicy.SnakeCaseLower.ConvertName(s.ToString());
     public static string WireName(this AssetType t) => JsonNamingPolicy.SnakeCaseLower.ConvertName(t.ToString());
     public static string WireName(this Primitive p) => JsonNamingPolicy.SnakeCaseLower.ConvertName(p.ToString());
     public static string WireName(this PqcStatus s) => s switch
@@ -459,9 +470,9 @@ public sealed class Scan
 public sealed class RiskScore
 {
     public int AlgorithmVulnerability { get; set; }
+    public int DataSensitivity { get; set; }
     [JsonPropertyName("harvest_now_decrypt_later")]
     public int HndlExposure { get; set; }
-    public int DataSensitivity { get; set; }
     public int SystemCriticality { get; set; }
     public int MigrationDifficulty { get; set; }
     [JsonConverter(typeof(PriorityConverter))]

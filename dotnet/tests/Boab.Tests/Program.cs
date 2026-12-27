@@ -36,6 +36,7 @@ public static class Program
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        await RunAsync("Systems, plans, vendors and inventory print the documented formats", () => TestManageAsync(repoRoot));
         await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
         Run("CBOM, SARIF, Markdown and check match the Rust edition", () => TestReportGoldens(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
@@ -1289,6 +1290,72 @@ public static class Program
         var wanted = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "check.golden.json")))!.AsArray();
         Assert(string.Concat(wanted.Select(w => CanonicalText(w!))) == checks, "check differs from the Rust edition");
     });
+
+    private static async Task TestManageAsync(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        var original = Console.Out;
+        async Task<string> Boab(params string[] args)
+        {
+            using var output = new StringWriter();
+            Console.SetOut(output);
+            try { Assert(await global::Boab.Program.RunAsync(["--workspace", tmp, .. args]) == 0, $"{string.Join(' ', args)} failed"); }
+            finally { Console.SetOut(original); }
+            return output.ToString();
+        }
+        async Task Fails(string message, params string[] args)
+        {
+            try { await Boab(args); }
+            catch (InvalidOperationException ex)
+            {
+                Assert(ex.Message.Contains(message, StringComparison.Ordinal), $"expected '{message}', got '{ex.Message}'");
+                return;
+            }
+            Assert(false, $"{string.Join(' ', args)} should fail");
+        }
+        try
+        {
+            await Boab("init");
+            Assert((await Boab("system", "list")).Trim() == "(no systems)" && (await Boab("plan", "list")).Trim() == "(no plans)", "empty lists");
+            await Boab("system", "add", "--name", "Pay");
+            var id = JsonNode.Parse(await Boab("system", "list", "--format", "json"))![0]!["id"]!.GetValue<string>();
+            await Boab("system", "edit", "--id", id, "--name", "=Pay, \"Co\"", "--soci", "true", "--lifetime-years", "12", "--classification", "protected");
+            Assert((await Boab("system", "list", "--format", "csv")).Contains($"{id},\"'=Pay, \"\"Co\"\"\",protected,standard,true,12,"), "system CSV");
+            await Fails("expected true or false", "system", "edit", "--id", id, "--soci", "maybe");
+
+            await Boab("scan", "certs", Path.Combine(repoRoot, "tests", "fixtures", "certs"), "--system", id);
+            var shown = JsonNode.Parse(await Boab("system", "show", id, "--format", "json"))!;
+            Assert(shown["summary"]!["by_migration_status"]!["not_started"]!.GetValue<int>() == 1 && shown["assets"]!.AsArray().Count == 1, "system summary");
+            var asset = shown["assets"]![0]!["asset"]!["id"]!.GetValue<string>();
+            Assert(JsonNode.Parse(await Boab("inventory", "show", asset))!["score"]!["triage_tier"] is not null, "inventory show has no score");
+
+            await Boab("plan", "generate", "--milestone", "2030");
+            var plan = JsonNode.Parse(await Boab("plan", "list", "--format", "json"))![0]!["id"]!.GetValue<string>();
+            await Boab("plan", "edit", plan, asset, "--status", "in-progress", "--assignee", "Ops | team", "--target-date", "2028-02-29", "--action", " Swap it ", "--notes", "n");
+            var markdown = await Boab("plan", "show", plan, "--format", "md");
+            Assert(markdown.Contains("| `in_progress` |") && markdown.Contains("| 2028-02-29 | Ops \\| team | Swap it |") && markdown.Contains("0/1 complete"), markdown);
+            await Boab("plan", "edit", plan, asset, "--assignee", "", "--target-date", "", "--status", "complete");
+            var item = JsonNode.Parse(await Boab("plan", "show", plan))!["items"]![0]!;
+            Assert(item["assignee"] is null && item["target_date"] is null && item["notes"]!.GetValue<string>() == "n", "empty text should clear only what was given");
+            await Fails("no changes specified", "plan", "edit", plan, asset);
+            await Fails("YYYY-MM-DD", "plan", "edit", plan, asset, "--target-date", "2027-02-29");
+            await Fails("--action cannot be empty", "plan", "edit", plan, asset, "--action", " ");
+            await Fails("no item or asset", "plan", "edit", plan, plan, "--status", "pending");
+
+            // The Rust edition reads only the underscore form.
+            await Boab("vendor", "add", "--vendor", "Zed", "--product", "Box", "--pqc-status", "symmetric-ok");
+            Assert((await Boab("vendor", "search", "zed", "--format", "csv")).Contains("Zed,Box,symmetric_ok,"), "vendor status is stored as other editions read it");
+
+            // A name shared by two systems must not pick one of them.
+            await Boab("system", "add", "--name", "Twin");
+            await Boab("system", "add", "--name", "twin");
+            await Fails("multiple systems match 'Twin'", "system", "delete", "Twin");
+        }
+        finally
+        {
+            Directory.Delete(tmp, recursive: true);
+        }
+    }
 
     private static async Task TestStatusAsync(string repoRoot)
     {

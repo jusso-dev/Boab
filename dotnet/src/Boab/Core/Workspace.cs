@@ -454,8 +454,15 @@ public sealed class BoabWorkspace
         if (string.IsNullOrWhiteSpace(nameOrId)) return null;
         if (Guid.TryParse(nameOrId, out var id))
             return systems.FirstOrDefault(s => s.Id == id);
-        return systems.FirstOrDefault(s => string.Equals(s.Name, nameOrId.Trim(), StringComparison.OrdinalIgnoreCase));
+        var named = systems.Where(s => string.Equals(s.Name, nameOrId.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        // Guessing could delete or relabel the wrong system.
+        return named.Count > 1 ? throw new InvalidOperationException($"multiple systems match '{nameOrId.Trim()}'; pass the system UUID instead") : named.FirstOrDefault();
     }
+
+    public static BoabSystem RequireSystem(List<BoabSystem> systems, string nameOrId) =>
+        ResolveSystem(systems, nameOrId) ?? throw new InvalidOperationException(Guid.TryParse(nameOrId, out var id)
+            ? $"no system with id {id}"
+            : $"no system named '{nameOrId.Trim()}' (run `boab system list` to view registered systems)");
 
     public static string Sha256Hex(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     public static string Sha256Hex(string text) => Sha256Hex(Encoding.UTF8.GetBytes(text));

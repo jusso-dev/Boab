@@ -268,7 +268,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                         "summary": {
                             "total_assets": rows.len(),
                             "classically_broken": classically_broken,
-                            "max_priority": max_priority,
+                            "max_priority": crate::model::score::shortest_decimal(max_priority),
                             "by_pqc_status": {
                                 "vulnerable": vulnerable,
                                 "hybrid": hybrid,
@@ -678,7 +678,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                             Cell::new(a.id),
                             Cell::new(&a.name),
                             Cell::new(&a.algorithm_name),
-                            Cell::new(format!("{:?}", a.pqc_status).to_ascii_lowercase()),
+                            Cell::new(crate::scanners::pqc_status_str(a.pqc_status)),
                             Cell::new(format!("{:.1}", score.priority)),
                             Cell::new(score.triage_tier),
                             Cell::new(
@@ -1873,7 +1873,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                         t.add_row(vec![
                             Cell::new(&e.vendor),
                             Cell::new(&e.product),
-                            Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
+                            Cell::new(crate::scanners::pqc_status_str(e.pqc_status)),
                             Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
                             Cell::new(e.source_url.clone().unwrap_or_else(|| "-".into())),
                         ]);
@@ -1922,7 +1922,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                         t.add_row(vec![
                             Cell::new(&e.vendor),
                             Cell::new(&e.product),
-                            Cell::new(format!("{:?}", e.pqc_status).to_ascii_lowercase()),
+                            Cell::new(crate::scanners::pqc_status_str(e.pqc_status)),
                             Cell::new(e.target_date.clone().unwrap_or_else(|| "-".into())),
                         ]);
                     }

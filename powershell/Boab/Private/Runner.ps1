@@ -184,7 +184,7 @@ function Invoke-BoabRunSystem {
                 $assetsJson = New-BoabList
                 foreach ($r in $rows) {
                     $sc = Copy-BoabJsonValue $r.Score
-                    $sc.priority = [double]([single]$sc.priority)
+                    $sc.priority = [single]$sc.priority
                     $assetsJson.Add([ordered]@{
                             asset = $r.Asset
                             score = $sc
@@ -195,7 +195,7 @@ function Invoke-BoabRunSystem {
                     summary = [ordered]@{
                         total_assets        = [long]$rows.Count
                         classically_broken  = [long]$classicallyBroken
-                        max_priority        = [double]$maxPriority
+                        max_priority        = $maxPriority
                         by_pqc_status       = [ordered]@{
                             vulnerable   = [long]$vulnerable
                             hybrid       = [long]$hybrid
@@ -462,7 +462,7 @@ function Invoke-BoabRunInventory {
             $items = New-BoabList
             foreach ($r in $rows) {
                 $sc = Copy-BoabJsonValue $r.Score
-                $sc.priority = [double]$sc.priority
+                $sc.priority = [single]$sc.priority
                 $items.Add([ordered]@{
                         asset  = $r.Asset
                         system = if ($null -ne $r.System) { $r.System.name } else { $null }
@@ -499,7 +499,7 @@ function Invoke-BoabRunInventory {
             $a = $r.Asset
             $sysName = if ($null -ne $r.System) { $r.System.name } else { '-' }
             $table.Add(@(
-                    [string]$a.id, $a.name, $a.algorithm_name, (Get-BoabDebugLower $a.pqc_status),
+                    [string]$a.id, $a.name, $a.algorithm_name, $a.pqc_status,
                     (Format-BoabFixed -Value ([double]$r.Score.priority) -Decimals 1), [string]$r.Score.triage_tier,
                     $sysName, (ConvertTo-BoabCanonicalRfc3339 -Text $a.last_seen_at)))
         }
@@ -588,8 +588,7 @@ function Invoke-BoabRunInventory {
     if ($null -eq $asset) { throw (New-BoabException ("no inventory entry with id {0}" -f $v.id)) }
     $sys = Find-BoabSystemById -Systems $systems -Id $asset.system_id
     $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year -Weights $weights
-    # serde_json::json! goes through Value, which widens the f32 priority to f64.
-    $score.priority = [double]$score.priority
+    $score.priority = [single]$score.priority
     Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject ([ordered]@{ asset = $asset; score = $score }))
     0
 }
@@ -1278,7 +1277,7 @@ function Invoke-BoabRunVendor {
             if ($merged.entries.Count -eq 0) { Write-BoabStdout $Context '(no vendor entries)'; return 0 }
             $rows = New-BoabList
             foreach ($e in $merged.entries) {
-                $rows.Add(@($e.vendor, $e.product, (Get-BoabDebugLower $e.pqc_status),
+                $rows.Add(@($e.vendor, $e.product, $e.pqc_status,
                         $(if ($null -ne $e.target_date) { $e.target_date } else { '-' }),
                         $(if ($null -ne $e.source_url) { $e.source_url } else { '-' })))
             }
@@ -1314,7 +1313,7 @@ function Invoke-BoabRunVendor {
             if ($results.Count -eq 0) { Write-BoabStdout $Context ("(no matches for {0})" -f $v.term); return 0 }
             $rows = New-BoabList
             foreach ($e in $results) {
-                $rows.Add(@($e.vendor, $e.product, (Get-BoabDebugLower $e.pqc_status),
+                $rows.Add(@($e.vendor, $e.product, $e.pqc_status,
                         $(if ($null -ne $e.target_date) { $e.target_date } else { '-' })))
             }
             Write-BoabStdout $Context (Format-BoabTable -Header @('VENDOR', 'PRODUCT', 'PQC', 'TARGET') -Rows $rows)

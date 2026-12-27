@@ -162,7 +162,7 @@ public static partial class Program
     }
 
     private static BoabSystem ResolveTargetSystem(BoabWorkspace ws, string name) =>
-        BoabWorkspace.ResolveSystem(BoabWorkspace.LoadSystems(ws), name) ?? throw new InvalidOperationException($"unknown system: {name}");
+        BoabWorkspace.RequireSystem(BoabWorkspace.LoadSystems(ws), name);
 
     private static async Task<List<Scan>> ScanTargetAsync(BoabWorkspace ws, BoabConfig cfg, string manifest, ScanTarget target)
     {

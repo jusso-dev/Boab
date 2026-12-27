@@ -223,334 +223,6 @@ public static partial class Program
         }
     }
 
-    private static int CmdSystem(string workspace, List<string> args)
-    {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab system <add|list|show|delete>");
-        var ws = BoabWorkspace.Open(workspace);
-        var systems = BoabWorkspace.LoadSystems(ws);
-        var sub = args[0].ToLowerInvariant();
-        var rest = args.Skip(1).ToList();
-
-        switch (sub)
-        {
-            case "add":
-            {
-                var name = GetOption(rest, "--name") ?? throw new InvalidOperationException("--name is required");
-                if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("system name must not be empty");
-                var classStr = GetOption(rest, "--classification") ?? "official";
-                var cls = EnumParsing.ParseClassification(classStr)
-                    ?? throw new InvalidOperationException($"unknown classification: {classStr}");
-                var critStr = GetOption(rest, "--criticality") ?? "standard";
-                var crit = EnumParsing.ParseCriticality(critStr)
-                    ?? throw new InvalidOperationException($"unknown criticality: {critStr}");
-                int? lifetime = GetNumber(rest, "--lifetime-years", 0, ushort.MaxValue);
-                var sys = new BoabSystem
-                {
-                    Name = name,
-                    Description = GetOption(rest, "--description"),
-                    Classification = cls,
-                    Criticality = crit,
-                    IsSoci = HasFlag(rest, "--soci"),
-                    ExpectedDataLifetimeYears = lifetime
-                };
-                systems.Add(sys);
-                BoabWorkspace.SaveSystems(ws, systems);
-                Console.WriteLine($"added system {sys.Name} ({sys.Id})");
-                return 0;
-            }
-            case "list":
-            {
-                if (systems.Count == 0) { Console.WriteLine("(no systems registered)"); return 0; }
-                foreach (var s in systems)
-                    Console.WriteLine($"{s.Id}  {s.Name}  [{s.Classification.WireName()} | {s.Criticality.WireName()}{(s.IsSoci ? " | SOCI" : "")}]");
-                return 0;
-            }
-            case "show":
-            {
-                var fmt = (GetOption(rest, "--format") ?? "text").ToLowerInvariant();
-                if (fmt is not ("text" or "json"))
-                    throw new InvalidOperationException($"unknown system show format: {fmt} (expected text or json)");
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("system id or name required");
-                var sys = BoabWorkspace.ResolveSystem(systems, idStr) ?? throw new InvalidOperationException($"system not found: {idStr}");
-                var weights = BoabWorkspace.LoadConfig(ws).Scoring;
-                var inv = BoabWorkspace.LoadInventory(ws);
-                var today = DateTimeOffset.UtcNow;
-                var linked = inv
-                    .Where(a => a.SystemId == sys.Id)
-                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, sys, today, weights)))
-                    .OrderByDescending(x => x.Score.Priority)
-                    .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)
-                    .ToList();
-                int broken = linked.Count(x => !Scoring.IsTlsEndpoint(x.Asset) && x.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
-                double maxPriority = linked.Count == 0 ? 0.0 : linked.Max(x => x.Score.Priority);
-
-                if (fmt == "json")
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(new
-                    {
-                        system = sys,
-                        summary = new
-                        {
-                            total_assets = linked.Count,
-                            classically_broken = broken,
-                            max_priority = maxPriority,
-                            by_pqc_status = new
-                            {
-                                vulnerable = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Vulnerable),
-                                hybrid = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Hybrid),
-                                resistant = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Resistant),
-                                symmetric_ok = linked.Count(x => x.Asset.PqcStatus == PqcStatus.SymmetricOk),
-                                unknown = linked.Count(x => x.Asset.PqcStatus == PqcStatus.Unknown)
-                            },
-                            by_tier = new
-                            {
-                                tier1 = linked.Count(x => x.Score.TriageTier == 1),
-                                tier2 = linked.Count(x => x.Score.TriageTier == 2),
-                                tier3 = linked.Count(x => x.Score.TriageTier == 3),
-                                tier4 = linked.Count(x => x.Score.TriageTier == 4)
-                            }
-                        },
-                        assets = linked.Select(x => new { asset = x.Asset, score = x.Score }).ToList()
-                    }, BoabJson.Options));
-                    return 0;
-                }
-
-                Console.WriteLine($"System: {sys.Name} ({sys.Id})");
-                if (!string.IsNullOrWhiteSpace(sys.Description))
-                    Console.WriteLine($"Description: {sys.Description}");
-                var life = sys.ExpectedDataLifetimeYears.HasValue ? $"{sys.ExpectedDataLifetimeYears.Value}y" : "-";
-                Console.WriteLine($"Classification: {sys.Classification.WireName()} | Criticality: {sys.Criticality.WireName()} | SOCI: {(sys.IsSoci ? "yes" : "no")} | Data lifetime: {life}");
-                Console.WriteLine($"Assets: {linked.Count} (classically broken: {broken}, max priority: {maxPriority:F1})");
-                if (linked.Count == 0)
-                {
-                    Console.WriteLine("(no assets linked to this system)");
-                    return 0;
-                }
-                foreach (var (a, sc) in linked)
-                    Console.WriteLine($"  {a.Id}  T{sc.TriageTier} ({sc.Priority:F1})  {a.PqcStatus.WireName(),-12}  {a.AlgorithmName,-20}  {a.Name}");
-                return 0;
-            }
-            case "delete":
-            {
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("system id or name required");
-                var target = BoabWorkspace.ResolveSystem(systems, idStr) ?? throw new InvalidOperationException($"system not found: {idStr}");
-                systems.Remove(target);
-                // Unlink first: a dangling id would stop later scans from assigning the asset elsewhere.
-                var linked = BoabWorkspace.LoadInventory(ws);
-                if (linked.Any(a => a.SystemId == target.Id))
-                {
-                    foreach (var a in linked.Where(a => a.SystemId == target.Id)) a.SystemId = null;
-                    BoabWorkspace.SaveInventory(ws, linked);
-                }
-                BoabWorkspace.SaveSystems(ws, systems);
-                Console.WriteLine($"deleted system {target.Name} ({target.Id})");
-                return 0;
-            }
-            default:
-                throw new InvalidOperationException($"unknown system subcommand: {sub}");
-        }
-    }
-
-    private static int CmdInventory(string workspace, List<string> args)
-    {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab inventory <list|show|edit>");
-        var ws = BoabWorkspace.Open(workspace);
-        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
-        var systems = BoabWorkspace.LoadSystems(ws);
-        var inv = BoabWorkspace.LoadInventory(ws);
-        var sub = args[0].ToLowerInvariant();
-        var rest = args.Skip(1).ToList();
-        var today = DateTimeOffset.UtcNow;
-
-        switch (sub)
-        {
-            case "list":
-            {
-                const long Asd2030Unix = 1_924_992_000;
-                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
-                if (fmt is not ("table" or "json" or "csv"))
-                    throw new InvalidOperationException($"unknown inventory format: {fmt} (expected table, json, or csv)");
-                var tier = GetNumber(rest, "--tier", 1, 4);
-                var statusText = GetOption(rest, "--pqc-status");
-                var status = statusText == null ? (PqcStatus?)null : EnumParsing.ParsePqcStatus(statusText)
-                    ?? throw new InvalidOperationException($"unknown pqc_status: {statusText} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
-                var migrationText = GetOption(rest, "--status");
-                var migration = migrationText == null ? (MigrationStatus?)null : EnumParsing.ParseMigrationStatus(migrationText)
-                    ?? throw new InvalidOperationException($"unknown migration_status: {migrationText}");
-                var typeText = GetOption(rest, "--asset-type")?.Trim().ToLowerInvariant().Replace('-', '_');
-                AssetType? assetType = typeText switch
-                {
-                    null => null,
-                    "algorithm" => AssetType.Algorithm,
-                    "certificate" or "cert" => AssetType.Certificate,
-                    "key" => AssetType.Key,
-                    "library_dependency" or "library" or "lib" => AssetType.LibraryDependency,
-                    "protocol_endpoint" or "endpoint" or "tls" => AssetType.ProtocolEndpoint,
-                    _ => throw new InvalidOperationException($"unknown asset_type: {typeText} (expected algorithm, certificate, key, library_dependency, or protocol_endpoint)")
-                };
-                var sort = GetOption(rest, "--sort")?.Trim().ToLowerInvariant().Replace('-', '_') switch
-                {
-                    "triage_tier" => "tier",
-                    "algo" => "algorithm",
-                    "lastseen" => "last_seen",
-                    var other => other
-                };
-                if (sort is not (null or "priority" or "tier" or "name" or "algorithm" or "last_seen"))
-                    throw new InvalidOperationException($"unknown sort field: {sort} (expected priority, tier, name, algorithm, or last_seen)");
-                var algorithm = GetOption(rest, "--algorithm");
-                var tagFilter = GetOption(rest, "--tag")?.Trim();
-                var systemText = GetOption(rest, "--system");
-                var unassigned = HasFlag(rest, "--unassigned");
-                if (unassigned && systemText != null)
-                    throw new InvalidOperationException("cannot use --unassigned together with --system");
-                var system = systemText == null ? null : BoabWorkspace.ResolveSystem(systems, systemText)
-                    ?? throw new InvalidOperationException($"system not found: {systemText}");
-                var brokenOnly = HasFlag(rest, "--broken-only");
-                var expired = HasFlag(rest, "--expired");
-                var expiringWithin = GetNumber(rest, "--expiring-within", 0, 365_000);
-                var validPast2030 = HasFlag(rest, "--valid-past-2030");
-                if (expired && expiringWithin.HasValue)
-                    throw new InvalidOperationException("cannot use --expired together with --expiring-within");
-                var nowTs = today.ToUnixTimeSeconds();
-
-                var rows = inv
-                    .Where(a => status == null || a.PqcStatus == status)
-                    .Where(a => migration == null || a.MigrationStatus == migration)
-                    .Where(a => assetType == null || a.AssetType == assetType)
-                    .Where(a => unassigned ? a.SystemId == null : (system == null || a.SystemId == system.Id))
-                    .Where(a => algorithm == null || a.AlgorithmName.Contains(algorithm, StringComparison.OrdinalIgnoreCase))
-                    .Where(a => string.IsNullOrEmpty(tagFilter) || a.Tags.Any(t => t.Equals(tagFilter, StringComparison.OrdinalIgnoreCase)))
-                    .Where(a =>
-                    {
-                        if (!expired && !expiringWithin.HasValue && !validPast2030) return true;
-                        if (a.AssetType != AssetType.Certificate) return false;
-                        if (a.ParameterSet["not_after_unix"] is not System.Text.Json.Nodes.JsonValue nv || !nv.TryGetValue<long>(out var notAfter))
-                            return false;
-                        if (expired && notAfter >= nowTs) return false;
-                        if (expiringWithin.HasValue)
-                        {
-                            var horizon = nowTs + (long)expiringWithin.Value * 86_400L;
-                            if (notAfter < nowTs || notAfter > horizon) return false;
-                        }
-                        if (validPast2030 && (notAfter < Asd2030Unix || a.PqcStatus is not (PqcStatus.Vulnerable or PqcStatus.Unknown)))
-                            return false;
-                        return true;
-                    })
-                    .Select(a =>
-                    {
-                        var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-                        return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today, weights));
-                    })
-                    .Where(row => tier == null || row.Score.TriageTier == tier)
-                    .Where(row => !brokenOnly || (!Scoring.IsTlsEndpoint(row.Asset) && row.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken))
-                    .ToList();
-                rows = (sort switch
-                {
-                    "priority" => rows.OrderByDescending(r => r.Score.Priority).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
-                    "tier" => rows.OrderBy(r => r.Score.TriageTier).ThenByDescending(r => r.Score.Priority).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
-                    "name" => rows.OrderBy(r => r.Asset.Name.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
-                    "algorithm" => rows.OrderBy(r => r.Asset.AlgorithmName.ToLowerInvariant(), StringComparer.Ordinal).ThenByDescending(r => r.Score.Priority),
-                    "last_seen" => rows.OrderByDescending(r => r.Asset.LastSeenAt).ThenBy(r => r.Asset.Name, StringComparer.Ordinal),
-                    _ => (IEnumerable<(CryptoAsset Asset, BoabSystem? System, RiskScore Score)>)rows
-                }).ToList();
-
-                if (fmt == "json")
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(
-                        rows.Select(r => new { asset = r.Asset, system = r.System?.Name, score = r.Score }).ToList(),
-                        BoabJson.Options));
-                    return 0;
-                }
-                if (fmt == "csv")
-                {
-                    Console.WriteLine("id,name,asset_type,algorithm,pqc_status,priority,triage_tier,migration_status,system,last_seen");
-                    foreach (var (a, sys, sc) in rows)
-                    {
-                        var typeWire = a.AssetType switch
-                        {
-                            AssetType.Algorithm => "algorithm",
-                            AssetType.Certificate => "certificate",
-                            AssetType.Key => "key",
-                            AssetType.LibraryDependency => "library_dependency",
-                            AssetType.ProtocolEndpoint => "protocol_endpoint",
-                            _ => "algorithm"
-                        };
-                        var migWire = a.MigrationStatus switch
-                        {
-                            MigrationStatus.NotStarted => "not_started",
-                            MigrationStatus.Planned => "planned",
-                            MigrationStatus.InProgress => "in_progress",
-                            MigrationStatus.Migrated => "migrated",
-                            MigrationStatus.NotApplicable => "not_applicable",
-                            _ => "not_started"
-                        };
-                        Console.WriteLine(string.Join(",",
-                            a.Id,
-                            CsvCell(a.Name),
-                            typeWire,
-                            CsvCell(a.AlgorithmName),
-                            a.PqcStatus.WireName(),
-                            sc.Priority.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
-                            sc.TriageTier,
-                            migWire,
-                            CsvCell(sys?.Name ?? ""),
-                            a.LastSeenAt.ToString("O")));
-                    }
-                    return 0;
-                }
-                if (rows.Count == 0) { Console.WriteLine("(no inventory entries)"); return 0; }
-                foreach (var (a, _, sc) in rows)
-                {
-                    Console.WriteLine($"{a.Id}  T{sc.TriageTier} ({sc.Priority:F1})  {a.PqcStatus.WireName(),-12}  {a.AlgorithmName,-20}  {a.Name}");
-                }
-                return 0;
-            }
-            case "show":
-            {
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("asset id required");
-                if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
-                var asset = inv.FirstOrDefault(a => a.Id == id) ?? throw new InvalidOperationException($"no inventory entry with id {id}");
-                Console.WriteLine(JsonSerializer.Serialize(asset, BoabJson.Options));
-                return 0;
-            }
-            case "edit":
-            {
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("asset id required");
-                if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
-                var asset = inv.FirstOrDefault(a => a.Id == id) ?? throw new InvalidOperationException($"no inventory entry with id {id}");
-                if (GetOption(rest, "--notes") is { } n) asset.Notes = n.Length == 0 ? null : n;
-                if ((GetOption(rest, "--status") ?? GetOption(rest, "--migration-status")) is { } ms)
-                    asset.MigrationStatus = EnumParsing.ParseMigrationStatus(ms) ?? throw new InvalidOperationException($"unknown migration_status: {ms}");
-                if (GetOption(rest, "--difficulty") is { } difficulty)
-                    asset.MigrationDifficulty = EnumParsing.ParseDifficulty(difficulty) ?? throw new InvalidOperationException($"unknown migration difficulty: {difficulty} (expected trivial|low|medium|high|hardware_locked)");
-                if (GetOption(rest, "--classification") is { } classification)
-                    asset.DataClassification = EnumParsing.ParseClassification(classification) ?? throw new InvalidOperationException($"unknown classification: {classification}");
-                if (GetOption(rest, "--milestone") is { } milestone)
-                    asset.TargetMilestone = EnumParsing.ParseMilestone(milestone) ?? throw new InvalidOperationException("milestone must be one of 2026, 2028, 2030");
-                if (GetNumber(rest, "--retention-year", 0, ushort.MaxValue) is { } year) asset.DataRetentionHorizonYear = year;
-                if (HasFlag(rest, "--clear-system"))
-                    asset.SystemId = null;
-                else if (GetOption(rest, "--system") is { } sn)
-                    asset.SystemId = BoabWorkspace.ResolveSystem(systems, sn)?.Id ?? throw new InvalidOperationException($"system not found: {sn}");
-                foreach (var rm in GetMultiOption(rest, "--remove-tag"))
-                {
-                    var r = rm.Trim();
-                    if (r.Length > 0) asset.Tags.RemoveAll(t => t.Equals(r, StringComparison.OrdinalIgnoreCase));
-                }
-                foreach (var addTag in GetMultiOption(rest, "--tag"))
-                {
-                    var t = addTag.Trim();
-                    if (t.Length > 0 && !asset.Tags.Contains(t, StringComparer.Ordinal)) asset.Tags.Add(t);
-                }
-                BoabWorkspace.SaveInventory(ws, inv);
-                Console.WriteLine($"updated asset {asset.Id}");
-                return 0;
-            }
-            default:
-                throw new InvalidOperationException($"unknown inventory subcommand: {sub}");
-        }
-    }
-
     private static async Task<int> CmdScanAsync(string workspace, List<string> args)
     {
         if (args.Count == 0) throw new InvalidOperationException("usage: boab scan <codebase|tls|certs|host|kms|run|import>");
@@ -565,8 +237,7 @@ public static partial class Program
         Guid? sysId = null;
         if (!string.IsNullOrWhiteSpace(sysName))
         {
-            var sys = BoabWorkspace.ResolveSystem(systems, sysName)
-                ?? throw new InvalidOperationException($"unknown system: {sysName}");
+            var sys = BoabWorkspace.RequireSystem(systems, sysName);
             sysId = sys.Id;
         }
 
@@ -646,168 +317,6 @@ public static partial class Program
             }
             default:
                 throw new InvalidOperationException($"unknown scan subcommand: {sub}");
-        }
-    }
-
-    private static int CmdPlan(string workspace, List<string> args)
-    {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab plan <generate|list|show|regenerate>");
-        var ws = BoabWorkspace.Open(workspace);
-        var sub = args[0].ToLowerInvariant();
-        var rest = args.Skip(1).ToList();
-
-        switch (sub)
-        {
-            case "generate":
-            {
-                var mStr = GetOption(rest, "--milestone") ?? throw new InvalidOperationException("--milestone is required (2026, 2028, or 2030)");
-                var m = EnumParsing.ParseMilestone(mStr) ?? throw new InvalidOperationException("milestone must be one of 2026, 2028, 2030");
-                var plan = Plans.Generate(ws, m, GetOption(rest, "--name"));
-                Console.WriteLine($"plan {plan.Id} generated for {m.Year()}: {plan.Items.Count} items");
-                return 0;
-            }
-            case "list":
-            {
-                var plans = BoabWorkspace.ListPlans(ws);
-                if (plans.Count == 0) { Console.WriteLine("(no transition plans)"); return 0; }
-                foreach (var p in plans)
-                    Console.WriteLine($"{p.Id}  {p.Milestone.Year()}  {p.Items.Count} items  {p.Name}");
-                return 0;
-            }
-            case "show":
-            {
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("plan id required");
-                if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
-                var plan = BoabWorkspace.LoadPlan(ws, id);
-                var fmt = (GetOption(rest, "--format") ?? "json").ToLowerInvariant();
-                if (fmt == "json")
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(plan, BoabJson.Options));
-                    return 0;
-                }
-                if (fmt == "csv")
-                {
-                    Console.WriteLine("item_id,asset_id,asset_name,algorithm,triage_tier,priority,status,target_date,assignee,target_action,notes");
-                    foreach (var item in plan.Items)
-                    {
-                        var date = item.TargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
-                        var itemStatusWire = item.Status switch
-                        {
-                            PlanItemStatus.Pending => "pending",
-                            PlanItemStatus.InProgress => "in_progress",
-                            PlanItemStatus.Complete => "complete",
-                            PlanItemStatus.Deferred => "deferred",
-                            PlanItemStatus.NotApplicable => "not_applicable",
-                            _ => "pending"
-                        };
-                        Console.WriteLine(string.Join(",",
-                            item.Id,
-                            item.CryptoAssetId,
-                            CsvCell(item.AssetName),
-                            CsvCell(item.AlgorithmName),
-                            item.TriageTier,
-                            item.Priority.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
-                            itemStatusWire,
-                            date,
-                            CsvCell(item.Assignee ?? ""),
-                            CsvCell(item.TargetAction),
-                            CsvCell(item.Notes ?? "")));
-                    }
-                    return 0;
-                }
-                throw new InvalidOperationException($"unknown plan show format: {fmt} (expected json or csv)");
-            }
-            case "regenerate":
-            {
-                var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("plan id required");
-                if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
-                var plan = Plans.Regenerate(ws, id);
-                Console.WriteLine($"plan {plan.Id} regenerated: {plan.Items.Count} items");
-                return 0;
-            }
-            default:
-                throw new InvalidOperationException($"unknown plan subcommand: {sub}");
-        }
-    }
-
-    private static int CmdVendor(string workspace, List<string> args)
-    {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab vendor <list|add|search>");
-        var ws = BoabWorkspace.Open(workspace);
-        var sub = args[0].ToLowerInvariant();
-        var rest = args.Skip(1).ToList();
-
-        switch (sub)
-        {
-            case "list":
-            {
-                var reg = VendorRegistry.LoadMerged(ws);
-                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
-                if (fmt == "json")
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(reg.Entries, BoabJson.Options));
-                    return 0;
-                }
-                if (fmt == "csv")
-                {
-                    Console.WriteLine("vendor,product,pqc_status,target_date,source_url,source_note");
-                    foreach (var e in reg.Entries)
-                        Console.WriteLine(string.Join(",", CsvCell(e.Vendor), CsvCell(e.Product), e.PqcStatus, CsvCell(e.TargetDate ?? ""), CsvCell(e.SourceUrl ?? ""), CsvCell(e.SourceNote ?? "")));
-                    return 0;
-                }
-                if (fmt != "table") throw new InvalidOperationException($"unknown list format: {fmt} (expected table, json, or csv)");
-                foreach (var e in reg.Entries)
-                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
-                return 0;
-            }
-            case "search":
-            {
-                var term = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("search term required");
-                var reg = VendorRegistry.LoadMerged(ws);
-                var hits = reg.Entries.Where(e =>
-                    e.Vendor.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    e.Product.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    (e.SourceNote?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
-                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
-                if (fmt == "json")
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(hits, BoabJson.Options));
-                    return 0;
-                }
-                if (fmt == "csv")
-                {
-                    Console.WriteLine("vendor,product,pqc_status,target_date,source_url,source_note");
-                    foreach (var e in hits)
-                        Console.WriteLine(string.Join(",", CsvCell(e.Vendor), CsvCell(e.Product), e.PqcStatus, CsvCell(e.TargetDate ?? ""), CsvCell(e.SourceUrl ?? ""), CsvCell(e.SourceNote ?? "")));
-                    return 0;
-                }
-                if (fmt != "table") throw new InvalidOperationException($"unknown list format: {fmt} (expected table, json, or csv)");
-                if (hits.Count == 0) { Console.WriteLine($"(no matches for {term})"); return 0; }
-                foreach (var e in hits)
-                    Console.WriteLine($"{e.Vendor,-24}  {e.Product,-30}  {e.PqcStatus,-12}  {e.TargetDate ?? "-"}");
-                return 0;
-            }
-            case "add":
-            {
-                var vendor = GetOption(rest, "--vendor") ?? throw new InvalidOperationException("--vendor is required");
-                var product = GetOption(rest, "--product") ?? throw new InvalidOperationException("--product is required");
-                var status = GetOption(rest, "--pqc-status") ?? throw new InvalidOperationException("--pqc-status is required");
-                if (EnumParsing.ParsePqcStatus(status) == null)
-                    throw new InvalidOperationException($"unknown pqc_status: {status} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
-                VendorRegistry.SaveOverride(ws, new VendorEntry
-                {
-                    Vendor = vendor,
-                    Product = product,
-                    PqcStatus = status.ToLowerInvariant(),
-                    TargetDate = GetOption(rest, "--target-date"),
-                    SourceUrl = GetOption(rest, "--source-url"),
-                    SourceNote = GetOption(rest, "--source-note")
-                });
-                Console.WriteLine("vendor override saved");
-                return 0;
-            }
-            default:
-                throw new InvalidOperationException($"unknown vendor subcommand: {sub}");
         }
     }
 
@@ -931,7 +440,9 @@ public static partial class Program
         ["status"] = ["--system", "--format", "--fail-on"],
         ["check"] = ["--guidance", "--profile", "--system", "--format", "--limit", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
+        ["system list"] = ["--format"],
         ["system show"] = ["--format"],
+        ["system edit"] = ["--id", "--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci"],
         ["inventory list"] = ["--tier", "--pqc-status", "--status", "--asset-type", "--sort", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
         ["inventory edit"] = ["--notes", "--status", "--migration-status", "--difficulty", "--classification", "--milestone", "--retention-year", "--system", "--clear-system!", "--tag", "--remove-tag"],
         ["scan codebase"] = ["--name", "--include", "--exclude", "--system"],
@@ -948,7 +459,9 @@ public static partial class Program
         ["snapshot list"] = ["--format"],
         ["diff"] = ["--format", "--fail-on-regression!"],
         ["plan generate"] = ["--milestone", "--name"],
+        ["plan list"] = ["--format"],
         ["plan show"] = ["--format"],
+        ["plan edit"] = ["--status", "--assignee", "--target-date", "--action", "--notes"],
         ["vendor list"] = ["--format"],
         ["vendor search"] = ["--format"],
         ["vendor add"] = ["--vendor", "--product", "--pqc-status", "--target-date", "--source-url", "--source-note"],
@@ -1025,13 +538,13 @@ Commands:
   quickstart  One command to get started: init, scan, report, and status
   status      Show workspace posture summary (--format text|json|md, --fail-on)
   check       Check inventory against PQC guidance (nsa-pqc-2026, asd-pqc, nist-ir-8547)
-  system      Manage business systems (add, list, show, delete)
+  system      Manage business systems (add, list, show, edit, delete)
   inventory   Manage deduplicated cryptographic inventory (list, show, edit)
   target      Save, list, or remove scan targets in boab.toml or .boab/targets.toml
   scan        Scan codebase, tls, certs, host, kms, run saved targets, or import scan JSONs
   snapshot    Save, list, and verify SHA-256 inventory snapshots
   diff        Compare a baseline snapshot against another snapshot or workspace
-  plan        Generate, list, show, or regenerate ASD 2026/2028/2030 plans
+  plan        Generate, list, show, edit, or regenerate ASD 2026/2028/2030 plans
   vendor      List, search, or add vendor PQC registry entries
   report      Export json, cbom, sarif, md, html, or styled pdf (--theme, --title, --browser)
   push        Send the CBOM to an HTTPS endpoint (--url, --token, --header)
