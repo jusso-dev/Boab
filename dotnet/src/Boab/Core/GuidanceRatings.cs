@@ -93,6 +93,7 @@ public static partial class Guidance
             return size switch
             {
                 { } b when b >= 3072 && !n.Contains("sha1") => (Severity.Medium, $"{name} ({b}-bit) meets CNSA 1.0 only; quantum-vulnerable"),
+                null when !n.Any(char.IsAsciiDigit) => (Severity.Medium, $"{name}: group size not recorded; CNSA 1.0 requires 3072 bits or more, and it is quantum-vulnerable"),
                 _ => (Severity.High, $"{name} is a deprecated Diffie-Hellman group (below 3072 bits or SHA-1)"),
             };
         }
@@ -190,6 +191,7 @@ public static partial class Guidance
             return size switch
             {
                 { } b when b >= 2048 && !n.Contains("sha1") => (Severity.Medium, $"{name} ({b}-bit) is quantum-vulnerable; migrate to ML-KEM hybrid by end of 2030"),
+                null when !n.Any(char.IsAsciiDigit) => (Severity.Medium, $"{name}: group size not recorded; ASD ISM requires 2048 bits or more, and it is quantum-vulnerable"),
                 _ => (Severity.High, $"{name} is a weak Diffie-Hellman group (below 2048 bits or SHA-1)"),
             };
         }
@@ -270,6 +272,7 @@ public static partial class Guidance
             return size switch
             {
                 { } b when b >= 2048 && !n.Contains("sha1") => (Severity.Medium, $"{name} ({b}-bit) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+                null when !n.Any(char.IsAsciiDigit) => (Severity.Medium, $"{name}: group size not recorded; NIST SP 800-131A requires 2048 bits or more, and it is quantum-vulnerable"),
                 _ => (Severity.High, $"{name} is disallowed by NIST SP 800-131A (below 2048 bits or SHA-1)"),
             };
         }

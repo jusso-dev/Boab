@@ -79,6 +79,8 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || (algo.contains("rsa") && too_short)
         || (algo.contains("dsa") && !algo.contains("ecdsa") && !algo.contains("eddsa") && too_short)
         || algo.contains("rc4")
+        || algo.contains("rc2")
+        || algo.contains("blowfish")
         || algo.contains("3des")
         || algo.contains("des-")
         || algo == "des"

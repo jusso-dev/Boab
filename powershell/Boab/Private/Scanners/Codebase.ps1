@@ -851,9 +851,21 @@ function Get-BoabCodebaseFileFindings {
     $lines = Split-BoabRustLines -Content $content
 
     $folder = $rel.Split([char[]]'/\')[0]
+    # Where two patterns match the same text for the same algorithm, the first,
+    # which may know the key size, wins.
+    $taken = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[int]]]::new([System.StringComparer]::Ordinal)
     foreach ($pat in (Get-BoabGenericPatterns)) {
-        $first = $true
+        $found = [System.Collections.Generic.List[object]]::new()
+        $used = $null
+        [void]$taken.TryGetValue($pat.AlgorithmName, [ref]$used)
         foreach ($m in $pat.Regex.Matches($content)) {
+            if ($null -eq $used -or -not $used.Overlaps([System.Linq.Enumerable]::Range($m.Index, $m.Length))) { $found.Add($m) }
+        }
+        if ($found.Count -eq 0) { continue }
+        if ($null -eq $used) { $used = $taken[$pat.AlgorithmName] = [System.Collections.Generic.HashSet[int]]::new() }
+        foreach ($m in $found) { $used.UnionWith([System.Linq.Enumerable]::Range($m.Index, $m.Length)) }
+        $first = $true
+        foreach ($m in $found) {
             if ($Budget.recorded -ge $script:BoabMaxFindings) { return ,$out }
             $wanted = Test-BoabFindingWanted -Budget $Budget -First $first -Key "$($pat.AlgorithmName)`0$($pat.KeySizeBits)`0$folder"
             $first = $false

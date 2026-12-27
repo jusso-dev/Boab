@@ -77,7 +77,7 @@ function Get-BoabAlgorithmVulnerabilityScore {
         (Test-BoabContainsSha1 $algo) -or
         ((& $has 'rsa') -and $tooShort) -or
         ((& $has 'dsa') -and -not (& $has 'ecdsa') -and -not (& $has 'eddsa') -and $tooShort) -or
-        (& $has 'rc4') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -ceq 'none') {
+        (& $has 'rc4') -or (& $has 'rc2') -or (& $has 'blowfish') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -ceq 'none') {
         return 10
     }
 

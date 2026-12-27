@@ -20,7 +20,7 @@ use time::OffsetDateTime;
 
 pub mod patterns;
 
-use patterns::{Language, GENERIC, LIBRARIES};
+use patterns::{for_each_algorithm, Language, LIBRARIES};
 
 const DEFAULT_EXCLUDES: &[&str] = &[
     "node_modules",
@@ -279,41 +279,40 @@ fn scan_file(
         .collect();
     let folder = rel.split(['/', '\\']).next().unwrap_or_default();
     // Algorithm-name patterns (generic, language-agnostic).
-    for pat in GENERIC.iter() {
-        for (n, m) in pat.regex.find_iter(&content).enumerate() {
-            if recorder.full() {
-                return Ok(out);
-            }
-            if !recorder.wants(n == 0, pat.algorithm_name, pat.key_size_bits, folder) {
-                continue;
-            }
-            let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
-            let mut params = serde_json::Map::new();
-            if let Some(bits) = pat.key_size_bits {
-                params.insert("key_size_bits".to_string(), json!(bits));
-            }
-            if let Some(p) = pat.primitive {
-                params.insert("primitive".to_string(), json!(p));
-            }
-            let evidence = json!({
-                "kind": "algorithm_match",
-                "algorithm_name": pat.algorithm_name,
-                "pqc_status": pat.pqc_status,
-                "parameter_set": params,
-                "language": format!("{:?}", language),
-                "match": m.as_str(),
-                "line": line,
-                "snippet": snippet,
-            });
-            out.push(Finding::new(
-                scan_id,
-                SourceType::File,
-                format!("{}:{}", rel, line),
-                evidence,
-                pat.confidence,
-            ));
+    for_each_algorithm(&content, |pat, first, m| {
+        if recorder.full() {
+            return false;
         }
-    }
+        if !recorder.wants(first, pat.algorithm_name, pat.key_size_bits, folder) {
+            return true;
+        }
+        let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
+        let mut params = serde_json::Map::new();
+        if let Some(bits) = pat.key_size_bits {
+            params.insert("key_size_bits".to_string(), json!(bits));
+        }
+        if let Some(p) = pat.primitive {
+            params.insert("primitive".to_string(), json!(p));
+        }
+        let evidence = json!({
+            "kind": "algorithm_match",
+            "algorithm_name": pat.algorithm_name,
+            "pqc_status": pat.pqc_status,
+            "parameter_set": params,
+            "language": format!("{:?}", language),
+            "match": m.as_str(),
+            "line": line,
+            "snippet": snippet,
+        });
+        out.push(Finding::new(
+            scan_id,
+            SourceType::File,
+            format!("{}:{}", rel, line),
+            evidence,
+            pat.confidence,
+        ));
+        true
+    });
 
     // Library-import patterns: only those matching the language.
     for pat in LIBRARIES.iter() {

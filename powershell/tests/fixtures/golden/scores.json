@@ -72100,13 +72100,13 @@
       "name": "Blowfish",
       "params": {},
       "pqc_status": "vulnerable",
-      "score": 7
+      "score": 10
     },
     {
       "name": "Blowfish",
       "params": {},
       "pqc_status": "unknown",
-      "score": 7
+      "score": 10
     },
     {
       "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",

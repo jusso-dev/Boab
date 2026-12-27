@@ -64,7 +64,7 @@ public static class Scoring
             algo.Contains("sha-0") || algo.Contains("sha0") || ContainsSha1(algo) ||
             (algo.Contains("rsa") && tooShort) ||
             (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && tooShort) ||
-            algo.Contains("rc4") || algo.Contains("3des") || algo.Contains("des-") ||
+            algo.Contains("rc4") || algo.Contains("rc2") || algo.Contains("blowfish") || algo.Contains("3des") || algo.Contains("des-") ||
             algo == "des" || algo == "none")
             return 10;
 

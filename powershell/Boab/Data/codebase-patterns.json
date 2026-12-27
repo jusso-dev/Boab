@@ -1,0 +1,881 @@
+{
+  "algorithms": [
+    {
+      "regex": "(?i)(?:\\b|EVP_|Hmac)MD5(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
+      "algorithm_name": "MD5",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?1(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
+      "algorithm_name": "SHA-1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bRSA[-_:]?1024\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 1024
+    },
+    {
+      "regex": "(?i)\\bRSA[-_:]?2048\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 2048
+    },
+    {
+      "regex": "(?i)\\bRSA[-_:]?3072\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 3072
+    },
+    {
+      "regex": "(?i)\\bRSA[-_:]?4096\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 4096
+    },
+    {
+      "regex": "(?i)\\bECDSA[-_]?P[-_]?256(?:\\b|_)",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "(?i)\\bECDSA[-_]?P[-_]?384(?:\\b|_)",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384
+    },
+    {
+      "regex": "(?i)\\bECDSA[-_]?P[-_]?521(?:\\b|_)",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521
+    },
+    {
+      "regex": "(?i)\\bED25519\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255
+    },
+    {
+      "regex": "(?i)\\bED448\\b",
+      "algorithm_name": "Ed448",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 456
+    },
+    {
+      "regex": "(?i)\\bX25519\\b",
+      "algorithm_name": "X25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 255
+    },
+    {
+      "regex": "\\bX448\\b|[\"'`/:.,=]x448\\b|\\bx448(?:::|[\"'`(.-])",
+      "algorithm_name": "X448",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 448
+    },
+    {
+      "regex": "(?i)\\bDSA[-_]?1024\\b",
+      "algorithm_name": "DSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 1024
+    },
+    {
+      "regex": "(?i)\\bDSA[-_]?2048\\b",
+      "algorithm_name": "DSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 2048
+    },
+    {
+      "regex": "(?i)(?:\\b|_)AES[-_]?256(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
+      "algorithm_name": "AES-256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "(?i)(?:\\b|_)AES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
+      "algorithm_name": "AES-128",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 128
+    },
+    {
+      "regex": "(?i)\\bChaCha20(?:[-_]?Poly1305)?\\b",
+      "algorithm_name": "ChaCha20-Poly1305",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "stream_cipher",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?256(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?384(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
+      "algorithm_name": "SHA-384",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?512(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
+      "algorithm_name": "SHA-512",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSHA3[-_]?256\\b",
+      "algorithm_name": "SHA3-256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSHA3[-_]?384\\b",
+      "algorithm_name": "SHA3-384",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSHA3[-_]?512\\b",
+      "algorithm_name": "SHA3-512",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bML[-_]?KEM[-_]?(?:512|768|1024)?\\b",
+      "algorithm_name": "ML-KEM",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bML[-_]?DSA[-_]?(?:44|65|87)?\\b",
+      "algorithm_name": "ML-DSA",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSLH[-_]?DSA\\b",
+      "algorithm_name": "SLH-DSA",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bKyber(?:512|768|1024)?\\b",
+      "algorithm_name": "Kyber",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bDilithium[2-5]?\\b",
+      "algorithm_name": "Dilithium",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bXMSS\\b",
+      "algorithm_name": "XMSS",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bFN[-_]?DSA\\b",
+      "algorithm_name": "FN-DSA",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bX25519MLKEM768\\b",
+      "algorithm_name": "X25519MLKEM768",
+      "pqc_status": "hybrid",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSecP256r1MLKEM768\\b",
+      "algorithm_name": "SecP256r1MLKEM768",
+      "pqc_status": "hybrid",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bSecP384r1MLKEM1024\\b",
+      "algorithm_name": "SecP384r1MLKEM1024",
+      "pqc_status": "hybrid",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|_)3DES(?:\\b|_)|\\b(?:New)?TripleDES(?:\\b|Cipher|CryptoServiceProvider|Cng)|(?:\\b|EVP_)DES[-_]EDE3?(?:\\b|_)|\\bDES[-_]CBC3(?:\\b|[-_])",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 168
+    },
+    {
+      "regex": "(?i)(?:\\b|_)RC4(?:\\b|_)",
+      "algorithm_name": "RC4",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "stream_cipher",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"(?:RS|PS)(?:256|384|512)\"",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 2048
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"ES256\"",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"ES384\"",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"ES512\"",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"EdDSA\"",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"HS256\"",
+      "algorithm_name": "HMAC-SHA256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"HS384\"",
+      "algorithm_name": "HMAC-SHA384",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\"alg\"\\s*:\\s*\"HS512\"",
+      "algorithm_name": "HMAC-SHA512",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|_)AES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
+      "algorithm_name": "AES-192",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 192
+    },
+    {
+      "regex": "(?i)(?:\\b|_)(?:secp256r1|prime256v1)\\b|[\"'`]P-256[\"'`]|\\bnistP256\\b|\\belliptic\\.P256\\b|\\bp256::ecdsa\\b|\\bP256\\.Signing\\b",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "(?i)(?:\\b|_)(?:secp384r1)\\b|[\"'`]P-384[\"'`]|\\bnistP384\\b|\\belliptic\\.P384\\b|\\bp384::ecdsa\\b|\\bP384\\.Signing\\b",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384
+    },
+    {
+      "regex": "(?i)(?:\\b|_)(?:secp521r1)\\b|[\"'`]P-521[\"'`]|\\bnistP521\\b|\\belliptic\\.P521\\b|\\bp521::ecdsa\\b|\\bP521\\.Signing\\b",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521
+    },
+    {
+      "regex": "(?i)\\bsecp256k1\\b|\\bES256K\\b",
+      "algorithm_name": "ECDSA-secp256k1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "(?i)\\bARC4\\b|\\bARCFOUR\\b",
+      "algorithm_name": "RC4",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "stream_cipher",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bDESede(?:KeySpec)?\\b",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 168
+    },
+    {
+      "regex": "(?i)\\bX-?Wing\\b",
+      "algorithm_name": "X-Wing",
+      "pqc_status": "hybrid",
+      "confidence": "high",
+      "primitive": "kem",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bHSS[-_/]?LMS\\b|\\bLMS[-_/]?HSS\\b",
+      "algorithm_name": "HSS-LMS",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bXMSS[-_]?MT\\b",
+      "algorithm_name": "XMSS",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bFalcon[-_]?(?:512|1024)\\b",
+      "algorithm_name": "FN-DSA",
+      "pqc_status": "resistant",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bRSA\\.(?:Create|generate)\\b|\\brsa\\.(?:GenerateKey|generate_private_key)\\b|\\bgenerateKeyPair(?:Sync)?\\(\\s*[\"']rsa[\"']|\\bKeyPairGenerator\\.getInstance\\(\\s*\"RSA\"",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bECDsa\\.Create\\b|\\becdsa\\.GenerateKey\\b|\\bec\\.generate_private_key\\b|\\bgenerateKeyPair(?:Sync)?\\(\\s*[\"']ec[\"']|\\bKeyPairGenerator\\.getInstance\\(\\s*\"EC\"",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`](?:RSA|rsa)[\"'`/]",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bRSA(?:SSA)?[-_](?:PSS|OAEP|PKCS1|SHA|SSA)|\\bRSA(?:SSA|ES)\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl|Key|KeyPair|PrivateKey|PublicKey|Parameters)\\b|\\bRsa(?:KeyPair|PrivateKey|PublicKey|SecurityKey)\\b|\\bRsaS(?:ha(?:256|384|512)|saPss)",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bRSA_(?:generate_key|new|sign|verify|private_|public_)|\\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM|kSecAttrKeyType)_?RSA|\\bPKey::RSA\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\brsa\\.(?:Sign|Verify|Encrypt|Decrypt)(?:PKCS1v15|PSS|OAEP)\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bssh-keygen\\b[^\\n]{0,200}-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\b|\\bssh-rsa\\b|-algorithm\\s+RSA\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|_)(?:alg|algorithm|key[-_]?type|kty)[\"']?\\s*[:=]\\s*[\"']?RSA\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`](?:RS|PS)(?:256|384|512)[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*(?:RS|PS)(?:256|384|512)\\b|\\bSignatureAlgorithm\\.(?:RS|PS)(?:256|384|512)\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\b(?:TLS_)?(?:ECDHE|ECDH|DHE)[-_]RSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|SEED|DES|3DES|RC4|NULL)|\\bTLS_(?:DH_)?RSA_(?:WITH|PSK|EXPORT)",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\b(?:TLS_)?ECDHE?[-_](?:RSA|ECDSA|PSK|ANON)[-_]",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\b(?:TLS_)?(?:DHE|EDH)[-_](?:RSA|DSS|PSK)[-_]|\\bTLS_DH_(?:RSA|DSS|ANON)_",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\b(?:TLS_)?ECDHE?[-_]ECDSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|DES|3DES|RC4|NULL)",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?ECDSA\\b|\\becdsa-with-SHA\\d+\\b",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`](?:ECDSA|ecdsa)[\"'`/]",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bECDSA_(?:sign|verify|do_|SIG_|SHA)|\\bEcdsaS(?:ha(?:256|384|512)|ecurityKey)|\\bECDsa(?:Cng|OpenSsl|SecurityKey)\\b|\\bPKey::EC\\b|\\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM)_EC\\b",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)\\bssh-keygen\\b[^\\n]{0,200}-t\\s*ecdsa\\b|\\becdsa-sha2-nistp",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i)(?:\\b|_)(?:alg|algorithm|key[-_]?type)[\"']?\\s*[:=]\\s*[\"']?ECDSA\\b",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`]ES256[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES256\\b|\\bSignatureAlgorithm\\.ES256\\b",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256
+    },
+    {
+      "regex": "[\"'`]ES384[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES384\\b|\\bSignatureAlgorithm\\.ES384\\b",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384
+    },
+    {
+      "regex": "[\"'`]ES512[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES512\\b|\\bSignatureAlgorithm\\.ES512\\b",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521
+    },
+    {
+      "regex": "[\"'`]EdDSA[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*EdDSA\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255
+    },
+    {
+      "regex": "(?i)\\bCurve25519\\b",
+      "algorithm_name": "X25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 255
+    },
+    {
+      "regex": "[\"'`](?:ECDHE?|ecdhe?)[\"'`]|\\bECDH-ES\\b|\\bECDiffieHellman(?:Cng|OpenSsl)?\\b|\\bcreateECDH\\b|\\bec\\.ECDH\\b|\\bECDH_compute_key\\b|\\becdh\\.P(?:256|384|521)\\b|\\bp(?:256|384|521)::ecdh\\b|\\bP(?:256|384|521)\\.KeyAgreement\\b|\\becdh-sha2-nistp",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bgetInstance\\(\\s*\"DH\"|[\"'`]Diffie-?Hellman[\"'`]|\\b(?:create|get)DiffieHellman|\\bDH_(?:generate_|compute_key|new\\b|get_)|\\bdh\\.generate_parameters\\b|\\bDH(?:Parameter|PublicKey|PrivateKey)Spec\\b|\\bopenssl\\s+dhparam\\b|\\bssl_dhparam\\b|\\bffdhe\\d{4}\\b|\\bdiffie-hellman-group",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null
+    },
+    {
+      "regex": "(?i:\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?DSA\\b)|\\bgetInstance\\(\\s*\"DSA\"|\\bDSA\\.(?:Create|generate)\\b|\\bDSACryptoServiceProvider\\b|\\bdsa\\.(?:GenerateKey|GenerateParameters|generate_private_key)\\b|\\bDSA_(?:generate_|sign\\b|verify\\b|do_)|\\bssh-dss\\b|\\bopenssl\\s+(?:dsaparam|gendsa)\\b|\\bEVP_PKEY_DSA\\b|\\bPKey::DSA\\b|\\bssh-keygen\\b[^\\n]{0,200}-t\\s*dsa\\b",
+      "algorithm_name": "DSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null
+    },
+    {
+      "regex": "\\bgetInstance\\(\\s*\"DES[\"/]|\\bDES\\.(?:Create|new|MODE_)|\\bdes\\.NewCipher\\b|\\bEVP_des_(?:cbc|ecb|cfb|ofb)|[\"'`](?:DES|des)-(?:CBC|ECB|CFB|OFB|cbc|ecb|cfb|ofb)\\b|\\bDES(?:CryptoServiceProvider|KeySpec)\\b|\\bDES_(?:set_key|key_sched|ecb_|cbc_|ncbc_)",
+      "algorithm_name": "DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 56
+    },
+    {
+      "regex": "[\"'`](?:RC2|rc2)[\"'`/-]|\\bEVP_rc2_|\\bRC2(?:CryptoServiceProvider|\\.Create)\\b",
+      "algorithm_name": "RC2",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`](?i:blowfish)[\"'`/]|\\bBlowfish\\.new\\b|\\bEVP_bf_|[\"'`](?:bf|BF)-(?:cbc|ecb|cfb|ofb|CBC|ECB|CFB|OFB)\\b",
+      "algorithm_name": "Blowfish",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`](?:AES|aes)[\"'`/]|[\"'`]AES-(?:GCM|CBC|CTR|KW|CCM)[\"'`]|\\bAES\\.(?:new|MODE_)|\\bAes(?:\\.Create|Gcm|Ccm|Cng|Managed|CryptoServiceProvider)\\b|\\balgorithms\\.AES\\b|\\baes\\.NewCipher\\b|\\bRijndael(?:Managed)?\\b",
+      "algorithm_name": "AES",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`]HS256[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS256\\b|\\bSignatureAlgorithm\\.HS256\\b",
+      "algorithm_name": "HMAC-SHA256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`]HS384[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS384\\b|\\bSignatureAlgorithm\\.HS384\\b",
+      "algorithm_name": "HMAC-SHA384",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    },
+    {
+      "regex": "[\"'`]HS512[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS512\\b|\\bSignatureAlgorithm\\.HS512\\b",
+      "algorithm_name": "HMAC-SHA512",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "mac",
+      "key_size_bits": null
+    }
+  ],
+  "libraries": [
+    {
+      "regex": "\\buse\\s+ring(?:::|;)",
+      "library_name": "ring",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+rustls(?:::|;)",
+      "library_name": "rustls",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+openssl(?:::|;)",
+      "library_name": "openssl",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+sha2(?:::|;)",
+      "library_name": "sha2",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+rsa(?:::|;)",
+      "library_name": "rsa",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+ed25519_dalek(?:::|;)",
+      "library_name": "ed25519-dalek",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+aws_lc_rs(?:::|;)",
+      "library_name": "aws-lc-rs",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"crypto/[a-z0-9]+\"",
+      "library_name": "stdlib crypto",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"golang\\.org/x/crypto/[a-z0-9]+\"",
+      "library_name": "x/crypto",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^\\s*(?:from|import)\\s+cryptography(?:\\.|\\s|$)",
+      "library_name": "cryptography",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^\\s*(?:from|import)\\s+Crypto(?:\\.|\\s|$)",
+      "library_name": "pycryptodome",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^\\s*(?:from|import)\\s+hashlib",
+      "library_name": "hashlib",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^\\s*(?:from|import)\\s+ssl",
+      "library_name": "ssl",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^\\s*(?:from|import)\\s+jwt",
+      "library_name": "pyjwt",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "require\\(\\s*[\"'](?:node:)?crypto[\"']\\s*\\)",
+      "library_name": "node:crypto",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "from\\s+[\"'](?:node:)?crypto[\"']",
+      "library_name": "node:crypto",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "require\\(\\s*[\"']node-forge[\"']\\s*\\)",
+      "library_name": "node-forge",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "require\\(\\s*[\"']tweetnacl[\"']\\s*\\)",
+      "library_name": "tweetnacl",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "require\\(\\s*[\"']jsonwebtoken[\"']\\s*\\)",
+      "library_name": "jsonwebtoken",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+javax\\.crypto\\.",
+      "library_name": "javax.crypto",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+java\\.security\\.",
+      "library_name": "java.security",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+org\\.bouncycastle\\.",
+      "library_name": "BouncyCastle",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\busing\\s+System\\.Security\\.Cryptography\\b",
+      "library_name": "System.Security.Cryptography",
+      "language": "DotNet",
+      "confidence": "medium"
+    }
+  ],
+  "extensions": {
+    "cjs": "JavaScript",
+    "cs": "DotNet",
+    "fs": "DotNet",
+    "go": "Go",
+    "java": "Java",
+    "js": "JavaScript",
+    "jsx": "JavaScript",
+    "kt": "Java",
+    "kts": "Java",
+    "mjs": "JavaScript",
+    "py": "Python",
+    "rs": "Rust",
+    "ts": "JavaScript",
+    "tsx": "JavaScript",
+    "vb": "DotNet"
+  }
+}

@@ -110,6 +110,8 @@ export function algoVulnScore({ algorithmName, pqcStatus, keyBits = null, signat
     s.includes("sha0") ||
     containsSha1(s) ||
     s.includes("rc4") ||
+    s.includes("rc2") ||
+    s.includes("blowfish") ||
     s.includes("3des") ||
     s.includes("des-") ||
     s === "des" ||

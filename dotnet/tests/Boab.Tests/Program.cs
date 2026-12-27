@@ -43,6 +43,7 @@ public static class Program
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
+        Run("Library calls, configuration and commands are found in code", () => TestCryptoCalls(repoRoot));
         Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
         Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
@@ -706,6 +707,19 @@ public static class Program
                 $"expected both broken cert files to be reported, got: {reported}");
         });
     }
+
+    /// <summary>The Rust and PowerShell suites check the same file.</summary>
+    private static void TestCryptoCalls(string repoRoot) => WithTempDir(tmp =>
+    {
+        var cases = File.ReadAllLines(Path.Combine(repoRoot, "tests", "fixtures", "crypto-calls.txt")).Where(l => !l.StartsWith('#')).Select(l => l.Split('|', 2)).ToList();
+        foreach (var (n, line) in cases.Index()) File.WriteAllText(Path.Combine(tmp, $"{n:D3}.txt"), line[1] + "\n");
+        var found = CodebaseScanner.ScanDirectory(tmp).Findings.ToLookup(f => f.SourceLocation.Split('.')[0], f => f.Evidence["algorithm_name"]!.GetValue<string>());
+        foreach (var (n, line) in cases.Index())
+        {
+            var (algorithm, names) = (line[0].Trim(), found[$"{n:D3}"].ToList());
+            Assert(algorithm.Length == 0 ? names.Count == 0 : names.Any(f => f == algorithm || f.StartsWith(algorithm + "-", StringComparison.Ordinal)), $"{string.Join('|', line)}: found {string.Join(", ", names)}");
+        }
+    });
 
     private static void TestCodebaseHygiene() => WithTempDir(tmp =>
     {

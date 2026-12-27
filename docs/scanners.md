@@ -23,7 +23,9 @@ replaced with `[REDACTED PRIVATE KEY]`.
 
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
-the same patterns, exported to `data/codebase-patterns.json`. The packs detect
+the same patterns, exported to `data/codebase-patterns.json`.
+`tests/fixtures/crypto-calls.txt` lists more than 120 spellings that all three
+editions must find. The packs detect
 both:
 
 - Algorithm names in literal strings (`"RSA-2048"`, `"ECDSA-P-521"`,
@@ -34,9 +36,14 @@ both:
   `HS256/384/512`). Curve names (`secp256r1`, `prime256v1`, `secp256k1`) and
   spellings such as `DESede`, `ARCFOUR`, `X-Wing`, `HSS/LMS` and `Falcon-512`
   count too.
-- Key generation calls such as `RSA.Create`, `rsa.GenerateKey` and
-  `KeyPairGenerator.getInstance("EC")`. The key size is not recorded, because
-  it is often a variable.
+- The ways libraries, configuration and command lines spell an algorithm. For
+  example, `Signature.getInstance("SHA256withRSA")`,
+  `Cipher.getInstance("DES/ECB/PKCS5Padding")`, `EVP_sha1()`, `MD5_Init`,
+  `new RSACryptoServiceProvider()`, `crypto.createDiffieHellman()`,
+  `elliptic.P256()`, `algorithm="RS256"`, `algorithm: RSA`,
+  `ssh-keygen -t rsa`, `openssl genrsa` and cipher suites such as
+  `ECDHE-RSA-AES128-GCM-SHA256` or `TLS_RSA_WITH_RC4_128_SHA`. The key size is
+  recorded only when the text names it, because it is often a variable.
 - Crypto library imports (`use ring`, `from cryptography`, `"crypto/sha256"`,
   `require('node:crypto')`, `import javax.crypto`,
   `using System.Security.Cryptography`) and certificate/keystore extensions

@@ -1,7 +1,9 @@
 //! Per-language regex packs for the codebase scanner.
 
+use std::collections::{BTreeMap, HashMap};
+
 use once_cell::sync::Lazy;
-use regex::Regex;
+use regex::{Match, Regex};
 
 use crate::model::asset::PqcStatus;
 use crate::model::finding::Confidence;
@@ -65,12 +67,111 @@ fn rx(s: &str) -> Regex {
     Regex::new(s).expect("invalid built-in regex")
 }
 
-/// Patterns shared across every language (algorithm names in literal strings).
+/// Patterns shared across every language: algorithm names, then the ways that
+/// libraries, configuration and command lines spell them. Where two match the
+/// same text for the same algorithm, the first is used, so names with a key size
+/// come first.
 pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
+    let mut patterns = names();
+    patterns.extend(USES.iter().map(
+        |&(algorithm_name, pqc_status, primitive, key_size_bits, regex)| AlgorithmPattern {
+            regex: rx(regex),
+            algorithm_name,
+            pqc_status,
+            confidence: Confidence::High,
+            primitive: Some(primitive),
+            key_size_bits,
+        },
+    ));
+    patterns
+});
+
+/// Visit each use of an algorithm in `content`, until `visit` returns false. It
+/// is told whether the use is the first that this pattern found. Text already
+/// taken by an earlier pattern for the same algorithm is skipped.
+pub fn for_each_algorithm(
+    content: &str,
+    mut visit: impl FnMut(&'static AlgorithmPattern, bool, Match<'_>) -> bool,
+) {
+    let mut taken: HashMap<&str, BTreeMap<usize, usize>> = HashMap::new();
+    // One at a time: each pattern starts with literals that make it quick to
+    // rule out, and a single automaton for all of them is 30 times slower.
+    for pattern in GENERIC.iter() {
+        let taken = taken.entry(pattern.algorithm_name).or_default();
+        let mut first = true;
+        for m in pattern.regex.find_iter(content) {
+            let before = taken.range(..m.end()).next_back();
+            if before.is_some_and(|(_, end)| *end > m.start()) {
+                continue;
+            }
+            taken.insert(m.start(), m.end());
+            if !visit(pattern, first, m) {
+                return;
+            }
+            first = false;
+        }
+    }
+}
+
+type Use = (
+    &'static str,
+    PqcStatus,
+    &'static str,
+    Option<u32>,
+    &'static str,
+);
+
+#[rustfmt::skip]
+const USES: &[Use] = {
+    use PqcStatus::{SymmetricOk, Vulnerable};
+    &[
+        // Java, Go and X.509 names such as SHA256withRSA.
+        ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"["'`](?:RSA|rsa)["'`/]"#),
+        ("RSA", Vulnerable, "signature", None, r#"(?i)\bRSA(?:SSA)?[-_](?:PSS|OAEP|PKCS1|SHA|SSA)|\bRSA(?:SSA|ES)\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"\bRSA(?:CryptoServiceProvider|Cng|OpenSsl|Key|KeyPair|PrivateKey|PublicKey|Parameters)\b|\bRsa(?:KeyPair|PrivateKey|PublicKey|SecurityKey)\b|\bRsaS(?:ha(?:256|384|512)|saPss)"#),
+        ("RSA", Vulnerable, "signature", None, r#"\bRSA_(?:generate_key|new|sign|verify|private_|public_)|\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM|kSecAttrKeyType)_?RSA|\bPKey::RSA\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"\brsa\.(?:Sign|Verify|Encrypt|Decrypt)(?:PKCS1v15|PSS|OAEP)\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"(?i)\bssh-keygen\b[^\n]{0,200}-t\s*rsa\b|\bopenssl\s+genrsa\b|\bssh-rsa\b|-algorithm\s+RSA\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"(?i)(?:\b|_)(?:alg|algorithm|key[-_]?type|kty)["']?\s*[:=]\s*["']?RSA\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"["'`](?:RS|PS)(?:256|384|512)["'`]|(?i:alg|algorithms?)\s*[:=]\s*(?:RS|PS)(?:256|384|512)\b|\bSignatureAlgorithm\.(?:RS|PS)(?:256|384|512)\b"#),
+        // Cipher suites, in the OpenSSL and IANA spellings. Matching case is faster.
+        ("RSA", Vulnerable, "signature", None, r#"\b(?:TLS_)?(?:ECDHE|ECDH|DHE)[-_]RSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|SEED|DES|3DES|RC4|NULL)|\bTLS_(?:DH_)?RSA_(?:WITH|PSK|EXPORT)"#),
+        ("ECDH", Vulnerable, "key_agreement", None, r#"\b(?:TLS_)?ECDHE?[-_](?:RSA|ECDSA|PSK|ANON)[-_]"#),
+        ("DH", Vulnerable, "key_agreement", None, r#"\b(?:TLS_)?(?:DHE|EDH)[-_](?:RSA|DSS|PSK)[-_]|\bTLS_DH_(?:RSA|DSS|ANON)_"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"\b(?:TLS_)?ECDHE?[-_]ECDSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|DES|3DES|RC4|NULL)"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?ECDSA\b|\becdsa-with-SHA\d+\b"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"["'`](?:ECDSA|ecdsa)["'`/]"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"\bECDSA_(?:sign|verify|do_|SIG_|SHA)|\bEcdsaS(?:ha(?:256|384|512)|ecurityKey)|\bECDsa(?:Cng|OpenSsl|SecurityKey)\b|\bPKey::EC\b|\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM)_EC\b"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"(?i)\bssh-keygen\b[^\n]{0,200}-t\s*ecdsa\b|\becdsa-sha2-nistp"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"(?i)(?:\b|_)(?:alg|algorithm|key[-_]?type)["']?\s*[:=]\s*["']?ECDSA\b"#),
+        ("ECDSA-P-256", Vulnerable, "signature", Some(256), r#"["'`]ES256["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES256\b|\bSignatureAlgorithm\.ES256\b"#),
+        ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"["'`]ES384["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES384\b|\bSignatureAlgorithm\.ES384\b"#),
+        ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"["'`]ES512["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES512\b|\bSignatureAlgorithm\.ES512\b"#),
+        ("Ed25519", Vulnerable, "signature", Some(255), r#"["'`]EdDSA["'`]|(?i:alg|algorithms?)\s*[:=]\s*EdDSA\b"#),
+        ("X25519", Vulnerable, "key_agreement", Some(255), r#"(?i)\bCurve25519\b"#),
+        ("ECDH", Vulnerable, "key_agreement", None, r#"["'`](?:ECDHE?|ecdhe?)["'`]|\bECDH-ES\b|\bECDiffieHellman(?:Cng|OpenSsl)?\b|\bcreateECDH\b|\bec\.ECDH\b|\bECDH_compute_key\b|\becdh\.P(?:256|384|521)\b|\bp(?:256|384|521)::ecdh\b|\bP(?:256|384|521)\.KeyAgreement\b|\becdh-sha2-nistp"#),
+        ("DH", Vulnerable, "key_agreement", None, r#"\bgetInstance\(\s*"DH"|["'`]Diffie-?Hellman["'`]|\b(?:create|get)DiffieHellman|\bDH_(?:generate_|compute_key|new\b|get_)|\bdh\.generate_parameters\b|\bDH(?:Parameter|PublicKey|PrivateKey)Spec\b|\bopenssl\s+dhparam\b|\bssl_dhparam\b|\bffdhe\d{4}\b|\bdiffie-hellman-group"#),
+        ("DSA", Vulnerable, "signature", None, r#"(?i:\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?DSA\b)|\bgetInstance\(\s*"DSA"|\bDSA\.(?:Create|generate)\b|\bDSACryptoServiceProvider\b|\bdsa\.(?:GenerateKey|GenerateParameters|generate_private_key)\b|\bDSA_(?:generate_|sign\b|verify\b|do_)|\bssh-dss\b|\bopenssl\s+(?:dsaparam|gendsa)\b|\bEVP_PKEY_DSA\b|\bPKey::DSA\b|\bssh-keygen\b[^\n]{0,200}-t\s*dsa\b"#),
+        // 64-bit block ciphers, broken by key search or by birthday attacks.
+        ("DES", Vulnerable, "block_cipher", Some(56), r#"\bgetInstance\(\s*"DES["/]|\bDES\.(?:Create|new|MODE_)|\bdes\.NewCipher\b|\bEVP_des_(?:cbc|ecb|cfb|ofb)|["'`](?:DES|des)-(?:CBC|ECB|CFB|OFB|cbc|ecb|cfb|ofb)\b|\bDES(?:CryptoServiceProvider|KeySpec)\b|\bDES_(?:set_key|key_sched|ecb_|cbc_|ncbc_)"#),
+        ("RC2", Vulnerable, "block_cipher", None, r#"["'`](?:RC2|rc2)["'`/-]|\bEVP_rc2_|\bRC2(?:CryptoServiceProvider|\.Create)\b"#),
+        ("Blowfish", Vulnerable, "block_cipher", None, r#"["'`](?i:blowfish)["'`/]|\bBlowfish\.new\b|\bEVP_bf_|["'`](?:bf|BF)-(?:cbc|ecb|cfb|ofb|CBC|ECB|CFB|OFB)\b"#),
+        ("AES", SymmetricOk, "block_cipher", None, r#"["'`](?:AES|aes)["'`/]|["'`]AES-(?:GCM|CBC|CTR|KW|CCM)["'`]|\bAES\.(?:new|MODE_)|\bAes(?:\.Create|Gcm|Ccm|Cng|Managed|CryptoServiceProvider)\b|\balgorithms\.AES\b|\baes\.NewCipher\b|\bRijndael(?:Managed)?\b"#),
+        ("HMAC-SHA256", SymmetricOk, "mac", None, r#"["'`]HS256["'`]|(?i:alg|algorithms?)\s*[:=]\s*HS256\b|\bSignatureAlgorithm\.HS256\b"#),
+        ("HMAC-SHA384", SymmetricOk, "mac", None, r#"["'`]HS384["'`]|(?i:alg|algorithms?)\s*[:=]\s*HS384\b|\bSignatureAlgorithm\.HS384\b"#),
+        ("HMAC-SHA512", SymmetricOk, "mac", None, r#"["'`]HS512["'`]|(?i:alg|algorithms?)\s*[:=]\s*HS512\b|\bSignatureAlgorithm\.HS512\b"#),
+    ]
+};
+
+/// Names in text, with a key size where the name has one.
+fn names() -> Vec<AlgorithmPattern> {
     vec![
         // Broken hashes.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bMD5\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|EVP_|Hmac)MD5(?:\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)"#,
+            ),
             algorithm_name: "MD5",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -78,7 +179,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSHA[-_]?1\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|EVP_|Hmac)SHA[-_]?1(?:\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)"#,
+            ),
             algorithm_name: "SHA-1",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -87,7 +190,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
         },
         // RSA sizes.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bRSA[-_]?1024\b"#),
+            regex: rx(r#"(?i)\bRSA[-_:]?1024\b"#),
             algorithm_name: "RSA",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -95,7 +198,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(1024),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bRSA[-_]?2048\b"#),
+            regex: rx(r#"(?i)\bRSA[-_:]?2048\b"#),
             algorithm_name: "RSA",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -103,7 +206,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(2048),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bRSA[-_]?3072\b"#),
+            regex: rx(r#"(?i)\bRSA[-_:]?3072\b"#),
             algorithm_name: "RSA",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -111,7 +214,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(3072),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bRSA[-_]?4096\b"#),
+            regex: rx(r#"(?i)\bRSA[-_:]?4096\b"#),
             algorithm_name: "RSA",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -120,7 +223,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
         },
         // Elliptic.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?256\b"#),
+            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?256(?:\b|_)"#),
             algorithm_name: "ECDSA-P-256",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -128,7 +231,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(256),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?384\b"#),
+            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?384(?:\b|_)"#),
             algorithm_name: "ECDSA-P-384",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -136,7 +239,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(384),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?521\b"#),
+            regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?521(?:\b|_)"#),
             algorithm_name: "ECDSA-P-521",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -196,7 +299,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
         },
         // Symmetric ok.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bAES[-_]?256(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b"#),
+            regex: rx(r#"(?i)(?:\b|_)AES[-_]?256(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\b|_)"#),
             algorithm_name: "AES-256",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -204,7 +307,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(256),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bAES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b"#),
+            regex: rx(r#"(?i)(?:\b|_)AES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\b|_)"#),
             algorithm_name: "AES-128",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -220,7 +323,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(256),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSHA[-_]?256\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|EVP_|Hmac)SHA[-_]?256(?:\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)"#,
+            ),
             algorithm_name: "SHA-256",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -228,7 +333,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSHA[-_]?384\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|EVP_|Hmac)SHA[-_]?384(?:\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)"#,
+            ),
             algorithm_name: "SHA-384",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -236,7 +343,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSHA[-_]?512\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|EVP_|Hmac)SHA[-_]?512(?:\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)"#,
+            ),
             algorithm_name: "SHA-512",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -351,7 +460,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
         },
         // Other broken or weak primitives.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\b3DES\b|\bTripleDES\b|\bDES[-_]EDE3?\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|_)3DES(?:\b|_)|\b(?:New)?TripleDES(?:\b|Cipher|CryptoServiceProvider|Cng)|(?:\b|EVP_)DES[-_]EDE3?(?:\b|_)|\bDES[-_]CBC3(?:\b|[-_])"#,
+            ),
             algorithm_name: "3DES",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -359,7 +470,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(168),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bRC4\b"#),
+            regex: rx(r#"(?i)(?:\b|_)RC4(?:\b|_)"#),
             algorithm_name: "RC4",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -433,7 +544,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
         },
         // Names that identify an algorithm other than by its usual spelling.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bAES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?\b"#),
+            regex: rx(r#"(?i)(?:\b|_)AES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\b|_)"#),
             algorithm_name: "AES-192",
             pqc_status: PqcStatus::SymmetricOk,
             confidence: Confidence::High,
@@ -441,7 +552,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(192),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\b(?:secp256r1|prime256v1)\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|_)(?:secp256r1|prime256v1)\b|["'`]P-256["'`]|\bnistP256\b|\belliptic\.P256\b|\bp256::ecdsa\b|\bP256\.Signing\b"#,
+            ),
             algorithm_name: "ECDSA-P-256",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -449,7 +562,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(256),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bsecp384r1\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|_)(?:secp384r1)\b|["'`]P-384["'`]|\bnistP384\b|\belliptic\.P384\b|\bp384::ecdsa\b|\bP384\.Signing\b"#,
+            ),
             algorithm_name: "ECDSA-P-384",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -457,7 +572,9 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: Some(384),
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bsecp521r1\b"#),
+            regex: rx(
+                r#"(?i)(?:\b|_)(?:secp521r1)\b|["'`]P-521["'`]|\bnistP521\b|\belliptic\.P521\b|\bp521::ecdsa\b|\bP521\.Signing\b"#,
+            ),
             algorithm_name: "ECDSA-P-521",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -481,7 +598,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bDESede\b"#),
+            regex: rx(r#"(?i)\bDESede(?:KeySpec)?\b"#),
             algorithm_name: "3DES",
             pqc_status: PqcStatus::Vulnerable,
             confidence: Confidence::High,
@@ -542,7 +659,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             key_size_bits: None,
         },
     ]
-});
+}
 
 /// Lower-confidence library import patterns. Detect that crypto is in use,
 /// even when we cannot infer the algorithm.
@@ -708,8 +825,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// The .NET edition embeds this file, and the PowerShell tests compare
-    /// their tables with it. Set `BOAB_UPDATE_GOLDEN=1` to rewrite it.
+    /// The .NET edition embeds this file, and the PowerShell module has a copy. Set `BOAB_UPDATE_GOLDEN=1` to rewrite it.
     #[test]
     fn shared_pattern_file_is_current() {
         let algorithms: Vec<_> = GENERIC
@@ -745,25 +861,58 @@ mod tests {
             "libraries": libraries,
             "extensions": extensions,
         });
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/codebase-patterns.json");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data/codebase-patterns.json");
+        let module = root.join("powershell/Boab/Data/codebase-patterns.json");
         if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
             let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
-            std::fs::write(&path, text).unwrap();
+            std::fs::write(&path, &text).unwrap();
+            std::fs::write(&module, &text).unwrap();
         }
-        let stored: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(stored, current, "run with BOAB_UPDATE_GOLDEN=1");
+        for path in [path, module] {
+            let stored: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(stored, current, "run with BOAB_UPDATE_GOLDEN=1");
+        }
+    }
+
+    /// The other editions check the same file.
+    #[test]
+    fn library_calls_configuration_and_commands_are_found() {
+        let cases = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/crypto-calls.txt"),
+        )
+        .unwrap();
+        let mut problems = Vec::new();
+        for case in cases.lines().filter(|l| !l.starts_with('#')) {
+            let (algorithm, text) = case.split_once('|').unwrap();
+            let mut found = Vec::new();
+            for_each_algorithm(text, |p, _, _| {
+                found.push(p.algorithm_name);
+                true
+            });
+            // A curve or key size named in the text is more precise.
+            let algorithm = algorithm.trim();
+            let ok = found
+                .iter()
+                .any(|f| *f == algorithm || f.starts_with(&format!("{algorithm}-")));
+            if ok == algorithm.is_empty() || (algorithm.is_empty() && !found.is_empty()) {
+                problems.push(format!("{case}: found {found:?}"));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
     }
 
     #[test]
     fn alternative_spellings_and_key_generation_calls_are_found() {
         let found = |text: &str| -> Vec<(&str, Option<u32>)> {
-            GENERIC
-                .iter()
-                .filter(|p| p.regex.is_match(text))
-                .map(|p| (p.algorithm_name, p.key_size_bits))
-                .collect()
+            let mut found = Vec::new();
+            for_each_algorithm(text, |p, _, _| {
+                found.push((p.algorithm_name, p.key_size_bits));
+                true
+            });
+            found
         };
         for (text, expected) in [
             ("AES-192-GCM", ("AES-192", Some(192))),

@@ -285,6 +285,7 @@ function Get-BoabGuidanceKexRating {
         if ($n.Contains('ffdhe') -or $n.StartsWith('dh') -or $n.Contains('diffiehellman')) {
             $sz = & $parseDhSize $Bits $n
             if ($null -ne $sz -and $sz -ge 3072L -and -not $n.Contains('sha1')) { return @(2, ("{0} ({1}-bit) meets CNSA 1.0 only; quantum-vulnerable" -f $Name, $sz)) }
+            if ($null -eq $sz -and $n -notmatch '[0-9]') { return @(2, ("{0}: group size not recorded; CNSA 1.0 requires 3072 bits or more, and it is quantum-vulnerable" -f $Name)) }
             return @(3, ("{0} is a deprecated Diffie-Hellman group (below 3072 bits or SHA-1)" -f $Name))
         }
         if ($n.Contains('rsa')) {
@@ -307,6 +308,7 @@ function Get-BoabGuidanceKexRating {
         if ($n.Contains('ffdhe') -or $n.StartsWith('dh') -or $n.Contains('diffiehellman')) {
             $sz = & $parseDhSize $Bits $n
             if ($null -ne $sz -and $sz -ge 2048L -and -not $n.Contains('sha1')) { return @(2, ("{0} ({1}-bit) is quantum-vulnerable; migrate to ML-KEM hybrid by end of 2030" -f $Name, $sz)) }
+            if ($null -eq $sz -and $n -notmatch '[0-9]') { return @(2, ("{0}: group size not recorded; ASD ISM requires 2048 bits or more, and it is quantum-vulnerable" -f $Name)) }
             return @(3, ("{0} is a weak Diffie-Hellman group (below 2048 bits or SHA-1)" -f $Name))
         }
         if ($n.Contains('rsa')) {
@@ -325,6 +327,7 @@ function Get-BoabGuidanceKexRating {
     if ($n.Contains('ffdhe') -or $n.StartsWith('dh') -or $n.Contains('diffiehellman')) {
         $sz = & $parseDhSize $Bits $n
         if ($null -ne $sz -and $sz -ge 2048L -and -not $n.Contains('sha1')) { return @(2, ("{0} ({1}-bit) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547" -f $Name, $sz)) }
+        if ($null -eq $sz -and $n -notmatch '[0-9]') { return @(2, ("{0}: group size not recorded; NIST SP 800-131A requires 2048 bits or more, and it is quantum-vulnerable" -f $Name)) }
         return @(3, ("{0} is disallowed by NIST SP 800-131A (below 2048 bits or SHA-1)" -f $Name))
     }
     if ($n.Contains('rsa')) {

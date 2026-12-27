@@ -788,6 +788,12 @@ pub fn rate_signature(name: &str, bits: Option<u64>) -> (Severity, String) {
 }
 
 /// (severity, issue) for a key establishment algorithm or TLS/SSH group against CNSA 2.0.
+/// `DH` or `Diffie-Hellman` on its own, as code usually has it: the size is
+/// unknown, which is not the same as too small.
+fn unsized_name(name: &str) -> bool {
+    !name.bytes().any(|b| b.is_ascii_digit())
+}
+
 pub fn rate_key_exchange(name: &str, bits: Option<u64>) -> (Severity, String) {
     use Severity::*;
     let n = norm(name).replace('-', "");
@@ -838,6 +844,10 @@ pub fn rate_key_exchange(name: &str, bits: Option<u64>) -> (Severity, String) {
             Some(b) if b >= 3072 && !n.contains("sha1") => (
                 Medium,
                 format!("{name} ({b}-bit) meets CNSA 1.0 only; quantum-vulnerable"),
+            ),
+            None if unsized_name(n) => (
+                Medium,
+                format!("{name}: group size not recorded; CNSA 1.0 requires 3072 bits or more, and it is quantum-vulnerable"),
             ),
             _ => (
                 High,
@@ -1077,6 +1087,10 @@ fn rate_key_exchange_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
                     "{name} ({b}-bit) is quantum-vulnerable; migrate to ML-KEM hybrid by end of 2030"
                 ),
             ),
+            None if unsized_name(n) => (
+                Medium,
+                format!("{name}: group size not recorded; ASD ISM requires 2048 bits or more, and it is quantum-vulnerable"),
+            ),
             _ => (
                 High,
                 format!("{name} is a weak Diffie-Hellman group (below 2048 bits or SHA-1)"),
@@ -1262,6 +1276,10 @@ fn rate_key_exchange_nist(name: &str, bits: Option<u64>) -> (Severity, String) {
             Some(b) if b >= 2048 && !n.contains("sha1") => (
                 Medium,
                 format!("{name} ({b}-bit) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547"),
+            ),
+            None if unsized_name(n) => (
+                Medium,
+                format!("{name}: group size not recorded; NIST SP 800-131A requires 2048 bits or more, and it is quantum-vulnerable"),
             ),
             _ => (
                 High,
@@ -2404,6 +2422,25 @@ mod tests {
             rate_key_exchange_for_profile(GuidanceProfile::NistIr8547, "ML-KEM-512", None).0,
             Severity::Ok
         );
+    }
+
+    #[test]
+    fn a_group_of_unknown_size_is_not_called_too_small() {
+        for profile in [
+            GuidanceProfile::NsaPqc2026,
+            GuidanceProfile::AsdPqc,
+            GuidanceProfile::NistIr8547,
+        ] {
+            let (severity, issue) = rate_key_exchange_for_profile(profile, "DH", None);
+            assert_eq!(severity, Severity::Medium);
+            assert!(
+                issue.starts_with("DH: group size not recorded; "),
+                "{issue}"
+            );
+            let (severity, issue) = rate_key_exchange_for_profile(profile, "DH", Some(1024));
+            assert_eq!(severity, Severity::High);
+            assert!(issue.contains("(below"), "{issue}");
+        }
     }
 
     #[test]

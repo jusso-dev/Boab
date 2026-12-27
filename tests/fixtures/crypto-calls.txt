@@ -1,0 +1,132 @@
+# Ways that libraries, configuration and command lines spell cryptography, checked
+# by all three editions. Each line is "algorithm | text": a scan of the text must
+# report the algorithm. A line with no algorithm must report nothing.
+RSA | Signature.getInstance("SHA256withRSA");
+RSA | Signature.getInstance("SHA1withRSA");
+SHA-1 | Signature.getInstance("SHA1withRSA");
+ECDSA | Signature.getInstance("SHA256withECDSA");
+DSA | Signature.getInstance("SHA1withDSA");
+RSA | Signature.getInstance("RSASSA-PSS");
+RSA | Cipher.getInstance("RSA/ECB/PKCS1Padding");
+RSA | Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+RSA | KeyPairGenerator.getInstance("RSA");
+DSA | KeyPairGenerator.getInstance("DSA");
+DH | KeyPairGenerator.getInstance("DH");
+DH | KeyAgreement.getInstance("DiffieHellman");
+ECDH | KeyAgreement.getInstance("ECDH");
+AES | Cipher.getInstance("AES/CBC/PKCS5Padding");
+DES | Cipher.getInstance("DES/ECB/PKCS5Padding");
+Blowfish | Cipher.getInstance("Blowfish");
+MD5 | MessageDigest.getInstance("MD5");
+MD5 | Mac.getInstance("HmacMD5");
+SHA-1 | Mac.getInstance("HmacSHA1");
+SHA-256 | Mac.getInstance("HmacSHA256");
+RSA | rsa.generate_private_key(public_exponent=65537, key_size=2048)
+RSA | RSA.generate(2048)
+RSA | key = paramiko.RSAKey.generate(2048)
+DSA | dsa.generate_private_key(key_size=2048)
+DH | dh.generate_parameters(generator=2, key_size=2048)
+ECDSA | ec.generate_private_key(ec.SECP256R1())
+ECDSA-P-256 | curve = ec.SECP256R1()
+3DES | algorithms.TripleDES(key)
+DES | cipher = DES.new(key, DES.MODE_ECB)
+AES | algorithms.AES(key)
+AES | AES.new(key, AES.MODE_GCM)
+SHA-1 | hashlib.sha1(x)
+SHA-1 | hashes.SHA1()
+RSA | jwt.encode(p, k, algorithm="RS256")
+ECDSA | jwt.encode(p, k, algorithm="ES256")
+X25519 | x25519.X25519PrivateKey.generate()
+ECDH | private_key.exchange(ec.ECDH(), peer)
+RSA | crypto.createSign('RSA-SHA256')
+RSA | crypto.generateKeyPairSync('rsa', {modulusLength: 2048})
+RSA | subtle.generateKey({name: "RSASSA-PKCS1-v1_5", modulusLength: 2048})
+RSA | subtle.encrypt({name: "RSA-OAEP"}, k, d)
+ECDSA | subtle.generateKey({name: "ECDSA", namedCurve: "P-256"})
+ECDH | subtle.deriveKey({name: "ECDH", public: k})
+ECDH | crypto.createECDH('secp521r1')
+DH | crypto.createDiffieHellman(2048)
+RSA | jwt.sign(p, k, {algorithm: 'RS256'})
+MD5 | crypto.createHash('md5')
+AES-256 | crypto.createCipheriv('aes-256-cbc', k, iv)
+DES | crypto.createCipheriv('des-cbc', k, iv)
+RSA | RSA.Create(2048)
+RSA | new RSACryptoServiceProvider(2048)
+RSA | SecurityAlgorithms.RsaSha256
+ECDSA | ECDsa.Create(ECCurve.NamedCurves.nistP256)
+ECDH | ECDiffieHellman.Create()
+DSA | DSA.Create()
+MD5 | MD5.Create()
+MD5 | new MD5CryptoServiceProvider()
+SHA-1 | SHA1.Create()
+SHA-1 | new SHA1Managed()
+SHA-256 | SHA256.HashData(x)
+DES | DES.Create()
+3DES | TripleDES.Create()
+AES | Aes.Create()
+AES | new RijndaelManaged()
+RSA | rsa.GenerateKey(rand.Reader, 2048)
+RSA | SignatureAlgorithm: x509.SHA256WithRSA,
+ECDSA | ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+ECDH | ecdh.P256().GenerateKey(rand.Reader)
+DSA | dsa.GenerateKey(&priv, rand.Reader)
+DES | des.NewCipher(key)
+3DES | des.NewTripleDESCipher(key)
+AES | aes.NewCipher(key)
+MD5 | md5.New()
+RSA | RsaPrivateKey::new(&mut rng, 2048)
+RSA | &signature::RSA_PKCS1_2048_8192_SHA256
+ECDSA | use p256::ecdsa::SigningKey;
+X25519 | agreement::X25519
+ECDSA-P-256 | &signature::ECDSA_P256_SHA256_ASN1
+RSA | RSA_generate_key_ex(rsa, 2048, e, NULL);
+RSA | EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL);
+DH | DH_generate_parameters_ex(dh, 2048, 2, NULL);
+ECDSA-P-256 | EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+ECDSA | ECDSA_sign(0, d, n, sig, &len, key);
+ECDH | ECDH_compute_key(out, n, pub, priv, NULL);
+3DES | EVP_des_ede3_cbc()
+DES | EVP_des_cbc()
+SHA-1 | EVP_sha1()
+SHA-1 | SHA1_Init(&c);
+MD5 | MD5_Init(&c);
+RC4 | EVP_rc4()
+AES-256 | EVP_aes_256_gcm()
+RSA | algorithm = "RSA"
+RSA | customer_master_key_spec = "RSA_2048"
+RSA | key_algorithm = "RSA_2048"
+ECDSA | algorithm = "ECDSA"
+ECDSA | key_algorithm = "EC_prime256v1"
+RSA | jwt_algorithm: RS256
+RSA | privateKey: {algorithm: RSA, size: 2048}
+ECDSA | algorithm: ECDSA
+RSA | ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256;
+ECDH | ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256;
+DH | ssl_ciphers DHE-RSA-AES256-SHA;
+RSA | ssh-keygen -t rsa -b 2048
+RSA | openssl genrsa -out k.pem 2048
+RSA | openssl req -newkey rsa:2048 -nodes
+ECDSA | ssh-keygen -t ecdsa -b 256
+Ed25519 | ssh-keygen -t ed25519
+RSA | ssh-rsa AAAAB3NzaC1yc2E user@host
+DSA | openssl dsaparam 2048
+RSA | OpenSSL::PKey::RSA.new(2048)
+ECDSA | OpenSSL::PKey::EC.generate("prime256v1")
+RSA | openssl_pkey_new(["private_key_type" => OPENSSL_KEYTYPE_RSA]);
+ECDSA | let k = P256.Signing.PrivateKey()
+ECDH | let k = P256.KeyAgreement.PrivateKey()
+MD5 | Insecure.MD5.hash(data: d)
+RSA | KeyProperties.KEY_ALGORITHM_RSA
+DH | ssl_dhparam /etc/nginx/dhparam.pem;
+DH | KexAlgorithms diffie-hellman-group14-sha256
+ECDH | KexAlgorithms ecdh-sha2-nistp256
+RC2 | Cipher.getInstance("RC2/CBC/PKCS5Padding")
+AES-128 | TLS_AES_128_GCM_SHA256
+RC4 | TLS_RSA_WITH_RC4_128_SHA
+3DES | TLS_RSA_WITH_3DES_EDE_CBC_SHA
+RSA | "kty":"RSA"
+X448 | crypto.diffieHellman('x448')
+ | the adhesive dhcp client describes universal cores
+ | uint32_t x448; design_desk = parsaved(raise);
+ | const alg = pickAlgorithm(options); // aesthetic
+ | codec.generate_private_key(xwings, falconry512)

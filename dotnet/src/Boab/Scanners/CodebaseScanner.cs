@@ -141,9 +141,21 @@ public static class CodebaseScanner
         var source = new SourceText(content);
         var folder = relative.Split('/', '\\')[0];
 
+        // Where two patterns match the same text for the same algorithm, the first, which may know the key size, wins.
+        var taken = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
         foreach (var pattern in Patterns.Value.Algorithms)
         {
-            foreach (var (n, match) in pattern.Regex.Matches(content).Index())
+            var earlier = taken.GetValueOrDefault(pattern.Name, []);
+            var matches = new List<Match>();
+            var next = 0;
+            foreach (Match match in pattern.Regex.Matches(content))
+            {
+                while (next < earlier.Count && earlier[next].End <= match.Index) next++;
+                if (next == earlier.Count || earlier[next].Start >= match.Index + match.Length) matches.Add(match);
+            }
+            if (matches.Count == 0) continue;
+            taken[pattern.Name] = [.. earlier.Concat(matches.Select(m => (m.Index, m.Index + m.Length))).Order()];
+            foreach (var (n, match) in matches.Index())
             {
                 if (recorder.Full) return;
                 if (!recorder.Wants(n == 0, pattern.Name, pattern.KeyBits, folder)) continue;

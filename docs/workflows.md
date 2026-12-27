@@ -171,6 +171,10 @@ since the baseline:
   `vulnerable` or `unknown`, or
 - an asset became classically broken.
 
+A newer version of Boab can find more in code that has not changed, and those
+findings count as regressions against an old baseline. After upgrading, review
+the diff once and save a new baseline.
+
 For code, `diff` and `check` say which files and lines each finding is about,
 such as `at src/pay.py:42`. An asset that has been removed shows the folder it
 was in. JSON output lists every place under `locations`.

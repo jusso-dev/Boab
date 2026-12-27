@@ -37,7 +37,7 @@
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @()
-    FileList             = @('Data/vendor-pqc-registry.json')
+    FileList             = @('Data/codebase-patterns.json', 'Data/vendor-pqc-registry.json')
     PrivateData          = @{
         PSData = @{
             Tags         = @('pqc', 'cryptography', 'security', 'cbom', 'cyclonedx', 'asd', 'PSEdition_Core', 'Windows', 'Linux', 'MacOS')
