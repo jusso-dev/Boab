@@ -21,29 +21,29 @@ internal static class WebServerScanner
 
     private sealed record Server(string Software, string Location, string Name, OpenSslSettings Tls);
 
-    public static IEnumerable<HostAsset> Servers(HostRoot files, string host)
+    public static IEnumerable<HostAsset> Servers(HostRoot files, string host, SystemOpenSsl openSsl)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool FirstTime(string path) => files.IsFile(path) && seen.Add(files.RealPath(path)!);
-        var servers = NginxPaths.Where(FirstTime).SelectMany(p => Nginx(files, p))
-            .Concat(ApachePaths.Where(FirstTime).SelectMany(p => Apache(files, p)))
-            .Concat(HaproxyPaths.Where(FirstTime).SelectMany(p => Haproxy(files, p)));
+        // Software built under /usr/local can have its own OpenSSL.
+        IEnumerable<(Server Server, SystemOpenSsl? OpenSsl)> Read(string[] paths, Func<HostRoot, string, IEnumerable<Server>> read) =>
+            paths.Where(FirstTime).SelectMany(p => read(files, p).Select(s => (s, p.StartsWith("/etc/", StringComparison.Ordinal) ? openSsl : null)));
+        var servers = Read(NginxPaths, Nginx).Concat(Read(ApachePaths, Apache)).Concat(Read(HaproxyPaths, Haproxy));
         // A name used twice in one file is one site, such as IPv4 and IPv6.
-        return servers.DistinctBy(s => (s.Location, s.Name)).Take(MaxServers).Select(s => Asset(host, s));
+        return servers.DistinctBy(s => (s.Server.Location, s.Server.Name)).Take(MaxServers).Select(s => Asset(host, s.Server, s.OpenSsl));
     }
 
-    private static HostAsset Asset(string host, Server server)
+    private static HostAsset Asset(string host, Server server, SystemOpenSsl? openSsl)
     {
         var tls = server.Tls;
-        var hasTls13 = tls.HasTls13;
-        var (status, reason) =
-            tls.HasHybridGroup && hasTls13 ? ("hybrid", "the configured groups include a post-quantum hybrid group")
-            : tls.HasHybridGroup ? ("vulnerable", "a post-quantum hybrid group is configured, but it needs TLS 1.3, which is not enabled")
-            : tls.HasGroups ? ("vulnerable", "the configured groups are all classical")
-            : !hasTls13 ? ("vulnerable", "TLS 1.3 is not enabled, and post-quantum key exchange needs it")
-            : ("unknown", "no groups are configured, so the TLS library's default applies: OpenSSL 3.5 and later offer X25519MLKEM768, earlier versions do not");
+        var versions = openSsl?.Versions ?? [];
+        // A server with no groups of its own takes those in openssl.cnf.
+        var inherited = tls.Groups.Length == 0 && openSsl?.Config is { } config && config.Settings.Groups.Length > 0 ? config : default;
+        var (status, reason) = SystemOpenSsl.KeyExchange(inherited.Settings?.Groups ?? tls.Groups, tls.HasTls13, versions);
+        if (inherited.Path is { } path) reason += $" (groups from {path})";
         var extra = new JsonObject { ["server_software"] = server.Software, ["server_name"] = server.Name };
         tls.WriteInto(extra);
+        extra["installed_openssl"] = HostAsset.Strings(versions);
         extra["pqc_reason"] = reason;
         return new HostAsset("tls_server_config", host, server.Location, $"{host}:{server.Location}:{server.Name}", $"{server.Software} MinProtocol {tls.MinProtocol ?? "default"}", status, null, null, extra);
     }

@@ -557,8 +557,8 @@ function Invoke-BoabAssessTlsConfig {
         if ([int](Get-BoabGuidanceKexRating -Profile $Profile -Name $g -Bits $null)[0] -eq 0) { $hasOk = $true; break }
     }
     $issues = New-BoabList
-    # A group that cannot be used, because TLS 1.3 is off, does not count.
-    if ($hasOk -and $Asset.pqc_status -cne 'vulnerable') { $sev = 0 }
+    # A group that cannot be used does not count: TLS 1.3 can be off, or the library too old.
+    if ($hasOk -and $Asset.pqc_status -ceq 'hybrid') { $sev = 0 }
     elseif ($Asset.pqc_status -ceq 'hybrid') {
         if ($Profile -ceq 'nsa-pqc-2026') {
             $sev = 2
@@ -566,14 +566,11 @@ function Invoke-BoabAssessTlsConfig {
         }
         else { $sev = 0 }
     }
-    elseif ($Asset.pqc_status -ceq 'unknown') {
-        $sev = 2
-        $issues.Add("key exchange groups not set, so the TLS library's default applies")
-    }
     else {
-        $sev = if ($Profile -ceq 'nsa-pqc-2026') { 3 } else { 2 }
-        $configured = @($groups.Where({ $_ -match 'mlkem|ml-kem|kyber' })).Count -gt 0
-        $issues.Add($(if ($configured) { 'a post-quantum group is configured, but TLS 1.3 is not enabled' } else { 'no post-quantum key exchange group configured' }))
+        $sev = if ($Profile -ceq 'nsa-pqc-2026' -and $Asset.pqc_status -ceq 'vulnerable') { 3 } else { 2 }
+        # The scanner knows which setting or version decided it.
+        $reason = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'pqc_reason')
+        $issues.Add($reason ?? 'no post-quantum key exchange group configured')
     }
     $min = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'min_protocol')
     if ($null -ne $min -and (ConvertTo-BoabAsciiLower $min) -cin @('sslv3', 'tlsv1', 'tlsv1.1')) {

@@ -48,8 +48,8 @@ public static class HostScanner
         else collector.SshAuthorizedKeys(ssh);
         collector.SshAlgorithmLists(ssh);
         collector.CryptoPolicy();
-        collector.OpenSslConfigs();
-        foreach (var asset in VpnScanner.Connections(files, host).Concat(WebServerScanner.Servers(files, host)))
+        var openSsl = collector.OpenSslConfigs();
+        foreach (var asset in VpnScanner.Connections(files, host).Concat(WebServerScanner.Servers(files, host, openSsl)))
             scan.Findings.Add(asset.ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
         if (files.Errors.Count > 0)
@@ -371,15 +371,18 @@ public static class HostScanner
                 if (eq >= 0) tls.Set(line[..eq].Trim(), line[(eq + 1)..].Trim());
             }
             tls.WriteInto(extra);
-            var hybrid = tls.HasHybridGroup || parts.Any(p => p.Contains("PQ", StringComparison.OrdinalIgnoreCase));
+            // The groups the policy sets are the evidence. Its name is the next best.
+            var hybrid = tls.Groups.Length > 0 ? tls.HasHybridGroup
+                : parts.Any(p => p.Contains("PQ", StringComparison.OrdinalIgnoreCase) && !p.StartsWith("NO-", StringComparison.OrdinalIgnoreCase));
             extra["pqc_reason"] = hybrid ? "policy enables post-quantum hybrid key exchange" : "policy allows classical key exchange only";
             Add("os_crypto_policy", location, $"{host} crypto-policies {policy}", $"crypto-policies:{policy}", hybrid ? "hybrid" : "vulnerable", null, null, extra);
         }
 
         // --- OpenSSL configuration -------------------------------------------
 
-        public void OpenSslConfigs()
+        public SystemOpenSsl OpenSslConfigs()
         {
+            var system = SystemOpenSsl.Find(files);
             // Distro symlinks often point several of these at one file.
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var path in OpenSslConfigPaths)
@@ -393,11 +396,16 @@ public static class HostScanner
                 settings.WriteInto(extra);
                 extra["config_files"] = HostAsset.Strings(read);
                 extra["ssl_section"] = section;
-                extra["pqc_reason"] = settings.HasHybridGroup
-                    ? "Groups include a post-quantum hybrid group"
-                    : "no post-quantum hybrid group configured; TLS key exchange is classical";
-                Add("openssl_config", path, $"{host}:{path}", $"OpenSSL MinProtocol {settings.MinProtocol ?? "default"}", settings.HasHybridGroup ? "hybrid" : "vulnerable", null, null, extra);
+                // A copy built under /usr/local is not the packaged one.
+                var packaged = !path.StartsWith("/usr/local/", StringComparison.Ordinal);
+                var versions = packaged ? system.Versions : [];
+                var (status, reason) = SystemOpenSsl.KeyExchange(settings.Groups, settings.HasTls13, versions);
+                extra["installed_openssl"] = HostAsset.Strings(versions);
+                extra["pqc_reason"] = reason;
+                Add("openssl_config", path, $"{host}:{path}", $"OpenSSL MinProtocol {settings.MinProtocol ?? "default"}", status, null, null, extra);
+                if (packaged) system.Config ??= (settings, path);
             }
+            return system;
         }
 
         /// <summary>Read a config file, splicing `.include` files in where they appear, as OpenSSL does.</summary>

@@ -11,7 +11,7 @@ namespace Boab.Scanners;
 internal sealed class HostRoot(string root)
 {
     private const int MaxSymlinkHops = 40;
-    private const long MaxFileBytes = 4 * 1024 * 1024;
+    private const long MaxFileBytes = 32 * 1024 * 1024;
 
     public string Root { get; } = BoabWorkspace.CanonicalPath(root);
 

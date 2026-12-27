@@ -92,7 +92,8 @@
         "/etc/crypto-policies/back-ends/opensslcnf.config"
       ],
       "ssl_section": "crypto_policy",
-      "pqc_reason": "no post-quantum hybrid group configured; TLS key exchange is classical",
+      "installed_openssl": [],
+      "pqc_reason": "the configured groups are all classical",
       "asset_key": "openssl_config:web01.example.internal:/etc/pki/tls/openssl.cnf",
       "target": "/etc/pki/tls/openssl.cnf"
     },

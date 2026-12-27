@@ -9,7 +9,7 @@
 # Symlinks are resolved inside the root, so a mounted image is never mixed with
 # the scanning machine's own files.
 
-$script:BoabMaxHostFileBytes = 4194304
+$script:BoabMaxHostFileBytes = 33554432
 
 # ----------------------------------------------------------------------------
 # Files under the scanned root
@@ -653,7 +653,15 @@ function Set-BoabOpenSslSetting {
 
 function Test-BoabOpenSslHybrid {
     param([hashtable]$Settings)
-    @($Settings.Groups | Where-Object { $_ -match 'mlkem|ml-kem|kyber' }).Count -gt 0
+    (Get-BoabGroupChoice $Settings.Groups) -ceq 'hybrid'
+}
+
+function Test-BoabOpenSslTls13 {
+    # Hybrid key exchange needs TLS 1.3. True when the default applies.
+    param([hashtable]$Settings)
+    $allowed = Get-BoabOpenSslAllowed $Settings
+    if ($null -ne $allowed) { return $allowed -ccontains 'TLSv1.3' }
+    $Settings.Max -ieq 'TLSv1.3' -or $script:BoabTlsVersions -inotcontains $Settings.Max
 }
 
 function Get-BoabOpenSslAllowed {
@@ -707,7 +715,8 @@ function Add-BoabHostCryptoPolicy {
         if ($eq -ge 0) { Set-BoabOpenSslSetting -Settings $tls -Key $line.Substring(0, $eq).Trim() -Value $line.Substring($eq + 1).Trim() }
     }
     Add-BoabOpenSslSettings -Settings $tls -Extra $extra
-    $hybrid = (Test-BoabOpenSslHybrid $tls) -or @($parts | Where-Object { $_ -match 'PQ' }).Count -gt 0
+    # The groups the policy sets are the evidence. Its name is the next best.
+    $hybrid = if ($tls.Groups.Count) { Test-BoabOpenSslHybrid $tls } else { @($parts | Where-Object { $_ -match 'PQ' -and $_ -notmatch '^NO-' }).Count -gt 0 }
     $extra['pqc_reason'] = if ($hybrid) { 'policy enables post-quantum hybrid key exchange' } else { 'policy allows classical key exchange only' }
     Add-BoabHostFinding -Ctx $Ctx -Kind 'os_crypto_policy' -Location $location -AssetName "$($Ctx.Host) crypto-policies $policy" -Algorithm "crypto-policies:$policy" `
         -Status $(if ($hybrid) { 'hybrid' } else { 'vulnerable' }) -Primitive $null -Bits $null -Extra $extra
@@ -745,8 +754,10 @@ function Read-BoabOpenSslFile {
 }
 
 function Add-BoabHostOpenSslConfigs {
+    # Also records on $Ctx what packaged TLS software on this host uses.
     param([hashtable]$Ctx)
     $files = $Ctx.Files
+    $Ctx.OpenSsl = @{ Versions = Get-BoabInstalledOpenSsl -Files $files; Config = $null; Path = $null }
     # Distro symlinks often point several of these at one file.
     $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($path in '/etc/ssl/openssl.cnf', '/etc/pki/tls/openssl.cnf', '/usr/lib/ssl/openssl.cnf', '/usr/local/ssl/openssl.cnf', '/etc/openssl/openssl.cnf') {
@@ -778,11 +789,16 @@ function Add-BoabHostOpenSslConfigs {
         Add-BoabOpenSslSettings -Settings $settings -Extra $extra
         $extra['config_files'] = [object[]]$config.Files.ToArray()
         $extra['ssl_section'] = $section
-        $hybrid = Test-BoabOpenSslHybrid $settings
-        $extra['pqc_reason'] = if ($hybrid) { 'Groups include a post-quantum hybrid group' } else { 'no post-quantum hybrid group configured; TLS key exchange is classical' }
+        # A copy built under /usr/local is not the packaged one.
+        $packaged = -not $path.StartsWith('/usr/local/', [System.StringComparison]::Ordinal)
+        $versions = [string[]]@(if ($packaged) { $Ctx.OpenSsl.Versions })
+        $status, $reason = Get-BoabTlsKeyExchange -Groups $settings.Groups -HasTls13 (Test-BoabOpenSslTls13 $settings) -Versions $versions
+        $extra['installed_openssl'] = [object[]]$versions
+        $extra['pqc_reason'] = $reason
         $min = if ($null -ne $settings.Min) { $settings.Min } else { 'default' }
         Add-BoabHostFinding -Ctx $Ctx -Kind 'openssl_config' -Location $path -AssetName "$($Ctx.Host):$path" -Algorithm "OpenSSL MinProtocol $min" `
-            -Status $(if ($hybrid) { 'hybrid' } else { 'vulnerable' }) -Primitive $null -Bits $null -Extra $extra
+            -Status $status -Primitive $null -Bits $null -Extra $extra
+        if ($packaged -and $null -eq $Ctx.OpenSsl.Config) { $Ctx.OpenSsl.Config = $settings; $Ctx.OpenSsl.Path = $path }
     }
 }
 

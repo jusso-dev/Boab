@@ -1708,13 +1708,6 @@ fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
     }
 }
 
-fn post_quantum_group(groups: &[&str]) -> bool {
-    groups.iter().any(|g| {
-        let g = g.to_ascii_lowercase();
-        g.contains("mlkem") || g.contains("ml-kem") || g.contains("kyber")
-    })
-}
-
 /// How to turn on hybrid key exchange in one web server.
 fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
     let groups = match profile {
@@ -1744,8 +1737,9 @@ fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessmen
         .unwrap_or_default();
     let mut severity;
     let mut issues = Vec::new();
-    // A group that cannot be used, because TLS 1.3 is off, does not count.
-    if asset.pqc_status != PqcStatus::Vulnerable
+    // A group that cannot be used does not count: TLS 1.3 can be off, or the
+    // library too old.
+    if asset.pqc_status == PqcStatus::Hybrid
         && groups
             .iter()
             .any(|g| rate_key_exchange_for_profile(profile, g, None).0 == Severity::Ok)
@@ -1764,20 +1758,20 @@ fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessmen
                 severity = Severity::Ok;
             }
         }
-    } else if asset.pqc_status == PqcStatus::Unknown {
-        severity = Severity::Medium;
-        issues
-            .push("key exchange groups not set, so the TLS library's default applies".to_string());
     } else {
         severity = match profile {
-            GuidanceProfile::NsaPqc2026 => Severity::High,
-            GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => Severity::Medium,
+            GuidanceProfile::NsaPqc2026 if asset.pqc_status == PqcStatus::Vulnerable => {
+                Severity::High
+            }
+            _ => Severity::Medium,
         };
-        issues.push(if groups.is_empty() || !post_quantum_group(&groups) {
-            "no post-quantum key exchange group configured".to_string()
-        } else {
-            "a post-quantum group is configured, but TLS 1.3 is not enabled".to_string()
-        });
+        // The scanner knows which setting or version decided it.
+        let reason = param_str(asset, "pqc_reason");
+        issues.push(
+            reason
+                .unwrap_or("no post-quantum key exchange group configured")
+                .to_string(),
+        );
     }
     if let Some(min) = param_str(asset, "min_protocol") {
         if ["sslv3", "tlsv1", "tlsv1.1"].contains(&min.to_ascii_lowercase().as_str()) {

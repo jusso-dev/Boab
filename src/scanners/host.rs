@@ -42,8 +42,11 @@ use crate::model::asset::PqcStatus;
 use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 
+mod openssl;
 mod vpn;
 mod web;
+
+use openssl::{group_choice, key_exchange, GroupChoice, SystemOpenSsl};
 
 #[derive(Debug, Clone, Default)]
 pub struct HostScanOptions {
@@ -104,9 +107,9 @@ pub fn scan_root(root: &Path, options: &HostScanOptions) -> Result<Scan> {
     }
     ctx.ssh_algorithms(&ssh, &mut scan.findings);
     ctx.crypto_policy(&mut scan.findings);
-    ctx.openssl_configs(&mut scan.findings);
+    let openssl = ctx.openssl_configs(&mut scan.findings);
     ctx.vpn_connections(&mut scan.findings);
-    ctx.web_servers(&mut scan.findings);
+    ctx.web_servers(&openssl, &mut scan.findings);
 
     let errors = rootfs.errors.into_inner();
     if !errors.is_empty() {
@@ -146,7 +149,7 @@ fn host_label_for(rootfs: &RootFs) -> String {
 
 const MAX_SYMLINK_HOPS: usize = 40;
 /// Maximum host crypto config or public key file size read into memory (4 MiB).
-const MAX_HOST_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_HOST_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Filesystem access confined to the scanned root.
 ///
@@ -727,11 +730,17 @@ impl Ctx<'_> {
             .unwrap_or_default();
         tls.write_into(&mut extra);
 
-        let pq_subpolicy = subpolicies
-            .iter()
-            .any(|s| s.to_ascii_uppercase().contains("PQ"))
-            || base_policy.to_ascii_uppercase().contains("PQ");
-        let (status, reason) = if tls.has_hybrid_group() || pq_subpolicy {
+        // The groups the policy sets are the evidence. Its name is the next best.
+        let named_pq = policy
+            .split(':')
+            .map(str::to_ascii_uppercase)
+            .any(|p| p.contains("PQ") && !p.starts_with("NO-"));
+        let hybrid = if tls.groups.is_empty() {
+            named_pq
+        } else {
+            tls.has_hybrid_group()
+        };
+        let (status, reason) = if hybrid {
             (
                 PqcStatus::Hybrid,
                 "policy enables post-quantum hybrid key exchange",
@@ -759,7 +768,11 @@ impl Ctx<'_> {
 
     // --- OpenSSL configuration -----------------------------------------------
 
-    fn openssl_configs(&self, out: &mut Vec<Finding>) {
+    fn openssl_configs(&self, out: &mut Vec<Finding>) -> SystemOpenSsl {
+        let mut system = SystemOpenSsl {
+            versions: self.installed_openssl(),
+            config: None,
+        };
         let mut seen = BTreeSet::new();
         for rel in OPENSSL_CONFIG_PATHS {
             let path = self.root.join(rel);
@@ -782,17 +795,11 @@ impl Ctx<'_> {
             settings.write_into(&mut extra);
             extra.insert("config_files".into(), json!(files));
             extra.insert("ssl_section".into(), json!(ssl_section));
-            let (status, reason) = if settings.has_hybrid_group() {
-                (
-                    PqcStatus::Hybrid,
-                    "Groups include a post-quantum hybrid group",
-                )
-            } else {
-                (
-                    PqcStatus::Vulnerable,
-                    "no post-quantum hybrid group configured; TLS key exchange is classical",
-                )
-            };
+            // A copy built under /usr/local is not the packaged one.
+            let packaged = !rel.starts_with("usr/local/");
+            let versions = if packaged { &system.versions[..] } else { &[] };
+            let (status, reason) = key_exchange(&settings.groups, settings.has_tls13(), versions);
+            extra.insert("installed_openssl".into(), json!(versions));
             extra.insert("pqc_reason".into(), Value::from(reason));
             let min = settings.min_protocol.as_deref().unwrap_or("default");
             out.push(self.finding(HostAsset {
@@ -806,7 +813,11 @@ impl Ctx<'_> {
                 key_size_bits: None,
                 extra,
             }));
+            if packaged && system.config.is_none() {
+                system.config = Some((settings, location));
+            }
         }
+        system
     }
 
     /// Read an OpenSSL config file into `conf`, splicing `.include` files in
@@ -1425,10 +1436,14 @@ impl OpenSslSettings {
     }
 
     pub fn has_hybrid_group(&self) -> bool {
-        self.groups.iter().any(|g| {
-            let g = g.to_ascii_lowercase();
-            g.contains("mlkem") || g.contains("ml-kem") || g.contains("kyber")
-        })
+        group_choice(&self.groups) == GroupChoice::Hybrid
+    }
+
+    /// Hybrid key exchange needs TLS 1.3. True when the default applies.
+    fn has_tls13(&self) -> bool {
+        let max = self.max_protocol.as_deref().unwrap_or("TLSv1.3");
+        max.eq_ignore_ascii_case("TLSv1.3")
+            || !TLS_VERSIONS.iter().any(|v| v.eq_ignore_ascii_case(max))
     }
 
     fn write_into(&self, m: &mut Map<String, Value>) {

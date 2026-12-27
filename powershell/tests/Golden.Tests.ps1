@@ -277,7 +277,7 @@ Describe 'Text files written by Windows tools' {
 }
 
 Describe 'Host scans' {
-    It 'match the golden inventory shared with the Rust and .NET suites (<_>)' -ForEach 'rhel9', 'vpn01', 'web01' {
+    It 'match the golden inventory shared with the Rust and .NET suites (<_>)' -ForEach 'rhel9', 'vpn01', 'web01', 'debian13', 'alpine318' {
         InModuleScope Boab -Parameters @{ Root = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'host' $_); Dir = (Join-Path $TestDrive $_) } {
             param($Root, $Dir)
             $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText("$Root.golden.json"))

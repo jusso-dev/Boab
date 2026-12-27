@@ -217,6 +217,7 @@ What it reads:
 | sshd algorithm lists | `/etc/ssh/sshd_config`, its `Include` files (wildcards supported), then `/etc/crypto-policies/back-ends/opensshserver.config` for directives sshd_config leaves unset. `Match` blocks are skipped. First value wins, as in sshd | `ssh_config_algorithm` (`algorithm`), one per entry of `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers`, `MACs` |
 | RHEL/Fedora crypto policy | `/etc/crypto-policies/state/current`, else `/etc/crypto-policies/config`; the back-end file list; TLS settings from `back-ends/opensslcnf.config` | `os_crypto_policy` (`protocol_endpoint`) |
 | OpenSSL config | `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf`, `/usr/lib/ssl/openssl.cnf`, `/usr/local/ssl/openssl.cnf`, `/etc/openssl/openssl.cnf`, following `.include`. Settings come only from the section OpenSSL applies system-wide (`openssl_conf` -> `ssl_conf` -> `system_default`, recorded as `ssl_section`); a later assignment in that section replaces an earlier one. Without that chain nothing is recorded and `allowed_protocols` is `null` (OpenSSL defaults) | `openssl_config` (`protocol_endpoint`) |
+| Installed OpenSSL | The `libssl` records in `/var/lib/dpkg/status`, `/var/lib/dpkg/status.d` and the apk database (`/lib/apk/db/installed`), and versions in library file names such as `/usr/lib64/libssl.so.3.5.1` (RHEL, Fedora, SUSE). Not used for software under `/usr/local`, which can have its own copy | `installed_openssl` on the OpenSSL config and web server assets |
 | VPN connections | strongSwan `swanctl.conf` and `ipsec.conf`, and Libreswan `ipsec.conf`, under `/etc`, `/etc/strongswan` and `/usr/local/etc`, following includes, section references, `also=` and `conn %default`. WireGuard: the names of `/etc/wireguard/*.conf`, which are never opened because they hold the private key. `ipsec.secrets` is never opened | `vpn_connection` (`algorithm`), one per connection |
 | Web servers | nginx (`nginx.conf` under `/etc/nginx`, `/usr/local/nginx/conf`, `/usr/local/etc/nginx` and `/opt/homebrew/etc/nginx`), Apache httpd (`/etc/httpd/conf/httpd.conf`, `/etc/apache2/apache2.conf` or `httpd.conf`, `/usr/local/apache2/conf/httpd.conf`) and HAProxy (`haproxy.cfg` under `/etc/haproxy` and `/usr/local/etc/haproxy`), following includes and applying outer settings to each server. Only TLS versions, ciphers, groups and server names are kept. Certificate, key and password files that they name are never opened | `tls_server_config` (`protocol_endpoint`), one per TLS server |
 
@@ -253,13 +254,21 @@ PQC status:
   not change the status: the key exchange still has to be migrated.
 - Web servers: `hybrid` when the server's groups (`ssl_ecdh_curve`,
   `SSLOpenSSLConfCmd Groups` or `curves`) include an ML-KEM group and TLS 1.3 is
-  enabled, and `vulnerable` when they do not or it is not. With no groups set it
-  is `unknown`: the TLS library decides, and OpenSSL offers X25519MLKEM768 from
-  version 3.5. `boab scan tls --probe-pqc` shows what a running server accepts.
-- Crypto policy and OpenSSL config: `hybrid` when `Groups` include an
-  ML-KEM or Kyber group (or a policy name or subpolicy contains `PQ`),
-  otherwise `vulnerable` (TLS key exchange is classical).
-  `parameter_set.pqc_reason` explains which.
+  enabled, and `vulnerable` when they do not or it is not. A packaged server with
+  no groups of its own uses those in `openssl.cnf`.
+  `boab scan tls --probe-pqc` shows what a running server accepts.
+- OpenSSL config: decided by `Groups` in the same way.
+- When neither sets any groups, or the list is `DEFAULT`, the installed OpenSSL
+  decides (`installed_openssl`). Version 3.5 and later offer X25519MLKEM768 by
+  default, so the status is `hybrid`; with only earlier versions it is
+  `vulnerable`. It is `unknown` when the version is not known, when versions on
+  both sides of 3.5 are installed, or when ML-KEM is configured but the
+  installed OpenSSL has none built in (a provider such as oqsprovider can add it).
+- Crypto policy: `hybrid` when the policy's `Groups` include an ML-KEM or Kyber
+  group, otherwise `vulnerable`. If the policy's OpenSSL settings are missing, a
+  policy or subpolicy name containing `PQ` counts, except `NO-PQ`.
+
+`parameter_set.pqc_reason` says which setting or version decided it.
 
 TLS settings recorded on crypto policy, OpenSSL and web server assets: `min_protocol`,
 `max_protocol`, `allowed_protocols` (the TLS versions between them, or

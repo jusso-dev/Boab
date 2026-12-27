@@ -23,32 +23,32 @@ function Add-BoabHostWebServers {
         foreach ($path in $reader.Value) {
             if (-not (Test-BoabHostPath -Files $files -Path $path -Type File)) { continue }
             if (-not $seen.Add((Get-BoabHostRealPath -Files $files -Path $path))) { continue }
-            foreach ($server in (& $reader.Key -Files $files -Path $path)) { $servers.Add($server) }
+            foreach ($server in (& $reader.Key -Files $files -Path $path)) { $servers.Add(@{ Server = $server; Packaged = $path.StartsWith('/etc/', [System.StringComparison]::Ordinal) }) }
         }
     }
     # A name used twice in one file is one site, such as IPv4 and IPv6.
     $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    foreach ($server in $servers) {
+    foreach ($entry in $servers) {
+        $server = $entry.Server
         if ($names.Count -ge $script:BoabWebMaxServers) { break }
-        if ($names.Add("$($server.Location)`0$($server.Name)")) { Add-BoabWebFinding -Ctx $Ctx -Server $server }
+        if ($names.Add("$($server.Location)`0$($server.Name)")) { Add-BoabWebFinding -Ctx $Ctx -Server $server -Packaged $entry.Packaged }
     }
 }
 
 function Add-BoabWebFinding {
-    param([hashtable]$Ctx, [hashtable]$Server)
+    param([hashtable]$Ctx, [hashtable]$Server, [bool]$Packaged)
     $tls = $Server.Tls
-    # Hybrid key exchange needs TLS 1.3.
-    $allowed = Get-BoabOpenSslAllowed $tls
-    $hasTls13 = if ($null -ne $allowed) { $allowed -ccontains 'TLSv1.3' } else { ($tls.Max ?? 'TLSv1.3') -ceq 'TLSv1.3' }
-    $hybrid = Test-BoabOpenSslHybrid $tls
-    $status, $reason =
-    if ($hybrid -and $hasTls13) { 'hybrid', 'the configured groups include a post-quantum hybrid group' }
-    elseif ($hybrid) { 'vulnerable', 'a post-quantum hybrid group is configured, but it needs TLS 1.3, which is not enabled' }
-    elseif ($tls.Groups.Count) { 'vulnerable', 'the configured groups are all classical' }
-    elseif (-not $hasTls13) { 'vulnerable', 'TLS 1.3 is not enabled, and post-quantum key exchange needs it' }
-    else { 'unknown', "no groups are configured, so the TLS library's default applies: OpenSSL 3.5 and later offer X25519MLKEM768, earlier versions do not" }
+    # Software built under /usr/local can have its own OpenSSL.
+    $system = if ($Packaged) { $Ctx.OpenSsl } else { @{ Versions = @(); Config = $null } }
+    $versions = [string[]]@($system.Versions)
+    # A server with no groups of its own takes those in openssl.cnf.
+    $inherited = -not $tls.Groups.Count -and $null -ne $system.Config -and $system.Config.Groups.Count
+    $groups = if ($inherited) { $system.Config.Groups } else { $tls.Groups }
+    $status, $reason = Get-BoabTlsKeyExchange -Groups $groups -HasTls13 (Test-BoabOpenSslTls13 $tls) -Versions $versions
+    if ($inherited) { $reason += " (groups from $($system.Path))" }
     $extra = [ordered]@{ server_software = $Server.Software; server_name = $Server.Name }
     Add-BoabOpenSslSettings -Settings $tls -Extra $extra
+    $extra['installed_openssl'] = [object[]]$versions
     $extra['pqc_reason'] = $reason
     $min = if ($null -ne $tls.Min) { $tls.Min } else { 'default' }
     Add-BoabHostFinding -Ctx $Ctx -Kind 'tls_server_config' -Location $Server.Location -AssetName "$($Ctx.Host):$($Server.Location):$($Server.Name)" `

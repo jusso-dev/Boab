@@ -517,7 +517,7 @@
             "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
             "algorithm": "crypto-policies:DEFAULT:SHA1",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "policy allows classical key exchange only",
             "recommendation": "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.",
             "high_value": [],
             "controls": [
@@ -577,7 +577,7 @@
             "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
             "algorithm": "OpenSSL MinProtocol TLSv1.2",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "no post-quantum hybrid group configured; TLS key exchange is classical",
             "recommendation": "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.",
             "high_value": [],
             "controls": [
@@ -1379,7 +1379,7 @@
             "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
             "algorithm": "crypto-policies:DEFAULT:SHA1",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "policy allows classical key exchange only",
             "recommendation": "Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.",
             "high_value": [],
             "controls": [
@@ -1476,7 +1476,7 @@
             "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
             "algorithm": "OpenSSL MinProtocol TLSv1.2",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "no post-quantum hybrid group configured; TLS key exchange is classical",
             "recommendation": "Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.",
             "high_value": [],
             "controls": [
@@ -2253,7 +2253,7 @@
             "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
             "algorithm": "crypto-policies:DEFAULT:SHA1",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "policy allows classical key exchange only",
             "recommendation": "Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.",
             "high_value": [],
             "controls": [
@@ -2347,7 +2347,7 @@
             "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
             "algorithm": "OpenSSL MinProtocol TLSv1.2",
             "system": null,
-            "issue": "no post-quantum key exchange group configured",
+            "issue": "no post-quantum hybrid group configured; TLS key exchange is classical",
             "recommendation": "Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.",
             "high_value": [],
             "controls": [

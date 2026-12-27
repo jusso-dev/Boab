@@ -30,7 +30,7 @@ internal sealed class OpenSslSettings
     }
 
     /// <summary>Hybrid key exchange needs TLS 1.3. True when the default applies.</summary>
-    public bool HasTls13 => Allowed is { } allowed ? allowed.Contains("TLSv1.3") : (_maxProtocol ?? "TLSv1.3") == "TLSv1.3";
+    public bool HasTls13 => Allowed is { } allowed ? allowed.Contains("TLSv1.3") : Array.FindIndex(TlsVersions, v => v.Equals(_maxProtocol, StringComparison.OrdinalIgnoreCase)) is < 0 or 4;
 
     /// <summary>Take whatever is not set here from the settings around it.</summary>
     public void Inherit(OpenSslSettings from)
@@ -42,7 +42,7 @@ internal sealed class OpenSslSettings
         if (_groups.Length == 0) _groups = from._groups;
     }
 
-    public bool HasGroups => _groups.Length > 0;
+    public string[] Groups => _groups;
 
     /// <summary>Later assignments replace earlier ones, as in OpenSSL config sections.</summary>
     public void Set(string key, string value)
@@ -62,10 +62,7 @@ internal sealed class OpenSslSettings
         }
     }
 
-    public bool HasHybridGroup => _groups.Any(g =>
-        g.Contains("mlkem", StringComparison.OrdinalIgnoreCase) ||
-        g.Contains("ml-kem", StringComparison.OrdinalIgnoreCase) ||
-        g.Contains("kyber", StringComparison.OrdinalIgnoreCase));
+    public bool HasHybridGroup => SystemOpenSsl.Choice(_groups) == SystemOpenSsl.GroupChoice.Hybrid;
 
     /// <summary>TLS versions allowed, or null when MinProtocol is not set and OpenSSL's defaults apply.</summary>
     public List<string>? Allowed

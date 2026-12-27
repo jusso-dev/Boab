@@ -1,0 +1,36 @@
+Package: libssl1.1
+Status: deinstall ok config-files
+Priority: optional
+Section: libs
+Architecture: amd64
+Source: openssl
+Version: 1.1.1w-0+deb11u1
+Description: Secure Sockets Layer toolkit - shared libraries
+
+Package: libssl-dev
+Status: install ok installed
+Architecture: amd64
+Multi-Arch: same
+Source: openssl
+Version: 3.4.1-1
+Description: Secure Sockets Layer toolkit - development files
+
+Package: libssl3t64
+Status: install ok installed
+Priority: optional
+Section: libs
+Architecture: amd64
+Multi-Arch: same
+Source: openssl
+Version: 3.5.4-1~deb13u1
+Depends: libc6 (>= 2.38), libzstd1 (>= 1.5.5)
+Description: Secure Sockets Layer toolkit - shared libraries
+ This package is part of the OpenSSL project's implementation of the SSL
+ and TLS cryptographic protocols for secure communication over the
+ Internet.
+
+Package: nginx
+Status: install ok installed
+Architecture: amd64
+Version: 1.26.3-3+deb13u1
+Description: small, powerful, scalable web/proxy server

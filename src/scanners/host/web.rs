@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map};
 
+use super::openssl::{key_exchange, SystemOpenSsl};
 use super::{strip_comment, Ctx, OpenSslSettings, TLS_VERSIONS};
-use crate::model::asset::PqcStatus;
 use crate::model::finding::Finding;
 use crate::scanners::{HostAsset, KIND_TLS_SERVER_CONFIG};
 
@@ -123,72 +123,60 @@ fn list(value: &str) -> Vec<String> {
 }
 
 impl Ctx<'_> {
-    pub(super) fn web_servers(&self, out: &mut Vec<Finding>) {
+    pub(super) fn web_servers(&self, openssl: &SystemOpenSsl, out: &mut Vec<Finding>) {
         let mut servers = Vec::new();
         let mut seen = BTreeSet::new();
         let mut first_time = |path: &Path| {
             self.fs.is_file(path)
                 && seen.insert(self.fs.resolve(path).unwrap_or_else(|_| path.into()))
         };
-        let paths =
-            |list: &[&str]| -> Vec<PathBuf> { list.iter().map(|p| self.root.join(p)).collect() };
-        for path in paths(NGINX_PATHS) {
-            if first_time(&path) {
-                self.nginx_servers(&path, &mut servers);
-            }
-        }
-        for path in paths(APACHE_PATHS) {
-            if first_time(&path) {
-                self.apache_servers(&path, &mut servers);
-            }
-        }
-        for path in paths(HAPROXY_PATHS) {
-            if first_time(&path) {
-                self.haproxy_servers(&path, &mut servers);
+        type Reader<'c> = fn(&Ctx<'c>, &Path, &mut Vec<Server>);
+        let software: [(&[&str], Reader<'_>); 3] = [
+            (NGINX_PATHS, Ctx::nginx_servers),
+            (APACHE_PATHS, Ctx::apache_servers),
+            (HAPROXY_PATHS, Ctx::haproxy_servers),
+        ];
+        for (paths, read) in software {
+            for rel in paths {
+                let path = self.root.join(rel);
+                if first_time(&path) {
+                    let mut found = Vec::new();
+                    read(self, &path, &mut found);
+                    // Software built under /usr/local can have its own OpenSSL.
+                    let packaged = rel.starts_with("etc/");
+                    servers.extend(found.into_iter().map(|s| (packaged, s)));
+                }
             }
         }
         // A name used twice in one file is one site, such as IPv4 and IPv6.
         let mut names = BTreeSet::new();
-        for server in servers {
+        for (packaged, server) in servers {
             if names.len() < MAX_SERVERS
                 && names.insert((server.location.clone(), server.name.clone()))
             {
-                out.push(self.web_finding(&server));
+                out.push(self.web_finding(&server, packaged.then_some(openssl)));
             }
         }
     }
 
-    fn web_finding(&self, server: &Server) -> Finding {
+    fn web_finding(&self, server: &Server, openssl: Option<&SystemOpenSsl>) -> Finding {
         let tls = &server.tls;
-        let has_tls13 = tls.has_tls13();
-        let (status, reason) = if tls.settings.has_hybrid_group() && has_tls13 {
-            (
-                PqcStatus::Hybrid,
-                "the configured groups include a post-quantum hybrid group",
-            )
-        } else if tls.settings.has_hybrid_group() {
-            (
-                PqcStatus::Vulnerable,
-                "a post-quantum hybrid group is configured, but it needs TLS 1.3, which is not enabled",
-            )
-        } else if !tls.settings.groups.is_empty() {
-            (
-                PqcStatus::Vulnerable,
-                "the configured groups are all classical",
-            )
-        } else if !has_tls13 {
-            (
-                PqcStatus::Vulnerable,
-                "TLS 1.3 is not enabled, and post-quantum key exchange needs it",
-            )
-        } else {
-            (PqcStatus::Unknown, "no groups are configured, so the TLS library's default applies: OpenSSL 3.5 and later offer X25519MLKEM768, earlier versions do not")
-        };
+        let versions = openssl.map_or(&[][..], |o| &o.versions);
+        // A server with no groups of its own takes those in openssl.cnf.
+        let inherited = openssl
+            .and_then(|o| o.config.as_ref())
+            .filter(|(conf, _)| tls.settings.groups.is_empty() && !conf.groups.is_empty());
+        let groups = inherited.map_or(&tls.settings.groups, |(conf, _)| &conf.groups);
+        let (status, mut reason) = key_exchange(groups, tls.has_tls13(), versions);
+        if let Some((_, path)) = inherited {
+            reason.push_str(&format!(" (groups from {path})"));
+        }
         let mut extra = Map::new();
         extra.insert("server_software".into(), json!(server.product));
         extra.insert("server_name".into(), json!(server.name));
         tls.settings.write_into(&mut extra);
         extra.insert("allowed_protocols".into(), json!(tls.allowed()));
+        extra.insert("installed_openssl".into(), json!(versions));
         extra.insert("pqc_reason".into(), json!(reason));
         let min = tls.settings.min_protocol.as_deref().unwrap_or("default");
         self.finding(HostAsset {

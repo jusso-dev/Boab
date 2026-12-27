@@ -294,23 +294,18 @@ public static partial class Guidance
         var groups = asset.ParameterSet["groups"] is JsonArray list ? list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>() : [];
         Severity severity;
         var issues = new List<string>();
-        // A group that cannot be used, because TLS 1.3 is off, does not count.
-        if (asset.PqcStatus != PqcStatus.Vulnerable && groups.Any(g => RateKeyExchange(p, g, null).Severity == Severity.Ok)) severity = Severity.Ok;
+        // A group that cannot be used does not count: TLS 1.3 can be off, or the library too old.
+        if (asset.PqcStatus == PqcStatus.Hybrid && groups.Any(g => RateKeyExchange(p, g, null).Severity == Severity.Ok)) severity = Severity.Ok;
         else if (asset.PqcStatus == PqcStatus.Hybrid)
         {
             severity = p == Profile.Nsa ? Severity.Medium : Severity.Ok;
             if (p == Profile.Nsa) issues.Add("post-quantum hybrid enabled but not at CNSA 2.0 level (SecP384r1MLKEM1024)");
         }
-        else if (asset.PqcStatus == PqcStatus.Unknown)
-        {
-            severity = Severity.Medium;
-            issues.Add("key exchange groups not set, so the TLS library's default applies");
-        }
         else
         {
-            var configured = groups.Any(g => new[] { "mlkem", "ml-kem", "kyber" }.Any(k => g.Contains(k, StringComparison.OrdinalIgnoreCase)));
-            severity = p == Profile.Nsa ? Severity.High : Severity.Medium;
-            issues.Add(configured ? "a post-quantum group is configured, but TLS 1.3 is not enabled" : "no post-quantum key exchange group configured");
+            severity = p == Profile.Nsa && asset.PqcStatus == PqcStatus.Vulnerable ? Severity.High : Severity.Medium;
+            // The scanner knows which setting or version decided it.
+            issues.Add(Text(asset, "pqc_reason") ?? "no post-quantum key exchange group configured");
         }
         if (Text(asset, "min_protocol") is { } min && min.ToLowerInvariant() is "sslv3" or "tlsv1" or "tlsv1.1")
         {

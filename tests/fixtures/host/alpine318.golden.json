@@ -1,0 +1,161 @@
+[
+  {
+    "algorithm_name": "OpenSSL MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal:/etc/ssl/openssl.cnf",
+    "parameter_set": {
+      "source_root": "edge03.example.internal",
+      "kind": "openssl_config",
+      "host": "edge03.example.internal",
+      "location": "/etc/ssl/openssl.cnf",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": null,
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [
+        "X25519",
+        "P-256"
+      ],
+      "signature_algorithms": [],
+      "config_files": [
+        "/etc/ssl/openssl.cnf"
+      ],
+      "ssl_section": "tls_system_default",
+      "installed_openssl": [
+        "3.1.8"
+      ],
+      "pqc_reason": "the configured groups are all classical",
+      "asset_key": "openssl_config:edge03.example.internal:/etc/ssl/openssl.cnf",
+      "target": "/etc/ssl/openssl.cnf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "nginx MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal:/etc/nginx/http.d/sites.conf:default.example.internal",
+    "parameter_set": {
+      "source_root": "edge03.example.internal",
+      "kind": "tls_server_config",
+      "host": "edge03.example.internal",
+      "location": "/etc/nginx/http.d/sites.conf",
+      "server_software": "nginx",
+      "server_name": "default.example.internal",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [
+        "DEFAULT"
+      ],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.1.8"
+      ],
+      "pqc_reason": "the TLS library's default groups apply, and the installed OpenSSL (3.1.8) has no post-quantum key exchange: version 3.5 is the first that does",
+      "asset_key": "tls_server_config:edge03.example.internal:/etc/nginx/http.d/sites.conf:default.example.internal",
+      "target": "/etc/nginx/http.d/sites.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "nginx MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal:/etc/nginx/http.d/sites.conf:hopeful.example.internal",
+    "parameter_set": {
+      "source_root": "edge03.example.internal",
+      "kind": "tls_server_config",
+      "host": "edge03.example.internal",
+      "location": "/etc/nginx/http.d/sites.conf",
+      "server_software": "nginx",
+      "server_name": "hopeful.example.internal",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": "TLSv1.3",
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [
+        "X25519MLKEM768",
+        "X25519"
+      ],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.1.8"
+      ],
+      "pqc_reason": "a post-quantum hybrid group is configured, but the installed OpenSSL (3.1.8) has none built in: check that a provider such as oqsprovider adds it",
+      "asset_key": "tls_server_config:edge03.example.internal:/etc/nginx/http.d/sites.conf:hopeful.example.internal",
+      "target": "/etc/nginx/http.d/sites.conf"
+    },
+    "pqc_status": "unknown",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "nginx MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal:/etc/nginx/http.d/sites.conf:inherits.example.internal",
+    "parameter_set": {
+      "source_root": "edge03.example.internal",
+      "kind": "tls_server_config",
+      "host": "edge03.example.internal",
+      "location": "/etc/nginx/http.d/sites.conf",
+      "server_software": "nginx",
+      "server_name": "inherits.example.internal",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.1.8"
+      ],
+      "pqc_reason": "the configured groups are all classical (groups from /etc/ssl/openssl.cnf)",
+      "asset_key": "tls_server_config:edge03.example.internal:/etc/nginx/http.d/sites.conf:inherits.example.internal",
+      "target": "/etc/nginx/http.d/sites.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "nginx MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal:/usr/local/nginx/conf/nginx.conf:source.example.internal",
+    "parameter_set": {
+      "source_root": "edge03.example.internal",
+      "kind": "tls_server_config",
+      "host": "edge03.example.internal",
+      "location": "/usr/local/nginx/conf/nginx.conf",
+      "server_software": "nginx",
+      "server_name": "source.example.internal",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [],
+      "pqc_reason": "the TLS library's default groups apply: OpenSSL 3.5 and later offer X25519MLKEM768, earlier versions do not",
+      "asset_key": "tls_server_config:edge03.example.internal:/usr/local/nginx/conf/nginx.conf:source.example.internal",
+      "target": "/usr/local/nginx/conf/nginx.conf"
+    },
+    "pqc_status": "unknown",
+    "primitive": null
+  }
+]
