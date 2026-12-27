@@ -23,6 +23,7 @@ function New-BoabJsonReport {
     # Build the report::json document (ordered structure).
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace)
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $scans = Get-BoabScanSummaries $Workspace
@@ -38,7 +39,7 @@ function New-BoabJsonReport {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
         $row = [ordered]@{}
         foreach ($k in $a.Keys) { $row[$k] = $a[$k] }
-        $row['risk_score'] = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+        $row['risk_score'] = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
         $key=Get-BoabAssetDedupKey $a
         $target=$a.parameter_set['scan_target']
         if ($target -and [IO.Path]::IsPathFullyQualified($target)) {
@@ -432,6 +433,7 @@ function New-BoabMarkdownReport {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][hashtable]$Workspace)
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $plans = Get-BoabStoredPlan -Workspace $Workspace
@@ -442,7 +444,7 @@ function New-BoabMarkdownReport {
     $scoredRaw = New-BoabList
     foreach ($a in $inventory) {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-        $scoredRaw.Add(@{ Asset = $a; Score = (Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year) })
+        $scoredRaw.Add(@{ Asset = $a; Score = (Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights) })
     }
     $scored = Sort-BoabStable -Items $scoredRaw -Compare {
         param($x, $y)
@@ -597,6 +599,7 @@ function Get-BoabSarifFingerprintKey {
 function New-BoabSarifReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace)
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $scans = Get-BoabScanSummaries $Workspace
@@ -610,7 +613,7 @@ function New-BoabSarifReport {
     foreach ($a in $inventory) {
         if ($a.migration_status -ceq 'migrated' -or $a.migration_status -ceq 'not_applicable') { continue }
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
         $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
         $broken = (-not $isTls) -and ([int]$score.algorithm_vulnerability -ge 10)
         if (-not $broken -and ($a.pqc_status -ceq 'symmetric_ok' -or $a.pqc_status -ceq 'resistant')) { continue }

@@ -135,6 +135,7 @@ pub fn render(ws: &Workspace) -> Result<String> {
 
 /// Render the report for `ws` as a complete HTML document with the chosen theme.
 pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let plans = storage::list_plans(ws)?;
@@ -146,7 +147,7 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
         .into_iter()
         .map(|a| {
             let sys = find_system(&systems, &a);
-            let s = scoring::score_asset(&a, sys, today);
+            let s = scoring::score_asset_with_weights(&a, sys, today, &weights);
             (a, s)
         })
         .collect();

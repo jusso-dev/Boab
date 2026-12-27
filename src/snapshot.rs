@@ -311,6 +311,7 @@ pub(crate) fn snapshot_key(asset: &CryptoAsset, ws: &Workspace, collector: Optio
 
 /// Build an in-memory snapshot of the current workspace without writing to disk.
 pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let now = OffsetDateTime::now_utc();
@@ -321,7 +322,7 @@ pub fn build_live(ws: &Workspace, label: String) -> Result<Snapshot> {
             let sys = a
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let score = scoring::score_asset(&a, sys, now);
+            let score = scoring::score_asset_with_weights(&a, sys, now, &weights);
             (a, score)
         })
         .collect();

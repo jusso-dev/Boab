@@ -26,6 +26,7 @@ function Get-BoabInventory {
     $ws = Open-BoabWorkspace -Root $Workspace
     $guard = Enter-BoabWorkspaceLock $ws
     try {
+        $weights = (Read-BoabConfig -Workspace $ws).scoring
         $inventory = Get-BoabStoredInventory -Workspace $ws
         $systems = Get-BoabStoredSystem -Workspace $ws
         $year = (Get-BoabNow).UtcDateTime.Year
@@ -36,13 +37,13 @@ function Get-BoabInventory {
             if ($null -eq $found) { throw (New-BoabException ("no inventory entry with id {0}" -f $uuid)) }
             $sys = Find-BoabSystemById -Systems $systems -Id $found.system_id
             $o = ConvertTo-BoabOutputObject $found
-            $o | Add-Member -NotePropertyName RiskScore -NotePropertyValue ([pscustomobject](Get-BoabRiskScore -Asset $found -System $sys -CurrentYear $year))
+            $o | Add-Member -NotePropertyName RiskScore -NotePropertyValue ([pscustomobject](Get-BoabRiskScore -Asset $found -System $sys -CurrentYear $year -Weights $weights))
             return $o
         }
         $sysFilter = if ($SystemId) { ConvertFrom-BoabUuidText -Text $SystemId } else { $null }
         $pqc = if ($PSBoundParameters.ContainsKey('PqcStatus')) { $PqcStatus } else { $null }
         $alg = if ($PSBoundParameters.ContainsKey('Algorithm')) { $Algorithm } else { $null }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $pqc -Tier $Tier -SystemId $sysFilter -Algorithm $alg
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $pqc -Tier $Tier -SystemId $sysFilter -Algorithm $alg -Weights $weights
         foreach ($r in $rows) {
             $o = ConvertTo-BoabOutputObject $r.Asset
             $o | Add-Member -NotePropertyName RiskScore -NotePropertyValue ([pscustomobject]$r.Score)

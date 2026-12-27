@@ -215,6 +215,7 @@ function New-BoabSnapshotSummaryFromScored {
 
 function New-BoabLiveSnapshot {
     param([hashtable]$Workspace, [string]$Label)
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $scans = Get-BoabScanSummaries $Workspace
@@ -224,7 +225,7 @@ function New-BoabLiveSnapshot {
     $scored = New-BoabList
     foreach ($a in $inventory) {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
         $scored.Add(@{ Asset = $a; System = $sys; Score = $score })
     }
 

@@ -186,13 +186,14 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                 .find(|s| s.id == sys_id)
                 .ok_or_else(|| anyhow!("no system with id {}", sys_id))?;
 
+            let weights = config::load_scoring(&ws)?;
             let inventory = storage::load_inventory(&ws)?;
             let today = time::OffsetDateTime::now_utc();
             let mut rows: Vec<_> = inventory
                 .iter()
                 .filter(|a| a.system_id == Some(sys.id))
                 .map(|a| {
-                    let score = scoring::score_asset(a, Some(sys), today);
+                    let score = scoring::score_asset_with_weights(a, Some(sys), today, &weights);
                     (a, score)
                 })
                 .collect();
@@ -426,6 +427,7 @@ fn require_name(name: &str) -> Result<()> {
 fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Result<i32> {
     use crate::scoring;
     let ws = Workspace::open_locked(workspace_root)?;
+    let weights = config::load_scoring(&ws)?;
     let inventory = storage::load_inventory(&ws)?;
     let systems = storage::load_systems(&ws)?;
     let today = time::OffsetDateTime::now_utc();
@@ -572,7 +574,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                     let sys = a
                         .system_id
                         .and_then(|id| systems.iter().find(|s| s.id == id));
-                    let score = scoring::score_asset(a, sys, today);
+                    let score = scoring::score_asset_with_weights(a, sys, today, &weights);
                     (a, sys, score)
                 })
                 .filter(|(_, _, score)| args.tier.map(|t| score.triage_tier == t).unwrap_or(true))
@@ -703,7 +705,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
             let sys = asset
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let score = scoring::score_asset(asset, sys, today);
+            let score = scoring::score_asset_with_weights(asset, sys, today, &weights);
             println!(
                 "{}",
                 serde_json::to_string_pretty(&serde_json::json!({
@@ -774,7 +776,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
             let sys = asset
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let score = scoring::score_asset(asset, sys, today);
+            let score = scoring::score_asset_with_weights(asset, sys, today, &weights);
             let id = asset.id;
             storage::save_inventory(&ws, &inventory)?;
             println!(
@@ -2167,7 +2169,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             let sys = a
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let s = crate::scoring::score_asset(&a, sys, today);
+            let s = crate::scoring::score_asset_with_weights(&a, sys, today, &cfg.scoring);
             (a, s)
         })
         .collect();
@@ -2922,6 +2924,7 @@ fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> 
         .map(crate::guidance::Severity::parse)
         .transpose()?;
     let ws = Workspace::open_locked(workspace_root)?;
+    let weights = config::load_scoring(&ws)?;
     let all_systems = storage::load_systems(&ws)?;
     let all_inventory = storage::load_inventory(&ws)?;
     let scans = storage::list_scan_summaries(&ws)?;
@@ -2942,12 +2945,13 @@ fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> 
         }
         None => (all_inventory, all_systems, None),
     };
-    let mut report = crate::guidance::check_with_profile(
+    let mut report = crate::guidance::check_with_profile_and_weights(
         profile,
         &scoped_inventory,
         &scoped_systems,
         &scans,
         time::OffsetDateTime::now_utc(),
+        &weights,
     );
     report.system = scoped_name;
     let rendered = match args.format.to_ascii_lowercase().as_str() {
@@ -3110,12 +3114,14 @@ fn cmd_quickstart(
         profile.as_str()
     );
     let ws = ws.locked()?;
-    let report = crate::guidance::check_with_profile(
+    let weights = config::load_scoring(&ws)?;
+    let report = crate::guidance::check_with_profile_and_weights(
         profile,
         &storage::load_inventory(&ws)?,
         &storage::load_systems(&ws)?,
         &storage::list_scan_summaries(&ws)?,
         time::OffsetDateTime::now_utc(),
+        &weights,
     );
     print!("{}", crate::guidance::render_text(&report, 3));
     println!("\nNext steps:");

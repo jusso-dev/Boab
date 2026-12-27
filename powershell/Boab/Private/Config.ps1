@@ -2,6 +2,81 @@
 # Includes a TOML reader for the subset of TOML a config file can contain and a
 # writer that reproduces `toml::to_string_pretty(&Config)` byte for byte.
 
+function New-BoabDefaultScoringConfig {
+    [ordered]@{
+        algo_vuln_weight = [double]0.30
+        hndl_weight      = [double]0.30
+        data_sens_weight = [double]0.15
+        sys_crit_weight  = [double]0.15
+        mig_diff_weight  = [double]0.10
+    }
+}
+
+function Test-BoabDefaultScoringConfig {
+    param($Scoring)
+    if ($null -eq $Scoring) { return $true }
+    ([double]$Scoring.algo_vuln_weight -eq [double]0.30) -and
+    ([double]$Scoring.hndl_weight -eq [double]0.30) -and
+    ([double]$Scoring.data_sens_weight -eq [double]0.15) -and
+    ([double]$Scoring.sys_crit_weight -eq [double]0.15) -and
+    ([double]$Scoring.mig_diff_weight -eq [double]0.10)
+}
+
+function Format-BoabWeightDisplay {
+    param([double]$Value)
+    $Value.ToString('G', [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Assert-BoabScoringConfig {
+    param($Scoring)
+    foreach ($pair in @(
+            @{ Name = 'scoring.algo_vuln_weight'; Val = [double]$Scoring.algo_vuln_weight }
+            @{ Name = 'scoring.hndl_weight'; Val = [double]$Scoring.hndl_weight }
+            @{ Name = 'scoring.data_sens_weight'; Val = [double]$Scoring.data_sens_weight }
+            @{ Name = 'scoring.sys_crit_weight'; Val = [double]$Scoring.sys_crit_weight }
+            @{ Name = 'scoring.mig_diff_weight'; Val = [double]$Scoring.mig_diff_weight }
+        )) {
+        $w = [double]$pair.Val
+        if ([double]::IsNaN($w) -or [double]::IsInfinity($w) -or $w -lt 0.0 -or $w -gt 1.0) {
+            throw (New-BoabException ("{0} must be a finite number between 0.0 and 1.0 (got {1})" -f $pair.Name, (Format-BoabWeightDisplay $w)))
+        }
+    }
+    $sum = [double]$Scoring.algo_vuln_weight + [double]$Scoring.hndl_weight + [double]$Scoring.data_sens_weight + [double]$Scoring.sys_crit_weight + [double]$Scoring.mig_diff_weight
+    if ([math]::Abs($sum - 1.0) -gt 0.001) {
+        throw (New-BoabException ("scoring weights must sum to 1.0 (got {0}); set all five atomically with ``boab config set scoring.weights algo,hndl,data,sys,mig``" -f $sum.ToString('F4', [System.Globalization.CultureInfo]::InvariantCulture)))
+    }
+}
+
+function ConvertFrom-BoabScoringWeightsCsv {
+    param([string]$Value)
+    $trimmed = $Value.Trim()
+    if ((Test-BoabAsciiEqualIgnoreCase $trimmed 'default') -or (Test-BoabAsciiEqualIgnoreCase $trimmed 'reset')) {
+        return (New-BoabDefaultScoringConfig)
+    }
+    $parts = $trimmed.Split(',')
+    if ($parts.Count -ne 5) {
+        throw (New-BoabException ("scoring.weights expects 5 comma-separated numbers (algo,hndl,data,sys,mig) or 'default' (got {0} value(s))" -f $parts.Count))
+    }
+    $labels = @('scoring.algo_vuln_weight', 'scoring.hndl_weight', 'scoring.data_sens_weight', 'scoring.sys_crit_weight', 'scoring.mig_diff_weight')
+    $vals = [double[]]::new(5)
+    for ($i = 0; $i -lt 5; $i++) {
+        $parsed = 0.0
+        if (-not [double]::TryParse($parts[$i].Trim(), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsed)) {
+            throw (New-BoabException ("{0} must be a number between 0.0 and 1.0" -f $labels[$i]))
+        }
+        $vals[$i] = $parsed
+    }
+    $cfg = [ordered]@{
+        algo_vuln_weight = $vals[0]
+        hndl_weight      = $vals[1]
+        data_sens_weight = $vals[2]
+        sys_crit_weight  = $vals[3]
+        mig_diff_weight  = $vals[4]
+    }
+    Assert-BoabScoringConfig $cfg
+    $cfg
+}
+
 function New-BoabDefaultConfig {
     [CmdletBinding()]
     param()
@@ -15,6 +90,7 @@ function New-BoabDefaultConfig {
         reporting      = [ordered]@{
             default_format = 'md'
         }
+        scoring        = (New-BoabDefaultScoringConfig)
     }
 }
 
@@ -107,6 +183,14 @@ function ConvertTo-BoabConfigToml {
     [void]$sb.Append('air_gapped = ').Append((& $b $Config.scanner.air_gapped)).Append("`n")
     [void]$sb.Append("`n[reporting]`n")
     [void]$sb.Append('default_format = ').Append((ConvertTo-BoabTomlString -Value $Config.reporting.default_format)).Append("`n")
+    if ($Config.Contains('scoring') -and -not (Test-BoabDefaultScoringConfig $Config.scoring)) {
+        [void]$sb.Append("`n[scoring]`n")
+        [void]$sb.Append('algo_vuln_weight = ').Append((Format-BoabF64 ([double]$Config.scoring.algo_vuln_weight))).Append("`n")
+        [void]$sb.Append('hndl_weight = ').Append((Format-BoabF64 ([double]$Config.scoring.hndl_weight))).Append("`n")
+        [void]$sb.Append('data_sens_weight = ').Append((Format-BoabF64 ([double]$Config.scoring.data_sens_weight))).Append("`n")
+        [void]$sb.Append('sys_crit_weight = ').Append((Format-BoabF64 ([double]$Config.scoring.sys_crit_weight))).Append("`n")
+        [void]$sb.Append('mig_diff_weight = ').Append((Format-BoabF64 ([double]$Config.scoring.mig_diff_weight))).Append("`n")
+    }
     $sb.ToString()
 }
 
@@ -387,6 +471,18 @@ function ConvertTo-BoabConfigRecord {
         if ($rp -isnot [System.Collections.IDictionary]) { throw (New-BoabException ("invalid type: {0}, expected struct ReportingConfig" -f (Get-BoabTomlTypeName $rp))) }
         if ($rp.Contains('default_format')) { $cfg.reporting.default_format = & $s $rp['default_format'] }
     }
+    if ($Table.Contains('scoring')) {
+        $scw = $Table['scoring']
+        if ($scw -isnot [System.Collections.IDictionary]) { throw (New-BoabException ("invalid type: {0}, expected struct ScoringConfig" -f (Get-BoabTomlTypeName $scw))) }
+        $f = {
+            param($v)
+            if ($v -is [double] -or $v -is [long]) { return [double]$v }
+            throw (New-BoabException ("invalid type: {0}, expected f64" -f (Get-BoabTomlTypeName $v)))
+        }
+        foreach ($k in @('algo_vuln_weight', 'hndl_weight', 'data_sens_weight', 'sys_crit_weight', 'mig_diff_weight')) {
+            if ($scw.Contains($k)) { $cfg.scoring[$k] = & $f $scw[$k] }
+        }
+    }
     $cfg
 }
 
@@ -414,11 +510,18 @@ function Read-BoabConfig {
     }
     try {
         $table = ConvertFrom-BoabToml -Text $text
-        ConvertTo-BoabConfigRecord -Table $table
+        $cfg = ConvertTo-BoabConfigRecord -Table $table
     }
     catch {
         throw (New-BoabException ("parse TOML from {0}: {1}" -f $path, (Get-BoabErrorMessage $_)))
     }
+    try {
+        Assert-BoabScoringConfig $cfg.scoring
+    }
+    catch {
+        throw (New-BoabException ("invalid [scoring] weights in {0}: {1}" -f $path, (Get-BoabErrorMessage $_)))
+    }
+    $cfg
 }
 
 function Save-BoabConfig {
@@ -426,6 +529,7 @@ function Save-BoabConfig {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][System.Collections.IDictionary]$Config)
     $path = Get-BoabWorkspacePath -Workspace $Workspace -Kind Config
+    if ($Config.Contains('scoring')) { Assert-BoabScoringConfig $Config.scoring }
     $text = ConvertTo-BoabConfigToml -Config $Config
     try {
         Write-BoabTextFile -Path $path -Content $text
@@ -446,6 +550,15 @@ function Get-BoabConfigValue {
         'scanner.tls_timeout_seconds' { return $Config.scanner.tls_timeout_seconds.ToString([System.Globalization.CultureInfo]::InvariantCulture) }
         'scanner.air_gapped' { return $(if ($Config.scanner.air_gapped) { 'true' } else { 'false' }) }
         'reporting.default_format' { return [string]$Config.reporting.default_format }
+        'scoring.weights' {
+            $s = if ($Config.Contains('scoring')) { $Config.scoring } else { New-BoabDefaultScoringConfig }
+            return (@($s.algo_vuln_weight, $s.hndl_weight, $s.data_sens_weight, $s.sys_crit_weight, $s.mig_diff_weight) | ForEach-Object { Format-BoabWeightDisplay ([double]$_) }) -join ','
+        }
+        'scoring.algo_vuln_weight' { return Format-BoabWeightDisplay ([double]$Config.scoring.algo_vuln_weight) }
+        'scoring.hndl_weight' { return Format-BoabWeightDisplay ([double]$Config.scoring.hndl_weight) }
+        'scoring.data_sens_weight' { return Format-BoabWeightDisplay ([double]$Config.scoring.data_sens_weight) }
+        'scoring.sys_crit_weight' { return Format-BoabWeightDisplay ([double]$Config.scoring.sys_crit_weight) }
+        'scoring.mig_diff_weight' { return Format-BoabWeightDisplay ([double]$Config.scoring.mig_diff_weight) }
     }
     $null
 }
@@ -481,6 +594,23 @@ function Set-BoabConfigValue {
         'reporting.default_format' {
             if ($Value -cnotin @('json', 'md', 'cbom', 'html', 'pdf', 'sarif')) { throw (New-BoabException 'default_format must be one of: json, md, cbom, html, pdf, sarif') }
             $Config.reporting.default_format = $Value
+            return
+        }
+        'scoring.weights' {
+            $Config.scoring = ConvertFrom-BoabScoringWeightsCsv -Value $Value
+            return
+        }
+        { $_ -cin @('scoring.algo_vuln_weight', 'scoring.hndl_weight', 'scoring.data_sens_weight', 'scoring.sys_crit_weight', 'scoring.mig_diff_weight') } {
+            $parsed = 0.0
+            if (-not [double]::TryParse($Value.Trim(), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsed)) {
+                throw (New-BoabException ("{0} must be a number between 0.0 and 1.0" -f $Key))
+            }
+            $field = $Key.Substring('scoring.'.Length)
+            $next = [ordered]@{}
+            foreach ($k in $Config.scoring.Keys) { $next[$k] = $Config.scoring[$k] }
+            $next[$field] = $parsed
+            Assert-BoabScoringConfig $next
+            $Config.scoring = $next
             return
         }
     }

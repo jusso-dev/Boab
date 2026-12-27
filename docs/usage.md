@@ -266,6 +266,21 @@ schedule, use `boab push` or `boab report --format cbom --push`. See
 [push.md](./push.md) for configuration, the request format and a CI
 example.
 
+## Customising scoring weights
+
+Boab scores every asset using the five-factor ASD LATICE rubric by default
+(`0.30` algorithm vulnerability, `0.30` HNDL exposure, `0.15` data sensitivity,
+`0.15` system criticality, `0.10` migration difficulty). Organisations with
+different risk weightings can override the five weights atomically in
+`.boab/config.toml` (all five weights must be between `0.0` and `1.0` and sum
+to `1.0`):
+
+```sh
+boab config get scoring.weights
+boab config set scoring.weights 0.40,0.20,0.15,0.15,0.10
+boab config set scoring.weights default   # restore ASD LATICE defaults
+```
+
 ## Air-gapped operation
 
 Boab makes no outbound connections except for `boab scan tls` and

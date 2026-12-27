@@ -420,6 +420,25 @@ pub fn check_with_profile(
     scans: &[ScanSummary],
     today: OffsetDateTime,
 ) -> CheckReport {
+    check_with_profile_and_weights(
+        profile,
+        inventory,
+        systems,
+        scans,
+        today,
+        &crate::config::ScoringConfig::default(),
+    )
+}
+
+/// Assess the inventory against a selected guidance profile using custom scoring weights.
+pub fn check_with_profile_and_weights(
+    profile: GuidanceProfile,
+    inventory: &[CryptoAsset],
+    systems: &[System],
+    scans: &[ScanSummary],
+    today: OffsetDateTime,
+    weights: &crate::config::ScoringConfig,
+) -> CheckReport {
     let mut actions: Vec<ActionResult> = profile
         .actions()
         .iter()
@@ -460,7 +479,7 @@ pub fn check_with_profile(
         let system = asset
             .system_id
             .and_then(|id| systems.iter().find(|s| s.id == id));
-        let score = scoring::score_asset(asset, system, today);
+        let score = scoring::score_asset_with_weights(asset, system, today, weights);
         let item = CheckItem {
             severity: a.severity,
             asset_id: asset.id,

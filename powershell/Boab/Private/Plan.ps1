@@ -26,6 +26,7 @@ function New-BoabTransitionPlan {
         [Parameter(Mandatory)][string]$Milestone,
         [AllowNull()]$Name
     )
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $year = (Get-BoabNow).UtcDateTime.Year
@@ -34,7 +35,7 @@ function New-BoabTransitionPlan {
     $scored = New-BoabList
     foreach ($a in $inventory) {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-        $s = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+        $s = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
         $ms = if ($null -ne $a.target_milestone -and [string]$a.target_milestone -ne '') { [string]$a.target_milestone } else { Get-BoabMilestoneForTier -Tier $s.triage_tier }
         if ((Get-BoabMilestoneYear $ms) -le $milestoneYear) {
             $scored.Add(@{ Asset = $a; Score = $s })

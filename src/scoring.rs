@@ -2,6 +2,7 @@
 
 use time::OffsetDateTime;
 
+use crate::config::ScoringConfig;
 use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus};
 use crate::model::score::RiskScore;
 use crate::model::system::{Classification, Criticality, System};
@@ -256,11 +257,29 @@ pub fn mig_diff_score(asset: &CryptoAsset) -> u8 {
 }
 
 pub fn priority(algo_vuln: u8, hndl: u8, data_sens: u8, sys_crit: u8, mig_diff: u8) -> f32 {
-    let raw = (algo_vuln as f32) * 0.30
-        + (hndl as f32) * 0.30
-        + (data_sens as f32) * 0.15
-        + (sys_crit as f32) * 0.15
-        + (mig_diff as f32) * 0.10;
+    priority_with_weights(
+        algo_vuln,
+        hndl,
+        data_sens,
+        sys_crit,
+        mig_diff,
+        &ScoringConfig::default(),
+    )
+}
+
+pub fn priority_with_weights(
+    algo_vuln: u8,
+    hndl: u8,
+    data_sens: u8,
+    sys_crit: u8,
+    mig_diff: u8,
+    weights: &ScoringConfig,
+) -> f32 {
+    let raw = (algo_vuln as f32) * (weights.algo_vuln_weight as f32)
+        + (hndl as f32) * (weights.hndl_weight as f32)
+        + (data_sens as f32) * (weights.data_sens_weight as f32)
+        + (sys_crit as f32) * (weights.sys_crit_weight as f32)
+        + (mig_diff as f32) * (weights.mig_diff_weight as f32);
     (raw * 10.0).round() / 10.0
 }
 
@@ -369,12 +388,22 @@ pub fn score_asset(
     system: Option<&System>,
     today: OffsetDateTime,
 ) -> RiskScore {
+    score_asset_with_weights(asset, system, today, &ScoringConfig::default())
+}
+
+pub fn score_asset_with_weights(
+    asset: &CryptoAsset,
+    system: Option<&System>,
+    today: OffsetDateTime,
+    weights: &ScoringConfig,
+) -> RiskScore {
     let algo_vuln = algo_vuln_score(asset);
     let data_sens = data_sens_score(asset);
     let hndl = hndl_score(asset, today, system);
     let sys_crit = system_crit_score(system);
     let mig_diff = mig_diff_score(asset);
-    let priority_value = priority(algo_vuln, hndl, data_sens, sys_crit, mig_diff);
+    let priority_value =
+        priority_with_weights(algo_vuln, hndl, data_sens, sys_crit, mig_diff, weights);
     let tier = triage_tier(priority_value, mig_diff, algo_vuln);
     let action = if algo_vuln >= CLASSICALLY_BROKEN {
         broken_algorithm_action(asset.asset_type)

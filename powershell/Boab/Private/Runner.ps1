@@ -125,12 +125,13 @@ function Invoke-BoabRunSystem {
             $sys = Find-BoabSystemById -Systems $systems -Id $sysId
             if ($null -eq $sys) { throw (New-BoabException ("no system with id {0}" -f $sysId)) }
 
+            $weights = (Read-BoabConfig -Workspace $ws).scoring
             $inventory = Get-BoabStoredInventory -Workspace $ws
             $year = (Get-BoabNow).UtcDateTime.Year
             $rows = New-BoabList
             foreach ($a in $inventory) {
                 if ($a.system_id -ceq $sys.id) {
-                    $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+                    $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
                     $rows.Add(@{ Asset = $a; Score = $score })
                 }
             }
@@ -316,7 +317,7 @@ function Resolve-BoabSystemFilterId {
 
 function Select-BoabInventoryRow {
     # The `inventory list` filters. Returns a list of @{ Asset; System; Score }.
-    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, $Tag = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false, [bool]$Expired = $false, $ExpiringWithin = $null, [bool]$ValidPast2030 = $false, [long]$NowTs = 0)
+    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, $Tag = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false, [bool]$Expired = $false, $ExpiringWithin = $null, [bool]$ValidPast2030 = $false, [long]$NowTs = 0, [AllowNull()]$Weights = $null)
     $rows = New-BoabList
     $asd2030Ts = 1924992000L
     foreach ($a in $Inventory) {
@@ -352,7 +353,7 @@ function Select-BoabInventoryRow {
         }
         if ($null -ne $Algorithm -and -not (ConvertTo-BoabAsciiLower $a.algorithm_name).Contains((ConvertTo-BoabAsciiLower ([string]$Algorithm)))) { continue }
         $sys = Find-BoabSystemById -Systems $Systems -Id $a.system_id
-        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $Year
+        $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $Year -Weights $Weights
         if ($null -ne $Tier -and [int]$score.triage_tier -ne [int]$Tier) { continue }
         if ($BrokenOnly) {
             $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
@@ -366,6 +367,7 @@ function Select-BoabInventoryRow {
 function Invoke-BoabRunInventory {
     param([hashtable]$Context, [hashtable]$Parsed, [string]$Sub)
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $weights = (Read-BoabConfig -Workspace $ws).scoring
     $inventory = Get-BoabStoredInventory -Workspace $ws
     $systems = Get-BoabStoredSystem -Workspace $ws
     $now = Get-BoabNow
@@ -420,7 +422,7 @@ function Invoke-BoabRunInventory {
                 default { throw (New-BoabException ("unknown sort field: {0} (expected priority, tier, name, algorithm, or last_seen)" -f $normSort)) }
             }
         }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -Tag $v.tag -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned) -Expired ([bool]$v.expired) -ExpiringWithin $v.expiring_within -ValidPast2030 ([bool]$v.valid_past_2030) -NowTs $nowTs
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -Tag $v.tag -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned) -Expired ([bool]$v.expired) -ExpiringWithin $v.expiring_within -ValidPast2030 ([bool]$v.valid_past_2030) -NowTs $nowTs -Weights $weights
         if ($null -ne $sortKey) {
             $rows = Sort-BoabStable -Items $rows -Compare {
                 param($x, $y)
@@ -576,7 +578,7 @@ function Invoke-BoabRunInventory {
             }
         }
         $sys = Find-BoabSystemById -Systems $systems -Id $asset.system_id
-        $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year
+        $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year -Weights $weights
         Save-BoabStoredInventory -Workspace $ws -Inventory $inventory
         Write-BoabStdout $Context ("updated asset {0} (priority {1}, tier {2})" -f $asset.id, (Format-BoabFixed ([single]$score.priority) 1), $score.triage_tier)
         return 0
@@ -585,7 +587,7 @@ function Invoke-BoabRunInventory {
     foreach ($a in $inventory) { if ($a.id -ceq $v.id) { $asset = $a; break } }
     if ($null -eq $asset) { throw (New-BoabException ("no inventory entry with id {0}" -f $v.id)) }
     $sys = Find-BoabSystemById -Systems $systems -Id $asset.system_id
-    $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year
+    $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year -Weights $weights
     # serde_json::json! goes through Value, which widens the f32 priority to f64.
     $score.priority = [double]$score.priority
     Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject ([ordered]@{ asset = $asset; score = $score }))
@@ -1051,7 +1053,7 @@ function Invoke-BoabRunStatus {
 
         foreach ($a in $inventory) {
             $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-            $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+            $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $cfg.scoring
             switch -CaseSensitive ([string]$a.pqc_status) {
                 'vulnerable' { $vulnerable++ }
                 'unknown' { $unknown++ }
@@ -1494,6 +1496,7 @@ function Invoke-BoabRunCheck {
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
     $guard = Enter-BoabWorkspaceLock $ws
     try {
+        $weights = (Read-BoabConfig -Workspace $ws).scoring
         $allSystems = Get-BoabStoredSystem -Workspace $ws
         $allInventory = Get-BoabStoredInventory -Workspace $ws
         $scans = Get-BoabScanSummaries $ws
@@ -1512,7 +1515,7 @@ function Invoke-BoabRunCheck {
             $scopedInv = $allInventory
         }
         $limit = [long]($v.limit ?? 5L)
-        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $scopedInv -Systems $scopedSystems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $scopedName
+        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $scopedInv -Systems $scopedSystems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $scopedName -Weights $weights
         $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
         $rendered = switch -CaseSensitive ($fmt) {
             'json' { (ConvertTo-BoabJson -InputObject $res.Report) + "`n" }

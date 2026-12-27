@@ -1,6 +1,6 @@
 //! Workspace configuration: `.boab/config.toml`.
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::workspace::Workspace;
@@ -14,6 +14,8 @@ pub struct Config {
     pub schema_version: u32,
     pub scanner: ScannerConfig,
     pub reporting: ReportingConfig,
+    #[serde(default, skip_serializing_if = "ScoringConfig::is_default")]
+    pub scoring: ScoringConfig,
 }
 
 impl Default for Config {
@@ -22,7 +24,106 @@ impl Default for Config {
             schema_version: 1,
             scanner: ScannerConfig::default(),
             reporting: ReportingConfig::default(),
+            scoring: ScoringConfig::default(),
         }
+    }
+}
+
+/// Optional overrides for the five ASD LATICE priority weights.
+///
+/// Default weights match the ASD LATICE rubric (`0.30, 0.30, 0.15, 0.15, 0.10`).
+/// Stored as `f64` so TOML serialisation stays human-readable (e.g. `0.4`), and
+/// converted to `f32` during scoring to preserve 32-bit tie-breaking parity.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScoringConfig {
+    pub algo_vuln_weight: f64,
+    pub hndl_weight: f64,
+    pub data_sens_weight: f64,
+    pub sys_crit_weight: f64,
+    pub mig_diff_weight: f64,
+}
+
+impl Default for ScoringConfig {
+    fn default() -> Self {
+        Self {
+            algo_vuln_weight: 0.30,
+            hndl_weight: 0.30,
+            data_sens_weight: 0.15,
+            sys_crit_weight: 0.15,
+            mig_diff_weight: 0.10,
+        }
+    }
+}
+
+impl ScoringConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        for (name, w) in [
+            ("scoring.algo_vuln_weight", self.algo_vuln_weight),
+            ("scoring.hndl_weight", self.hndl_weight),
+            ("scoring.data_sens_weight", self.data_sens_weight),
+            ("scoring.sys_crit_weight", self.sys_crit_weight),
+            ("scoring.mig_diff_weight", self.mig_diff_weight),
+        ] {
+            if !w.is_finite() || !(0.0..=1.0).contains(&w) {
+                bail!("{name} must be a finite number between 0.0 and 1.0 (got {w})");
+            }
+        }
+        let sum = self.algo_vuln_weight
+            + self.hndl_weight
+            + self.data_sens_weight
+            + self.sys_crit_weight
+            + self.mig_diff_weight;
+        if (sum - 1.0).abs() > 0.001 {
+            bail!(
+                "scoring weights must sum to 1.0 (got {:.4}); set all five atomically with `boab config set scoring.weights algo,hndl,data,sys,mig`",
+                sum
+            );
+        }
+        Ok(())
+    }
+
+    pub fn parse_csv(value: &str) -> Result<Self> {
+        let trimmed = value.trim();
+        if trimmed.eq_ignore_ascii_case("default") || trimmed.eq_ignore_ascii_case("reset") {
+            return Ok(Self::default());
+        }
+        let parts: Vec<&str> = trimmed.split(',').collect();
+        if parts.len() != 5 {
+            bail!(
+                "scoring.weights expects 5 comma-separated numbers (algo,hndl,data,sys,mig) or 'default' (got {} value(s))",
+                parts.len()
+            );
+        }
+        let parse = |s: &str, label: &str| -> Result<f64> {
+            s.trim()
+                .parse::<f64>()
+                .with_context(|| format!("{label} must be a number between 0.0 and 1.0"))
+        };
+        let cfg = Self {
+            algo_vuln_weight: parse(parts[0], "scoring.algo_vuln_weight")?,
+            hndl_weight: parse(parts[1], "scoring.hndl_weight")?,
+            data_sens_weight: parse(parts[2], "scoring.data_sens_weight")?,
+            sys_crit_weight: parse(parts[3], "scoring.sys_crit_weight")?,
+            mig_diff_weight: parse(parts[4], "scoring.mig_diff_weight")?,
+        };
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn format_csv(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
+            self.algo_vuln_weight,
+            self.hndl_weight,
+            self.data_sens_weight,
+            self.sys_crit_weight,
+            self.mig_diff_weight
+        )
     }
 }
 
@@ -65,10 +166,19 @@ pub fn load(ws: &Workspace) -> Result<Config> {
         .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
+    cfg.scoring
+        .validate()
+        .with_context(|| format!("invalid [scoring] weights in {}", path.display()))?;
     Ok(cfg)
 }
 
+/// Load just the validated scoring weights from `.boab/config.toml`.
+pub fn load_scoring(ws: &Workspace) -> Result<ScoringConfig> {
+    Ok(load(ws)?.scoring)
+}
+
 pub fn save(ws: &Workspace, cfg: &Config) -> Result<()> {
+    cfg.scoring.validate()?;
     let text = toml::to_string_pretty(cfg).context("serialise config")?;
     crate::storage::write_bytes_atomic(&ws.config_path(), text.as_bytes())?;
     Ok(())
@@ -82,6 +192,12 @@ pub fn get_value(cfg: &Config, key: &str) -> Option<String> {
         "scanner.tls_timeout_seconds" => Some(cfg.scanner.tls_timeout_seconds.to_string()),
         "scanner.air_gapped" => Some(cfg.scanner.air_gapped.to_string()),
         "reporting.default_format" => Some(cfg.reporting.default_format.clone()),
+        "scoring.weights" => Some(cfg.scoring.format_csv()),
+        "scoring.algo_vuln_weight" => Some(cfg.scoring.algo_vuln_weight.to_string()),
+        "scoring.hndl_weight" => Some(cfg.scoring.hndl_weight.to_string()),
+        "scoring.data_sens_weight" => Some(cfg.scoring.data_sens_weight.to_string()),
+        "scoring.sys_crit_weight" => Some(cfg.scoring.sys_crit_weight.to_string()),
+        "scoring.mig_diff_weight" => Some(cfg.scoring.mig_diff_weight.to_string()),
         _ => None,
     }
 }
@@ -110,6 +226,30 @@ pub fn set_value(cfg: &mut Config, key: &str, value: &str) -> Result<()> {
                 ));
             }
             cfg.reporting.default_format = value.to_string();
+        }
+        "scoring.weights" => {
+            cfg.scoring = ScoringConfig::parse_csv(value)?;
+        }
+        "scoring.algo_vuln_weight"
+        | "scoring.hndl_weight"
+        | "scoring.data_sens_weight"
+        | "scoring.sys_crit_weight"
+        | "scoring.mig_diff_weight" => {
+            let parsed: f64 = value
+                .trim()
+                .parse()
+                .with_context(|| format!("{key} must be a number between 0.0 and 1.0"))?;
+            let mut next = cfg.scoring;
+            match key {
+                "scoring.algo_vuln_weight" => next.algo_vuln_weight = parsed,
+                "scoring.hndl_weight" => next.hndl_weight = parsed,
+                "scoring.data_sens_weight" => next.data_sens_weight = parsed,
+                "scoring.sys_crit_weight" => next.sys_crit_weight = parsed,
+                "scoring.mig_diff_weight" => next.mig_diff_weight = parsed,
+                _ => unreachable!(),
+            }
+            next.validate()?;
+            cfg.scoring = next;
         }
         other => return Err(anyhow::anyhow!("unknown config key: {}", other)),
     }

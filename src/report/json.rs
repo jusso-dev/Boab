@@ -51,6 +51,7 @@ struct Report<'a> {
 }
 
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let scans = storage::list_scan_summaries(ws)?;
@@ -68,7 +69,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
             AssetWithScore {
                 asset: a,
                 snapshot_key: crate::snapshot::snapshot_key(a, ws, collector),
-                risk_score: scoring::score_asset(a, sys, today),
+                risk_score: scoring::score_asset_with_weights(a, sys, today, &weights),
             }
         })
         .collect();

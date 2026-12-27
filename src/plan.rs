@@ -28,6 +28,7 @@ fn milestone_for_tier(tier: u8) -> TargetMilestone {
 /// Pulls inventory entries whose triage_tier maps to that milestone or earlier,
 /// ordered by priority (desc) then migration_difficulty (asc).
 pub fn generate(ws: &Workspace, milestone: TargetMilestone, name: Option<String>) -> Result<Plan> {
+    let weights = crate::config::load_scoring(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let systems = storage::load_systems(ws)?;
     let today = OffsetDateTime::now_utc();
@@ -38,7 +39,7 @@ pub fn generate(ws: &Workspace, milestone: TargetMilestone, name: Option<String>
             let sys = a
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let s = scoring::score_asset(&a, sys, today);
+            let s = scoring::score_asset_with_weights(&a, sys, today, &weights);
             let ms = a
                 .target_milestone
                 .unwrap_or_else(|| milestone_for_tier(s.triage_tier));

@@ -26,8 +26,9 @@ Items explicitly deferred from v1, captured here so they are not lost.
 
 ## Reporting
 
-- Scoring weight overrides via `.boab/config.toml`.
-  (ASD ISM control IDs per finding category now ship in `boab check` and SARIF 2.1.0 output.)
+- All v1.1 reporting items now ship: ASD ISM control IDs per finding category
+  in `boab check` and SARIF 2.1.0, and customisable scoring weight overrides
+  via `.boab/config.toml` (`scoring.weights` / `[scoring]`).
 
 ## Operations
 

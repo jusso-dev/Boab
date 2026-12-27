@@ -787,7 +787,7 @@ function Get-BoabGuidanceHighValueReasons {
 }
 
 function Invoke-BoabGuidanceCheck {
-    param([string]$Profile, $Inventory, $Systems, $Scans, [datetimeoffset]$Today, [AllowNull()][string]$ScopedSystemName = $null)
+    param([string]$Profile, $Inventory, $Systems, $Scans, [datetimeoffset]$Today, [AllowNull()][string]$ScopedSystemName = $null, [AllowNull()]$Weights = $null)
     $meta = Get-BoabGuidanceProfileMeta -Profile $Profile
     $actions = New-BoabList
     for ($i = 0; $i -lt 6; $i++) {
@@ -815,7 +815,7 @@ function Invoke-BoabGuidanceCheck {
             }
         }
         $sys = Find-BoabSystemById -Systems $Systems -Id $asset.system_id
-        $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year
+        $score = Get-BoabRiskScore -Asset $asset -System $sys -CurrentYear $year -Weights $Weights
         $hv = Get-BoabGuidanceHighValueReasons -Asset $asset -System $sys -Root ([bool]$a.Root) -Today $Today
         $ctrls = Get-BoabGuidanceControls -Profile $Profile -Action ([int]$a.Action) -Asset $asset
         $sevWire = Get-BoabSeverityWire ([int]$a.Severity)

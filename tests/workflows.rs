@@ -1549,3 +1549,139 @@ fn certificate_lifecycle_filters_plan_show_csv_and_check_system_scope() {
     assert!(tcsv.starts_with("name,kind,target,system\n"));
     assert!(tcsv.contains("'=formula-target,codebase,./src,Payments"));
 }
+
+#[test]
+fn scoring_weight_overrides_validate_and_change_priorities() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+
+    // Default config omits [scoring] and reports ASD LATICE defaults.
+    let cfg_default = std::fs::read_to_string(ws.path().join(".boab/config.toml")).unwrap();
+    assert!(!cfg_default.contains("[scoring]"));
+    boab()
+        .args(["--workspace", ws_str, "config", "get", "scoring.weights"])
+        .assert()
+        .success()
+        .stdout("0.3,0.3,0.15,0.15,0.1\n");
+
+    // Invalid sums or out-of-range weights are rejected cleanly.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "config",
+            "set",
+            "scoring.weights",
+            "0.5,0.5,0.5,0.0,0.0",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("must sum to 1.0"));
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "config",
+            "set",
+            "scoring.algo_vuln_weight",
+            "0.9",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("must sum to 1.0"));
+
+    // Scan a single RSA-2048 codebase snippet and compare default vs custom weighted priority.
+    let app = ws.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(app.join("sign.py"), "KEY = \"RSA-2048\"\n").unwrap();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            app.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let default_inv: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--algorithm",
+                "RSA",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    let default_prio = default_inv[0]["score"]["priority"].as_f64().unwrap();
+
+    // Put 100% weight on algorithm vulnerability (RSA -> 9 -> priority 9.0, tier 1).
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "config",
+            "set",
+            "scoring.weights",
+            "1.0,0.0,0.0,0.0,0.0",
+        ])
+        .assert()
+        .success();
+    let cfg_custom = std::fs::read_to_string(ws.path().join(".boab/config.toml")).unwrap();
+    assert!(cfg_custom.contains("[scoring]"));
+
+    let custom_inv: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--algorithm",
+                "RSA",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    let custom_prio = custom_inv[0]["score"]["priority"].as_f64().unwrap();
+    assert!(
+        custom_prio > default_prio,
+        "custom priority {custom_prio} should exceed default {default_prio}"
+    );
+    assert_eq!(custom_prio, 9.0);
+    assert_eq!(custom_inv[0]["score"]["triage_tier"], 1);
+
+    // Resetting restores defaults and omits [scoring] again.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "config",
+            "set",
+            "scoring.weights",
+            "default",
+        ])
+        .assert()
+        .success();
+    let cfg_reset = std::fs::read_to_string(ws.path().join(".boab/config.toml")).unwrap();
+    assert!(!cfg_reset.contains("[scoring]"));
+}

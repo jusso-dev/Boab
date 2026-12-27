@@ -442,6 +442,7 @@ function New-BoabHtmlReport {
     [OutputType([string])]
     param([Parameter(Mandatory)][hashtable]$Workspace, [string]$Theme = 'auto')
     $resolvedTheme = Resolve-BoabHtmlTheme -Theme $Theme
+    $weights = (Read-BoabConfig -Workspace $Workspace).scoring
     $systems = Get-BoabStoredSystem -Workspace $Workspace
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
     $plans = Get-BoabStoredPlan -Workspace $Workspace
@@ -455,7 +456,7 @@ function New-BoabHtmlReport {
     $scoredRaw = New-BoabList
     foreach ($a in $inventory) {
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
-        $scoredRaw.Add(@{ Asset = $a; Score = (Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year) })
+        $scoredRaw.Add(@{ Asset = $a; Score = (Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights) })
     }
     $scored = Sort-BoabStable -Items $scoredRaw -Compare {
         param($x, $y)

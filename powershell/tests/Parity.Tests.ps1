@@ -174,6 +174,13 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('config', 'set', 'scanner.tls_timeout_seconds', '30')
         Invoke-ParityStep @('config', 'set', 'scanner.air_gapped', 'maybe')
         Invoke-ParityStep @('config', 'get', 'nope')
+        Invoke-ParityStep @('config', 'get', 'scoring.weights')
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', '0.5,0.2,0.1,0.1,0.1')
+        Invoke-ParityStep @('config', 'get', 'scoring.algo_vuln_weight')
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', '0.5,0.5,0.5,0.0,0.0')
+        Invoke-ParityStep @('config', 'set', 'scoring.algo_vuln_weight', '0.9')
+        Assert-ParityFile '.boab/config.toml'
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', 'default')
         Assert-ParityFile '.boab/config.toml'
     }
 
@@ -243,6 +250,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile 'check-asd.md'
         Invoke-ParityStep @('check', '--guidance', 'bogus')
         Invoke-ParityStep @('check', '--fail-on', 'bogus')
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', '0.5,0.2,0.1,0.1,0.1')
+        Invoke-ParityStep @('inventory', 'list', '--sort', 'priority', '--format', 'json')
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', 'default')
     }
 
     It 'plans' {

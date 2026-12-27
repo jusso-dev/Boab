@@ -111,6 +111,7 @@ pub fn write(ws: &Workspace, out: &Path, options: &PdfOptions) -> Result<()> {
 /// Exposed publicly so callers and tests can inspect or archive the exact HTML
 /// without requiring a headless browser to be installed.
 pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let plans = storage::list_plans(ws)?;
@@ -124,7 +125,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
         .into_iter()
         .map(|a| {
             let sys = find_system(&systems, &a);
-            let s = scoring::score_asset(&a, sys, today);
+            let s = scoring::score_asset_with_weights(&a, sys, today, &weights);
             (a, s)
         })
         .collect();

@@ -13,6 +13,7 @@ use crate::storage;
 use crate::workspace::Workspace;
 
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let plans = storage::list_plans(ws)?;
@@ -25,7 +26,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
             let sys = a
                 .system_id
                 .and_then(|id| systems.iter().find(|s| s.id == id));
-            let s = scoring::score_asset(&a, sys, today);
+            let s = scoring::score_asset_with_weights(&a, sys, today, &weights);
             (a, s)
         })
         .collect();

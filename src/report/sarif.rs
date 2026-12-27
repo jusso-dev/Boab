@@ -268,6 +268,7 @@ fn stable_fingerprint_key(asset: &CryptoAsset, uri: &str, ws_root: &Path) -> Str
 }
 
 pub fn build(ws: &Workspace) -> Result<Value> {
+    let weights = crate::config::load_scoring(ws)?;
     let systems = storage::load_systems(ws)?;
     let inventory = storage::load_inventory(ws)?;
     let scans = storage::list_scan_summaries(ws)?;
@@ -291,7 +292,7 @@ pub fn build(ws: &Workspace) -> Result<Value> {
         let system = asset
             .system_id
             .and_then(|id| systems.iter().find(|s| s.id == id));
-        let score = scoring::score_asset(asset, system, today);
+        let score = scoring::score_asset_with_weights(asset, system, today, &weights);
         let Some((rule_id, level, broken)) = classify_rule(asset, &score, today) else {
             continue;
         };

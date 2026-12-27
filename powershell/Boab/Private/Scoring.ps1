@@ -192,15 +192,29 @@ function Get-BoabMigrationDifficultyScore {
 }
 
 function Get-BoabPriority {
-    # scoring::priority, computed with f32 semantics. Returns [single].
+    # scoring::priority_with_weights, computed with f32 semantics. Returns [single].
     [CmdletBinding()]
     [OutputType([single])]
-    param([int]$AlgoVuln, [int]$Hndl, [int]$DataSens, [int]$SysCrit, [int]$MigDiff)
-    $t1 = ConvertTo-BoabF32 ($AlgoVuln * $script:BoabF32Weight30)
-    $t2 = ConvertTo-BoabF32 ($Hndl * $script:BoabF32Weight30)
-    $t3 = ConvertTo-BoabF32 ($DataSens * $script:BoabF32Weight15)
-    $t4 = ConvertTo-BoabF32 ($SysCrit * $script:BoabF32Weight15)
-    $t5 = ConvertTo-BoabF32 ($MigDiff * $script:BoabF32Weight10)
+    param([int]$AlgoVuln, [int]$Hndl, [int]$DataSens, [int]$SysCrit, [int]$MigDiff, [AllowNull()]$Weights = $null)
+    if ($null -eq $Weights) {
+        $w1 = $script:BoabF32Weight30
+        $w2 = $script:BoabF32Weight30
+        $w3 = $script:BoabF32Weight15
+        $w4 = $script:BoabF32Weight15
+        $w5 = $script:BoabF32Weight10
+    }
+    else {
+        $w1 = ConvertTo-BoabF32 ([double]$Weights.algo_vuln_weight)
+        $w2 = ConvertTo-BoabF32 ([double]$Weights.hndl_weight)
+        $w3 = ConvertTo-BoabF32 ([double]$Weights.data_sens_weight)
+        $w4 = ConvertTo-BoabF32 ([double]$Weights.sys_crit_weight)
+        $w5 = ConvertTo-BoabF32 ([double]$Weights.mig_diff_weight)
+    }
+    $t1 = ConvertTo-BoabF32 ($AlgoVuln * $w1)
+    $t2 = ConvertTo-BoabF32 ($Hndl * $w2)
+    $t3 = ConvertTo-BoabF32 ($DataSens * $w3)
+    $t4 = ConvertTo-BoabF32 ($SysCrit * $w4)
+    $t5 = ConvertTo-BoabF32 ($MigDiff * $w5)
     $raw = ConvertTo-BoabF32 ($t1 + $t2)
     $raw = ConvertTo-BoabF32 ($raw + $t3)
     $raw = ConvertTo-BoabF32 ($raw + $t4)
@@ -269,19 +283,20 @@ function Get-BoabBrokenAlgorithmAction {
 }
 
 function Get-BoabRiskScore {
-    # scoring::score_asset. Returns an [ordered] RiskScore record.
+    # scoring::score_asset_with_weights. Returns an [ordered] RiskScore record.
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Asset,
         [AllowNull()]$System,
-        [int]$CurrentYear = (Get-BoabNow).UtcDateTime.Year
+        [int]$CurrentYear = (Get-BoabNow).UtcDateTime.Year,
+        [AllowNull()]$Weights = $null
     )
     $algo = Get-BoabAlgorithmVulnerabilityScore -Asset $Asset
     $data = Get-BoabDataSensitivityScore -Asset $Asset
     $hndl = Get-BoabHndlScore -Asset $Asset -CurrentYear $CurrentYear -System $System
     $crit = Get-BoabSystemCriticalityScore -System $System
     $mig = Get-BoabMigrationDifficultyScore -Asset $Asset
-    $priority = Get-BoabPriority -AlgoVuln $algo -Hndl $hndl -DataSens $data -SysCrit $crit -MigDiff $mig
+    $priority = Get-BoabPriority -AlgoVuln $algo -Hndl $hndl -DataSens $data -SysCrit $crit -MigDiff $mig -Weights $Weights
     $tier = Get-BoabTriageTier -Priority $priority -MigDiff $mig -AlgoVuln $algo
     [ordered]@{
         algorithm_vulnerability   = $algo
