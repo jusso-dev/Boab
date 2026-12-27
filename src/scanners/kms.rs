@@ -591,6 +591,7 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
         return a("unknown", Unknown, "signature", key.key_size_bits, false);
     }
     // Post-quantum and hybrid first: names such as KEM_XWING contain no RSA/EC hint.
+    let is_composite = up.contains("HYBRID") || up.contains("COMPOSITE");
     if up.contains("XWING") {
         return a("X-Wing", Hybrid, "kem", None, false);
     }
@@ -603,11 +604,50 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
         ("ML_KEM_1024", "ML-KEM-1024", "kem"),
     ] {
         if up.contains(needle) {
-            return a(name, Resistant, prim, None, false);
+            return a(
+                name,
+                if is_composite { Hybrid } else { Resistant },
+                prim,
+                None,
+                false,
+            );
         }
     }
     if up.contains("SLH_DSA") {
-        return a("SLH-DSA", Resistant, "signature", None, false);
+        let name = slh_dsa_canonical_name(&up);
+        return a(
+            name,
+            if is_composite { Hybrid } else { Resistant },
+            "signature",
+            None,
+            false,
+        );
+    }
+    for (needle, name) in [
+        ("FN_DSA_512", "FN-DSA-512"),
+        ("FN_DSA_1024", "FN-DSA-1024"),
+        ("FALCON_512", "FN-DSA-512"),
+        ("FALCON_1024", "FN-DSA-1024"),
+    ] {
+        if up.contains(needle) {
+            return a(
+                name,
+                if is_composite { Hybrid } else { Resistant },
+                "signature",
+                None,
+                false,
+            );
+        }
+    }
+    if up.contains("LMS") || up.contains("HSS") || up.contains("XMSS") {
+        let name = if up.contains("XMSS") {
+            "XMSS"
+        } else if up.contains("HSS") {
+            "HSS-LMS"
+        } else {
+            "LMS"
+        };
+        return a(name, Resistant, "signature", None, false);
     }
     if up == "SYMMETRIC_DEFAULT" || up == "GOOGLE_SYMMETRIC_ENCRYPTION" {
         return a("AES-256-GCM", SymmetricOk, "block_cipher", Some(256), true);
@@ -628,7 +668,15 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
         return a(&name, SymmetricOk, "block_cipher", key.key_size_bits, true);
     }
     if up.starts_with("HMAC") {
-        // AWS and GCP both spell these `HMAC_SHA256` (and GCP also has `HMAC_SHA1`).
+        // AWS and GCP spell these `HMAC_SHA256`, `HMAC_SHA1`, or `HMAC_SHA3_256`.
+        if let Some(rest) = up.split_once("SHA3_").map(|(_, r)| r) {
+            let bits = rest.split('_').next().and_then(|b| b.parse::<u64>().ok());
+            let name = match bits {
+                Some(b) => format!("HMAC-SHA3-{}", b),
+                None => "HMAC-SHA3".to_string(),
+            };
+            return a(&name, SymmetricOk, "mac", bits, true);
+        }
         let tail = up.rsplit('_').next().unwrap_or("");
         if tail == "SHA1" {
             return a("HMAC-SHA1", Vulnerable, "mac", Some(160), true);
@@ -658,6 +706,9 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
     if up.contains("ED25519") || up == "ECC_NIST_EDWARDS25519" || up.contains("EDWARDS25519") {
         return a("Ed25519", Vulnerable, "signature", Some(256), false);
     }
+    if up.contains("ED448") || up == "ECC_NIST_EDWARDS448" || up.contains("EDWARDS448") {
+        return a("Ed448", Vulnerable, "signature", Some(456), false);
+    }
     let curve = key.curve.as_deref().unwrap_or("").to_ascii_uppercase();
     if up.contains("SECP256K1") || up.contains("P256K") || curve == "P-256K" || curve == "SECP256K1"
     {
@@ -680,6 +731,33 @@ fn classify_spec(key: &KmsKey) -> KmsAlgorithm {
         return ec(bits, &up);
     }
     a(&spec, Unknown, "signature", key.key_size_bits, false)
+}
+
+fn slh_dsa_canonical_name(up: &str) -> &'static str {
+    let shake = up.contains("SHAKE");
+    match (
+        shake,
+        up.contains("256F"),
+        up.contains("256S"),
+        up.contains("192F"),
+        up.contains("192S"),
+        up.contains("128F"),
+        up.contains("128S"),
+    ) {
+        (true, true, _, _, _, _, _) => "SLH-DSA-SHAKE-256f",
+        (true, _, true, _, _, _, _) => "SLH-DSA-SHAKE-256s",
+        (true, _, _, true, _, _, _) => "SLH-DSA-SHAKE-192f",
+        (true, _, _, _, true, _, _) => "SLH-DSA-SHAKE-192s",
+        (true, _, _, _, _, true, _) => "SLH-DSA-SHAKE-128f",
+        (true, _, _, _, _, _, true) => "SLH-DSA-SHAKE-128s",
+        (false, true, _, _, _, _, _) => "SLH-DSA-SHA2-256f",
+        (false, _, true, _, _, _, _) => "SLH-DSA-SHA2-256s",
+        (false, _, _, true, _, _, _) => "SLH-DSA-SHA2-192f",
+        (false, _, _, _, true, _, _) => "SLH-DSA-SHA2-192s",
+        (false, _, _, _, _, true, _) => "SLH-DSA-SHA2-128f",
+        (false, _, _, _, _, _, true) => "SLH-DSA-SHA2-128s",
+        _ => "SLH-DSA",
+    }
 }
 
 fn key_finding(key: &KmsKey) -> HostAsset<'_> {
@@ -758,6 +836,36 @@ mod tests {
         assert_eq!(
             (c.name.as_str(), c.status),
             ("ML-DSA-65", PqcStatus::Resistant)
+        );
+        let c = classify(&key("PQ_SIGN_SLH_DSA_SHA2_128S_SHA256", "ASYMMETRIC_SIGN"));
+        assert_eq!(
+            (c.name.as_str(), c.status),
+            ("SLH-DSA-SHA2-128s", PqcStatus::Resistant)
+        );
+        let c = classify(&key("PQ_SIGN_HASH_SLH_DSA_SHAKE_256F", "ASYMMETRIC_SIGN"));
+        assert_eq!(
+            (c.name.as_str(), c.status),
+            ("SLH-DSA-SHAKE-256f", PqcStatus::Resistant)
+        );
+        let c = classify(&key("HYBRID_ML_DSA_65_ECDSA_P256", "SIGN_VERIFY"));
+        assert_eq!(
+            (c.name.as_str(), c.status),
+            ("ML-DSA-65", PqcStatus::Hybrid)
+        );
+        let c = classify(&key("FN_DSA_1024", "SIGN_VERIFY"));
+        assert_eq!(
+            (c.name.as_str(), c.status),
+            ("FN-DSA-1024", PqcStatus::Resistant)
+        );
+        let c = classify(&key("ECC_NIST_EDWARDS448", "SIGN_VERIFY"));
+        assert_eq!(
+            (c.name.as_str(), c.bits, c.status),
+            ("Ed448", Some(456), PqcStatus::Vulnerable)
+        );
+        let c = classify(&key("HMAC_SHA3_256", "MAC"));
+        assert_eq!(
+            (c.name.as_str(), c.bits, c.status),
+            ("HMAC-SHA3-256", Some(256), PqcStatus::SymmetricOk)
         );
         let c = classify(&key("EC_SIGN_P256_SHA256", "ASYMMETRIC_SIGN"));
         assert_eq!(c.name, "ECDSA-P256");

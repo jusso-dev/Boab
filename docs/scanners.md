@@ -247,10 +247,13 @@ the size (primitive `pke` for encrypt, decrypt, wrapKey and unwrapKey
 usage), `ECC_NIST_P256`, `EC_SIGN_P256_SHA256` and `EC` with `P-256`
 to `ECDSA-P256` (or `ECDH-P256` for key agreement), Azure `P-256K` and
 AWS `ECC_SECG_P256K1` to `ECDSA-secp256k1`, `ECC_NIST_EDWARDS25519` to
-`Ed25519`, `SYMMETRIC_DEFAULT`
-and `GOOGLE_SYMMETRIC_ENCRYPTION` to `AES-256-GCM`, `HMAC_*` to
-`HMAC-SHA*`, `ML_DSA_*` and `ML_KEM_*` to the matching FIPS 204 and 203
-names (`resistant`), and `KEM_XWING` to `X-Wing` (`hybrid`).
+`Ed25519`, `ECC_NIST_EDWARDS448` to `Ed448`, `SYMMETRIC_DEFAULT` and
+`GOOGLE_SYMMETRIC_ENCRYPTION` to `AES-256-GCM`, `HMAC_*` (including
+`HMAC_SHA3_*`) to `HMAC-SHA*` / `HMAC-SHA3-*`, `ML_DSA_*`, `ML_KEM_*`,
+`SLH_DSA_*` (preserving SHA2/SHAKE and 128/192/256 s/f parameter sets),
+`FN_DSA_*`, and `LMS`/`HSS`/`XMSS` to their canonical post-quantum names
+(`resistant`, or `hybrid` for composite/hybrid specs), and `KEM_XWING`
+to `X-Wing` (`hybrid`).
 
 ## Dedup pipeline
 

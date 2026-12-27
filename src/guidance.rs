@@ -909,7 +909,13 @@ fn rate_signature_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
             ),
         );
     }
-    if n.contains("ecdsa") || n == "ec" || n.contains("secp") {
+    if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
+        if n.contains("k1") || n.contains("256k") || n.contains("sm2") {
+            return (
+                High,
+                format!("{name} uses a curve outside ASD-Approved Cryptographic Algorithms (AACA)"),
+            );
+        }
         let curve = bits.or_else(|| {
             [521u64, 384, 256, 224, 192]
                 .into_iter()
@@ -1112,7 +1118,10 @@ fn rate_signature_nist(name: &str, bits: Option<u64>) -> (Severity, String) {
             format!("{name} is quantum-vulnerable; NIST IR 8547 deprecates EdDSA after 2030 and disallows it after 2035"),
         );
     }
-    if n.contains("ecdsa") || n == "ec" || n.contains("secp") {
+    if n.contains("ecdsa") || n == "ec" || n.contains("secp") || n.contains("sm2") {
+        if n.contains("k1") || n.contains("256k") || n.contains("sm2") {
+            return (High, format!("{name} uses a curve outside NIST FIPS 186-5"));
+        }
         let curve = bits.or_else(|| {
             [521u64, 384, 256, 224, 192]
                 .into_iter()
@@ -2172,5 +2181,37 @@ mod tests {
         assert_eq!(assess(&ecdh).unwrap().severity, Severity::Medium);
         let md5 = asset(AssetType::Algorithm, "MD5", json!({}));
         assert_eq!(assess(&md5).unwrap().severity, Severity::High);
+    }
+
+    #[test]
+    fn non_approved_curves_rate_high_across_all_profiles_and_markdown_renders_sources() {
+        for curve in ["ECDSA-secp256k1", "SM2"] {
+            assert_eq!(rate_signature(curve, Some(256)).0, Severity::High);
+            assert_eq!(rate_signature_asd(curve, Some(256)).0, Severity::High);
+            assert_eq!(rate_signature_nist(curve, Some(256)).0, Severity::High);
+        }
+        let a = asset(
+            AssetType::Key,
+            "ECDSA-secp256k1",
+            json!({"key_size_bits": 256}),
+        );
+        for profile in [
+            GuidanceProfile::NsaPqc2026,
+            GuidanceProfile::AsdPqc,
+            GuidanceProfile::NistIr8547,
+        ] {
+            let report = check_with_profile(
+                profile,
+                std::slice::from_ref(&a),
+                &[],
+                &[],
+                OffsetDateTime::now_utc(),
+            );
+            let md = render_markdown(&report, 5);
+            assert!(md.contains(&format!("# {}", profile.heading())));
+            assert!(md.contains("## Summary"));
+            assert!(md.contains("## Sources"));
+            assert!(!md.contains('\u{2014}'));
+        }
     }
 }
