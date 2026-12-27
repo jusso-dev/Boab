@@ -933,10 +933,27 @@ function Invoke-BoabRunScanRun {
                     $ok = $true
                 }
                 'host' {
-                    throw (New-BoabException 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary')
+                    $raw = if ($target.root) { [string]$target.root } elseif ($target.path) { [string]$target.path } else { '/' }
+                    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabHostScan'
+                    $splat = @{ Root = (Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path $raw); Name = [string]$target.name; SkipUserKeys = [bool]$target.skip_user_keys }
+                    if ($null -ne $target.host) { $splat.HostLabel = [string]$target.host }
+                    $scan = & $scanner @splat
+                    $findings = @($scan.findings).Count
+                    [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
+                    if ($null -ne $scan.error_message) {
+                        $recordedFailure = $true
+                        throw (New-BoabException ([string]$scan.error_message))
+                    }
+                    $ok = $true
                 }
                 'kms' {
-                    throw (New-BoabException 'boab scan kms is not yet implemented in the PowerShell port; use the Rust boab binary')
+                    $files = [string[]]@($target.files | Where-Object { $null -ne $_ } | ForEach-Object { Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$_) })
+                    if ($files.Count -eq 0) { throw (New-BoabException 'no KMS listing files given') }
+                    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabKmsScan'
+                    $scan = & $scanner -Files $files -Provider ([string]$target.provider) -Name ([string]$target.name)
+                    $findings = @($scan.findings).Count
+                    [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
+                    $ok = $true
                 }
             }
         }
@@ -1071,12 +1088,25 @@ function Invoke-BoabRunScan {
             return 0
         }
         'host' {
-            Write-BoabStderr $Context 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary'
-            return $script:BoabExitNotImplemented
+            $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
+            $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabHostScan'
+            $splat = @{ Root = [string]$v.root; SkipUserKeys = [bool]$v.skip_user_keys }
+            if ($null -ne $v.host) { $splat.HostLabel = [string]$v.host }
+            if ($null -ne $v.name) { $splat.Name = [string]$v.name }
+            $scan = & $scanner @splat
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
+            Write-BoabStdout $Context ("host scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
+            return [int]($null -ne $scan.error_message)
         }
         'kms' {
-            Write-BoabStderr $Context 'boab scan kms is not yet implemented in the PowerShell port; use the Rust boab binary'
-            return $script:BoabExitNotImplemented
+            $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
+            $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabKmsScan'
+            $scan = & $scanner -Files ([string[]]@($v.files)) -Provider ([string]$v.provider) -Name ([string]$v.name)
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
+            Write-BoabStdout $Context ("kms scan {0} complete: {1} keys, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
+            return 0
         }
     }
 }

@@ -161,7 +161,8 @@ function Test-BoabJsonObjectLike {
 function Get-BoabJsonEntries {
     param($Value)
     if ($Value -is [System.Collections.IDictionary]) {
-        foreach ($k in $Value.Keys) { , @([string]$k, $Value[$k]) }
+        # get_Keys(): an entry called "keys" hides the Keys property.
+        foreach ($k in $Value.get_Keys()) { , @([string]$k, $Value[$k]) }
     }
     else {
         foreach ($p in $Value.PSObject.Properties) { , @($p.Name, $p.Value) }
@@ -374,8 +375,8 @@ function Test-BoabJsonHasField {
 # Compare decoded evidence independently of JSON object property order.
 function Test-BoabJsonEqual($Left, $Right) {
     if ($Left -is [Collections.IDictionary]) {
-        if ($Right -isnot [Collections.IDictionary] -or $Left.Count -ne $Right.Count) { return $false }
-        foreach ($key in $Left.Keys) {
+        if ($Right -isnot [Collections.IDictionary] -or $Left.get_Count() -ne $Right.get_Count()) { return $false }
+        foreach ($key in $Left.get_Keys()) {
             if (!$Right.Contains($key) -or !(Test-BoabJsonEqual $Left[$key] $Right[$key])) { return $false }
         }
         return $true

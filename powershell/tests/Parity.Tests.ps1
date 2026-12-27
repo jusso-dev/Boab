@@ -463,6 +463,71 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile '.boab/targets.toml'
     }
 
+    It 'host scans' {
+        # A real scan on both sides: the port has its own implementation.
+        Invoke-ParityStep @('scan', 'host', '{repo}/tests/fixtures/host/rhel9')
+        Assert-ParityFile '.boab/inventory.json'
+        $dir = New-BoabTestDirectory
+        try {
+            $write = {
+                param([string]$Rel, [string]$Text)
+                $path = Join-Path $dir $Rel
+                [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+                [System.IO.File]::WriteAllText($path, $Text)
+            }
+            # Throwaway public keys; the private halves were never kept.
+            & $write 'etc/passwd' "root:x:0:0::/root:/bin/sh`ntoor:x:0:0::/root:/bin/sh`nx:x:9:9::/dev/null:/bin/false`nalice:x:5:5::/home/alice/:/bin/sh`n"
+            & $write 'etc/ssh/sshd_config' "kexalgorithms=+mlkem768x25519-sha256,kex-strict-s-v00@openssh.com`nInclude conf.d/?0-*.conf`nMatch User a`nMACs hmac-md5`nMatch all`nMACs ^hmac-sha1-etm@openssh.com,umac-64@openssh.com # c`nHostKey `"/opt/keys/hk`"`n"
+            & $write 'etc/ssh/conf.d/10-a.conf' "Ciphers aes128-cbc`nAuthorizedKeysFile %h/.ssh/authorized_keys /etc/keys/%u-%U`n"
+            & $write 'etc/ssh/conf.d/x0.conf' "Ciphers none`n"
+            & $write 'opt/keys/hk' 'PRIVATE'
+            & $write 'opt/keys/hk.pub' 'ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBA/IFrcIiBCKK8Z7ClONYPpP1MQP7NE9DrhkZkqLUb/yopw4g7HXT+I4qdwTSt0zeKZpp9xhmvBSUaHGtuuwsEcU6yFEvprJoNIaUp9X48dSFEddNpyzf082+tDn/hXzNw=='
+            & $write 'etc/ssh/ssh_host_mldsa65_key' 'PRIVATE'
+            & $write 'etc/crypto-policies/config' "FUTURE:TEST-PQ`n"
+            & $write 'etc/crypto-policies/back-ends/opensshserver.config' "CRYPTO_POLICY='-oCiphers=aes256-ctr -oHostKeyAlgorithms=ssh-ed25519,weird'`n"
+            & $write 'etc/crypto-policies/back-ends/opensslcnf.config' "TLS.MinProtocol = TLSv1.3`nDTLS.MinProtocol = DTLSv1.2`nGroups = X25519MLKEM768:x25519`n"
+            & $write 'usr/lib/ssl/openssl.cnf' "openssl_conf = oi`n.include inc`n[oi]`nssl_conf = ss`n[ss]`nsystem_default = sd`n[sd]`nMinProtocol = TLSv1`nMaxProtocol = TLSv1.2`n"
+            & $write 'usr/lib/ssl/inc/a.cnf' "[sd]`nCiphersuites = A:B`n"
+            & $write 'root/.ssh/authorized_keys' "cert-authority ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDMLr8+Er9ap4CTPH/tQpQzTUG1wblBmGQnz8HQR6hHWEtXVrhqD4qKOkjg7FZJXuIuO9huzbAK1XvNil3RWC48BAbLep68HZgJNSNc/GvMTn6+Bxl3FuMyHO68Y6bz4GU0wuFGt7INck0a/TQhEGc9dqyB3TuUoK6I12laSw5rXw==`n"
+            & $write 'home/alice/.ssh/authorized_keys' "command=`"/bin/x --token hunter2, y`",no-pty ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDZoVEWzBP6S5l9ZgUifUhRlsOVWINMH4tj8JCtC6j8TpRK3AT2vwHlSXHDT6NRN6uXhXsuafMhOAA75pehdBV7xhhQksLWdvN25n0avY1xP9F2BG8GaVOrTLSye5CZ1O2aJT2Hi2kqlffP61ueeJMIlRU07IsOh4+Jy6gUKGSSsW+I2EqWxyMAzSHyTUzFOz9FrjeJjMTGpNyT/W5A90rAgG9GMbDerc/4ordoMimB0D8iMJdycIQDkhsfyHJeXcAm/scvs1aa6x41c/R8i+7qWQTIRDxAVL0icocJ1F5hnFMgppWQO6pCPIMdsZDZ6IGgvh1DVbjojSzAmIKPvwYCQqIyufLdYYhmgsqYQPqN6fQY4gIrnFJg40YgbJ61O6Mk4krN09jkP53c4IQYbxETnjDZ5ayJbuIuItr7A8sdKnqrLK3+Bm50D47/l6sODeDJj8SYhQ2wN+Lm2/W5mPmdjtIyhcOjezLmGyxosjkUZyJYQk9zV+qHMDq7m5w+A00= alice@laptop`nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl1Ly+EiBrlSsTZcf2NEfVtTBh1RSB/m88xYf7eI2RT`n"
+            & $write 'etc/keys/alice-5' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl1Ly+EiBrlSsTZcf2NEfVtTBh1RSB/m88xYf7eI2RT'
+            Invoke-ParityStep @('scan', 'host', $dir, '--host', 'edge02')
+            Assert-ParityFile '.boab/inventory.json'
+            [System.IO.File]::ReadAllText((Join-Path $script:PsWs '.boab' 'inventory.json')) | Should -Not -MatchExactly 'hunter2|laptop|PRIVATE'
+            # Skipping user keys keeps them; removing one drops it on the next full scan.
+            Invoke-ParityStep @('scan', 'host', $dir, '--host', 'edge02', '--skip-user-keys')
+            Assert-ParityFile '.boab/inventory.json'
+            [System.IO.File]::Delete((Join-Path $dir 'etc' 'keys' 'alice-5'))
+            Invoke-ParityStep @('scan', 'host', $dir, '--host', 'edge02')
+            Assert-ParityFile '.boab/inventory.json'
+            Invoke-ParityStep @('target', 'add', '--name', 'edge host', '--kind', 'host', '--value', $dir, '--host', 'edge02', '--skip-user-keys')
+            Invoke-ParityStep @('scan', 'run', '--target', 'edge host')
+            Invoke-ParityStep @('target', 'remove', 'edge host')
+        }
+        finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'KMS listings' {
+        $files = 'aws-list-keys', 'aws-describe-key', 'azure-key-list', 'azure-key-show', 'gcp-keys-list' | ForEach-Object { "{repo}/tests/fixtures/kms/$_.json" }
+        Invoke-ParityStep (@('scan', 'kms') + $files)
+        Assert-ParityFile '.boab/inventory.json'
+        Invoke-ParityStep @('scan', 'kms', $files[4], '--provider', 'Google', '--name', 'gcp keys')
+        Invoke-ParityStep @('scan', 'kms', $files[0], '--provider', 'oracle')
+        Invoke-ParityStep @('target', 'add', '--name', 'cloud keys', '--kind', 'kms', '--value', $files[1], '--value', $files[3])
+        Invoke-ParityStep @('scan', 'run', '--target', 'cloud keys')
+        Invoke-ParityStep @('target', 'remove', 'cloud keys')
+        Assert-ParityFile '.boab/inventory.json'
+        $dir = New-BoabTestDirectory
+        try {
+            foreach ($case in @('empty.json', ''), @('other.json', '{"hello": 1}')) {
+                $path = Join-Path $dir $case[0]
+                [System.IO.File]::WriteAllText($path, $case[1])
+                Invoke-ParityStep @('scan', 'kms', $path)
+            }
+        }
+        finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'imported host scans with SSH user keys' {
         $dir = New-BoabTestDirectory
         try {
@@ -483,7 +548,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
                 Join-Path $relay '.boab' 'scans' (Get-ScanFileSet -Ws $relay | Where-Object { $before -notcontains $_ })
             }
             $userKeys = {
-                @(Get-Content -Raw (Join-Path $script:PsWs '.boab' 'inventory.json') | ConvertFrom-Json | Where-Object { $_.parameter_set.kind -ceq 'ssh_authorized_key' }).Count
+                @(Get-Content -Raw (Join-Path $script:PsWs '.boab' 'inventory.json') | ConvertFrom-Json | Where-Object { $_.parameter_set.kind -ceq 'ssh_authorized_key' -and $_.parameter_set.host -ceq 'bastion01' }).Count
             }
             Invoke-ParityStep @('scan', 'import', (& $scanHost @()))
             & $userKeys | Should -Be 1

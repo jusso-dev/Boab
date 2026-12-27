@@ -48,7 +48,7 @@ Every cmdlet accepts `-Workspace <path>` (default `.`) and supports `-WhatIf` / 
 | `Get-BoabConfig [-Key]` / `Set-BoabConfig -Key -Value` | `boab config get/set` |
 | `Add-BoabSystem` / `Get-BoabSystem` / `Set-BoabSystem` / `Remove-BoabSystem` | `boab system add/list/edit/delete` |
 | `Get-BoabInventory [-Id] [-PqcStatus] [-Tier] [-SystemId] [-Algorithm]` | `boab inventory list/show` |
-| `Start-BoabCodebaseScan` / `Start-BoabTlsScan` / `Start-BoabCertificateScan` | `boab scan codebase/tls/certs` |
+| `Start-BoabCodebaseScan` / `Start-BoabTlsScan` / `Start-BoabCertificateScan` / `Start-BoabHostScan` / `Start-BoabKmsScan` | `boab scan codebase/tls/certs/host/kms` |
 | `Import-BoabScan -Path <scan.json>` | `boab scan import <file>` |
 | `New-BoabPlan` / `Get-BoabPlan` / `Update-BoabPlan` | `boab plan generate/list,show/regenerate` |
 | `Get-BoabVendor [-Search]` / `Add-BoabVendor` | `boab vendor list,search/add` |
@@ -62,4 +62,4 @@ Invoke-Pester ./powershell/tests -Output Detailed
 ```
 
 !!! note "Rust binary features"
-    `boab status`, `boab check` (`asd-pqc`, `nist-ir-8547`, `nsa-pqc-2026`), `boab target` (`add`, `list`, `remove`), `boab snapshot` (`save`, `list`, `verify`), `boab diff`, `boab system show`, `boab inventory edit`, and `boab plan edit` now run natively in the PowerShell module with SHA-256, TOML, and output parity against the Rust binary. `boab push`, `boab scan host`, `boab scan kms`, `boab scan run`, and `boab quickstart` remain Rust-binary commands (exiting 64 in PowerShell). Both editions share `.boab/` seamlessly, so you can manage targets, scan, check guidance, snapshot, and diff with PowerShell on locked-down Windows hosts and run scheduled batch scans or push CBOMs with the Rust binary.
+    Everything runs natively in the PowerShell module except `boab push`, which exits 64. Both editions share `.boab/`, so you can scan, triage and report with PowerShell on locked-down Windows hosts, then push CBOMs with the Rust binary.

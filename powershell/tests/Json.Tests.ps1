@@ -17,6 +17,16 @@ Describe 'ConvertTo-BoabJson (serde_json::to_string_pretty parity)' {
         ConvertTo-BoabJson -InputObject $v | Should -BeExactly $expected
     }
 
+    It 'keeps fields named keys, values and count' {
+        InModuleScope Boab {
+            $json = '{"keys":1,"values":[2],"count":3,"b":{"keys":["x"]}}'
+            $parsed = ConvertFrom-BoabJson -Json $json
+            ConvertTo-BoabJson $parsed -Compress | Should -BeExactly $json
+            Test-BoabJsonEqual $parsed (ConvertFrom-BoabJson -Json $json) | Should -BeTrue
+            Test-BoabJsonEqual $parsed (ConvertFrom-BoabJson -Json '{"keys":1,"values":[2],"count":3,"c":1}') | Should -BeFalse
+        }
+    }
+
     It 'renders a top-level empty array as []' {
         ConvertTo-BoabJson -InputObject ([System.Collections.Generic.List[object]]::new()) | Should -BeExactly '[]'
     }

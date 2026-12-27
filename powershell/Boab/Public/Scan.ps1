@@ -44,6 +44,64 @@ function Start-BoabCodebaseScan {
     }
 }
 
+function Start-BoabHostScan {
+    <#
+    .SYNOPSIS
+    Scan SSH keys and settings, the crypto policy and OpenSSL config of a host and
+    fold the findings into the inventory - equivalent of `boab scan host <root>`.
+    .DESCRIPTION
+    Reading other accounts' authorized_keys on a live host needs root. Without it
+    the scan is reported as incomplete; use -SkipUserKeys to leave them out.
+
+    .EXAMPLE
+    Start-BoabHostScan -Root /mnt/web01 -HostLabel web01
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Position = 0)][string]$Root = '/',
+        [string]$HostLabel,
+        [switch]$SkipUserKeys,
+        [string]$Name,
+        [string]$Workspace = '.'
+    )
+    $ws = Open-BoabWorkspace -Root $Workspace
+    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabHostScan'
+    $splat = @{ Root = $Root; SkipUserKeys = [bool]$SkipUserKeys }
+    if ($HostLabel) { $splat.HostLabel = $HostLabel }
+    if ($Name) { $splat.Name = $Name }
+    if ($PSCmdlet.ShouldProcess($Root, 'Scan host')) {
+        $scan = & $scanner @splat
+        Complete-BoabScanImport -Workspace $ws -Scan $scan -Local
+        if ($scan.error_message) { throw (New-BoabException $scan.error_message) }
+    }
+}
+
+function Start-BoabKmsScan {
+    <#
+    .SYNOPSIS
+    Import exported AWS, Azure or Google Cloud KMS key listings (metadata only) and
+    fold the findings into the inventory - equivalent of `boab scan kms <files>`.
+    .DESCRIPTION
+    Reads JSON you exported with the cloud's own CLI. Makes no cloud calls.
+
+    .EXAMPLE
+    Start-BoabKmsScan -Path aws-list.json, aws-describe.json
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory, Position = 0)][string[]]$Path,
+        [ValidateSet('aws', 'azure', 'gcp')][string]$Provider,
+        [string]$Name,
+        [string]$Workspace = '.'
+    )
+    $ws = Open-BoabWorkspace -Root $Workspace
+    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabKmsScan'
+    if ($PSCmdlet.ShouldProcess(($Path -join ', '), 'Import KMS listings')) {
+        $scan = & $scanner -Files $Path -Provider $Provider -Name $Name
+        Complete-BoabScanImport -Workspace $ws -Scan $scan -Local
+    }
+}
+
 function Start-BoabTlsScan {
     <#
     .SYNOPSIS

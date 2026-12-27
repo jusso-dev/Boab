@@ -36,6 +36,8 @@ $exported = @(
     'Start-BoabCodebaseScan'
     'Start-BoabTlsScan'
     'Start-BoabCertificateScan'
+    'Start-BoabHostScan'
+    'Start-BoabKmsScan'
     'Import-BoabScan'
     'New-BoabPlan'
     'Get-BoabPlan'

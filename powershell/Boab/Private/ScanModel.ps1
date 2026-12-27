@@ -61,7 +61,7 @@ function New-BoabScan {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [string] $Name,
-        [Parameter(Mandatory)] [ValidateSet('codebase', 'tls_endpoint', 'certificate_store')] [string] $ScanType,
+        [Parameter(Mandatory)] [ValidateSet('codebase', 'tls_endpoint', 'certificate_store', 'host_crypto', 'kms_listing')] [string] $ScanType,
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Target
     )
     $findings = [System.Collections.Generic.List[object]]::new()

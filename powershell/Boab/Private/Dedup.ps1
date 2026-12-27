@@ -271,7 +271,7 @@ function New-BoabAssetFromFinding {
     $ev = $Finding.evidence
     $extra = Get-BoabJsonField $ev 'parameter_set'
     if ($extra -is [System.Collections.IDictionary]) {
-        foreach ($k in @($extra.Keys)) {
+        foreach ($k in @($extra.get_Keys())) {
             if ($k -cnotin @('occurrence_key', 'scan_target', 'local_key') -and -not $params.Contains($k)) { $params[$k] = Copy-BoabJsonValue $extra[$k] }
         }
     }
@@ -359,7 +359,7 @@ function Merge-BoabFindingIntoInventory {
                 $existing.primitive = $fresh.primitive
                 $existing.pqc_status = $fresh.pqc_status
                 $existing.quantum_vulnerable = $fresh.quantum_vulnerable
-                foreach ($name in @($fresh.parameter_set.Keys)) {
+                foreach ($name in @($fresh.parameter_set.get_Keys())) {
                     if (-not $existing.parameter_set.Contains($name)) { $existing.parameter_set[$name] = $fresh.parameter_set[$name] }
                 }
             }

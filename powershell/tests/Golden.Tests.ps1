@@ -183,3 +183,21 @@ Describe 'Committed demo outputs (examples/demo)' {
         $r.StdOut | Should -BeExactly $expected
     }
 }
+
+Describe 'KMS listings' {
+    It 'matches the golden findings shared with the Rust and .NET suites' {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures') } {
+            param($Fixtures)
+            $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'kms.golden.json')))
+            $files = 'aws-describe-key', 'aws-list-keys', 'azure-key-list', 'azure-key-show', 'gcp-keys-list' | ForEach-Object { Join-Path $Fixtures 'kms' "$_.json" }
+            $scan = Invoke-BoabKmsScan -Files $files
+            $scan.findings.Count | Should -Be $golden.Count
+            for ($i = 0; $i -lt $golden.Count; $i++) {
+                foreach ($field in 'evidence', 'confidence', 'source_location', 'source_type') {
+                    $actual = ConvertTo-BoabJson $scan.findings[$i].$field
+                    Test-BoabJsonEqual (ConvertFrom-BoabJson -Json (ConvertTo-BoabJson @($scan.findings[$i].$field))) (ConvertFrom-BoabJson -Json (ConvertTo-BoabJson @($golden[$i].$field))) | Should -BeTrue -Because "$field of key $i ($actual)"
+                }
+            }
+        }
+    }
+}

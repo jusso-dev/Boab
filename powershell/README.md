@@ -98,7 +98,7 @@ support `-WhatIf`/`-Confirm`.
 ## Scanners
 
 The scanner implementations (`Invoke-BoabCodebaseScan`, `Invoke-BoabTlsScan`,
-`Invoke-BoabCertStoreScan`) live in `Private/ScanModel.ps1` and
+`Invoke-BoabCertStoreScan`, `Invoke-BoabHostScan`) live in `Private/ScanModel.ps1` and
 `Private/Scanners/*.ps1` and are loaded automatically. Everything downstream of
 a scanner (dedup, storage, scoring, plans, reports, console output) is
 implemented in this module.
@@ -119,6 +119,9 @@ Scanner parity notes:
   algorithms and dates like `x509-parser`; PKCS#12 entries are chosen the way
   `p12-keystore` chooses them. The DER reader is more lenient than
   `x509-parser`, so a malformed certificate Rust skips may still be reported.
+
+* **Hosts** read the same files as the Rust scanner and record identical
+  evidence. `boab scan kms` reads exported key listings and makes no cloud calls.
 
 ## Tests
 
