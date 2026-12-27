@@ -891,3 +891,143 @@ fn system_show_and_csv_list_exports_work() {
     assert!(snap_csv.contains("baseline,"));
     assert!(snap_csv.contains(",true,"));
 }
+
+#[test]
+fn scan_run_dry_run_validates_targets_without_scanning() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+    let app = ws.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(app.join("main.py"), "import hashlib\nhashlib.md5(b'x')\n").unwrap();
+
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Payments",
+            "--classification",
+            "protected",
+        ])
+        .assert()
+        .success();
+
+    // Valid manifest mixing offline codebase and TLS target (dry-run opens no sockets).
+    let valid_manifest = ws.path().join("boab.toml");
+    std::fs::write(
+        &valid_manifest,
+        r#"schema_version = 1
+
+[[target]]
+name = "app-code"
+kind = "codebase"
+path = "./app"
+system = "Payments"
+
+[[target]]
+name = "edge-tls"
+kind = "tls"
+endpoints = ["127.0.0.1:1", "127.0.0.1:1"]
+system = "Payments"
+rate_limit = "2/second"
+timeout_seconds = 5
+"#,
+    )
+    .unwrap();
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "run",
+            "--dry-run",
+            "--snapshot",
+            "baseline",
+            "--report",
+            "--theme",
+            "kimberley",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "[ok] app-code (codebase): offline",
+        ))
+        .stdout(predicate::str::contains(
+            "[ok] edge-tls (tls): network: TLS, 1 endpoint(s)",
+        ))
+        .stdout(predicate::str::contains(
+            "[plan] would save snapshot 'baseline'",
+        ))
+        .stdout(predicate::str::contains(
+            "dry run summary: 2 valid, 0 invalid, 1 network target(s)",
+        ));
+
+    // Confirm zero scans, snapshots, or reports were created during dry-run.
+    let inv: Value = serde_json::from_str(
+        &std::fs::read_to_string(ws.path().join(".boab/inventory.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(inv.as_array().unwrap().len(), 0);
+    assert!(!ws.path().join(".boab/reports/report.json").exists());
+    assert!(!ws.path().join(".boab/snapshots/baseline.json").exists());
+
+    // Invalid snapshot label fails fast before running anything.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "run",
+            "--dry-run",
+            "--snapshot",
+            "../evil",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("snapshot label"));
+
+    // Invalid manifest catches missing paths, missing system, and air-gapped HSTS violation.
+    let bad_manifest = ws.path().join("bad.toml");
+    std::fs::write(
+        &bad_manifest,
+        r#"schema_version = 1
+
+[[target]]
+name = "missing-app"
+kind = "codebase"
+path = "./does-not-exist"
+system = "UnknownSystem"
+
+[[target]]
+name = "hsts-airgap"
+kind = "tls"
+endpoints = ["example.com:443"]
+probe_hsts = true
+"#,
+    )
+    .unwrap();
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "run",
+            "--file",
+            bad_manifest.to_str().unwrap(),
+            "--dry-run",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("does not exist"))
+        .stderr(predicate::str::contains("no system named 'UnknownSystem'"))
+        .stderr(predicate::str::contains("scanner.air_gapped = true"))
+        .stdout(predicate::str::contains("0 valid, 2 invalid"));
+}

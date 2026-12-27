@@ -38,6 +38,7 @@ timeout_seconds = 10
 Run all targets at once, or a single named target:
 
 ```sh
+boab scan run --dry-run                         # validate manifest, systems, paths and air-gap rules without scanning
 boab scan run                                   # runs all targets in boab.toml / .boab/targets.toml
 boab scan run --target payments-api             # run one target
 boab scan run --file ./infra/boab.toml --report # use a custom manifest and emit all reports

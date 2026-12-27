@@ -1073,6 +1073,9 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
     } else {
         None
     };
+    if let Some(label) = args.snapshot.as_deref() {
+        crate::snapshot::validate_label(label)?;
+    }
     let cfg = config::load(&ws)?;
     let manifest_path = targets::resolve_read_path(&ws, args.file.as_deref()).ok_or_else(|| {
         anyhow!(
@@ -1106,6 +1109,18 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
         anyhow::bail!(
             "no targets configured in {} (add one with `boab target add`)",
             manifest_path.display()
+        );
+    }
+
+    if args.dry_run {
+        return dry_run_scan_targets(
+            &ws,
+            &cfg,
+            &manifest_path,
+            &base_dir,
+            &selected,
+            args,
+            report_theme,
         );
     }
 
@@ -1324,6 +1339,201 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
     } else {
         Ok(0)
     }
+}
+
+fn dry_run_scan_targets(
+    ws: &Workspace,
+    cfg: &config::Config,
+    manifest_path: &std::path::Path,
+    base_dir: &std::path::Path,
+    selected: &[&crate::targets::ScanTarget],
+    args: &crate::cli::ScanRunArgs,
+    report_theme: Option<crate::report::html::HtmlTheme>,
+) -> Result<i32> {
+    use crate::targets::{self, TargetKind};
+    use std::collections::HashSet;
+
+    println!(
+        "dry run: manifest {} ({} target(s), air_gapped = {})",
+        manifest_path.display(),
+        selected.len(),
+        cfg.scanner.air_gapped
+    );
+    let mut errors = 0usize;
+    let mut network_targets = 0usize;
+
+    for target in selected {
+        let mut issues: Vec<String> = Vec::new();
+        if let Some(sys) = target.system.as_deref() {
+            if let Err(e) = resolve_optional_system(ws, Some(sys)) {
+                issues.push(format!("{e}"));
+            }
+        }
+        let detail = match target.kind {
+            TargetKind::Codebase => match target.path.as_deref() {
+                Some(raw) => {
+                    let resolved = targets::resolve_relative(base_dir, raw);
+                    if !resolved.exists() {
+                        issues.push(format!("path does not exist: {}", resolved.display()));
+                    }
+                    format!("offline, path {}", resolved.display())
+                }
+                None => {
+                    issues.push("missing path".into());
+                    "offline".into()
+                }
+            },
+            TargetKind::Certs => match target.path.as_deref() {
+                Some(raw) => {
+                    let resolved = targets::resolve_relative(base_dir, raw);
+                    if !resolved.exists() {
+                        issues.push(format!("path does not exist: {}", resolved.display()));
+                    }
+                    if let Some(pw) = target.password_file.as_deref() {
+                        let pw_path = targets::resolve_relative(base_dir, pw);
+                        if !pw_path.exists() {
+                            issues.push(format!(
+                                "password file does not exist: {}",
+                                pw_path.display()
+                            ));
+                        }
+                    }
+                    format!("offline, path {}", resolved.display())
+                }
+                None => {
+                    issues.push("missing path".into());
+                    "offline".into()
+                }
+            },
+            TargetKind::Host => match target.root.as_deref() {
+                Some(raw) => {
+                    let resolved = targets::resolve_relative(base_dir, raw);
+                    if !resolved.exists() {
+                        issues.push(format!("root does not exist: {}", resolved.display()));
+                    }
+                    format!("offline, root {}", resolved.display())
+                }
+                None => {
+                    issues.push("missing root".into());
+                    "offline".into()
+                }
+            },
+            TargetKind::Kms => {
+                if let Some(p) = target.provider.as_deref() {
+                    if crate::scanners::kms::Provider::parse(p).is_none() {
+                        issues.push(format!(
+                            "unknown provider: {} (expected aws, azure or gcp)",
+                            p
+                        ));
+                    }
+                }
+                if target.files.is_empty() {
+                    issues.push("no KMS export files specified".into());
+                } else {
+                    for f in &target.files {
+                        let resolved = targets::resolve_relative(base_dir, f);
+                        if !resolved.exists() {
+                            issues.push(format!("file does not exist: {}", resolved.display()));
+                        }
+                    }
+                }
+                format!("offline, {} file(s)", target.files.len())
+            }
+            TargetKind::Tls => {
+                network_targets += 1;
+                if target.probe_hsts && cfg.scanner.air_gapped {
+                    issues.push("--probe-hsts is forbidden while scanner.air_gapped = true".into());
+                }
+                let rate = target
+                    .rate_limit
+                    .as_deref()
+                    .unwrap_or(cfg.scanner.default_rate_limit.as_str());
+                if crate::scanners::tls::parse_rate_limit(rate).is_none() {
+                    issues.push(format!("invalid rate limit: {}", rate));
+                }
+                let timeout = target
+                    .timeout_seconds
+                    .unwrap_or(cfg.scanner.tls_timeout_seconds);
+                if timeout == 0 || timeout > crate::scanners::tls::MAX_TIMEOUT_SECONDS {
+                    issues.push(format!(
+                        "timeout_seconds must be between 1 and {}",
+                        crate::scanners::tls::MAX_TIMEOUT_SECONDS
+                    ));
+                }
+                let mut endpoints = target.endpoints.clone();
+                if let Some(tf) = target.targets_file.as_deref() {
+                    let resolved = targets::resolve_relative(base_dir, tf);
+                    match crate::scanners::tls::read_targets_file(&resolved) {
+                        Ok(list) => endpoints.extend(list),
+                        Err(e) => issues.push(format!("{e}")),
+                    }
+                }
+                let excluded: HashSet<String> = target
+                    .exclude
+                    .iter()
+                    .map(|e| e.trim().to_ascii_lowercase())
+                    .collect();
+                let mut seen: HashSet<String> = HashSet::new();
+                let active: Vec<String> = endpoints
+                    .into_iter()
+                    .map(|e| e.trim().to_string())
+                    .filter(|e| !e.is_empty())
+                    .filter(|e| !excluded.contains(&e.to_ascii_lowercase()))
+                    .filter(|e| seen.insert(e.to_ascii_lowercase()))
+                    .collect();
+                if active.is_empty() && issues.is_empty() {
+                    issues.push("no active TLS endpoints after excludes".into());
+                }
+                format!(
+                    "network: TLS, {} endpoint(s), rate {}, timeout {}s",
+                    active.len(),
+                    rate,
+                    timeout
+                )
+            }
+        };
+
+        let sys_note = target
+            .system
+            .as_deref()
+            .map(|s| format!(", system '{}'", s))
+            .unwrap_or_default();
+        if issues.is_empty() {
+            println!(
+                "  [ok] {} ({}): {}{}",
+                target.name,
+                target.kind.as_str(),
+                detail,
+                sys_note
+            );
+        } else {
+            errors += 1;
+            eprintln!(
+                "  [error] {} ({}): {}",
+                target.name,
+                target.kind.as_str(),
+                issues.join("; ")
+            );
+        }
+    }
+
+    if let Some(label) = args.snapshot.as_deref() {
+        println!("  [plan] would save snapshot '{}'", label);
+    }
+    if let Some(theme) = report_theme {
+        println!(
+            "  [plan] would write json, cbom, sarif, md and html reports (theme {}) to {}",
+            theme.as_str(),
+            ws.reports_dir().display()
+        );
+    }
+    println!(
+        "dry run summary: {} valid, {} invalid, {} network target(s) (no scans executed)",
+        selected.len() - errors,
+        errors,
+        network_targets
+    );
+    Ok(i32::from(errors > 0))
 }
 
 fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> {
@@ -2755,6 +2965,7 @@ fn cmd_quickstart(
             report: true,
             theme: "auto".into(),
             snapshot: first_snapshot.then(|| "baseline".to_string()),
+            dry_run: false,
         },
     )?;
 

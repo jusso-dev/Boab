@@ -189,7 +189,7 @@ pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Ve
     Ok(scans)
 }
 
-fn parse_rate_limit(s: &str) -> Option<Duration> {
+pub(crate) fn parse_rate_limit(s: &str) -> Option<Duration> {
     let (n, unit) = s.split_once('/')?;
     let n: u64 = n.trim().parse().ok()?;
     if n == 0 {

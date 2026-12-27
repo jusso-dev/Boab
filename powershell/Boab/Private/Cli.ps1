@@ -169,7 +169,8 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'target' -Kind option -Long 'target' -ValueName 'TARGET')
             (New-BoabArgSpec -Name 'report' -Kind flag -Long 'report')
             (New-BoabArgSpec -Name 'theme' -Kind option -Long 'theme' -ValueName 'THEME' -Default 'auto')
-            (New-BoabArgSpec -Name 'snapshot' -Kind option -Long 'snapshot' -ValueName 'SNAPSHOT'))
+            (New-BoabArgSpec -Name 'snapshot' -Kind option -Long 'snapshot' -ValueName 'SNAPSHOT')
+            (New-BoabArgSpec -Name 'dry_run' -Kind flag -Long 'dry-run'))
     }
     'scan import'     = @{ Args = @(
             (New-BoabArgSpec -Name 'files' -Kind posmulti -ValueName 'FILES' -Type path -Required)

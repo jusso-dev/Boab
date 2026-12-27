@@ -704,6 +704,8 @@ Options:
       --theme <THEME>          Theme for the HTML report when --report is set: auto, light, dark,
                                kimberley, ocean, or high-contrast [default: auto]
       --snapshot <SNAPSHOT>    Save an inventory snapshot with this label after scanning
+      --dry-run                Validate the manifest, targets, systems, and paths without scanning
+                               or opening network connections
   -h, --help                   Print help
   -V, --version                Print version
 '@

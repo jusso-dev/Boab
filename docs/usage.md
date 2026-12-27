@@ -107,6 +107,7 @@ your repo root) so you can re-scan everything with a single command:
 ```sh
 boab target add --name app --kind codebase --value ./src --system "Payments"
 boab target list
+boab scan run --dry-run                       # validate manifest, systems, paths and air-gap rules without scanning
 boab scan run --snapshot baseline --report
 ```
 

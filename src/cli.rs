@@ -449,6 +449,9 @@ pub struct ScanRunArgs {
     /// Save an inventory snapshot with this label after scanning.
     #[arg(long)]
     pub snapshot: Option<String>,
+    /// Validate the manifest, targets, systems, and paths without scanning or opening network connections.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 #[derive(Debug, Args)]
