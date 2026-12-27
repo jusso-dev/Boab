@@ -17,6 +17,8 @@ import {
   renderReportHtml,
   buildCycloneDxCbom,
   buildSarifReport,
+  buildCsvInventory,
+  ismControlsForCert,
   buildCliCommands,
 } from "./report.js";
 
@@ -95,6 +97,7 @@ const btnPreviewReport = document.getElementById("btnPreviewReport");
 const btnDownloadHtml = document.getElementById("btnDownloadHtml");
 const btnDownloadCbom = document.getElementById("btnDownloadCbom");
 const btnDownloadSarif = document.getElementById("btnDownloadSarif");
+const btnDownloadCsv = document.getElementById("btnDownloadCsv");
 const btnCopyCli = document.getElementById("btnCopyCli");
 
 const certModal = document.getElementById("certModal");
@@ -755,12 +758,19 @@ function renderInventoryTable() {
       <th>LATICE Tier</th>
     </tr>`;
 
+    const END_OF_2030_MS = Date.UTC(2031, 0, 1);
+    const isPast2030Vuln = (cert) => {
+      if (!cert || !cert.notAfter) return false;
+      const ms = Date.parse(cert.notAfter);
+      return !Number.isNaN(ms) && ms >= END_OF_2030_MS && (cert.pqcStatus === "vulnerable" || cert.pqcStatus === "unknown");
+    };
     const rows = a.hosts.filter((h) => {
       const c = h.primaryCert;
       if (filter === "live" && !h.dns?.resolves) return false;
       if (filter === "expiring" && (!c || c.expired || c.daysToExpiry === null || c.daysToExpiry > 30)) return false;
       if (filter === "broken" && (!c || !c.classicallyBroken)) return false;
       if (filter === "expired" && (!c || !c.expired)) return false;
+      if (filter === "past2030" && !isPast2030Vuln(c)) return false;
       if (q) {
         const hay = `${h.host} ${c?.keyLabel || ""} ${c?.issuerCn || ""} ${h.dns?.cdnEdge || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -800,12 +810,19 @@ function renderInventoryTable() {
       <th>LATICE Tier</th>
     </tr>`;
 
+    const END_OF_2030_MS = Date.UTC(2031, 0, 1);
     const rows = a.certs
       .map((c, idx) => ({ c, idx }))
       .filter(({ c }) => {
         if (filter === "expiring" && (c.expired || c.daysToExpiry === null || c.daysToExpiry > 30)) return false;
         if (filter === "broken" && !c.classicallyBroken) return false;
         if (filter === "expired" && !c.expired) return false;
+        if (filter === "past2030") {
+          const ms = c.notAfter ? Date.parse(c.notAfter) : NaN;
+          if (Number.isNaN(ms) || ms < END_OF_2030_MS || (c.pqcStatus !== "vulnerable" && c.pqcStatus !== "unknown")) {
+            return false;
+          }
+        }
         if (q) {
           const hay = `${c.subjectCn} ${c.sans.join(" ")} ${c.keyLabel} ${c.issuerCn} ${c.signatureAlgorithm}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -852,6 +869,7 @@ function openCertModal(cert) {
       <dt>Serial (hex)</dt><dd><code>${esc(cert.serialHex || "-")}</code></dd>
       <dt>PQC status</dt><dd>${statusBadgeHtml(cert.pqcStatus)} ${tierBadgeHtml(s.triageTier)}</dd>
       <dt>LATICE score</dt><dd><strong>${s.priority.toFixed(1)} / 10</strong> (Algo ${s.algorithmVulnerability} · HNDL ${s.harvestNowDecryptLater} · Data ${s.dataSensitivity} · Crit ${s.systemCriticality} · Mig ${s.migrationDifficulty})</dd>
+      <dt>ASD ISM controls</dt><dd>${ismControlsForCert(cert).map((id) => `<code>${esc(id)}</code>`).join(" ")}</dd>
       <dt>Recommended action</dt><dd>${esc(cert.recommendedAction)}</dd>
       <dt>SANs (${cert.sans.length})</dt>
       <dd><div class="san-pills">${cert.sans.map((n) => `<span class="san-pill">${esc(n)}</span>`).join("") || "-"}</div></dd>
@@ -948,6 +966,15 @@ function handleDownloadSarif() {
   downloadBlob(
     new Blob([JSON.stringify(sarif, null, 2)], { type: "application/sarif+json;charset=utf-8" }),
     `${fileSlug()}.sarif.json`
+  );
+}
+
+function handleDownloadCsv() {
+  if (!state.assessment) return;
+  const csv = buildCsvInventory(state.assessment);
+  downloadBlob(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    `${fileSlug()}-certificates.csv`
   );
 }
 
@@ -1079,6 +1106,7 @@ btnPreviewReport.addEventListener("click", handlePreviewReport);
 btnDownloadHtml.addEventListener("click", handleDownloadHtml);
 btnDownloadCbom.addEventListener("click", handleDownloadCbom);
 btnDownloadSarif.addEventListener("click", handleDownloadSarif);
+btnDownloadCsv.addEventListener("click", handleDownloadCsv);
 
 btnCopyCli.addEventListener("click", async () => {
   try {

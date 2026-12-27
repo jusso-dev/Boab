@@ -935,6 +935,70 @@ export function buildSarifReport(assessment) {
 }
 
 /**
+ * RFC 4180 CSV cell with spreadsheet formula-injection neutralisation.
+ */
+export function csvCell(raw) {
+  let value = String(raw ?? "");
+  if (value.length > 0 && "=+-@\t\r".includes(value[0])) {
+    value = "'" + value;
+  }
+  if (/[,"\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+/**
+ * Applicable verified ASD ISM cryptography controls for a discovered X.509 certificate.
+ */
+export function ismControlsForCert(cert) {
+  const controls = ["ISM-0471", "ISM-1917"];
+  if (cert.pqcStatus === "vulnerable" || cert.pqcStatus === "unknown" || cert.pqcStatus === "hybrid") {
+    controls.push("ISM-1991");
+  }
+  if (cert.pqcStatus === "resistant") {
+    controls.push("ISM-1990", "ISM-1991");
+  }
+  return controls;
+}
+
+/**
+ * Build a formula-safe RFC 4180 CSV inventory of discovered X.509 certificates.
+ */
+export function buildCsvInventory(assessment) {
+  const END_OF_2030_MS = Date.UTC(2031, 0, 1);
+  const header =
+    "subject_cn,sans,issuer_cn,public_key,key_bits,signature_algorithm,not_before,not_after,expired,valid_past_2030,pqc_status,triage_tier,priority,ism_controls,fingerprint_sha256";
+  const lines = [header];
+  for (const c of assessment.certs || []) {
+    const notAfterMs = c.notAfter ? Date.parse(c.notAfter) : NaN;
+    const past2030 =
+      !Number.isNaN(notAfterMs) &&
+      notAfterMs >= END_OF_2030_MS &&
+      (c.pqcStatus === "vulnerable" || c.pqcStatus === "unknown");
+    const fields = [
+      csvCell(c.subjectCn || ""),
+      csvCell((c.sans || []).join("; ")),
+      csvCell(c.issuerCn || ""),
+      csvCell(c.keyLabel || c.publicKeyAlgorithm || ""),
+      c.publicKeyBits != null ? String(c.publicKeyBits) : "",
+      csvCell(c.signatureAlgorithm || ""),
+      c.notBefore || "",
+      c.notAfter || "",
+      c.expired ? "true" : "false",
+      past2030 ? "true" : "false",
+      c.pqcStatus || "unknown",
+      String(c.scores?.triageTier ?? 4),
+      Number(c.scores?.priority ?? 0).toFixed(1),
+      csvCell(ismControlsForCert(c).join("; ")),
+      c.fingerprintSha256 || "",
+    ];
+    lines.push(fields.join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+
+/**
  * Generate ready-to-run Boab CLI commands for live TLS verification of discovered hosts.
  */
 export function buildCliCommands(assessment) {

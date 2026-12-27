@@ -25,6 +25,8 @@ import {
   renderReportHtml,
   buildCycloneDxCbom,
   buildSarifReport,
+  buildCsvInventory,
+  ismControlsForCert,
   buildCliCommands,
 } from "../js/report.js";
 
@@ -379,4 +381,50 @@ test("Hybrid and stateful PQC names score accurately and SARIF 2.1.0 classifies 
 test("Page policy lets the app load its own report logo", () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(page, /connect-src 'self' /);
+  assert.match(page, /id="btnDownloadCsv"/);
+  assert.match(page, /value="past2030"/);
+});
+
+test("CSV inventory export neutralises spreadsheet formulas and includes ISM controls and post-2030 flags", () => {
+  const csv = buildCsvInventory({
+    certs: [
+      {
+        subjectCn: "=CMD('calc'), test.example.gov.au",
+        sans: ["+bad.example.gov.au", "safe.example.gov.au"],
+        issuerCn: "@EvilCA",
+        keyLabel: "RSA-2048",
+        publicKeyAlgorithm: "RSA",
+        publicKeyBits: 2048,
+        signatureAlgorithm: "sha256WithRSAEncryption",
+        notBefore: "2026-01-01T00:00:00Z",
+        notAfter: "2033-06-01T00:00:00Z",
+        expired: false,
+        pqcStatus: PQC_STATUS.VULNERABLE,
+        fingerprintSha256: "deadbeef",
+        scores: { triageTier: 2, priority: 7.4 },
+      },
+      {
+        subjectCn: "pq.example.gov.au",
+        sans: ["pq.example.gov.au"],
+        issuerCn: "PQ Root",
+        keyLabel: "ML-DSA-87",
+        publicKeyAlgorithm: "ML-DSA-87",
+        publicKeyBits: null,
+        signatureAlgorithm: "ML-DSA-87",
+        notBefore: "2026-01-01T00:00:00Z",
+        notAfter: "2035-01-01T00:00:00Z",
+        expired: false,
+        pqcStatus: PQC_STATUS.RESISTANT,
+        fingerprintSha256: "cafebabe",
+        scores: { triageTier: 4, priority: 1.8 },
+      },
+    ],
+  });
+  assert.ok(csv.startsWith("subject_cn,sans,issuer_cn,public_key,key_bits,signature_algorithm,not_before,not_after,expired,valid_past_2030,pqc_status,triage_tier,priority,ism_controls,fingerprint_sha256\n"));
+  assert.ok(csv.includes(`"'=CMD('calc'), test.example.gov.au"`), "leading '=' with comma must be quoted and neutralised");
+  assert.ok(csv.includes("'+bad.example.gov.au; safe.example.gov.au"), "leading '+' must be neutralised");
+  assert.ok(csv.includes("'@EvilCA"), "leading '@' must be neutralised");
+  assert.ok(csv.includes(",false,true,vulnerable,2,7.4,ISM-0471; ISM-1917; ISM-1991,deadbeef"));
+  assert.ok(csv.includes(",false,false,resistant,4,1.8,ISM-0471; ISM-1917; ISM-1990; ISM-1991,cafebabe"));
+  assert.deepEqual(ismControlsForCert({ pqcStatus: PQC_STATUS.VULNERABLE }), ["ISM-0471", "ISM-1917", "ISM-1991"]);
 });
