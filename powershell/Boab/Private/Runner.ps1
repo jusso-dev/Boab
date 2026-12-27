@@ -316,8 +316,9 @@ function Resolve-BoabSystemFilterId {
 
 function Select-BoabInventoryRow {
     # The `inventory list` filters. Returns a list of @{ Asset; System; Score }.
-    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false)
+    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false, [bool]$Expired = $false, $ExpiringWithin = $null, [bool]$ValidPast2030 = $false, [long]$NowTs = 0)
     $rows = New-BoabList
+    $asd2030Ts = 1924992000L
     foreach ($a in $Inventory) {
         if ($null -ne $PqcStatus -and -not (Test-BoabAsciiEqualIgnoreCase (Get-BoabDebugName $a.pqc_status) ([string]$PqcStatus)) -and -not (Test-BoabAsciiEqualIgnoreCase ([string]$a.pqc_status) ([string]$PqcStatus))) { continue }
         if ($Unassigned) {
@@ -326,6 +327,19 @@ function Select-BoabInventoryRow {
         elseif ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
         if ($null -ne $MigrationStatus -and $a.migration_status -cne $MigrationStatus) { continue }
         if ($null -ne $AssetType -and $a.asset_type -cne $AssetType) { continue }
+        if ($Expired -or $null -ne $ExpiringWithin -or $ValidPast2030) {
+            if ($a.asset_type -cne 'certificate') { continue }
+            $notAfterNode = Get-BoabJsonField $a.parameter_set 'not_after_unix'
+            if ($null -eq $notAfterNode -or ($notAfterNode -isnot [long] -and $notAfterNode -isnot [int] -and $notAfterNode -isnot [ulong])) { continue }
+            $notAfter = [long]$notAfterNode
+            if ($Expired -and $notAfter -ge $NowTs) { continue }
+            if ($null -ne $ExpiringWithin) {
+                $daysClamped = [Math]::Min([long]$ExpiringWithin, 365000L)
+                $horizon = $NowTs + ($daysClamped * 86400L)
+                if ($notAfter -lt $NowTs -or $notAfter -gt $horizon) { continue }
+            }
+            if ($ValidPast2030 -and ($notAfter -lt $asd2030Ts -or $a.pqc_status -cnotin @('vulnerable', 'unknown'))) { continue }
+        }
         if ($null -ne $Algorithm -and -not (ConvertTo-BoabAsciiLower $a.algorithm_name).Contains((ConvertTo-BoabAsciiLower ([string]$Algorithm)))) { continue }
         $sys = Find-BoabSystemById -Systems $Systems -Id $a.system_id
         $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $Year
@@ -344,7 +358,9 @@ function Invoke-BoabRunInventory {
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
     $inventory = Get-BoabStoredInventory -Workspace $ws
     $systems = Get-BoabStoredSystem -Workspace $ws
-    $year = (Get-BoabNow).UtcDateTime.Year
+    $now = Get-BoabNow
+    $year = $now.UtcDateTime.Year
+    $nowTs = $now.ToUnixTimeSeconds()
     $v = $Parsed.Values
     if ($Sub -eq 'list') {
         $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
@@ -357,6 +373,9 @@ function Invoke-BoabRunInventory {
         }
         if ([bool]$v.unassigned -and $null -ne $v.system) {
             throw (New-BoabException 'cannot use --unassigned together with --system')
+        }
+        if ([bool]$v.expired -and $null -ne $v.expiring_within) {
+            throw (New-BoabException 'cannot use --expired together with --expiring-within')
         }
         $sysId = if ($null -ne $v.system) { Resolve-BoabSystemFilterId -Systems $systems -Spec ([string]$v.system) } else { $null }
         $migStatus = $null
@@ -391,7 +410,7 @@ function Invoke-BoabRunInventory {
                 default { throw (New-BoabException ("unknown sort field: {0} (expected priority, tier, name, algorithm, or last_seen)" -f $normSort)) }
             }
         }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned)
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned) -Expired ([bool]$v.expired) -ExpiringWithin $v.expiring_within -ValidPast2030 ([bool]$v.valid_past_2030) -NowTs $nowTs
         if ($null -ne $sortKey) {
             $rows = Sort-BoabStable -Items $rows -Compare {
                 param($x, $y)
@@ -729,7 +748,29 @@ function Invoke-BoabRunPlan {
                 }
                 return 0
             }
-            throw (New-BoabException ("unknown plan show format: {0} (expected json, table, or md)" -f $v.format))
+            if ($fmt -ceq 'csv') {
+                Write-BoabStdout $Context 'item_id,asset_id,asset_name,algorithm,triage_tier,priority,status,target_date,assignee,target_action,notes'
+                foreach ($item in $plan.items) {
+                    $date = Format-BoabPlanDateShort $item.target_date
+                    if ($date -ceq '-') { $date = '' }
+                    $fields = @(
+                        [string]$item.id,
+                        [string]$item.crypto_asset_id,
+                        (Format-BoabCsvCell ([string]$item.asset_name) $true),
+                        (Format-BoabCsvCell ([string]$item.algorithm_name) $true),
+                        [string]$item.triage_tier,
+                        (Format-BoabFixed ([single]$item.priority) 1),
+                        [string]$item.status,
+                        $date,
+                        (Format-BoabCsvCell $(if ($null -ne $item.assignee) { [string]$item.assignee } else { '' }) $true),
+                        (Format-BoabCsvCell ([string]$item.target_action) $true),
+                        (Format-BoabCsvCell $(if ($null -ne $item.notes) { [string]$item.notes } else { '' }) $true)
+                    )
+                    Write-BoabStdout $Context ($fields -join ',')
+                }
+                return 0
+            }
+            throw (New-BoabException ("unknown plan show format: {0} (expected json, table, md, or csv)" -f $v.format))
         }
         'edit' {
             $res = Edit-BoabTransitionPlanItem -Workspace $ws -PlanId $v.plan_id -ItemOrAssetId $v.item_id `

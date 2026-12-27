@@ -117,6 +117,9 @@ pub struct CheckArgs {
     /// Guidance profile to check against: nsa-pqc-2026, asd-pqc, or nist-ir-8547.
     #[arg(long, alias = "profile", default_value = "nsa-pqc-2026")]
     pub guidance: String,
+    /// Scope the check to a single business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
     /// Output format: text, json, or md.
     #[arg(long, default_value = "text")]
     pub format: String,
@@ -401,6 +404,15 @@ pub struct InventoryListArgs {
     /// Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES, RSA/DSA <= 1024).
     #[arg(long)]
     pub broken_only: bool,
+    /// Show only expired certificates.
+    #[arg(long)]
+    pub expired: bool,
+    /// Show only certificates expiring within this many days.
+    #[arg(long, value_name = "DAYS")]
+    pub expiring_within: Option<u64>,
+    /// Show only quantum-vulnerable or unknown certificates valid past ASD's end-of-2030 deadline.
+    #[arg(long)]
+    pub valid_past_2030: bool,
     /// Sort rows by: priority, tier, name, algorithm, or last_seen.
     #[arg(long)]
     pub sort: Option<String>,
@@ -589,7 +601,7 @@ pub struct PlanGenerateArgs {
 #[derive(Debug, Args)]
 pub struct PlanShowArgs {
     pub id: uuid::Uuid,
-    /// Output format: json, table, or md.
+    /// Output format: json, table, md, or csv.
     #[arg(long, default_value = "json")]
     pub format: String,
 }

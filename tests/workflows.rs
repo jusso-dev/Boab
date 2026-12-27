@@ -1031,3 +1031,382 @@ probe_hsts = true
         .stderr(predicate::str::contains("scanner.air_gapped = true"))
         .stdout(predicate::str::contains("0 valid, 2 invalid"));
 }
+
+#[test]
+fn certificate_lifecycle_filters_plan_show_csv_and_check_system_scope() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+
+    // Register two systems so we can test --system scoping on `boab check`.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Payments",
+            "--classification",
+            "protected",
+            "--criticality",
+            "mission_critical",
+            "--soci",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Internal Wiki",
+            "--classification",
+            "official",
+            "--criticality",
+            "low",
+        ])
+        .assert()
+        .success();
+
+    // Import deterministic certificates across expiry buckets: expired, expiring in 10d, and valid past 2030.
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let expired_ts = now - 86_400 * 5;
+    let soon_ts = now + 86_400 * 10;
+    let past_2030_ts = 1_956_528_000i64; // 2032-01-01T00:00:00Z
+    let scan_id = uuid::Uuid::new_v4();
+    let started = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let scan_json = serde_json::json!({
+        "id": scan_id,
+        "name": "certs:fixture",
+        "scan_type": "certificate_store",
+        "status": "completed",
+        "target": "/etc/pki",
+        "started_at": started,
+        "completed_at": started,
+        "error_message": null,
+        "config": { "coverage_complete": true },
+        "findings": [
+            {
+                "id": uuid::Uuid::new_v4(),
+                "scan_id": scan_id,
+                "source_type": "cert_subject",
+                "source_location": "expired.pem|CN=expired.example",
+                "confidence": "high",
+                "status": "new",
+                "discovered_at": started,
+                "crypto_asset_id": null,
+                "evidence": {
+                    "kind": "tls_certificate",
+                    "target": "expired.pem",
+                    "subject": "CN=expired.example",
+                    "issuer": "CN=Demo CA",
+                    "signature_algorithm": "sha256WithRSAEncryption",
+                    "public_key_algorithm": "RSA",
+                    "public_key_bits": 2048,
+                    "not_after_unix": expired_ts,
+                    "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "pqc_status": "vulnerable"
+                }
+            },
+            {
+                "id": uuid::Uuid::new_v4(),
+                "scan_id": scan_id,
+                "source_type": "cert_subject",
+                "source_location": "soon.pem|CN=soon.example",
+                "confidence": "high",
+                "status": "new",
+                "discovered_at": started,
+                "crypto_asset_id": null,
+                "evidence": {
+                    "kind": "tls_certificate",
+                    "target": "soon.pem",
+                    "subject": "CN=soon.example",
+                    "issuer": "CN=Demo CA",
+                    "signature_algorithm": "ecdsa-with-SHA256",
+                    "public_key_algorithm": "EC",
+                    "public_key_bits": 256,
+                    "not_after_unix": soon_ts,
+                    "fingerprint_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "pqc_status": "vulnerable"
+                }
+            },
+            {
+                "id": uuid::Uuid::new_v4(),
+                "scan_id": scan_id,
+                "source_type": "cert_subject",
+                "source_location": "root2032.pem|CN=root2032.example",
+                "confidence": "high",
+                "status": "new",
+                "discovered_at": started,
+                "crypto_asset_id": null,
+                "evidence": {
+                    "kind": "tls_certificate",
+                    "target": "root2032.pem",
+                    "subject": "CN=root2032.example",
+                    "issuer": "CN=root2032.example",
+                    "signature_algorithm": "sha256WithRSAEncryption",
+                    "public_key_algorithm": "RSA",
+                    "public_key_bits": 4096,
+                    "not_after_unix": past_2030_ts,
+                    "fingerprint_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "pqc_status": "vulnerable"
+                }
+            }
+        ]
+    });
+    let scan_path = ws.path().join("certs-scan.json");
+    std::fs::write(
+        &scan_path,
+        serde_json::to_string_pretty(&scan_json).unwrap(),
+    )
+    .unwrap();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "import",
+            scan_path.to_str().unwrap(),
+            "--system",
+            "Payments",
+        ])
+        .assert()
+        .success();
+
+    // Add a separate codebase finding under Internal Wiki.
+    let wiki_dir = ws.path().join("wiki");
+    std::fs::create_dir_all(&wiki_dir).unwrap();
+    std::fs::write(
+        wiki_dir.join("legacy.py"),
+        "import hashlib\nhashlib.md5(b'w')\n",
+    )
+    .unwrap();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            wiki_dir.to_str().unwrap(),
+            "--system",
+            "Internal Wiki",
+        ])
+        .assert()
+        .success();
+
+    // Certificate lifecycle filters on `inventory list`.
+    let expired_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--expired",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(expired_json.as_array().unwrap().len(), 1);
+    assert!(expired_json[0]["asset"]["name"]
+        .as_str()
+        .unwrap()
+        .contains("expired.example"));
+
+    let soon_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--expiring-within",
+                "30",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(soon_json.as_array().unwrap().len(), 1);
+    assert!(soon_json[0]["asset"]["name"]
+        .as_str()
+        .unwrap()
+        .contains("soon.example"));
+
+    let past_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "inventory",
+                "list",
+                "--valid-past-2030",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(past_json.as_array().unwrap().len(), 1);
+    assert!(past_json[0]["asset"]["name"]
+        .as_str()
+        .unwrap()
+        .contains("root2032.example"));
+
+    // Conflicting --expired and --expiring-within fails cleanly.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "inventory",
+            "list",
+            "--expired",
+            "--expiring-within",
+            "30",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "cannot use --expired together with --expiring-within",
+        ));
+
+    // `boab check --system` scopes guidance check strictly to the chosen system.
+    let check_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "check",
+                "--guidance",
+                "asd-pqc",
+                "--system",
+                "Internal Wiki",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(check_json["system"], "Internal Wiki");
+    assert_eq!(check_json["systems"], 1);
+    let all_items: Vec<&Value> = check_json["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|a| a["items"].as_array().unwrap().iter())
+        .collect();
+    assert!(!all_items.is_empty());
+    assert!(all_items.iter().all(|i| i["system"] == "Internal Wiki"));
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "check",
+            "--guidance",
+            "asd-pqc",
+            "--system",
+            "Payments",
+            "--format",
+            "md",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("- **System:** Payments"));
+
+    boab()
+        .args(["--workspace", ws_str, "check", "--system", "DoesNotExist"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("no system named 'DoesNotExist'"));
+
+    // `boab plan show <ID> --format csv` outputs formula-safe spreadsheet CSV.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "plan",
+            "generate",
+            "--milestone",
+            "2030",
+        ])
+        .assert()
+        .success();
+    let plans_json: Value = serde_json::from_slice(
+        &boab()
+            .args(["--workspace", ws_str, "plan", "list", "--format", "json"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    let plan_id = plans_json[0]["id"].as_str().unwrap();
+    let item_id = plans_json[0]["items"][0]["id"].as_str().unwrap();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "plan",
+            "edit",
+            plan_id,
+            item_id,
+            "--assignee",
+            "=OpsTeam",
+            "--notes",
+            "+Urgent, Q1",
+            "--target-date",
+            "2027-06-30",
+        ])
+        .assert()
+        .success();
+
+    let csv_out = String::from_utf8(
+        boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "plan",
+                "show",
+                plan_id,
+                "--format",
+                "csv",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(csv_out.starts_with(
+        "item_id,asset_id,asset_name,algorithm,triage_tier,priority,status,target_date,assignee,target_action,notes\n"
+    ));
+    assert!(csv_out.contains("'=OpsTeam"));
+    assert!(csv_out.contains("\"'+Urgent, Q1\""));
+    assert!(csv_out.contains(",2027-06-30,"));
+}

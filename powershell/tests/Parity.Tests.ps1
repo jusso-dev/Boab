@@ -195,6 +195,10 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('inventory', 'list', '--unassigned', '--system', '{system0}')
         Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'json')
         Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'csv')
+        Invoke-ParityStep @('inventory', 'list', '--expired', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'list', '--expiring-within', '30', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'list', '--valid-past-2030', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'list', '--expired', '--expiring-within', '30')
         Invoke-ParityStep @('inventory', 'show', '{asset0}')
         Invoke-ParityStep @('inventory', 'show', '{asset40}')
         Invoke-ParityStep @('inventory', 'show', '00000000-0000-0000-0000-000000000000')
@@ -231,6 +235,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('plan', 'regenerate', '{plan2030}')
         Invoke-ParityStep @('plan', 'show', '{plan2030}', '--format', 'table') -Table
         Invoke-ParityStep @('plan', 'show', '{plan2030}', '--format', 'md')
+        Invoke-ParityStep @('plan', 'show', '{plan2030}', '--format', 'csv')
         Invoke-ParityStep @('plan', 'show', '00000000-0000-0000-0000-000000000000')
         foreach ($m in '2028', '2030') {
             $rel = '.boab/plans/' + (Get-SideToken -Ws $script:RustWs -Token "{plan$m}") + '.json'

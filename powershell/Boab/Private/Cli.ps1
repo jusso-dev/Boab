@@ -40,6 +40,7 @@ $script:BoabCommandSpec = @{
     }
     'check'           = @{ Args = @(
             (New-BoabArgSpec -Name 'guidance' -Kind option -Long 'guidance' -ValueName 'GUIDANCE' -Default 'nsa-pqc-2026')
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
             (New-BoabArgSpec -Name 'limit' -Kind option -Long 'limit' -ValueName 'LIMIT' -Type u64 -Default ([long]5))
             (New-BoabArgSpec -Name 'output' -Kind option -Long 'output' -Short 'o' -ValueName 'PATH' -Type path)
@@ -110,6 +111,9 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
             (New-BoabArgSpec -Name 'asset_type' -Kind option -Long 'asset-type' -ValueName 'ASSET_TYPE')
             (New-BoabArgSpec -Name 'broken_only' -Kind flag -Long 'broken-only')
+            (New-BoabArgSpec -Name 'expired' -Kind flag -Long 'expired')
+            (New-BoabArgSpec -Name 'expiring_within' -Kind option -Long 'expiring-within' -ValueName 'DAYS' -Type u64)
+            (New-BoabArgSpec -Name 'valid_past_2030' -Kind flag -Long 'valid-past-2030')
             (New-BoabArgSpec -Name 'sort' -Kind option -Long 'sort' -ValueName 'SORT')
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
     }

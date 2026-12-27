@@ -471,6 +471,11 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 }
                 None => None,
             };
+            if args.expired && args.expiring_within.is_some() {
+                return Err(anyhow!(
+                    "cannot use --expired together with --expiring-within"
+                ));
+            }
             let filter_status = args
                 .status
                 .as_deref()
@@ -482,6 +487,8 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                 .map(parse_asset_type)
                 .transpose()?;
             let sort_by = args.sort.as_deref().map(parse_inventory_sort).transpose()?;
+            let now_ts = today.unix_timestamp();
+            const ASD_2030_UNIX: i64 = 1_924_992_000;
 
             let mut rows: Vec<_> = inventory
                 .iter()
@@ -510,6 +517,38 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         .unwrap_or(true)
                 })
                 .filter(|a| filter_asset_type.map(|t| a.asset_type == t).unwrap_or(true))
+                .filter(|a| {
+                    if !args.expired && args.expiring_within.is_none() && !args.valid_past_2030 {
+                        return true;
+                    }
+                    if a.asset_type != crate::model::asset::AssetType::Certificate {
+                        return false;
+                    }
+                    let Some(not_after) = a
+                        .parameter_set
+                        .get("not_after_unix")
+                        .and_then(|v| v.as_i64())
+                    else {
+                        return false;
+                    };
+                    if args.expired && not_after >= now_ts {
+                        return false;
+                    }
+                    if let Some(days) = args.expiring_within {
+                        let horizon = now_ts
+                            .saturating_add((days.min(365_000) as i64).saturating_mul(86_400));
+                        if not_after < now_ts || not_after > horizon {
+                            return false;
+                        }
+                    }
+                    !(args.valid_past_2030
+                        && (not_after < ASD_2030_UNIX
+                            || !matches!(
+                                a.pqc_status,
+                                crate::model::asset::PqcStatus::Vulnerable
+                                    | crate::model::asset::PqcStatus::Unknown
+                            )))
+                })
                 .filter(|a| {
                     args.algorithm
                         .as_deref()
@@ -1708,8 +1747,34 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
                     }
                     Ok(0)
                 }
+                "csv" => {
+                    println!("item_id,asset_id,asset_name,algorithm,triage_tier,priority,status,target_date,assignee,target_action,notes");
+                    for item in &plan.items {
+                        let date = item
+                            .target_date
+                            .map(|d| {
+                                format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+                            })
+                            .unwrap_or_default();
+                        let fields = [
+                            item.id.to_string(),
+                            item.crypto_asset_id.to_string(),
+                            csv_cell(&item.asset_name, true),
+                            csv_cell(&item.algorithm_name, true),
+                            item.triage_tier.to_string(),
+                            format!("{:.1}", item.priority),
+                            crate::plan::item_status_str(item.status).to_string(),
+                            date,
+                            csv_cell(item.assignee.as_deref().unwrap_or(""), true),
+                            csv_cell(&item.target_action, true),
+                            csv_cell(item.notes.as_deref().unwrap_or(""), true),
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
                 other => Err(anyhow!(
-                    "unknown plan show format: {} (expected json, table, or md)",
+                    "unknown plan show format: {} (expected json, table, md, or csv)",
                     other
                 )),
             }
@@ -2808,13 +2873,34 @@ fn cmd_check(workspace_root: &std::path::Path, args: &crate::cli::CheckArgs) -> 
         .map(crate::guidance::Severity::parse)
         .transpose()?;
     let ws = Workspace::open_locked(workspace_root)?;
-    let report = crate::guidance::check_with_profile(
+    let all_systems = storage::load_systems(&ws)?;
+    let all_inventory = storage::load_inventory(&ws)?;
+    let scans = storage::list_scan_summaries(&ws)?;
+    let (scoped_inventory, scoped_systems, scoped_name) = match args.system.as_deref() {
+        Some(spec) => {
+            let sid = resolve_system_id(&all_systems, spec)?;
+            let matched = all_systems
+                .iter()
+                .find(|s| s.id == sid)
+                .cloned()
+                .ok_or_else(|| anyhow!("no system with id {}", sid))?;
+            let inv: Vec<_> = all_inventory
+                .into_iter()
+                .filter(|a| a.system_id == Some(sid))
+                .collect();
+            let name = matched.name.clone();
+            (inv, vec![matched], Some(name))
+        }
+        None => (all_inventory, all_systems, None),
+    };
+    let mut report = crate::guidance::check_with_profile(
         profile,
-        &storage::load_inventory(&ws)?,
-        &storage::load_systems(&ws)?,
-        &storage::list_scan_summaries(&ws)?,
+        &scoped_inventory,
+        &scoped_systems,
+        &scans,
         time::OffsetDateTime::now_utc(),
     );
+    report.system = scoped_name;
     let rendered = match args.format.to_ascii_lowercase().as_str() {
         "json" => format!("{}\n", serde_json::to_string_pretty(&report)?),
         "text" => crate::guidance::render_text(&report, args.limit),

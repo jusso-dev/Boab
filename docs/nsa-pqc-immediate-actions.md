@@ -48,6 +48,7 @@ On an existing workspace, run the check directly:
 ```sh
 boab check                                # NSA PP-26-4956 (top 5 items per action)
 boab check --guidance asd-pqc             # ASD ISM & LATICE (2026/2028/2030)
+boab check --guidance asd-pqc --system "Payments"  # scope to one business system
 boab check --guidance nist-ir-8547        # NIST IR 8547 (2030/2035)
 boab check --limit 0                      # everything
 boab check --format json                  # for dashboards and tickets (includes sources)

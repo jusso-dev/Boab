@@ -146,6 +146,9 @@ boab inventory list --unassigned --sort priority
 boab inventory list --tier 1 --system "Payments" --sort priority
 boab inventory list --pqc-status vulnerable --broken-only --format csv
 boab inventory list --asset-type certificate --status not_started --format json
+boab inventory list --expired --format csv
+boab inventory list --expiring-within 30
+boab inventory list --valid-past-2030
 boab inventory show <asset-id>
 boab inventory edit <asset-id> --system "Payments" --status in_progress --notes "Migrating to ML-DSA-65"
 ```
@@ -168,7 +171,8 @@ See [workflows.md](./workflows.md) for CI gating and Git storage patterns, and
 with CSV formula-injection neutralisation) with priority, tier, PQC status,
 and the system the asset is attached to. Filter by `--tier`, `--system` (name
 or UUID), `--unassigned`, `--algorithm`, `--pqc-status`, `--status`,
-`--asset-type`, or `--broken-only`, and order results with
+`--asset-type`, `--broken-only`, `--expired`, `--expiring-within <DAYS>`, or
+`--valid-past-2030`, and order results with
 `--sort priority|tier|name|algorithm|last_seen`.
 `system list`, `plan list`, `vendor list`, `vendor search`, `target list`, and
 `snapshot list` also support `--format json`.
@@ -184,13 +188,14 @@ boab plan generate --milestone 2030 --name "Long tail rollout"
 boab plan list
 boab plan show <plan-id> --format table
 boab plan show <plan-id> --format md
+boab plan show <plan-id> --format csv
 boab plan edit <plan-id> <item-or-asset-id> --status in_progress --assignee "Payments" --target-date 2027-06-30
 boab plan regenerate <plan-id>
 ```
 
 The 2028 plan only contains tier 1 and tier 2 assets. The 2030 plan
 extends to tier 3 and tier 4. `boab plan show` defaults to JSON and also
-supports `--format table` and `--format md`.
+supports `--format table`, `--format md`, and `--format csv`.
 
 User edits to `target_action`, `target_date`, `assignee`, `notes`, and
 `status` (made via `boab plan edit` or in JSON) are preserved across

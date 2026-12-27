@@ -128,11 +128,12 @@ Options:
       --guidance <GUIDANCE>    Guidance profile to check against: nsa-pqc-2026, asd-pqc, or
                                nist-ir-8547 [default: nsa-pqc-2026]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --format <FORMAT>        Output format: text, json, or md [default: text]
+      --system <SYSTEM>        Scope the check to a single business system (UUID or name)
       --verbose                Increase log verbosity to DEBUG
+      --format <FORMAT>        Output format: text, json, or md [default: text]
+      --quiet                  Reduce log verbosity to ERROR
       --limit <LIMIT>          Items shown per action in text and Markdown output (0 shows all)
                                [default: 5]
-      --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
   -o, --output <PATH>          Write output to a file instead of stdout
       --fail-on <SEVERITY>     Exit with code 1 if any asset needs attention at this severity or
@@ -450,6 +451,10 @@ Options:
                                  library_dependency, protocol_endpoint
       --broken-only              Show only classically broken assets (MD5, SHA-1, RC4, 3DES, DES,
                                  RSA/DSA <= 1024)
+      --expired                  Show only expired certificates
+      --expiring-within <DAYS>   Show only certificates expiring within this many days
+      --valid-past-2030          Show only quantum-vulnerable or unknown certificates valid past
+                                 ASD's end-of-2030 deadline
       --sort <SORT>              Sort rows by: priority, tier, name, algorithm, or last_seen
       --format <FORMAT>          Output format: table, json, or csv [default: table]
   -h, --help                     Print help
@@ -901,7 +906,7 @@ Arguments:
   <ID>  
 
 Options:
-      --format <FORMAT>        Output format: json, table, or md [default: json]
+      --format <FORMAT>        Output format: json, table, md, or csv [default: json]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR

@@ -365,6 +365,8 @@ pub struct CheckReport {
     pub source: &'static str,
     pub sources: Vec<GuidanceSource>,
     pub target_profile: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
     pub systems: usize,
     pub high_value_systems: usize,
     pub coverage: Vec<Coverage>,
@@ -501,6 +503,7 @@ pub fn check_with_profile(
         source: primary_source,
         sources,
         target_profile: profile.target_profile(),
+        system: None,
         systems: systems.len(),
         high_value_systems: systems.iter().filter(|s| is_high_value_system(s)).count(),
         coverage: coverage(scans),
@@ -1794,6 +1797,9 @@ pub fn render_text(report: &CheckReport, limit: usize) -> String {
     let _ = writeln!(out, "{}", profile.heading());
     let _ = writeln!(out, "Guidance:  {}", report.title);
     let _ = writeln!(out, "Target:    {}", report.target_profile);
+    if let Some(sys) = &report.system {
+        let _ = writeln!(out, "System:    {}", sys);
+    }
     let _ = writeln!(
         out,
         "Systems:   {} registered, {} high value (mission-critical, essential or SOCI)",
@@ -1882,6 +1888,9 @@ pub fn render_markdown(report: &CheckReport, limit: usize) -> String {
     let _ = writeln!(out, "# {}\n", profile.heading());
     let _ = writeln!(out, "- **Guidance:** {}", report.title);
     let _ = writeln!(out, "- **Target:** {}", report.target_profile);
+    if let Some(sys) = &report.system {
+        let _ = writeln!(out, "- **System:** {}", esc(sys));
+    }
     let _ = writeln!(
         out,
         "- **Systems:** {} registered, {} high value (mission-critical, essential, or SOCI)\n",
