@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using Boab.Core;
 using Boab.Models;
@@ -6,295 +9,446 @@ using Boab.Models;
 namespace Boab.Scanners;
 
 /// <summary>
-/// Host cryptography scanner for /etc/ssh/*.pub, authorized_keys, sshd_config, RHEL crypto-policies,
-/// and OpenSSL configuration. Private SSH host keys are NEVER opened. Key comments and
-/// authorized_keys options are never recorded.
+/// Host cryptography scanner: SSH host keys, authorized_keys, sshd algorithm lists, RHEL/Fedora
+/// crypto-policies and OpenSSL configuration. Port of the Rust edition's `src/scanners/host.rs`.
+/// Private SSH host keys are NEVER opened. Key comments and authorized_keys options are never recorded.
 /// </summary>
 public static class HostScanner
 {
+    private static readonly string[] SshDirectives = ["HostKeyAlgorithms", "KexAlgorithms", "Ciphers", "MACs"];
+
+    private static readonly string[] OpenSslConfigPaths =
+    [
+        "/etc/ssl/openssl.cnf",
+        "/etc/pki/tls/openssl.cnf",
+        "/usr/lib/ssl/openssl.cnf",
+        "/usr/local/ssl/openssl.cnf",
+        "/etc/openssl/openssl.cnf"
+    ];
+
     public static Scan ScanHost(string rootPath = "/", string? hostLabel = null, string? name = null, bool skipUserKeys = false)
     {
-        var fullRoot = Path.GetFullPath(rootPath);
-        if (!Directory.Exists(fullRoot))
+        if (!Directory.Exists(rootPath))
             throw new InvalidOperationException($"host root does not exist: {rootPath}");
-
-        var host = hostLabel;
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            var hnPath = Path.Combine(fullRoot, "etc", "hostname");
-            if (File.Exists(hnPath))
-                try { host = File.ReadAllText(hnPath).Trim(); } catch { }
-        }
-        if (string.IsNullOrWhiteSpace(host)) host = Environment.MachineName;
-
+        var files = new HostRoot(rootPath);
+        var host = string.IsNullOrWhiteSpace(hostLabel) ? HostLabel(files) : hostLabel;
         var scan = new Scan
         {
             Name = name ?? $"host:{host}",
             ScanType = ScanType.HostCrypto,
             Status = ScanStatus.Running,
-            Target = fullRoot
+            Target = files.Root
         };
-
-        const long MaxHostConfigBytes = 2 * 1024 * 1024;
-        var unread = new List<string>();
-
-        // 1. SSH host public keys (/etc/ssh/ssh_host_*_key.pub)
-        var sshDir = Path.Combine(fullRoot, "etc", "ssh");
-        if (Directory.Exists(sshDir))
-        {
-            foreach (var pub in Directory.EnumerateFiles(sshDir, "ssh_host_*_key.pub").OrderBy(x => x, StringComparer.Ordinal))
-            {
-                try
-                {
-                    if (new FileInfo(pub).Length > MaxHostConfigBytes) { unread.Add(Path.GetFileName(pub)); continue; }
-                    var parts = File.ReadAllText(pub).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length < 2) continue;
-                    var keyType = parts[0];
-                    // OpenSSH form, over the key blob: the same identity the Rust edition records.
-                    var fp = "SHA256:" + Convert.ToBase64String(SHA256.HashData(Convert.FromBase64String(parts[1]))).TrimEnd('=');
-                    var (algo, pqcStatus) = ClassifySshHostKeyType(keyType);
-                    var logicalPath = "/etc/ssh/" + Path.GetFileName(pub);
-                    var ev = new JsonObject
-                    {
-                        ["kind"] = "ssh_host_key",
-                        ["host"] = host,
-                        ["location"] = logicalPath,
-                        ["algorithm_name"] = algo,
-                        ["fingerprint_sha256"] = fp,
-                        ["pqc_status"] = pqcStatus,
-                        ["name"] = $"{algo} SSH host key ({host})",
-                        ["asset_key"] = $"ssh_host_key:{host}:{fp}"
-                    };
-                    scan.Findings.Add(new Finding
-                    {
-                        ScanId = scan.Id,
-                        SourceType = SourceType.Host,
-                        SourceLocation = logicalPath,
-                        Evidence = ev,
-                        Confidence = Confidence.High
-                    });
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(pub)); }
-            }
-
-            // 2. sshd_config algorithm lists
-            var sshdCfg = Path.Combine(sshDir, "sshd_config");
-            if (File.Exists(sshdCfg))
-            {
-                try
-                {
-                    if (new FileInfo(sshdCfg).Length > MaxHostConfigBytes)
-                        throw new IOException("sshd_config exceeds the 2 MiB limit");
-                    foreach (var raw in File.ReadAllLines(sshdCfg))
-                    {
-                        var line = raw.Trim();
-                        if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
-                        var toks = line.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
-                        if (toks.Length < 2) continue;
-                        var dir = toks[0];
-                        if (dir is not ("KexAlgorithms" or "Ciphers" or "MACs" or "HostKeyAlgorithms")) continue;
-                        foreach (var alg in toks[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                        {
-                            var pqc = ClassifySshConfigStatus(dir, alg);
-                            var ev = new JsonObject
-                            {
-                                ["kind"] = "ssh_config_algorithm",
-                                ["host"] = host,
-                                ["directive"] = dir,
-                                ["algorithm_name"] = alg,
-                                ["pqc_status"] = pqc,
-                                ["asset_key"] = $"ssh_alg:{host}:{dir}:{alg}"
-                            };
-                            scan.Findings.Add(new Finding
-                            {
-                                ScanId = scan.Id,
-                                SourceType = SourceType.Host,
-                                SourceLocation = "/etc/ssh/sshd_config",
-                                Evidence = ev,
-                                Confidence = Confidence.High
-                            });
-                        }
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(sshdCfg)); }
-            }
-        }
-
-        // SSH user keys (authorized_keys)
-        if (skipUserKeys) scan.Config["user_keys_skipped"] = true;
-        else ScanAuthorizedKeys(scan, fullRoot, host, unread);
-
-        // 3. RHEL/Fedora system crypto-policies
-        var policyFile = Path.Combine(fullRoot, "etc", "crypto-policies", "state", "current");
-        if (!File.Exists(policyFile)) policyFile = Path.Combine(fullRoot, "etc", "crypto-policies", "config");
-        if (File.Exists(policyFile))
-        {
-            try
-            {
-                if (new FileInfo(policyFile).Length > MaxHostConfigBytes)
-                    throw new IOException("crypto-policies file exceeds the 2 MiB limit");
-                var policy = File.ReadAllText(policyFile).Trim();
-                var pqc = policy.Contains("PQ", StringComparison.OrdinalIgnoreCase) ? "hybrid" : "vulnerable";
-                var ev = new JsonObject
-                {
-                    ["kind"] = "os_crypto_policy",
-                    ["host"] = host,
-                    ["policy"] = policy,
-                    ["algorithm_name"] = $"crypto-policy:{policy}",
-                    ["pqc_status"] = pqc,
-                    ["name"] = $"OS crypto policy ({policy}) on {host}",
-                    ["asset_key"] = $"crypto_policy:{host}"
-                };
-                scan.Findings.Add(new Finding
-                {
-                    ScanId = scan.Id,
-                    SourceType = SourceType.Host,
-                    SourceLocation = "/etc/crypto-policies/state/current",
-                    Evidence = ev,
-                    Confidence = Confidence.High
-                });
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { unread.Add(Path.GetFileName(policyFile)); }
-        }
-
-        if (unread.Count > 0) scan.ErrorMessage = $"incomplete host collection: could not read {string.Join(", ", unread)}";
         scan.Config["host"] = host;
-        scan.Config["coverage_complete"] = unread.Count == 0;
+
+        var collector = new Collector(files, host, scan);
+        var ssh = SshConfig.Load(files);
+        collector.SshHostKeys(ssh);
+        if (skipUserKeys) scan.Config["user_keys_skipped"] = true;
+        else collector.SshAuthorizedKeys(ssh);
+        collector.SshAlgorithmLists(ssh);
+        collector.CryptoPolicy();
+        collector.OpenSslConfigs();
+
+        if (files.Errors.Count > 0)
+        {
+            foreach (var error in files.Errors) Console.Error.WriteLine($"warning: host scan could not read {error}");
+            scan.ErrorMessage = $"{files.Errors.Count} path(s) under {files.Root} could not be read; inventory for this host may be incomplete";
+            scan.Config["collection_errors"] = OpenSslSettings.Strings(files.Errors);
+        }
+        scan.Config["coverage_complete"] = scan.ErrorMessage is null;
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
 
-    private sealed record Account(string Name, string? Uid, string Home);
-
-    private static void ScanAuthorizedKeys(Scan scan, string root, string host, List<string> unread)
+    private static string HostLabel(HostRoot files)
     {
-        var patterns = AuthorizedKeysPatterns(root);
-        // Accounts can share a home directory, so read each file once.
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var account in Accounts(root, unread))
+        var label = files.ReadLines("/etc/hostname")?.FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'));
+        if (label is not null) return label;
+        return files.Root == Path.GetPathRoot(files.Root) ? Environment.MachineName : files.Root;
+    }
+
+    private static string StripComment(string line)
+    {
+        var hash = line.IndexOf('#');
+        return (hash < 0 ? line : line[..hash]).Trim();
+    }
+
+    /// <summary>Split `Key value` or `Key=value`, as sshd does.</summary>
+    private static (string Key, string Value)? SplitSshLine(string raw)
+    {
+        var line = StripComment(raw);
+        var end = 0;
+        while (end < line.Length && !char.IsWhiteSpace(line[end]) && line[end] != '=') end++;
+        if (end == line.Length) return null;
+        var start = end;
+        while (start < line.Length && (char.IsWhiteSpace(line[start]) || line[start] == '=')) start++;
+        return (line[..end].ToLowerInvariant(), line[start..].Trim().Trim('"'));
+    }
+
+    private sealed class SshConfig
+    {
+        /// <summary>Lower-cased directive to its value and file. sshd uses the first value it reads.</summary>
+        public Dictionary<string, (string Value, string Location)> Directives { get; } = new(StringComparer.Ordinal);
+        public List<string> HostKeys { get; } = [];
+        /// <summary>Real paths of every config file read, so each is read once.</summary>
+        public HashSet<string> Visited { get; } = new(StringComparer.Ordinal);
+
+        public static SshConfig Load(HostRoot files)
         {
-            foreach (var pattern in patterns)
+            var config = new SshConfig();
+            config.Read(files, "/etc/ssh/sshd_config", 0);
+            return config;
+        }
+
+        private void Read(HostRoot files, string path, int depth)
+        {
+            if (depth > 16 || files.RealPath(path) is not { } real || !Visited.Add(real)) return;
+            if (files.ReadLines(path) is not { } lines) return;
+            var inMatch = false;
+            foreach (var line in lines)
             {
-                if (pattern.Equals("none", StringComparison.OrdinalIgnoreCase)) continue;
-                if (ExpandTokens(pattern, account) is not { } expanded) continue;
-                var logical = expanded.StartsWith('/') ? expanded : account.Home.TrimEnd('/') + "/" + expanded;
-                try
+                if (SplitSshLine(line) is not var (key, value)) continue;
+                if (key == "match")
                 {
-                    var path = Path.Combine(root, logical.TrimStart('/'));
-                    // File.Exists hides permission errors, so ask for the attributes instead.
-                    try { if (File.GetAttributes(path).HasFlag(FileAttributes.Directory)) continue; }
-                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
-                    var real = BoabWorkspace.CanonicalPath(path);
-                    // A link out of a mounted image points at the scanning machine's own files.
-                    var realRoot = BoabWorkspace.CanonicalPath(root);
-                    if (!real.StartsWith(realRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                        throw new IOException("link leaves the scanned root");
-                    if (!visited.Add(real)) continue;
-                    if (new FileInfo(real).Length > 4 * 1024 * 1024) throw new IOException("file exceeds the 4 MiB limit");
-                    AddAuthorizedKeys(scan, host, logical, account.Name, File.ReadAllLines(real));
+                    // Conditional block: its settings do not apply globally.
+                    inMatch = !value.Equals("all", StringComparison.OrdinalIgnoreCase);
+                    continue;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread.Add(logical); }
+                if (inMatch) continue;
+                if (key == "include")
+                {
+                    foreach (var pattern in value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                        foreach (var included in ExpandInclude(files, pattern))
+                            Read(files, included, depth + 1);
+                }
+                else if (key == "hostkey") HostKeys.Add(value);
+                else Directives.TryAdd(key, (value, HostRoot.Normalise(path)));
             }
+        }
+
+        /// <summary>Relative patterns are under /etc/ssh. Wildcards work in the last path component.</summary>
+        private static IEnumerable<string> ExpandInclude(HostRoot files, string pattern)
+        {
+            var full = pattern.StartsWith('/') ? pattern : "/etc/ssh/" + pattern;
+            var slash = full.LastIndexOf('/');
+            var file = full[(slash + 1)..];
+            if (!file.Contains('*') && !file.Contains('?')) return [full];
+            var directory = full[..(slash + 1)];
+            return files.List(directory)
+                .Where(n => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(file, n, ignoreCase: false))
+                .Select(n => directory + n);
         }
     }
 
-    private static void AddAuthorizedKeys(Scan scan, string host, string location, string user, string[] lines)
+    private sealed record PublicKey(string Type, int? Bits, string Fingerprint);
+
+    private sealed record Account(string Name, string? Uid, string Home);
+
+    private sealed class Collector(HostRoot files, string host, Scan scan)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var unreadable = 0;
-        foreach (var line in lines.Select(l => l.Trim()))
+        private void Add(string kind, string location, string assetName, string algorithm, string status, string? primitive, int? bits, JsonObject extra)
         {
-            if (line.Length == 0 || line.StartsWith('#')) continue;
-            var certAuthority = false;
-            var key = ParsePublicKey(line);
-            if (key is null && SplitKeyOptions(line) is { } split)
-            {
-                key = ParsePublicKey(split.Key);
-                certAuthority = split.Options.Any(o => o.Equals("cert-authority", StringComparison.OrdinalIgnoreCase));
-            }
-            if (key is not { } parsed) { unreadable++; continue; }
-            if (!seen.Add(parsed.Fingerprint)) continue;
-            var (algo, pqcStatus) = ClassifySshHostKeyType(parsed.Type);
+            var parameters = new JsonObject { ["kind"] = kind, ["host"] = host, ["location"] = location };
+            if (primitive is not null) parameters["primitive"] = primitive;
+            if (bits is not null) parameters["key_size_bits"] = bits;
+            foreach (var (key, value) in extra) parameters[key] = value?.DeepClone();
+            parameters["asset_key"] = Dedup.HostCryptoDedupKey(kind, algorithm, parameters);
             scan.Findings.Add(new Finding
             {
                 ScanId = scan.Id,
                 SourceType = SourceType.Host,
-                SourceLocation = location,
+                SourceLocation = $"{host}:{location}",
                 Evidence = new JsonObject
                 {
-                    ["kind"] = "ssh_authorized_key",
-                    ["host"] = host,
-                    ["location"] = location,
-                    ["algorithm_name"] = algo,
-                    ["key_size_bits"] = parsed.Bits,
-                    ["ssh_key_type"] = parsed.Type,
-                    ["fingerprint_sha256"] = parsed.Fingerprint,
-                    ["user"] = user,
-                    ["cert_authority"] = certAuthority,
-                    ["pqc_status"] = pqcStatus,
-                    ["name"] = $"{host}:{location} {parsed.Fingerprint}"
+                    ["kind"] = kind,
+                    ["asset_name"] = assetName,
+                    ["algorithm_name"] = algorithm,
+                    ["pqc_status"] = status,
+                    ["target"] = location,
+                    ["parameter_set"] = parameters
                 },
                 Confidence = Confidence.High
             });
         }
-        if (unreadable > 0) Console.Error.WriteLine($"warning: {location}: {unreadable} line(s) are not readable SSH public keys");
-    }
 
-    /// <summary>The global AuthorizedKeysFile setting from sshd_config, or sshd's default.</summary>
-    private static string[] AuthorizedKeysPatterns(string root)
-    {
-        string[] defaults = [".ssh/authorized_keys", ".ssh/authorized_keys2"];
-        string[] lines;
-        try { lines = File.ReadAllLines(Path.Combine(root, "etc", "ssh", "sshd_config")); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return defaults; } // reported by the sshd_config step
-        foreach (var line in lines)
+        // --- SSH host keys ---------------------------------------------------
+
+        public void SshHostKeys(SshConfig ssh)
         {
-            var parts = line.Trim().Split([' ', '\t', '='], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2) continue;
-            if (parts[0].Equals("Match", StringComparison.OrdinalIgnoreCase)) break; // conditional settings do not apply globally
-            if (parts[0].Equals("AuthorizedKeysFile", StringComparison.OrdinalIgnoreCase))
-                return parts.Skip(1).TakeWhile(p => !p.StartsWith('#')).Select(p => p.Trim('"')).ToArray();
+            // Private key files are identified by name from the directory listing only.
+            var privateFiles = new SortedSet<string>(StringComparer.Ordinal);
+            var publicFiles = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var name in files.List("/etc/ssh").Where(n => n.StartsWith("ssh_host_", StringComparison.Ordinal)))
+            {
+                if (name.EndsWith("_key.pub", StringComparison.Ordinal) || name.EndsWith("_key-cert.pub", StringComparison.Ordinal))
+                    publicFiles.Add("/etc/ssh/" + name);
+                else if (name.EndsWith("_key", StringComparison.Ordinal))
+                    privateFiles.Add("/etc/ssh/" + name);
+            }
+            foreach (var path in ssh.HostKeys.Select(HostRoot.Normalise))
+            {
+                if (files.IsFile(path + ".pub")) publicFiles.Add(path + ".pub");
+                if (files.Exists(path)) privateFiles.Add(path);
+            }
+
+            // Only a public key that was read and parsed stands in for its private key file.
+            var parsed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var path in publicFiles)
+            {
+                if (files.ReadLines(path) is not { } lines) continue;
+                var line = lines.FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'));
+                if (line is null || ParsePublicKey(line) is not { } key)
+                {
+                    Console.Error.WriteLine($"warning: {path} is not a readable SSH public key");
+                    continue;
+                }
+                var privatePath = path[..^".pub".Length];
+                AddHostKey(path, key.Type, key.Bits, key.Fingerprint, !privatePath.EndsWith("-cert", StringComparison.Ordinal) && files.Exists(privatePath));
+                parsed.Add(path);
+            }
+
+            // No readable `.pub`: record the algorithm the file name implies, without opening the file.
+            foreach (var path in privateFiles.Where(p => !parsed.Contains(p + ".pub")))
+            {
+                var name = path[(path.LastIndexOf('/') + 1)..];
+                if (!name.StartsWith("ssh_host_", StringComparison.Ordinal) || !name.EndsWith("_key", StringComparison.Ordinal) || name.Length < 14) continue;
+                (string Type, int? Bits)? implied = name["ssh_host_".Length..^"_key".Length] switch
+                {
+                    "rsa" => ("ssh-rsa", null),
+                    "dsa" => ("ssh-dss", 1024), // OpenSSH only generates 1024-bit DSA host keys
+                    "ecdsa" => ("ecdsa-sha2", null),
+                    "ed25519" => ("ssh-ed25519", 256),
+                    "ed448" => ("ssh-ed448", 456),
+                    "mldsa44" or "ml-dsa-44" => ("ssh-mldsa44", null),
+                    "mldsa65" or "ml-dsa-65" => ("ssh-mldsa65", null),
+                    "mldsa87" or "ml-dsa-87" => ("ssh-mldsa87", null),
+                    _ => null
+                };
+                if (implied is var (type, bits)) AddHostKey(path, type, bits, null, true);
+            }
         }
-        return defaults;
-    }
 
-    /// <summary>/etc/passwd entries, then home directories found on disk for accounts from a directory service.</summary>
-    private static List<Account> Accounts(string root, List<string> unread)
-    {
-        var accounts = new List<Account>();
-        try
+        private void AddHostKey(string location, string type, int? bits, string? fingerprint, bool privatePresent)
         {
-            foreach (var line in File.ReadAllLines(Path.Combine(root, "etc", "passwd")))
+            var (algorithm, status) = SshAlgorithms.ClassifyKeyType(type);
+            var extra = new JsonObject { ["ssh_key_type"] = type };
+            if (fingerprint is not null) extra["fingerprint_sha256"] = fingerprint;
+            extra["public_key_available"] = fingerprint is not null;
+            extra["private_key_present"] = privatePresent;
+            extra["certificate"] = SshAlgorithms.TrimCertSuffix(type) != type;
+            Add("ssh_host_key", location, $"{host}:{location}", algorithm, status, "signature", bits, extra);
+        }
+
+        // --- SSH user keys (authorized_keys) ----------------------------------
+
+        public void SshAuthorizedKeys(SshConfig ssh)
+        {
+            if (ssh.Directives.TryGetValue("authorizedkeyscommand", out var command) && !command.Value.Equals("none", StringComparison.OrdinalIgnoreCase))
+                Console.Error.WriteLine($"warning: sshd on {host} also gets user keys from AuthorizedKeysCommand; those are not inventoried");
+            var patterns = (ssh.Directives.TryGetValue("authorizedkeysfile", out var setting) ? setting.Value : ".ssh/authorized_keys .ssh/authorized_keys2")
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim('"')).Where(p => !p.Equals("none", StringComparison.OrdinalIgnoreCase)).ToList();
+            // Accounts can share a home directory, so read each file once.
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var account in Accounts())
+            {
+                foreach (var pattern in patterns)
+                {
+                    if (ExpandTokens(pattern, account) is not { } path) continue;
+                    if (!path.StartsWith('/'))
+                    {
+                        if (!files.IsDirectory(account.Home)) continue; // no such home, or a placeholder such as /dev/null
+                        path = account.Home + "/" + path;
+                    }
+                    if (files.RealPath(path) is not { } real || !visited.Add(real)) continue;
+                    // Comments can be in any encoding, and are not used.
+                    if (files.ReadBytes(path) is { } bytes)
+                        AuthorizedKeysIn(HostRoot.Normalise(path), Encoding.UTF8.GetString(bytes), account.Name);
+                }
+            }
+        }
+
+        private void AuthorizedKeysIn(string location, string text, string user)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var unreadable = 0;
+            foreach (var line in text.Split('\n').Select(l => l.Trim()))
+            {
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                var certAuthority = false;
+                var key = ParsePublicKey(line);
+                if (key is null && SplitKeyOptions(line) is var (options, rest))
+                {
+                    key = ParsePublicKey(rest);
+                    certAuthority = options.Any(o => o.Equals("cert-authority", StringComparison.OrdinalIgnoreCase));
+                }
+                if (key is null) { unreadable++; continue; }
+                if (!seen.Add(key.Fingerprint)) continue;
+                var (algorithm, status) = SshAlgorithms.ClassifyKeyType(key.Type);
+                Add("ssh_authorized_key", location, $"{host}:{location} {key.Fingerprint}", algorithm, status, "signature", key.Bits, new JsonObject
+                {
+                    ["ssh_key_type"] = key.Type,
+                    ["fingerprint_sha256"] = key.Fingerprint,
+                    ["user"] = user,
+                    ["cert_authority"] = certAuthority
+                });
+            }
+            if (unreadable > 0) Console.Error.WriteLine($"warning: {location}: {unreadable} line(s) are not readable SSH public keys");
+        }
+
+        /// <summary>/etc/passwd entries, then home directories found on disk for accounts from a directory service.</summary>
+        private List<Account> Accounts()
+        {
+            var accounts = new List<Account>();
+            foreach (var line in files.ReadLines("/etc/passwd") ?? [])
             {
                 var f = line.Split(':');
                 if (line.StartsWith('#') || line.StartsWith('+') || line.StartsWith('-') || f.Length < 6 || !f[5].StartsWith('/')) continue;
                 accounts.Add(new Account(f[0], f[2], f[5]));
             }
+            var found = new List<(string Name, string Home)> { ("root", "/root") };
+            foreach (var parent in new[] { "/home", "/Users" })
+                found.AddRange(files.List(parent).Select(n => (n, $"{parent}/{n}")));
+            foreach (var (name, home) in found)
+                if (!accounts.Any(a => a.Name == name || a.Home.TrimEnd('/') == home))
+                    accounts.Add(new Account(name, null, home));
+            return accounts;
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread.Add("/etc/passwd"); }
 
-        var found = new List<(string Name, string Home)> { ("root", "/root") };
-        foreach (var parent in new[] { "home", "Users" })
+        // --- sshd algorithm lists --------------------------------------------
+
+        public void SshAlgorithmLists(SshConfig ssh)
         {
-            try
+            var directives = new Dictionary<string, (string Value, string Location)>(ssh.Directives, StringComparer.Ordinal);
+            // On RHEL/Fedora the crypto policy back-end supplies the lists sshd_config does not set.
+            const string Backend = "/etc/crypto-policies/back-ends/opensshserver.config";
+            if (files.RealPath(Backend) is { } real && !ssh.Visited.Contains(real))
+                foreach (var (key, value) in ParseBackend(files.ReadLines(Backend) ?? []))
+                    directives.TryAdd(key, (value, Backend));
+
+            foreach (var directive in SshDirectives)
             {
-                found.AddRange(Directory.EnumerateDirectories(Path.Combine(root, parent)).Select(d => Path.GetFileName(d)!)
-                    .OrderBy(n => n, StringComparer.Ordinal).Select(n => (n, $"/{parent}/{n}")));
+                if (!directives.TryGetValue(directive.ToLowerInvariant(), out var setting)) continue;
+                var (value, location) = setting;
+                if (value.StartsWith('-')) continue; // removals from the default list: nothing is enabled
+                var modifier = value.StartsWith('+') ? "append" : value.StartsWith('^') ? "prepend" : "replace";
+                foreach (var name in (modifier == "replace" ? value : value[1..]).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (SshAlgorithms.Classify(directive, name) is not { } algorithm) continue;
+                    Add("ssh_config_algorithm", location, $"{host} sshd {directive}: {name}", algorithm.Name, algorithm.Status, algorithm.Primitive, algorithm.Bits, new JsonObject
+                    {
+                        ["directive"] = directive,
+                        ["ssh_name"] = name,
+                        ["list_modifier"] = modifier
+                    });
+                }
             }
-            catch (DirectoryNotFoundException) { }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unread.Add("/" + parent); }
         }
-        foreach (var (name, home) in found)
-            if (!accounts.Any(a => a.Name == name || a.Home.TrimEnd('/') == home))
-                accounts.Add(new Account(name, null, home));
-        return accounts;
+
+        /// <summary>sshd_config lines (RHEL 9 and later) or a `CRYPTO_POLICY='-oKey=value ...'` line (RHEL 8).</summary>
+        private static IEnumerable<(string Key, string Value)> ParseBackend(string[] lines)
+        {
+            const string Prefix = "CRYPTO_POLICY=";
+            foreach (var line in lines)
+            {
+                if (line.StartsWith(Prefix, StringComparison.Ordinal))
+                {
+                    foreach (var token in line[Prefix.Length..].Trim('\'', '"').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var eq = token.IndexOf('=');
+                        if (token.StartsWith("-o", StringComparison.Ordinal) && eq > 2) yield return (token[2..eq].ToLowerInvariant(), token[(eq + 1)..]);
+                    }
+                }
+                else if (SplitSshLine(line) is { } entry) yield return entry;
+            }
+        }
+
+        // --- RHEL/Fedora crypto policy ---------------------------------------
+
+        public void CryptoPolicy()
+        {
+            const string Base = "/etc/crypto-policies/";
+            string? FirstValue(string path) => files.ReadLines(path)?.Select(StripComment).FirstOrDefault(l => l.Length > 0);
+            var location = Base + "state/current";
+            var policy = FirstValue(location);
+            if (policy is null) policy = FirstValue(location = Base + "config");
+            if (policy is null) return;
+            var parts = policy.Split(':');
+            var extra = new JsonObject
+            {
+                ["policy"] = policy,
+                ["base_policy"] = parts[0],
+                ["subpolicies"] = OpenSslSettings.Strings(parts.Skip(1)),
+                ["backends"] = OpenSslSettings.Strings(files.List(Base + "back-ends").Where(n => n.EndsWith(".config", StringComparison.Ordinal)))
+            };
+            // The back-end is the body of the policy's SSL section, a flat list.
+            var tls = new OpenSslSettings();
+            foreach (var line in (files.ReadLines(Base + "back-ends/opensslcnf.config") ?? []).Select(StripComment))
+            {
+                var eq = line.IndexOf('=');
+                if (eq >= 0) tls.Set(line[..eq].Trim(), line[(eq + 1)..].Trim());
+            }
+            tls.WriteInto(extra);
+            var hybrid = tls.HasHybridGroup || parts.Any(p => p.Contains("PQ", StringComparison.OrdinalIgnoreCase));
+            extra["pqc_reason"] = hybrid ? "policy enables post-quantum hybrid key exchange" : "policy allows classical key exchange only";
+            Add("os_crypto_policy", location, $"{host} crypto-policies {policy}", $"crypto-policies:{policy}", hybrid ? "hybrid" : "vulnerable", null, null, extra);
+        }
+
+        // --- OpenSSL configuration -------------------------------------------
+
+        public void OpenSslConfigs()
+        {
+            // Distro symlinks often point several of these at one file.
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var path in OpenSslConfigPaths)
+            {
+                if (!files.IsFile(path) || !seen.Add(files.RealPath(path)!)) continue;
+                var config = new OpenSslConfig();
+                var read = new List<string>();
+                ReadOpenSslFile(path, config, read, new HashSet<string>(StringComparer.Ordinal), 0);
+                var (settings, section) = config.SystemDefault();
+                var extra = new JsonObject();
+                settings.WriteInto(extra);
+                extra["config_files"] = OpenSslSettings.Strings(read);
+                extra["ssl_section"] = section;
+                extra["pqc_reason"] = settings.HasHybridGroup
+                    ? "Groups include a post-quantum hybrid group"
+                    : "no post-quantum hybrid group configured; TLS key exchange is classical";
+                Add("openssl_config", path, $"{host}:{path}", $"OpenSSL MinProtocol {settings.MinProtocol ?? "default"}", settings.HasHybridGroup ? "hybrid" : "vulnerable", null, null, extra);
+            }
+        }
+
+        /// <summary>Read a config file, splicing `.include` files in where they appear, as OpenSSL does.</summary>
+        private void ReadOpenSslFile(string path, OpenSslConfig config, List<string> read, HashSet<string> visited, int depth)
+        {
+            if (depth > 8 || files.RealPath(path) is not { } real || !visited.Add(real)) return;
+            if (files.ReadLines(path) is not { } lines) return;
+            read.Add(HostRoot.Normalise(path));
+            foreach (var line in lines.Select(StripComment))
+            {
+                if (!line.StartsWith(".include", StringComparison.Ordinal))
+                {
+                    config.Line(line);
+                    continue;
+                }
+                var target = line[".include".Length..].TrimStart(' ', '\t', '=').Trim().Trim('"');
+                if (!target.StartsWith('/')) target = path[..(path.LastIndexOf('/') + 1)] + target;
+                if (files.IsDirectory(target))
+                {
+                    foreach (var name in files.List(target).Where(n => n.EndsWith(".cnf", StringComparison.Ordinal) || n.EndsWith(".conf", StringComparison.Ordinal)))
+                        ReadOpenSslFile(target.TrimEnd('/') + "/" + name, config, read, visited, depth + 1);
+                }
+                else ReadOpenSslFile(target, config, read, visited, depth + 1);
+            }
+        }
     }
 
+    /// <summary>Expand the tokens sshd accepts in AuthorizedKeysFile. Null when one has no value for this account.</summary>
     private static string? ExpandTokens(string pattern, Account account)
     {
-        var sb = new System.Text.StringBuilder();
+        var sb = new StringBuilder();
         for (var i = 0; i < pattern.Length; i++)
         {
             if (pattern[i] != '%') { sb.Append(pattern[i]); continue; }
@@ -310,7 +464,7 @@ public static class HostScanner
     private static (List<string> Options, string Key)? SplitKeyOptions(string line)
     {
         var options = new List<string>();
-        int start = 0;
+        var start = 0;
         bool quoted = false, escaped = false;
         for (var i = 0; i < line.Length; i++)
         {
@@ -324,7 +478,7 @@ public static class HostScanner
     }
 
     /// <summary>Parse `type base64 [comment]`. The comment is ignored and never recorded.</summary>
-    private static (string Type, int? Bits, string Fingerprint)? ParsePublicKey(string line)
+    private static PublicKey? ParsePublicKey(string line)
     {
         var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2) return null;
@@ -335,90 +489,38 @@ public static class HostScanner
         byte[]? Next()
         {
             if (blob.Length - offset < 4) return null;
-            var length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(blob.AsSpan(offset));
+            var length = BinaryPrimitives.ReadUInt32BigEndian(blob.AsSpan(offset));
             if (length > blob.Length - offset - 4) return null;
             var value = blob.AsSpan(offset + 4, (int)length).ToArray();
             offset += 4 + (int)length;
             return value;
         }
-        static int? MpintBits(byte[]? m) => m is null ? null : (int)new System.Numerics.BigInteger(m, isUnsigned: true, isBigEndian: true).GetBitLength();
+        int? NextMpintBits() => Next() is { } m ? (int)new BigInteger(m, isUnsigned: true, isBigEndian: true).GetBitLength() : null;
 
-        if (Next() is not { } declared || System.Text.Encoding.UTF8.GetString(declared) != parts[0]) return null;
         var type = parts[0];
-        const string CertSuffix = "-cert-v01@openssh.com";
-        var baseType = type.EndsWith(CertSuffix, StringComparison.Ordinal) ? type[..^CertSuffix.Length] : type;
-        if (baseType != type) Next(); // nonce
+        if (Next() is not { } declared || Encoding.UTF8.GetString(declared) != type) return null;
+        var baseType = SshAlgorithms.TrimCertSuffix(type);
+        if (baseType != type && Next() is null) return null; // nonce
         int? bits = null;
-        if (baseType == "ssh-rsa")
+        switch (baseType)
         {
-            Next(); // e
-            bits = MpintBits(Next());
-            if (bits is null) return null;
+            case "ssh-rsa":
+                if (Next() is null || (bits = NextMpintBits()) is null) return null; // e, then n
+                break;
+            case "ssh-dss":
+                if ((bits = NextMpintBits()) is null) return null;
+                break;
+            case "ssh-ed25519" or "sk-ssh-ed25519" or "sk-ssh-ed25519@openssh.com":
+                bits = 256;
+                break;
+            case "ssh-ed448":
+                bits = 456;
+                break;
+            case var t when t.Contains("ecdsa-sha2-"):
+                if (Next() is not { } curve) return null;
+                bits = Encoding.UTF8.GetString(curve) switch { "nistp256" => 256, "nistp384" => 384, "nistp521" => 521, _ => null };
+                break;
         }
-        else if (baseType == "ssh-dss")
-        {
-            bits = MpintBits(Next());
-            if (bits is null) return null;
-        }
-        else if (baseType is "ssh-ed25519" or "sk-ssh-ed25519" or "sk-ssh-ed25519@openssh.com") bits = 256;
-        else if (baseType == "ssh-ed448") bits = 456;
-        else if (baseType.Contains("nistp256")) bits = 256;
-        else if (baseType.Contains("nistp384")) bits = 384;
-        else if (baseType.Contains("nistp521")) bits = 521;
-        return (type, bits, "SHA256:" + Convert.ToBase64String(SHA256.HashData(blob)).TrimEnd('='));
-    }
-
-    private static (string Algo, string PqcStatus) ClassifySshHostKeyType(string keyType)
-    {
-        var baseName = keyType.EndsWith("-cert-v01@openssh.com", StringComparison.OrdinalIgnoreCase)
-            ? keyType[..^"-cert-v01@openssh.com".Length]
-            : keyType;
-        var lower = baseName.ToLowerInvariant();
-        if (lower.Contains("mldsa") || lower.Contains("ml-dsa"))
-        {
-            var ml = lower.Contains("44") ? "ML-DSA-44" : lower.Contains("65") ? "ML-DSA-65" : lower.Contains("87") ? "ML-DSA-87" : "ML-DSA";
-            return (ml, "resistant");
-        }
-        if (lower.Contains("slhdsa") || lower.Contains("slh-dsa"))
-            return ("SLH-DSA", "resistant");
-        return baseName switch
-        {
-            "ssh-rsa" => ("RSA", "vulnerable"),
-            "ssh-ed25519" or "sk-ssh-ed25519" or "sk-ssh-ed25519@openssh.com" => ("Ed25519", "vulnerable"),
-            "ssh-ed448" => ("Ed448", "vulnerable"),
-            "ecdsa-sha2-nistp256" or "sk-ecdsa-sha2-nistp256@openssh.com" => ("ECDSA-P256", "vulnerable"),
-            "ecdsa-sha2-nistp384" => ("ECDSA-P384", "vulnerable"),
-            "ecdsa-sha2-nistp521" => ("ECDSA-P521", "vulnerable"),
-            "ssh-dss" => ("DSA", "vulnerable"),
-            _ => (keyType, "unknown")
-        };
-    }
-
-    private static string ClassifySshConfigStatus(string directive, string alg)
-    {
-        var lower = alg.ToLowerInvariant();
-        if (directive == "KexAlgorithms")
-        {
-            if (lower.StartsWith("mlkem768x25519", StringComparison.Ordinal)
-                || lower.StartsWith("mlkem768nistp256", StringComparison.Ordinal)
-                || lower.StartsWith("mlkem1024nistp384", StringComparison.Ordinal)
-                || lower.StartsWith("mlkem512", StringComparison.Ordinal)
-                || lower.StartsWith("sntrup", StringComparison.Ordinal)
-                || lower.StartsWith("xwing", StringComparison.Ordinal)
-                || lower.StartsWith("x-wing", StringComparison.Ordinal))
-                return "hybrid";
-            if (lower.Contains("ml-kem") || lower.Contains("mlkem"))
-                return "resistant";
-            return "vulnerable";
-        }
-        if (directive == "HostKeyAlgorithms")
-        {
-            if (lower.Contains("mldsa") || lower.Contains("ml-dsa") || lower.Contains("slhdsa") || lower.Contains("slh-dsa"))
-                return "resistant";
-            return "vulnerable";
-        }
-        return lower.Contains("sha1") || lower.Contains("md5") || lower.Contains("3des") || lower.Contains("arcfour")
-            ? "vulnerable"
-            : "symmetric_ok";
+        return new PublicKey(type, bits, "SHA256:" + Convert.ToBase64String(SHA256.HashData(blob)).TrimEnd('='));
     }
 }

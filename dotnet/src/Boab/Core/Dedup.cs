@@ -459,7 +459,7 @@ public static class Dedup
         };
     }
 
-    private static string? HostCryptoDedupKey(string kind, string algorithmName, JsonObject ps) => kind switch
+    internal static string? HostCryptoDedupKey(string kind, string algorithmName, JsonObject ps) => kind switch
     {
         "ssh_host_key" => $"ssh_host_key:{GetStr(ps, "host") ?? ""}:{(GetStr(ps, "fingerprint_sha256") is { Length: > 0 } fp ? fp : GetStr(ps, "location") ?? "")}",
         "ssh_authorized_key" => $"ssh_authorized_key:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "fingerprint_sha256") ?? ""}",
@@ -521,6 +521,8 @@ public static class Dedup
                 ? (JsonObject)pObj.DeepClone()
                 : (JsonObject)f.Evidence.DeepClone();
             ps["kind"] = kind;
+            ps["source_root"] ??= sourceRoot;
+            if (GetStr(f.Evidence, "target") is { } location) ps["target"] = location;
             var algo = GetStr(f.Evidence, "algorithm_name") ?? "unknown";
             var status = EnumParsing.ParsePqcStatus(GetStr(f.Evidence, "pqc_status") ?? "unknown") ?? PqcStatus.Unknown;
             var dedupKey = HostCryptoDedupKey(kind, algo, ps)
@@ -536,12 +538,15 @@ public static class Dedup
             {
                 AssetType = assetType,
                 AlgorithmName = algo,
+                Primitive = GetStr(ps, "primitive") is { } p && Enum.TryParse<Primitive>(p.Replace("_", ""), ignoreCase: true, out var primitive) ? primitive : null,
                 ParameterSet = ps,
                 PqcStatus = status,
                 QuantumVulnerable = status is PqcStatus.Vulnerable or PqcStatus.Unknown or PqcStatus.Hybrid,
                 Name = display,
                 SystemId = systemId,
-                MigrationDifficulty = MigrationDifficulty.Medium,
+                MigrationDifficulty = assetType == AssetType.Algorithm && status is PqcStatus.SymmetricOk or PqcStatus.Resistant
+                    ? MigrationDifficulty.Trivial
+                    : MigrationDifficulty.Medium,
                 FirstSeenAt = now,
                 LastSeenAt = now
             }, true);

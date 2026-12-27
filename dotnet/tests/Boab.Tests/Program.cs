@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Boab.Core;
 using Boab.Models;
 using Boab.Reports;
@@ -227,27 +228,53 @@ public static class Program
         finally { Directory.Delete(tmp, true); }
     }
 
-    private static void TestHostScan(string repoRoot)
+    private static void TestHostScan(string repoRoot) => WithTempDir(tmp =>
     {
-        var tmp = MakeTempDir();
-        try
+        // The Rust test suite checks the same golden file, so both editions stay in step.
+        var fixtures = Path.Combine(repoRoot, "tests", "fixtures", "host");
+        var ws = BoabWorkspace.Init(Path.Combine(tmp, "ws"));
+        Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(Path.Combine(fixtures, "rhel9")));
+        var actual = JsonNode.Parse(File.ReadAllText(ws.InventoryPath))!.AsArray()
+            .ToDictionary(a => a!["parameter_set"]!["asset_key"]!.GetValue<string>(), a => a!.AsObject());
+        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "rhel9.golden.json")))!.AsArray();
+        Assert(actual.Count == golden.Count, $"expected {golden.Count} assets, got {actual.Count}");
+        foreach (var expected in golden.Select(g => g!.AsObject()))
         {
-            var hostRoot = Path.Combine(tmp, "root");
-            var sshDir = Path.Combine(hostRoot, "etc", "ssh");
-            Directory.CreateDirectory(sshDir);
-            File.WriteAllText(Path.Combine(sshDir, "ssh_host_ed25519_key.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyBlobOnly user@host\n");
-            File.WriteAllText(Path.Combine(sshDir, "ssh_host_mldsa87_key.pub"), "ssh-mldsa87 AAAAC3NzaC1lZDI1NTE5AAAAIPqcHostKeyBlobA user@host\n");
-            File.WriteAllText(Path.Combine(sshDir, "sshd_config"), "KexAlgorithms curve25519-sha256,mlkem768x25519-sha256,xwing-sha256,ml-kem-1024\nHostKeyAlgorithms ssh-ed25519,ssh-mldsa87,ssh-slh-dsa-sha2-128f\n");
-            var scan = HostScanner.ScanHost(hostRoot, "web01");
-            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key" && f.Evidence["algorithm_name"]?.GetValue<string>() == "Ed25519" && f.Evidence["pqc_status"]?.GetValue<string>() == "vulnerable"), "missing classical ssh_host_key finding");
-            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key" && f.Evidence["algorithm_name"]?.GetValue<string>() == "ML-DSA-87" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing PQC ML-DSA-87 ssh_host_key finding");
-            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "mlkem768x25519-sha256" && f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing mlkem hybrid KEX finding");
-            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "xwing-sha256" && f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing xwing hybrid KEX finding");
-            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "ml-kem-1024" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing pure ml-kem-1024 KEX finding");
-            Assert(scan.Findings.Any(f => f.Evidence["directive"]?.GetValue<string>() == "HostKeyAlgorithms" && f.Evidence["algorithm_name"]?.GetValue<string>() == "ssh-mldsa87" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing PQC HostKeyAlgorithms finding");
+            var key = expected["parameter_set"]!["asset_key"]!.GetValue<string>();
+            Assert(actual.TryGetValue(key, out var asset), $"missing asset {key}");
+            foreach (var (field, value) in expected)
+                Assert(JsonNode.DeepEquals(value, asset![field]), $"{key} {field}: expected {value?.ToJsonString()}, got {asset[field]?.ToJsonString()}");
         }
-        finally { Directory.Delete(tmp, true); }
-    }
+
+        // Absolute links stay inside the scanned root, and private keys are never opened.
+        var root = Path.Combine(tmp, "root");
+        var sshDir = Directory.CreateDirectory(Path.Combine(root, "etc", "ssh")).FullName;
+        File.WriteAllText(Path.Combine(sshDir, "ssh_host_mldsa87_key"), "PRIVATE-KEY-MARKER");
+        File.WriteAllText(Path.Combine(sshDir, "ssh_host_rsa_key.pub"), "not a key\n");
+        File.WriteAllText(Path.Combine(sshDir, "ssh_host_rsa_key"), "PRIVATE-KEY-MARKER");
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(Path.Combine(root, "opt"));
+            File.WriteAllText(Path.Combine(root, "opt", "sshd"), "KexAlgorithms xwing-sha256,ml-kem-1024\n");
+            File.CreateSymbolicLink(Path.Combine(sshDir, "sshd_config"), "/opt/sshd");
+            File.SetUnixFileMode(Path.Combine(sshDir, "ssh_host_rsa_key"), UnixFileMode.None);
+        }
+        var scan = HostScanner.ScanHost(root, "web01");
+        Assert(scan.ErrorMessage == null, $"unexpected collection error: {scan.ErrorMessage}");
+        var found = scan.Findings.Select(f => $"{f.Evidence["algorithm_name"]} {f.Evidence["pqc_status"]}").Order(StringComparer.Ordinal).ToList();
+        string[] want = OperatingSystem.IsWindows()
+            ? ["ML-DSA-87 resistant", "RSA vulnerable"]
+            : ["ML-DSA-87 resistant", "ML-KEM-1024 resistant", "RSA vulnerable", "X-Wing hybrid"];
+        Assert(found.SequenceEqual(want), "unexpected findings: " + string.Join("; ", found));
+        Assert(!JsonSerializer.Serialize(scan, BoabJson.Options).Contains("PRIVATE-KEY-MARKER"), "private key content leaked");
+
+        if (!OperatingSystem.IsWindows() && Environment.UserName != "root")
+        {
+            File.SetUnixFileMode(Path.Combine(root, "opt", "sshd"), UnixFileMode.None);
+            var partial = HostScanner.ScanHost(root, "web01");
+            Assert(partial.ErrorMessage != null && partial.Config["collection_errors"]!.ToJsonString().Contains("/etc/ssh/sshd_config"), "an unreadable file must make the scan incomplete");
+        }
+    });
 
     private static void TestAuthorizedKeys() => WithTempDir(tmp =>
     {
@@ -270,7 +297,8 @@ public static class Program
 
         static List<string> Summary(Scan scan) => scan.Findings
             .Where(f => f.Evidence["kind"]!.GetValue<string>() == "ssh_authorized_key")
-            .Select(f => $"{f.Evidence["user"]} {f.Evidence["algorithm_name"]} {f.Evidence["key_size_bits"]} {f.Evidence["cert_authority"]}")
+            .Select(f => (f.Evidence, P: f.Evidence["parameter_set"]!))
+            .Select(x => $"{x.P["user"]} {x.Evidence["algorithm_name"]} {x.P["key_size_bits"]} {x.P["cert_authority"]}")
             .Order(StringComparer.Ordinal).ToList();
         var scan = HostScanner.ScanHost(root, "bastion01");
         Assert(scan.ErrorMessage == null, $"unexpected collection error: {scan.ErrorMessage}");

@@ -190,6 +190,43 @@ fn host_scan_records_ssh_keys_config_and_policy() {
     );
 }
 
+/// The .NET test suite checks the same file, so both editions stay in step.
+/// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+#[test]
+fn host_scan_matches_the_golden_file_shared_with_dotnet() {
+    let ws = init();
+    boab(
+        ws.path(),
+        &["scan", "host", fixture("host/rhel9").to_str().unwrap()],
+    );
+    let fields = [
+        "algorithm_name",
+        "asset_type",
+        "migration_difficulty",
+        "name",
+        "parameter_set",
+        "pqc_status",
+        "primitive",
+    ];
+    let mut assets: Vec<Value> = inventory(ws.path())
+        .iter()
+        .map(|a| {
+            fields
+                .iter()
+                .map(|f| (f.to_string(), a[*f].clone()))
+                .collect()
+        })
+        .collect();
+    assets.sort_by_key(|a: &Value| a["parameter_set"]["asset_key"].to_string());
+    let golden = fixture("host/rhel9.golden.json");
+    if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&assets).unwrap() + "\n";
+        fs::write(&golden, text).unwrap();
+    }
+    let expected: Vec<Value> = serde_json::from_str(&fs::read_to_string(golden).unwrap()).unwrap();
+    assert_eq!(assets, expected);
+}
+
 #[test]
 fn host_scan_never_opens_private_host_keys() {
     let tmp = init();
