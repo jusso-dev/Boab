@@ -63,27 +63,15 @@ public static class Scoring
         if (algo.Contains("md5") || algo.Contains("md4") || algo.Contains("md2") ||
             algo.Contains("sha-0") || algo.Contains("sha0") || ContainsSha1(algo) ||
             (algo.Contains("rsa") && tooShort) ||
-            (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && !algo.Contains("mldsa") && !algo.Contains("ml-dsa") && !algo.Contains("slh-dsa") && !algo.Contains("slhdsa") && !algo.Contains("fn-dsa") && !algo.Contains("fndsa") && tooShort) ||
+            (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && tooShort) ||
             algo.Contains("rc4") || algo.Contains("3des") || algo.Contains("des-") ||
             algo == "des" || algo == "none")
             return 10;
 
-        // PQ/T hybrids must be matched before classical P-256/P-384/X25519 checks.
-        if (algo.Contains("x25519mlkem") || algo.Contains("mlkem768x25519") ||
-            algo.Contains("secp256r1mlkem") || algo.Contains("secp384r1mlkem") ||
-            algo.Contains("x25519kyber") || algo.Contains("sntrup761") ||
-            algo.Contains("x-wing") || algo.Contains("xwing") ||
-            (algo.Contains("mlkem") && (algo.Contains("x25519") || algo.Contains("p256") || algo.Contains("p384"))) ||
-            (algo.Contains("ml-kem") && algo.Contains("hybrid")))
+        // PQ/T hybrids by name, before the classical checks: `SecP384r1MLKEM1024` contains `p384`.
+        if ((algo.Contains("mlkem") || algo.Contains("ml-kem") || algo.Contains("kyber")) &&
+            new[] { "x25519", "secp256", "secp384", "p256", "p384" }.Any(algo.Contains))
             return 5;
-
-        if (algo.StartsWith("ml-kem") || algo.StartsWith("mlkem") || algo.StartsWith("kyber") ||
-            algo.StartsWith("ml-dsa") || algo.StartsWith("mldsa") || algo.StartsWith("dilithium") ||
-            algo.StartsWith("slh-dsa") || algo.StartsWith("slhdsa") || algo.StartsWith("sphincs") ||
-            algo.StartsWith("fn-dsa") || algo.StartsWith("fndsa") || algo.Contains("falcon") ||
-            algo.StartsWith("hqc") || algo.StartsWith("xmss") || algo == "lms" ||
-            algo.StartsWith("lms-") || algo == "hss" || algo.StartsWith("hss-"))
-            return 1;
 
         if ((algo.Contains("rsa") && bits == 2048) ||
             algo.Contains("ecdsa-p256") || algo.Contains("ecdsa-p-256") || algo == "p-256" ||
@@ -97,6 +85,11 @@ public static class Scoring
             algo.Contains("p-521") || algo.Contains("p521") ||
             (algo.Contains("ecdsa") && (algo.Contains("384") || algo.Contains("521"))))
             return 8;
+
+        // PQC-ready primitives by name.
+        if (new[] { "ml-kem", "mlkem", "kyber", "ml-dsa", "mldsa", "dilithium", "slh-dsa", "slhdsa", "sphincs", "fn-dsa", "fndsa", "lms", "hss", "xmss", "hqc" }
+                .Any(prefix => algo.StartsWith(prefix, StringComparison.Ordinal)) || algo.Contains("falcon"))
+            return 1;
 
         if (algo.Contains("rsa") || algo.Contains("ecdsa") || algo.Contains("ecdh") ||
             algo.Contains("dh") || algo.Contains("dsa") ||

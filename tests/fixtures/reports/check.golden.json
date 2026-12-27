@@ -1,0 +1,2467 @@
+[
+  {
+    "guidance": "nsa-pqc-2026",
+    "title": "NSA CSA PP-26-4956: Immediate Actions to Push Toward Post-Quantum (December 2026)",
+    "source": "https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF",
+    "sources": [
+      {
+        "title": "NSA CSA PP-26-4956: Immediate Actions to Push Toward Post-Quantum (December 2026)",
+        "url": "https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"
+      },
+      {
+        "title": "ASD, CISA, NSA: Post-quantum questions to ask your vendors",
+        "url": "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors"
+      }
+    ],
+    "target_profile": "CNSA 2.0: ML-KEM-1024, ML-DSA-87, LMS/XMSS (firmware), AES-256, SHA-384/512",
+    "systems": 0,
+    "high_value_systems": 0,
+    "coverage": [
+      {
+        "area": "TLS endpoints",
+        "scans": 0,
+        "hint": "boab scan tls api.example.com:443"
+      },
+      {
+        "area": "Certificates and PKI",
+        "scans": 0,
+        "hint": "boab scan certs /etc/pki"
+      },
+      {
+        "area": "SSH, OpenSSL and VPN config",
+        "scans": 0,
+        "hint": "boab scan host /"
+      },
+      {
+        "area": "KMS and signing keys",
+        "scans": 0,
+        "hint": "boab scan kms aws-describe-key.json"
+      },
+      {
+        "area": "Source code",
+        "scans": 0,
+        "hint": "boab scan codebase ."
+      }
+    ],
+    "actions": [
+      {
+        "action": 1,
+        "title": "Inventory where cryptography is currently used",
+        "guidance": "Enumerate TLS, IPsec, SSH, PKI/certificates, code signing, Wi-Fi and identity credentials; record key establishment, signature and certificate algorithms; flag long-term-protection systems that are mission critical, internet-facing or widely depended on.",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      },
+      {
+        "action": 2,
+        "title": "Move TLS services to TLS 1.3 with approved crypto profiles",
+        "guidance": "TLS 1.3 with PQC settings where available, otherwise the strongest CNSA 1.0 options; hybrids per RFC 10024; remove weaker curves and deprecated DH. TLS 1.2 under CNSA 1.0 only where 1.3 is not possible.",
+        "counts": {
+          "high": 0,
+          "medium": 2,
+          "low": 0,
+          "ok": 0
+        },
+        "items": [
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000023",
+            "asset": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "negotiated TLS 1.2: acceptable under CNSA 1.0 only where TLS 1.3 is not possible; key exchange secp384r1 is classical",
+            "recommendation": "Move to TLS 1.3 with PQC key establishment (ML-KEM-1024; hybrids such as SecP384r1MLKEM1024 per RFC 10024) and TLS_AES_256_GCM_SHA384; remove weaker curves and deprecated DH; validate and document the change. If neither TLS 1.3 nor TLS 1.2 is possible, add the server to the mitigation plan. Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups SecP384r1MLKEM1024`).",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 2",
+              "CNSA 2.0",
+              "CNSA 1.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000024",
+            "asset": "TLS13_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS13_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "X25519MLKEM768 is post-quantum hybrid but not CNSA 2.0 (SecP384r1MLKEM1024 or ML-KEM-1024)",
+            "recommendation": "Move to TLS 1.3 with PQC key establishment (ML-KEM-1024; hybrids such as SecP384r1MLKEM1024 per RFC 10024) and TLS_AES_256_GCM_SHA384; remove weaker curves and deprecated DH; validate and document the change. If neither TLS 1.3 nor TLS 1.2 is possible, add the server to the mitigation plan.",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 2",
+              "CNSA 2.0",
+              "CNSA 1.0"
+            ],
+            "priority": 4.2
+          }
+        ]
+      },
+      {
+        "action": 3,
+        "title": "Stand up PQC Certificate Authorities and roots of trust",
+        "guidance": "Build PQC CAs and roots of trust, or engage your provider; verify RSA-3072 or P-384 as the base size for roots when updating infrastructure.",
+        "counts": {
+          "high": 1,
+          "medium": 2,
+          "low": 1,
+          "ok": 0
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000d",
+            "asset": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ECDSA-secp256k1 uses a curve outside CNSA; certificate expired on 2023-11-14",
+            "recommendation": "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 3",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000000c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ecdsa-with-SHA256 meets CNSA 1.0 only; quantum-vulnerable; valid until 2100, past the ASD 2030 completion milestone",
+            "recommendation": "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 3",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000026",
+            "asset": "/srv/certs/ML-DSA-65.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ML-DSA-65",
+            "system": null,
+            "issue": "ML-DSA-65 is post-quantum but below the CNSA 2.0 level (ML-DSA-87); valid until 2100, past the ASD 2030 completion milestone",
+            "recommendation": "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 3",
+              "CNSA 2.0"
+            ],
+            "priority": 3.0
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000028",
+            "asset": "/srv/certs/SLH-DSA-SHA2-128f.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "SLH-DSA-SHA2-128f",
+            "system": null,
+            "issue": "SLH-DSA-SHA2-128f is post-quantum but not part of CNSA 2.0 (ML-DSA-87, or LMS/XMSS for firmware); valid until 2100, past the ASD 2030 completion milestone",
+            "recommendation": "Root of trust: stand up an ML-DSA-87 CA or root (or contract a provider who runs one); until then keep roots at RSA-3072+ or P-384 and plan the cross-over.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 3",
+              "CNSA 2.0"
+            ],
+            "priority": 3.0
+          }
+        ]
+      },
+      {
+        "action": 4,
+        "title": "Replace or reconfigure certificates, PKI, and code signing",
+        "guidance": "Reissue certificates on deprecated algorithms, re-sign software and firmware, remove old chains and trust anchors, track an owner for each certificate and signing process.",
+        "counts": {
+          "high": 7,
+          "medium": 3,
+          "low": 3,
+          "ok": 2
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000b",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is below the CNSA 1.0 minimum of 3072 bits",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000017",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 uses P-256, below the CNSA minimum of P-384",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000021",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_dsa_key",
+            "algorithm": "DSA",
+            "system": null,
+            "issue": "DSA (DSA) is not CNSA-approved",
+            "recommendation": "Replace SSH host keys with ECDSA P-384 now and post-quantum host keys when your SSH implementation supports them; drop DSA, RSA below 3072 and Ed25519.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000015",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 uses P-256, below the CNSA minimum of P-384",
+            "recommendation": "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000f",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 uses P-256, below the CNSA minimum of P-384",
+            "recommendation": "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000002c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|tomcat",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is below the CNSA 1.0 minimum of 3072 bits",
+            "recommendation": "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000384",
+            "asset": "Unplaced key",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is below the CNSA 1.0 minimum of 3072 bits",
+            "recommendation": "Reissue the credential on approved algorithms and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000013",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+            "algorithm": "ECDSA-P384",
+            "system": null,
+            "issue": "ECDSA-P384 meets CNSA 1.0 only; quantum-vulnerable",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000029",
+            "asset": "https://example-vault.vault.azure.net/keys/payments-signing",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 meets CNSA 1.0 only; quantum-vulnerable",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001d",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 meets CNSA 1.0 only; quantum-vulnerable",
+            "recommendation": "Replace SSH host keys with ECDSA P-384 now and post-quantum host keys when your SSH implementation supports them; drop DSA, RSA below 3072 and Ed25519.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000020",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against CNSA 2.0; review manually",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002b",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against CNSA 2.0; review manually",
+            "recommendation": "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002d",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against CNSA 2.0; review manually",
+            "recommendation": "Reissue the keystore credential on approved algorithms (RSA-3072+/P-384 now, ML-DSA-87 when your CA supports it), remove the old alias and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000018",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets CNSA 2.0",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 2.7
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000002a",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets CNSA 2.0",
+            "recommendation": "KMS signing keys back code, firmware and PKI: create ML-DSA-87 keys (LMS/XMSS for firmware), re-sign, then disable the classical key; give each key an owner.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 4",
+              "CNSA 2.0"
+            ],
+            "priority": 2.7
+          }
+        ]
+      },
+      {
+        "action": 5,
+        "title": "Update and upgrade software and firmware to enable PQC",
+        "guidance": "Apply PQC-capable updates (ask vendors where none exist), widely deployed and internet-facing first; then use the approved profile exclusively: do not leave non-PQC defaults in place.",
+        "counts": {
+          "high": 7,
+          "medium": 6,
+          "low": 5,
+          "ok": 3
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000003",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000009",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000025",
+            "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
+            "algorithm": "crypto-policies:DEFAULT:SHA1",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000001a",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+            "algorithm": "DH",
+            "system": null,
+            "issue": "DH is a deprecated Diffie-Hellman group (below 3072 bits or SHA-1): ML-KEM is offered, but a classical key exchange is still accepted",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000005",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 uses P-256, below the CNSA minimum of P-384",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000001f",
+            "asset": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+            "algorithm": "X25519",
+            "system": null,
+            "issue": "X25519 is outside CNSA (P-384 or ML-KEM-1024 required): WireGuard only has X25519 key exchange; the file holds a private key, so it was not opened to look for a preshared key",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000001e",
+            "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
+            "algorithm": "OpenSSL MinProtocol TLSv1.2",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001c",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa",
+            "algorithm": "RSA-SHA-1",
+            "system": null,
+            "issue": "RSA-SHA-1: key size not recorded; CNSA 1.0 requires RSA-3072 or larger",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000010",
+            "asset": "RSA",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is below the CNSA 1.0 minimum of 3072 bits",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000011",
+            "asset": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256",
+            "algorithm": "X25519MLKEM768",
+            "system": null,
+            "issue": "X25519MLKEM768 is post-quantum hybrid but not CNSA 2.0 (SecP384r1MLKEM1024 or ML-KEM-1024)",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000027",
+            "asset": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com",
+            "algorithm": "sntrup761x25519",
+            "system": null,
+            "issue": "sntrup761x25519 uses a pre-standard PQ draft; CNSA 2.0 requires finalised FIPS 203 ML-KEM-1024",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000014",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM is post-quantum but below CNSA 2.0 (ML-KEM-1024)",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000019",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM is post-quantum but below CNSA 2.0 (ML-KEM-1024)",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000008",
+            "asset": "hashlib",
+            "algorithm": "hashlib",
+            "system": null,
+            "issue": "cryptographic library hashlib in use",
+            "recommendation": "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000001",
+            "asset": "node:crypto",
+            "algorithm": "node:crypto",
+            "system": null,
+            "issue": "cryptographic library node:crypto in use",
+            "recommendation": "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000002",
+            "asset": "x/crypto",
+            "algorithm": "x/crypto",
+            "system": null,
+            "issue": "cryptographic library x/crypto in use",
+            "recommendation": "Confirm the version in use supports ML-KEM-1024 and ML-DSA-87, upgrade if not, and configure the approved profile rather than defaults. Where no update exists, ask the vendor (ASD's \"Post-quantum questions to ask your vendors\"; `boab vendor search`).",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000007",
+            "asset": "SLH-DSA",
+            "algorithm": "SLH-DSA",
+            "system": null,
+            "issue": "SLH-DSA is post-quantum but not part of CNSA 2.0 (ML-DSA-87, or LMS/XMSS for firmware)",
+            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000001b",
+            "asset": "web01.example.internal sshd MACs: hmac-sha2-256-etm@openssh.com",
+            "algorithm": "HMAC-SHA256",
+            "system": null,
+            "issue": "HMAC-SHA256 is below CNSA 2.0 (AES-256, SHA-384/512)",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 2.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000e",
+            "asset": "vpn01.example.internal:/etc/ipsec.conf:lab",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets CNSA 2.0: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000022",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets CNSA 2.0: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000a",
+            "asset": "web01.example.internal sshd Ciphers: aes256-gcm@openssh.com",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets CNSA 2.0",
+            "recommendation": "Restrict sshd to an approved profile: ML-KEM-1024 key exchange where your SSH implementation supports it (e.g. mlkem1024nistp384-sha384), otherwise ecdh-sha2-nistp384; AES-256 ciphers; HMAC-SHA2-512; remove SHA-1, small DH groups and non-P-384/P-521 curves.",
+            "high_value": [],
+            "controls": [
+              "NSA PP-26-4956 Action 5",
+              "CNSA 2.0"
+            ],
+            "priority": 2.2
+          }
+        ]
+      },
+      {
+        "action": 6,
+        "title": "Triage non-upgradable systems and add live detection for residual weak cryptography",
+        "guidance": "Put systems that cannot be upgraded in a mitigation plan (product, algorithm, mission criticality, POA&M or hardware refresh; CNSA 1.0 as an interim), isolate them, and deploy live traffic detection for legacy cryptography.",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      }
+    ],
+    "totals": {
+      "high": 15,
+      "medium": 13,
+      "low": 9,
+      "ok": 5
+    },
+    "accepted": 1,
+    "not_in_scope": 3
+  },
+  {
+    "guidance": "asd-pqc",
+    "title": "ASD ISM Guidelines for Cryptography & LATICE PQC Transition (2026/2028/2030)",
+    "source": "https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography",
+    "sources": [
+      {
+        "title": "ASD Information Security Manual (ISM): Guidelines for Cryptography",
+        "url": "https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography"
+      },
+      {
+        "title": "ASD: Planning for post-quantum cryptography (LATICE framework)",
+        "url": "https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography"
+      },
+      {
+        "title": "ASD, CISA, NSA: Post-quantum questions to ask your vendors",
+        "url": "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors"
+      },
+      {
+        "title": "NIST FIPS 203 (ML-KEM)",
+        "url": "https://csrc.nist.gov/pubs/fips/203/final"
+      },
+      {
+        "title": "NIST FIPS 204 (ML-DSA)",
+        "url": "https://csrc.nist.gov/pubs/fips/204/final"
+      },
+      {
+        "title": "NIST FIPS 205 (SLH-DSA)",
+        "url": "https://csrc.nist.gov/pubs/fips/205/final"
+      }
+    ],
+    "target_profile": "ASD ISM (ISM-1917 / ISM-1991 / ISM-1995 / ISM-1769): ML-KEM-1024 (ML-KEM-768 interim to 2030), ML-DSA-87 (ML-DSA-65 interim to 2030), SLH-DSA, AES-256, SHA-384/512; cease traditional asymmetric crypto by end of 2030",
+    "systems": 0,
+    "high_value_systems": 0,
+    "coverage": [
+      {
+        "area": "TLS endpoints",
+        "scans": 0,
+        "hint": "boab scan tls api.example.com:443"
+      },
+      {
+        "area": "Certificates and PKI",
+        "scans": 0,
+        "hint": "boab scan certs /etc/pki"
+      },
+      {
+        "area": "SSH, OpenSSL and VPN config",
+        "scans": 0,
+        "hint": "boab scan host /"
+      },
+      {
+        "area": "KMS and signing keys",
+        "scans": 0,
+        "hint": "boab scan kms aws-describe-key.json"
+      },
+      {
+        "area": "Source code",
+        "scans": 0,
+        "hint": "boab scan codebase ."
+      }
+    ],
+    "actions": [
+      {
+        "action": 1,
+        "title": "Locate: build and maintain the cryptographic inventory",
+        "guidance": "Discover TLS endpoints, certificates, SSH/OpenSSL configs, KMS keys and source code across all systems; register mission-critical, essential and SOCI assets to support the 2026 transition plan.",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      },
+      {
+        "action": 2,
+        "title": "Assess: move TLS services to TLS 1.3 with ASD-approved PQC or hybrid key exchange",
+        "guidance": "Adopt TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrids (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024) and AES-256 where supported; retire TLS below 1.2 and weak DH immediately.",
+        "counts": {
+          "high": 0,
+          "medium": 1,
+          "low": 0,
+          "ok": 1
+        },
+        "items": [
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000023",
+            "asset": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "negotiated TLS 1.2: TLS 1.3 is required to adopt ML-KEM hybrid key exchange under ASD ISM; key exchange secp384r1 is classical",
+            "recommendation": "Move to TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) and prefer TLS_AES_256_GCM_SHA384 before end of 2030. Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups X25519MLKEM768`).",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "ISM-1139",
+              "ISM-0469",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000024",
+            "asset": "TLS13_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS13_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "TLS 1.3 with ASD-approved post-quantum key exchange",
+            "recommendation": "Move to TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) and prefer TLS_AES_256_GCM_SHA384 before end of 2030.",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "ISM-1139",
+              "ISM-0469",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 4.2
+          }
+        ]
+      },
+      {
+        "action": 3,
+        "title": "Triage: prepare PQC Certificate Authorities and roots of trust for 2030",
+        "guidance": "Plan replacement of classical root CAs and trust anchors so no traditional asymmetric root outlives the end of 2030; prepare ML-DSA-65/87 or SLH-DSA issuing hierarchies.",
+        "counts": {
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "ok": 2
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ecdsa-with-SHA256 (P-521) is classically approved today but quantum-vulnerable; cease by end of 2030; valid until 2100, past the ASD 2030 cessation deadline",
+            "recommendation": "Root of trust: plan an ML-DSA-65/87 or SLH-DSA issuing hierarchy so classical roots are retired by end of 2030; record an owner.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000d",
+            "asset": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ECDSA-secp256k1 uses a curve outside ASD-Approved Cryptographic Algorithms (AACA); certificate expired on 2023-11-14",
+            "recommendation": "Root of trust: plan an ML-DSA-65/87 or SLH-DSA issuing hierarchy so classical roots are retired by end of 2030; record an owner.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000026",
+            "asset": "/srv/certs/ML-DSA-65.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ML-DSA-65",
+            "system": null,
+            "issue": "ML-DSA-65 is approved under ASD ISM-1991 today (prefer ML-DSA-87 for post-2030 longevity)",
+            "recommendation": "Root of trust: plan an ML-DSA-65/87 or SLH-DSA issuing hierarchy so classical roots are retired by end of 2030; record an owner.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 3.0
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000028",
+            "asset": "/srv/certs/SLH-DSA-SHA2-128f.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "SLH-DSA-SHA2-128f",
+            "system": null,
+            "issue": "SLH-DSA-SHA2-128f (FIPS 205) meets ASD ISM post-quantum guidance",
+            "recommendation": "Root of trust: plan an ML-DSA-65/87 or SLH-DSA issuing hierarchy so classical roots are retired by end of 2030; record an owner.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 3.0
+          }
+        ]
+      },
+      {
+        "action": 4,
+        "title": "Implement: replace certificates, keystores, SSH host keys and signing keys",
+        "guidance": "Eliminate classically broken and expired credentials immediately; schedule migration of RSA, ECDSA and EdDSA keys to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030.",
+        "counts": {
+          "high": 1,
+          "medium": 9,
+          "low": 3,
+          "ok": 2
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000021",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_dsa_key",
+            "algorithm": "DSA",
+            "system": null,
+            "issue": "DSA (DSA) is not an ASD-approved cryptographic algorithm",
+            "recommendation": "Retire DSA and weak RSA SSH host keys immediately; plan migration of classical SSH host keys to FIPS 204 ML-DSA when supported by your SSH implementation before end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000000b",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000017",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000013",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+            "algorithm": "ECDSA-P384",
+            "system": null,
+            "issue": "ECDSA-P384 (P-384) is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000029",
+            "asset": "https://example-vault.vault.azure.net/keys/payments-signing",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000015",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000000f",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000002c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|tomcat",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000384",
+            "asset": "Unplaced key",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Reissue the credential on approved algorithms and record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001d",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Retire DSA and weak RSA SSH host keys immediately; plan migration of classical SSH host keys to FIPS 204 ML-DSA when supported by your SSH implementation before end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000020",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against ASD ISM; review manually",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002b",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against ASD ISM; review manually",
+            "recommendation": "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002d",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against ASD ISM; review manually",
+            "recommendation": "Retire classically broken keystore credentials immediately and schedule migration to FIPS 204 ML-DSA-65/87 or FIPS 205 SLH-DSA by end of 2030; record an owner.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000018",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets ASD ISM symmetric guidance",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 2.7
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000002a",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets ASD ISM symmetric guidance",
+            "recommendation": "KMS keys back code, PKI and data protection: migrate asymmetric KMS keys to ML-DSA-65/87 or ML-KEM-768/1024 as cloud KMS support becomes available, retiring classical keys by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 2.7
+          }
+        ]
+      },
+      {
+        "action": 5,
+        "title": "Implement: upgrade libraries, host policies and application cryptography",
+        "guidance": "Enable PQC-capable TLS/SSH/OpenSSL builds and crypto-policies, prioritise internet-facing and harvest-now-decrypt-later workloads, and remove classically broken primitives in code.",
+        "counts": {
+          "high": 2,
+          "medium": 8,
+          "low": 5,
+          "ok": 6
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000003",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-1766",
+              "ISM-1767",
+              "ISM-1917"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000009",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-1766",
+              "ISM-1767",
+              "ISM-1917"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000025",
+            "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
+            "algorithm": "crypto-policies:DEFAULT:SHA1",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+            "high_value": [],
+            "controls": [
+              "ISM-1766",
+              "ISM-1767",
+              "ISM-1917"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001c",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa",
+            "algorithm": "RSA-SHA-1",
+            "system": null,
+            "issue": "RSA-SHA-1 is quantum-vulnerable; verify key size >= 2048 now and cease by end of 2030",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-0469",
+              "ISM-0471",
+              "ISM-1917"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000010",
+            "asset": "RSA",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001a",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+            "algorithm": "DH",
+            "system": null,
+            "issue": "DH (2048-bit) is quantum-vulnerable; migrate to ML-KEM hybrid by end of 2030: ML-KEM is offered, but a classical key exchange is still accepted",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0472",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000005",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is classically approved today but quantum-vulnerable; cease by end of 2030",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-0469",
+              "ISM-0471",
+              "ISM-1917"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001f",
+            "asset": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+            "algorithm": "X25519",
+            "system": null,
+            "issue": "X25519 is quantum-vulnerable; transition to ML-KEM-768/1024 hybrid by end of 2030: WireGuard only has X25519 key exchange; the file holds a private key, so it was not opened to look for a preshared key",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001e",
+            "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
+            "algorithm": "OpenSSL MinProtocol TLSv1.2",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+            "high_value": [],
+            "controls": [
+              "ISM-0469",
+              "ISM-0471",
+              "ISM-1917"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000027",
+            "asset": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com",
+            "algorithm": "sntrup761x25519",
+            "system": null,
+            "issue": "sntrup761x25519 is a pre-standard PQ draft; upgrade to finalised FIPS 203 ML-KEM-768 or ML-KEM-1024",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000008",
+            "asset": "hashlib",
+            "algorithm": "hashlib",
+            "system": null,
+            "issue": "cryptographic library hashlib in use",
+            "recommendation": "Confirm the library version supports FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87, plan upgrades ahead of the 2028 ASD implementation milestone, and consult `boab vendor search`.",
+            "high_value": [],
+            "controls": [
+              "ISM-1917",
+              "ISM-1990"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000001",
+            "asset": "node:crypto",
+            "algorithm": "node:crypto",
+            "system": null,
+            "issue": "cryptographic library node:crypto in use",
+            "recommendation": "Confirm the library version supports FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87, plan upgrades ahead of the 2028 ASD implementation milestone, and consult `boab vendor search`.",
+            "high_value": [],
+            "controls": [
+              "ISM-1917",
+              "ISM-1990"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000002",
+            "asset": "x/crypto",
+            "algorithm": "x/crypto",
+            "system": null,
+            "issue": "cryptographic library x/crypto in use",
+            "recommendation": "Confirm the library version supports FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87, plan upgrades ahead of the 2028 ASD implementation milestone, and consult `boab vendor search`.",
+            "high_value": [],
+            "controls": [
+              "ISM-1917",
+              "ISM-1990"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000014",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM parameter set not recorded; confirm ML-KEM-768 or ML-KEM-1024 under ASD ISM",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000019",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM parameter set not recorded; confirm ML-KEM-768 or ML-KEM-1024 under ASD ISM",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000e",
+            "asset": "vpn01.example.internal:/etc/ipsec.conf:lab",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets ASD ISM-1995 and ISM-1917 post-quantum key establishment guidance: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000022",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets ASD ISM-1995 and ISM-1917 post-quantum key establishment guidance: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the end of 2030. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000011",
+            "asset": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256",
+            "algorithm": "X25519MLKEM768",
+            "system": null,
+            "issue": "X25519MLKEM768 is approved under ASD ISM-1995 today (prefer ML-KEM-1024 for post-2030 longevity)",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-0474",
+              "ISM-1995",
+              "ISM-1917"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000007",
+            "asset": "SLH-DSA",
+            "algorithm": "SLH-DSA",
+            "system": null,
+            "issue": "SLH-DSA (FIPS 205) meets ASD ISM post-quantum guidance",
+            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "high_value": [],
+            "controls": [
+              "ISM-0471",
+              "ISM-1991",
+              "ISM-1917"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000a",
+            "asset": "web01.example.internal sshd Ciphers: aes256-gcm@openssh.com",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets ASD ISM symmetric guidance",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-1769",
+              "ISM-1917"
+            ],
+            "priority": 2.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000001b",
+            "asset": "web01.example.internal sshd MACs: hmac-sha2-256-etm@openssh.com",
+            "algorithm": "HMAC-SHA256",
+            "system": null,
+            "issue": "HMAC-SHA256 meets ASD ISM symmetric guidance",
+            "recommendation": "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "ISM-1766",
+              "ISM-1767",
+              "ISM-1917"
+            ],
+            "priority": 2.2
+          }
+        ]
+      },
+      {
+        "action": 6,
+        "title": "Communicate and contain: triage hardware-locked systems and engage vendors",
+        "guidance": "Document non-upgradable systems in a risk-managed transition plan, isolate legacy cryptographic paths, and ask vendors for ASD-aligned PQC roadmaps (`boab vendor search`).",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      }
+    ],
+    "totals": {
+      "high": 5,
+      "medium": 18,
+      "low": 8,
+      "ok": 11
+    },
+    "accepted": 1,
+    "not_in_scope": 3
+  },
+  {
+    "guidance": "nist-ir-8547",
+    "title": "NIST IR 8547: Transition to Post-Quantum Cryptography Standards (2030/2035)",
+    "source": "https://csrc.nist.gov/pubs/ir/8547/ipd",
+    "sources": [
+      {
+        "title": "NIST IR 8547: Transition to Post-Quantum Cryptography Standards",
+        "url": "https://csrc.nist.gov/pubs/ir/8547/ipd"
+      },
+      {
+        "title": "NIST FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)",
+        "url": "https://csrc.nist.gov/pubs/fips/203/final"
+      },
+      {
+        "title": "NIST FIPS 204: Module-Lattice-Based Digital Signature Standard (ML-DSA)",
+        "url": "https://csrc.nist.gov/pubs/fips/204/final"
+      },
+      {
+        "title": "NIST FIPS 205: Stateless Hash-Based Digital Signature Standard (SLH-DSA)",
+        "url": "https://csrc.nist.gov/pubs/fips/205/final"
+      },
+      {
+        "title": "NIST SP 800-208: Stateful Hash-Based Signature Schemes (LMS/XMSS)",
+        "url": "https://csrc.nist.gov/pubs/sp/800/208/final"
+      }
+    ],
+    "target_profile": "NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA), SP 800-208 (LMS/XMSS); deprecate quantum-vulnerable public-key crypto after 2030, disallow after 2035",
+    "systems": 0,
+    "high_value_systems": 0,
+    "coverage": [
+      {
+        "area": "TLS endpoints",
+        "scans": 0,
+        "hint": "boab scan tls api.example.com:443"
+      },
+      {
+        "area": "Certificates and PKI",
+        "scans": 0,
+        "hint": "boab scan certs /etc/pki"
+      },
+      {
+        "area": "SSH, OpenSSL and VPN config",
+        "scans": 0,
+        "hint": "boab scan host /"
+      },
+      {
+        "area": "KMS and signing keys",
+        "scans": 0,
+        "hint": "boab scan kms aws-describe-key.json"
+      },
+      {
+        "area": "Source code",
+        "scans": 0,
+        "hint": "boab scan codebase ."
+      }
+    ],
+    "actions": [
+      {
+        "action": 1,
+        "title": "Inventory cryptographic assets and discovery coverage",
+        "guidance": "Catalog all public-key algorithms (RSA, ECDSA, EdDSA, DH, ECDH), certificates, protocols, libraries and signing keys to plan migration before 2030 deprecation.",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      },
+      {
+        "action": 2,
+        "title": "Transition TLS and network protocols to FIPS 203 ML-KEM",
+        "guidance": "Enable TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrids (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024); remove TLS below 1.2 and weak DH immediately.",
+        "counts": {
+          "high": 0,
+          "medium": 1,
+          "low": 0,
+          "ok": 1
+        },
+        "items": [
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000023",
+            "asset": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "negotiated TLS 1.2: upgrade to TLS 1.3 to enable FIPS 203 ML-KEM key establishment; key exchange secp384r1 is classical",
+            "recommendation": "Move to TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) ahead of 2030 deprecation. Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups X25519MLKEM768`).",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "SP 800-52r2"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000024",
+            "asset": "TLS13_AES_256_GCM_SHA384@127.0.0.1",
+            "algorithm": "TLS13_AES_256_GCM_SHA384",
+            "system": null,
+            "issue": "TLS 1.3 with FIPS 203 post-quantum key exchange",
+            "recommendation": "Move to TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) ahead of 2030 deprecation.",
+            "high_value": [
+              "network-facing endpoint"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "SP 800-52r2"
+            ],
+            "priority": 4.2
+          }
+        ]
+      },
+      {
+        "action": 3,
+        "title": "Establish FIPS 204/205 post-quantum Certificate Authorities and roots of trust",
+        "guidance": "Prepare ML-DSA or SLH-DSA Certificate Authorities and roots of trust before classical roots expire or cross the 2030 deprecation and 2035 disallowance boundaries.",
+        "counts": {
+          "high": 2,
+          "medium": 0,
+          "low": 0,
+          "ok": 2
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ecdsa-with-SHA256 (P-521) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547; valid until 2100, past the NIST IR 8547 2035 disallowance deadline",
+            "recommendation": "Root of trust: stand up FIPS 204 ML-DSA or FIPS 205 SLH-DSA roots ahead of the 2030 deprecation and 2035 disallowance milestones.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-00000000000d",
+            "asset": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ecdsa-with-SHA256",
+            "system": null,
+            "issue": "ECDSA-secp256k1 uses a curve outside NIST FIPS 186-5; certificate expired on 2023-11-14",
+            "recommendation": "Root of trust: stand up FIPS 204 ML-DSA or FIPS 205 SLH-DSA roots ahead of the 2030 deprecation and 2035 disallowance milestones.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000026",
+            "asset": "/srv/certs/ML-DSA-65.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "ML-DSA-65",
+            "system": null,
+            "issue": "ML-DSA-65 meets NIST FIPS 204 / IR 8547 post-quantum signature guidance",
+            "recommendation": "Root of trust: stand up FIPS 204 ML-DSA or FIPS 205 SLH-DSA roots ahead of the 2030 deprecation and 2035 disallowance milestones.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 3.0
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000028",
+            "asset": "/srv/certs/SLH-DSA-SHA2-128f.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X",
+            "algorithm": "SLH-DSA-SHA2-128f",
+            "system": null,
+            "issue": "SLH-DSA-SHA2-128f meets NIST FIPS 205 / IR 8547 post-quantum signature guidance",
+            "recommendation": "Root of trust: stand up FIPS 204 ML-DSA or FIPS 205 SLH-DSA roots ahead of the 2030 deprecation and 2035 disallowance milestones.",
+            "high_value": [
+              "root of trust"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 3.0
+          }
+        ]
+      },
+      {
+        "action": 4,
+        "title": "Replace quantum-vulnerable certificates, keystores and signing keys",
+        "guidance": "Retire disallowed algorithms (DSA, RSA below 2048, SHA-1, expired certificates) now; migrate RSA-2048+, ECDSA and EdDSA to FIPS 204 ML-DSA, FIPS 205 SLH-DSA, or SP 800-208 LMS/XMSS.",
+        "counts": {
+          "high": 1,
+          "medium": 9,
+          "low": 3,
+          "ok": 2
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000021",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_dsa_key",
+            "algorithm": "DSA",
+            "system": null,
+            "issue": "DSA (DSA) is disallowed by NIST SP 800-131A / IR 8547",
+            "recommendation": "Retire disallowed DSA and RSA < 2048 SSH host keys now; plan migration of classical SSH host keys to FIPS 204 ML-DSA before 2030 deprecation / 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "SP 800-131A",
+              "FIPS 204"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000000b",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000017",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000013",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+            "algorithm": "ECDSA-P384",
+            "system": null,
+            "issue": "ECDSA-P384 (P-384) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000029",
+            "asset": "https://example-vault.vault.azure.net/keys/payments-signing",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000015",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000000f",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|partner-ca",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000002c",
+            "asset": "/srv/app/tests/fixtures/keystores/app.jks|tomcat",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000384",
+            "asset": "Unplaced key",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Reissue the credential on approved algorithms and record an owner.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001d",
+            "asset": "web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-3072 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Retire disallowed DSA and RSA < 2048 SSH host keys now; plan migration of classical SSH host keys to FIPS 204 ML-DSA before 2030 deprecation / 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000020",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against NIST IR 8547; review manually",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [
+              "signing key"
+            ],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002b",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|aes-data",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against NIST IR 8547; review manually",
+            "recommendation": "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-00000000002d",
+            "asset": "/srv/app/tests/fixtures/jceks/secrets.jceks|hmac-sig",
+            "algorithm": "unknown",
+            "system": null,
+            "issue": "unknown: could not classify against NIST IR 8547; review manually",
+            "recommendation": "Retire disallowed keystore credentials immediately and migrate quantum-vulnerable aliases to FIPS 204 ML-DSA or FIPS 205 SLH-DSA before 2030/2035.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000018",
+            "asset": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets NIST symmetric guidance",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 2.7
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000002a",
+            "asset": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets NIST symmetric guidance",
+            "recommendation": "Migrate quantum-vulnerable KMS asymmetric keys to FIPS 203 ML-KEM, FIPS 204 ML-DSA, or SP 800-208 LMS/XMSS before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 2.7
+          }
+        ]
+      },
+      {
+        "action": 5,
+        "title": "Upgrade software libraries, SSH, OpenSSL and application code to FIPS 203/204/205",
+        "guidance": "Update libraries and host configurations to finalised FIPS 203/204/205 standards (replacing pre-standard drafts) and prioritise long-lived confidential data.",
+        "counts": {
+          "high": 2,
+          "medium": 8,
+          "low": 3,
+          "ok": 8
+        },
+        "items": [
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000003",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "SP 800-131A"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "high",
+            "asset_id": "00000000-0000-4000-8000-000000000009",
+            "asset": "SHA-1",
+            "algorithm": "SHA-1",
+            "system": null,
+            "issue": "SHA-1 is classically broken today",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "SP 800-131A"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000025",
+            "asset": "web01.example.internal crypto-policies DEFAULT:SHA1",
+            "algorithm": "crypto-policies:DEFAULT:SHA1",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "SP 800-131A"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001c",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ssh-rsa",
+            "algorithm": "RSA-SHA-1",
+            "system": null,
+            "issue": "RSA-SHA-1 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "SP 800-131A"
+            ],
+            "priority": 5.7
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000010",
+            "asset": "RSA",
+            "algorithm": "RSA",
+            "system": null,
+            "issue": "RSA-2048 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001a",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch",
+            "algorithm": "DH",
+            "system": null,
+            "issue": "DH (2048-bit) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547: ML-KEM is offered, but a classical key exchange is still accepted",
+            "recommendation": "Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000005",
+            "asset": "web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256",
+            "algorithm": "ECDSA-P256",
+            "system": null,
+            "issue": "ECDSA-P256 (P-256) is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 5.4
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001f",
+            "asset": "vpn01.example.internal:/etc/wireguard/wg0.conf:wg0",
+            "algorithm": "X25519",
+            "system": null,
+            "issue": "X25519 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547: WireGuard only has X25519 key exchange; the file holds a private key, so it was not opened to look for a preshared key",
+            "recommendation": "Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 5.1
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-00000000001e",
+            "asset": "web01.example.internal:/etc/pki/tls/openssl.cnf",
+            "algorithm": "OpenSSL MinProtocol TLSv1.2",
+            "system": null,
+            "issue": "no post-quantum key exchange group configured",
+            "recommendation": "Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.8
+          },
+          {
+            "severity": "medium",
+            "asset_id": "00000000-0000-4000-8000-000000000027",
+            "asset": "web01.example.internal sshd KexAlgorithms: sntrup761x25519-sha512@openssh.com",
+            "algorithm": "sntrup761x25519",
+            "system": null,
+            "issue": "sntrup761x25519 is a pre-standard PQ draft; migrate to finalised FIPS 203 ML-KEM",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000008",
+            "asset": "hashlib",
+            "algorithm": "hashlib",
+            "system": null,
+            "issue": "cryptographic library hashlib in use",
+            "recommendation": "Confirm the library version supports finalised FIPS 203, 204 and 205 algorithms, upgrade from pre-standard drafts, and configure crypto-agility ahead of 2030 deprecation.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000001",
+            "asset": "node:crypto",
+            "algorithm": "node:crypto",
+            "system": null,
+            "issue": "cryptographic library node:crypto in use",
+            "recommendation": "Confirm the library version supports finalised FIPS 203, 204 and 205 algorithms, upgrade from pre-standard drafts, and configure crypto-agility ahead of 2030 deprecation.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "low",
+            "asset_id": "00000000-0000-4000-8000-000000000002",
+            "asset": "x/crypto",
+            "algorithm": "x/crypto",
+            "system": null,
+            "issue": "cryptographic library x/crypto in use",
+            "recommendation": "Confirm the library version supports finalised FIPS 203, 204 and 205 algorithms, upgrade from pre-standard drafts, and configure crypto-agility ahead of 2030 deprecation.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 4.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000e",
+            "asset": "vpn01.example.internal:/etc/ipsec.conf:lab",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000022",
+            "asset": "vpn01.example.internal:/etc/swanctl/swanctl.conf:head-office",
+            "algorithm": "ECDH-P384+ML-KEM-1024",
+            "system": null,
+            "issue": "ECDH-P384+ML-KEM-1024 meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance: every proposal combines a classical key exchange with ML-KEM; a post-quantum preshared key is required (RFC 8784)",
+            "recommendation": "Move the connection to IKEv2 with FIPS 203 ML-KEM as an additional key exchange (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it, before the 2030 deprecation. WireGuard has no post-quantum key exchange; plan a replacement.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000011",
+            "asset": "web01.example.internal sshd KexAlgorithms: mlkem768x25519-sha256",
+            "algorithm": "X25519MLKEM768",
+            "system": null,
+            "issue": "X25519MLKEM768 meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 4.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000014",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000019",
+            "asset": "ML-KEM",
+            "algorithm": "ML-KEM",
+            "system": null,
+            "issue": "ML-KEM meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-000000000007",
+            "asset": "SLH-DSA",
+            "algorithm": "SLH-DSA",
+            "system": null,
+            "issue": "SLH-DSA meets NIST FIPS 205 / IR 8547 post-quantum signature guidance",
+            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 2.5
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000000a",
+            "asset": "web01.example.internal sshd Ciphers: aes256-gcm@openssh.com",
+            "algorithm": "AES-256-GCM",
+            "system": null,
+            "issue": "AES-256-GCM meets NIST symmetric guidance",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 2.2
+          },
+          {
+            "severity": "ok",
+            "asset_id": "00000000-0000-4000-8000-00000000001b",
+            "asset": "web01.example.internal sshd MACs: hmac-sha2-256-etm@openssh.com",
+            "algorithm": "HMAC-SHA256",
+            "system": null,
+            "issue": "HMAC-SHA256 meets NIST symmetric guidance",
+            "recommendation": "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
+            "high_value": [],
+            "controls": [
+              "NIST IR 8547",
+              "FIPS 203",
+              "FIPS 204",
+              "FIPS 205"
+            ],
+            "priority": 2.2
+          }
+        ]
+      },
+      {
+        "action": 6,
+        "title": "Contain hardware-locked systems and plan refresh before 2035 disallowance",
+        "guidance": "Record non-upgradable assets with compensating network controls and hardware refresh schedules so no quantum-vulnerable public-key system remains exposed past 2035.",
+        "counts": {
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "ok": 0
+        },
+        "items": []
+      }
+    ],
+    "totals": {
+      "high": 5,
+      "medium": 18,
+      "low": 6,
+      "ok": 13
+    },
+    "accepted": 1,
+    "not_in_scope": 3
+  }
+]

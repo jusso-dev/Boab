@@ -180,67 +180,24 @@ public static partial class Program
 
     private static int CmdCheck(string workspace, List<string> args)
     {
-        var ws = BoabWorkspace.Open(workspace);
-        var guidanceArg = GetOption(args, "--guidance") ?? GetOption(args, "--profile") ?? "nsa-pqc-2026";
-        var systemArg = GetOption(args, "--system");
-        var report = Guidance.Check(ws, guidanceArg, systemArg);
-        var failOn = GetOption(args, "--fail-on");
-        var outputPath = GetOption(args, "--output", "-o");
-        var fmt = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
-        if (fmt is not ("text" or "json" or "md" or "markdown"))
-            throw new InvalidOperationException($"unknown check format: {fmt} (expected text, json, or md)");
-
-        string rendered;
-        if (fmt == "json")
+        var failOn = GetOption(args, "--fail-on") is { } text ? Guidance.ParseSeverity(text) : (Severity?)null;
+        var format = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
+        var limit = GetNumber(args, "--limit", 0, int.MaxValue) ?? 5;
+        var report = Guidance.Check(BoabWorkspace.Open(workspace), GetOption(args, "--guidance") ?? GetOption(args, "--profile") ?? "nsa-pqc-2026", GetOption(args, "--system"));
+        var rendered = format switch
         {
-            rendered = JsonSerializer.Serialize(new
-            {
-                guidance = report.Profile,
-                heading = report.Heading,
-                system = report.SystemName,
-                sources = report.Sources,
-                findings = report.Findings
-            }, BoabJson.Options) + "\n";
-        }
-        else if (fmt is "md" or "markdown")
+            "json" => Guidance.RenderJson(report),
+            "text" => Guidance.RenderText(report, limit),
+            "md" or "markdown" => Guidance.RenderMarkdown(report, limit),
+            _ => throw new InvalidOperationException($"unknown check format: {format} (expected text, json, or md)")
+        };
+        if (GetOption(args, "--output", "-o") is { Length: > 0 } output)
         {
-            rendered = Guidance.RenderMarkdown(report);
+            BoabWorkspace.WriteTextAtomic(Path.GetFullPath(output), rendered);
+            Console.WriteLine($"wrote check report to {output}");
         }
-        else
-        {
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine(report.Heading);
-            if (!string.IsNullOrWhiteSpace(report.SystemName))
-                sb.AppendLine($"System:   {report.SystemName}");
-            sb.AppendLine($"Findings: {report.Findings.Count} (high: {report.Findings.Count(f => f.Severity == "high")}, medium: {report.Findings.Count(f => f.Severity == "medium")}, low: {report.Findings.Count(f => f.Severity == "low")})");
-            foreach (var f in report.Findings.Take(20))
-            {
-                var ctrlLine = f.Controls.Count > 0 ? $"\n         controls: {string.Join(", ", f.Controls)}" : "";
-                sb.AppendLine($"  [{f.Severity.ToUpperInvariant()}] {f.AssetName}: {f.Reason}\n         -> {f.Recommendation}{ctrlLine}");
-            }
-            sb.AppendLine("Sources:");
-            foreach (var src in report.Sources)
-                sb.AppendLine($"  - {src.Title}: {src.Url}");
-            rendered = sb.ToString();
-        }
-
-        if (!string.IsNullOrWhiteSpace(outputPath))
-        {
-            BoabWorkspace.WriteTextAtomic(Path.GetFullPath(outputPath), rendered);
-            Console.WriteLine($"wrote {fmt} check report to {outputPath}");
-        }
-        else
-        {
-            Console.Write(rendered);
-        }
-
-        if (!string.IsNullOrWhiteSpace(failOn))
-        {
-            int threshold = Guidance.SeverityRank(failOn);
-            if (threshold == 0) throw new InvalidOperationException($"invalid --fail-on severity: {failOn} (expected high, medium, or low)");
-            if (report.Findings.Any(f => Guidance.SeverityRank(f.Severity) >= threshold)) return 1;
-        }
-        return 0;
+        else Console.Write(rendered);
+        return failOn is { } threshold && report.Worst >= threshold ? 1 : 0;
     }
 
     private static int CmdConfig(string workspace, List<string> args)
@@ -972,7 +929,7 @@ public static partial class Program
         ["init"] = ["--force!", "--yes!"],
         ["quickstart"] = ["--endpoint", "--system", "--criticality"],
         ["status"] = ["--system", "--format", "--fail-on"],
-        ["check"] = ["--guidance", "--profile", "--system", "--format", "--output", "-o", "--fail-on"],
+        ["check"] = ["--guidance", "--profile", "--system", "--format", "--limit", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
         ["system show"] = ["--format"],
         ["inventory list"] = ["--tier", "--pqc-status", "--status", "--asset-type", "--sort", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],

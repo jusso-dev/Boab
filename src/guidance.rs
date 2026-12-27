@@ -2227,6 +2227,32 @@ mod tests {
         a
     }
 
+    /// The .NET suite checks the same file. Set `BOAB_UPDATE_GOLDEN=1` to rewrite
+    /// it after an intended change.
+    #[test]
+    fn check_matches_the_golden_file_shared_with_dotnet() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
+        let inventory: Vec<CryptoAsset> =
+            serde_json::from_slice(&std::fs::read(dir.join("inventory.json")).unwrap()).unwrap();
+        let today = OffsetDateTime::now_utc();
+        let reports: Vec<CheckReport> = [
+            GuidanceProfile::NsaPqc2026,
+            GuidanceProfile::AsdPqc,
+            GuidanceProfile::NistIr8547,
+        ]
+        .into_iter()
+        .map(|profile| check_with_profile(profile, &inventory, &[], &[], today))
+        .collect();
+        let golden = dir.join("check.golden.json");
+        // Compared as text because 32-bit priorities print differently as numbers.
+        let text = serde_json::to_string_pretty(&reports).unwrap() + "\n";
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            std::fs::write(&golden, &text).unwrap();
+        }
+        let expected = std::fs::read_to_string(golden).unwrap();
+        assert_eq!(text, expected.replace("\r\n", "\n"));
+    }
+
     #[test]
     fn signature_ratings_follow_cnsa() {
         assert_eq!(rate_signature("ML-DSA-87", None).0, Severity::Ok);

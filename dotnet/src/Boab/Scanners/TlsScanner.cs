@@ -242,6 +242,29 @@ public static class TlsScanner
         return scan;
     }
 
+    /// <summary>IANA name of a key exchange group, or `unknown`.</summary>
+    internal static string GroupName(int codepoint) => codepoint switch
+    {
+        0x0017 => "secp256r1",
+        0x0018 => "secp384r1",
+        0x0019 => "secp521r1",
+        0x001D => "x25519",
+        0x001E => "x448",
+        0x0100 => "ffdhe2048",
+        0x0101 => "ffdhe3072",
+        0x0102 => "ffdhe4096",
+        0x0103 => "ffdhe6144",
+        0x0104 => "ffdhe8192",
+        0x0200 => "MLKEM512",
+        0x0201 => "MLKEM768",
+        0x0202 => "MLKEM1024",
+        0x11EB => "SecP256r1MLKEM768",
+        0x11EC => "X25519MLKEM768",
+        0x11ED => "SecP384r1MLKEM1024",
+        0x6399 => "X25519Kyber768Draft00",
+        _ => "unknown"
+    };
+
     public sealed record PqcProbe(string Outcome, int? Group);
 
     /// <summary>Finalised post-quantum groups offered by --probe-pqc, strongest hybrid first.</summary>

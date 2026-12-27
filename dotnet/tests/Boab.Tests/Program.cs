@@ -37,7 +37,7 @@ public static class Program
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
-        Run("CBOM, SARIF and Markdown match the Rust edition", () => TestReportGoldens(repoRoot));
+        Run("CBOM, SARIF, Markdown and check match the Rust edition", () => TestReportGoldens(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
@@ -466,17 +466,14 @@ public static class Program
             Assert(diff.Added.Count == 0 && diff.Removed.Count == 0 && diff.Changed.Count == 0, "diff against unchanged workspace should be empty");
             CheckSharedSnapshots(repoRoot, ws);
 
-            var checkFindings = Guidance.CheckNsaImmediateActions(ws);
-            Assert(checkFindings.Count > 0, "expected NSA check findings on fixture codebase");
-
-            var asdReport = Guidance.Check(ws, "asd-pqc");
-            Assert(asdReport.Profile == "asd-pqc" && asdReport.Sources.Any(s => s.Url.Contains("cyber.gov.au")), "ASD profile missing cyber.gov.au source");
-            Assert(asdReport.Findings.Any(f => f.Controls.Contains("ISM-0471") && f.Controls.Contains("ISM-1917")), "ASD profile findings missing verified ISM control IDs");
-            var nistReport = Guidance.Check(ws, "nist-ir-8547");
-            Assert(nistReport.Profile == "nist-ir-8547" && nistReport.Sources.Any(s => s.Url.Contains("csrc.nist.gov")), "NIST profile missing csrc.nist.gov source");
-            Assert(nistReport.Findings.Any(f => f.Controls.Contains("NIST IR 8547")), "NIST profile findings missing NIST IR 8547 control tag");
-            var mdCheck = Guidance.RenderMarkdown(asdReport);
-            Assert(mdCheck.Contains("## Official sources") && mdCheck.Contains("cyber.gov.au") && mdCheck.Contains("| Controls |"), "Markdown guidance report missing sources or Controls column");
+            var asd = Guidance.Check(ws, "asd");
+            Assert(asd.Total(Severity.High) > 0 && asd.Actions.SelectMany(a => a.Items).Any(i => i.Controls.Contains("ISM-1917")), "expected ASD findings with ISM controls");
+            Assert(Guidance.RenderText(asd, 1).Contains("(use --limit 0 to show all)"), "--limit should cap the list");
+            Assert(Guidance.RenderMarkdown(asd).Contains("| Severity | Asset | Controls |"), "Markdown check report is missing its table");
+            var rejected = false;
+            try { Guidance.Check(ws, "nope"); }
+            catch (InvalidOperationException ex) { rejected = ex.Message.Contains("unknown guidance profile"); }
+            Assert(rejected, "an unknown profile must be refused");
 
             // System-scoped check, plan show CSV, and certificate lifecycle inventory filters via CLI.
             Assert(await Boab.Program.Main(["--workspace", tmp, "system", "add", "--name", "Payments", "--classification", "protected"]) == 0, "system add failed");
@@ -1182,6 +1179,10 @@ public static class Program
         finally { Directory.Delete(tmp, true); }
     }
 
+    /// <summary>Two-space indented JSON, as every edition writes it.</summary>
+    private static string CanonicalText(JsonNode node) =>
+        node.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n";
+
     private static void TestReportGoldens(string repoRoot) => WithTempDir(tmp =>
     {
         // The Rust and PowerShell suites check the same file, so all editions stay in step.
@@ -1213,6 +1214,11 @@ public static class Program
         lines.RemoveAt(2); // when it was generated
         foreach (var (expected, line) in File.ReadAllText(Path.Combine(fixtures, "readiness.golden.md")).ReplaceLineEndings("\n").Split('\n').Zip(lines))
             Assert(expected == line, $"Markdown differs: '{expected}' vs '{line}'");
+
+        // Compared as text because 32-bit priorities print differently as numbers.
+        var checks = string.Concat(new[] { "nsa", "asd", "nist" }.Select(p => Guidance.RenderJson(Guidance.Check(ws, p))));
+        var wanted = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "check.golden.json")))!.AsArray();
+        Assert(string.Concat(wanted.Select(w => CanonicalText(w!))) == checks, "check differs from the Rust edition");
     });
 
     private static async Task TestStatusAsync(string repoRoot)
