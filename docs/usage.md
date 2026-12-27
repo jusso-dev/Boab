@@ -64,8 +64,9 @@ boab scan codebase ./services/payments
 ```
 
 Boab walks the path with `.gitignore` semantics, applies per-language
-pattern packs (Rust, Go, Python, JavaScript/TypeScript, Java/Kotlin,
-.NET) plus generic algorithm-name patterns, and records every match as a
+library packs (including Rust, Go, Python, JavaScript/TypeScript, Java/Kotlin,
+.NET, C/C++, Ruby, PHP and Swift) plus patterns for algorithm names, API calls,
+configuration and commands in any file, and records every match as a
 Finding. In a very large repository, past 16,384 matches Boab lists only the
 first use of each algorithm in each top-level folder, and says how many it left
 out. The inventory still has every algorithm. Cert and keystore files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,

@@ -44,18 +44,23 @@ both:
   `ssh-keygen -t rsa`, `openssl genrsa` and cipher suites such as
   `ECDHE-RSA-AES128-GCM-SHA256` or `TLS_RSA_WITH_RC4_128_SHA`. The key size is
   recorded only when the text names it, because it is often a variable.
-- Crypto library imports (`use ring`, `from cryptography`, `"crypto/sha256"`,
-  `require('node:crypto')`, `import javax.crypto`,
-  `using System.Security.Cryptography`) and certificate/keystore extensions
+- Crypto library imports in Rust, Go, Python, JavaScript and TypeScript, Java,
+  Kotlin, Scala and Groovy, C#, F# and VB, C, C++ and Objective-C, Ruby, PHP,
+  Swift, Dart, Perl and PowerShell. For example, `use ring`,
+  `from cryptography`, `"crypto/sha256"`, `require('node:crypto')`,
+  `import org.bouncycastle`, `#include <openssl/evp.h>` and
+  `import CryptoKit`. `tests/fixtures/crypto-imports.txt` lists them. Password
+  hashing libraries such as bcrypt are left out, because they are not part of a
+  post-quantum migration.
+- Certificate/keystore extensions
   (`.pem`, `.crt`, `.cer`, `.der`, `.p12`, `.pfx`, `.jks`, `.jceks`, `.key`).
 
 Confidence rubric:
 
 - High: explicit named algorithm string or a parameterised constructor
   with literal arguments.
-- Medium: a call into a known crypto library whose algorithm we cannot
-  infer from context.
-- Low: bare imports, or cert/key files matched by extension.
+- Medium: a crypto library import, which does not say which algorithm is used.
+- Low: cert/key files matched by extension.
 
 ## TLS endpoint scanner
 

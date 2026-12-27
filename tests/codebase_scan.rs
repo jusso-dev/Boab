@@ -276,3 +276,34 @@ fn a_very_large_scan_lists_fewer_uses_but_misses_no_algorithm() {
     assert_eq!(scan.config["coverage_complete"], true);
     assert_eq!(scan.error_message, None);
 }
+
+/// An import after a blank line used to be reported on the blank line.
+#[test]
+fn imports_are_reported_on_their_own_line() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.py"), "\n\n\nimport ssl\nx = 1\n").unwrap();
+    std::fs::write(
+        dir.path().join("b.c"),
+        "/* x */\n\n  #include <openssl/evp.h>\n",
+    )
+    .unwrap();
+    let scan = boab::scanners::codebase::scan_path(
+        dir.path(),
+        &boab::scanners::codebase::CodebaseOptions::default(),
+    )
+    .unwrap();
+    let found: Vec<_> = scan
+        .findings
+        .iter()
+        .map(|f| {
+            (
+                f.source_location.as_str(),
+                f.evidence["match"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [("a.py:4", "import ssl"), ("b.c:3", "  #include <openssl/")]
+    );
+}

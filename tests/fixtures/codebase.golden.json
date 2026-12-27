@@ -672,7 +672,7 @@
       "kind": "library_import",
       "library_name": "cryptography",
       "language": "Python",
-      "match": "from cryptography.",
+      "match": "from cryptography",
       "line": 1,
       "snippet": "from cryptography.hazmat.primitives import hashes\nimport hashlib"
     },
@@ -720,7 +720,7 @@
       "kind": "library_import",
       "library_name": "jsonwebtoken",
       "language": "JavaScript",
-      "match": "require('jsonwebtoken')",
+      "match": "require('jsonwebtoken'",
       "line": 3,
       "snippet": "const forge = require('node-forge');\nconst jwt = require('jsonwebtoken');\n"
     },
@@ -732,7 +732,7 @@
       "kind": "library_import",
       "library_name": "node-forge",
       "language": "JavaScript",
-      "match": "require('node-forge')",
+      "match": "require('node-forge'",
       "line": 2,
       "snippet": "const crypto = require('crypto');\nconst forge = require('node-forge');\nconst jwt = require('jsonwebtoken');"
     },
@@ -744,7 +744,7 @@
       "kind": "library_import",
       "library_name": "node:crypto",
       "language": "JavaScript",
-      "match": "require('crypto')",
+      "match": "require('crypto'",
       "line": 1,
       "snippet": "const crypto = require('crypto');\nconst forge = require('node-forge');"
     },

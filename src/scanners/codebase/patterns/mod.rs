@@ -16,6 +16,13 @@ pub enum Language {
     JavaScript,
     Java,
     DotNet,
+    C,
+    Ruby,
+    Php,
+    Swift,
+    Dart,
+    Perl,
+    PowerShell,
     Generic,
 }
 
@@ -34,9 +41,28 @@ pub const LANGUAGE_EXTENSIONS: &[(&str, Language)] = &[
     ("java", Language::Java),
     ("kt", Language::Java),
     ("kts", Language::Java),
+    ("scala", Language::Java),
+    ("groovy", Language::Java),
     ("cs", Language::DotNet),
     ("vb", Language::DotNet),
     ("fs", Language::DotNet),
+    ("c", Language::C),
+    ("h", Language::C),
+    ("cc", Language::C),
+    ("cpp", Language::C),
+    ("cxx", Language::C),
+    ("hh", Language::C),
+    ("hpp", Language::C),
+    ("m", Language::C),
+    ("mm", Language::C),
+    ("rb", Language::Ruby),
+    ("php", Language::Php),
+    ("swift", Language::Swift),
+    ("dart", Language::Dart),
+    ("pl", Language::Perl),
+    ("pm", Language::Perl),
+    ("ps1", Language::PowerShell),
+    ("psm1", Language::PowerShell),
 ];
 
 impl Language {
@@ -671,154 +697,129 @@ pub struct LibraryPattern {
     pub confidence: Confidence,
 }
 
+/// Library imports. They show that cryptography is in use even when the algorithm
+/// cannot be inferred. Password hashing libraries are left out: they are not part
+/// of a post-quantum migration.
 pub static LIBRARIES: Lazy<Vec<LibraryPattern>> = Lazy::new(|| {
-    vec![
-        // Rust.
-        LibraryPattern {
-            regex: rx(r#"\buse\s+ring(?:::|;)"#),
-            library_name: "ring",
-            language: Language::Rust,
+    IMPORTS
+        .iter()
+        .map(|&(library_name, language, regex)| LibraryPattern {
+            regex: rx(regex),
+            library_name,
+            language,
             confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+rustls(?:::|;)"#),
-            library_name: "rustls",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+openssl(?:::|;)"#),
-            library_name: "openssl",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+sha2(?:::|;)"#),
-            library_name: "sha2",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+rsa(?:::|;)"#),
-            library_name: "rsa",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+ed25519_dalek(?:::|;)"#),
-            library_name: "ed25519-dalek",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\buse\s+aws_lc_rs(?:::|;)"#),
-            library_name: "aws-lc-rs",
-            language: Language::Rust,
-            confidence: Confidence::Medium,
-        },
-        // Go.
-        LibraryPattern {
-            regex: rx(r#""crypto/[a-z0-9]+""#),
-            library_name: "stdlib crypto",
-            language: Language::Go,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#""golang\.org/x/crypto/[a-z0-9]+""#),
-            library_name: "x/crypto",
-            language: Language::Go,
-            confidence: Confidence::Medium,
-        },
-        // Python.
-        LibraryPattern {
-            regex: rx(r#"(?m)^\s*(?:from|import)\s+cryptography(?:\.|\s|$)"#),
-            library_name: "cryptography",
-            language: Language::Python,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"(?m)^\s*(?:from|import)\s+Crypto(?:\.|\s|$)"#),
-            library_name: "pycryptodome",
-            language: Language::Python,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"(?m)^\s*(?:from|import)\s+hashlib"#),
-            library_name: "hashlib",
-            language: Language::Python,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"(?m)^\s*(?:from|import)\s+ssl"#),
-            library_name: "ssl",
-            language: Language::Python,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"(?m)^\s*(?:from|import)\s+jwt"#),
-            library_name: "pyjwt",
-            language: Language::Python,
-            confidence: Confidence::Medium,
-        },
-        // JavaScript.
-        LibraryPattern {
-            regex: rx(r#"require\(\s*["'](?:node:)?crypto["']\s*\)"#),
-            library_name: "node:crypto",
-            language: Language::JavaScript,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"from\s+["'](?:node:)?crypto["']"#),
-            library_name: "node:crypto",
-            language: Language::JavaScript,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"require\(\s*["']node-forge["']\s*\)"#),
-            library_name: "node-forge",
-            language: Language::JavaScript,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"require\(\s*["']tweetnacl["']\s*\)"#),
-            library_name: "tweetnacl",
-            language: Language::JavaScript,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"require\(\s*["']jsonwebtoken["']\s*\)"#),
-            library_name: "jsonwebtoken",
-            language: Language::JavaScript,
-            confidence: Confidence::Medium,
-        },
-        // Java.
-        LibraryPattern {
-            regex: rx(r#"\bimport\s+javax\.crypto\."#),
-            library_name: "javax.crypto",
-            language: Language::Java,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\bimport\s+java\.security\."#),
-            library_name: "java.security",
-            language: Language::Java,
-            confidence: Confidence::Medium,
-        },
-        LibraryPattern {
-            regex: rx(r#"\bimport\s+org\.bouncycastle\."#),
-            library_name: "BouncyCastle",
-            language: Language::Java,
-            confidence: Confidence::Medium,
-        },
-        // .NET.
-        LibraryPattern {
-            regex: rx(r#"\busing\s+System\.Security\.Cryptography\b"#),
-            library_name: "System.Security.Cryptography",
-            language: Language::DotNet,
-            confidence: Confidence::Medium,
-        },
-    ]
+        })
+        .collect()
 });
+
+#[rustfmt::skip]
+const IMPORTS: &[(&str, Language, &str)] = &[
+    ("ring", Language::Rust, r#"\buse\s+(?:ring)(?:::|;)"#),
+    ("rustls", Language::Rust, r#"\buse\s+(?:rustls)(?:::|;)"#),
+    ("openssl", Language::Rust, r#"\buse\s+(?:openssl)(?:::|;)"#),
+    ("sha2", Language::Rust, r#"\buse\s+(?:sha2)(?:::|;)"#),
+    ("rsa", Language::Rust, r#"\buse\s+(?:rsa)(?:::|;)"#),
+    ("ed25519-dalek", Language::Rust, r#"\buse\s+(?:ed25519_dalek)(?:::|;)"#),
+    ("aws-lc-rs", Language::Rust, r#"\buse\s+(?:aws_lc_rs)(?:::|;)"#),
+    ("p256", Language::Rust, r#"\buse\s+(?:p256)(?:::|;)"#),
+    ("p384", Language::Rust, r#"\buse\s+(?:p384)(?:::|;)"#),
+    ("p521", Language::Rust, r#"\buse\s+(?:p521)(?:::|;)"#),
+    ("k256", Language::Rust, r#"\buse\s+(?:k256)(?:::|;)"#),
+    ("x25519-dalek", Language::Rust, r#"\buse\s+(?:x25519_dalek)(?:::|;)"#),
+    ("curve25519-dalek", Language::Rust, r#"\buse\s+(?:curve25519_dalek)(?:::|;)"#),
+    ("aes", Language::Rust, r#"\buse\s+(?:aes|aes_gcm|aes_gcm_siv|aes_siv)(?:::|;)"#),
+    ("chacha20poly1305", Language::Rust, r#"\buse\s+(?:chacha20poly1305)(?:::|;)"#),
+    ("md5", Language::Rust, r#"\buse\s+(?:md5|md_5)(?:::|;)"#),
+    ("sha1", Language::Rust, r#"\buse\s+(?:sha1)(?:::|;)"#),
+    ("sha3", Language::Rust, r#"\buse\s+(?:sha3)(?:::|;)"#),
+    ("native-tls", Language::Rust, r#"\buse\s+(?:native_tls)(?:::|;)"#),
+    ("boring", Language::Rust, r#"\buse\s+(?:boring)(?:::|;)"#),
+    ("jsonwebtoken", Language::Rust, r#"\buse\s+(?:jsonwebtoken)(?:::|;)"#),
+    ("ml-kem", Language::Rust, r#"\buse\s+(?:ml_kem)(?:::|;)"#),
+    ("ml-dsa", Language::Rust, r#"\buse\s+(?:ml_dsa)(?:::|;)"#),
+    ("slh-dsa", Language::Rust, r#"\buse\s+(?:slh_dsa)(?:::|;)"#),
+    ("pqcrypto", Language::Rust, r#"\buse\s+(?:pqcrypto\w*)(?:::|;)"#),
+    ("oqs", Language::Rust, r#"\buse\s+(?:oqs)(?:::|;)"#),
+    ("orion", Language::Rust, r#"\buse\s+(?:orion)(?:::|;)"#),
+    ("sodiumoxide", Language::Rust, r#"\buse\s+(?:sodiumoxide)(?:::|;)"#),
+    ("hpke", Language::Rust, r#"\buse\s+(?:hpke)(?:::|;)"#),
+    ("stdlib crypto", Language::Go, r#""crypto(?:/[a-z0-9]+)+""#),
+    ("x/crypto", Language::Go, r#""golang\.org/x/crypto(?:/[a-z0-9_]+)+""#),
+    ("circl", Language::Go, r#""github\.com/cloudflare/circl/"#),
+    ("golang-jwt", Language::Go, r#""github\.com/(?:golang-jwt/jwt|dgrijalva/jwt-go)"#),
+    ("go-jose", Language::Go, r#""github\.com/(?:go-jose/go-jose|lestrrat-go/jwx)"#),
+    ("age", Language::Go, r#""filippo\.io/age"#),
+    ("cryptography", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:cryptography)\b"#),
+    ("pycryptodome", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:Crypto|Cryptodome)\b"#),
+    ("hashlib", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:hashlib)\b"#),
+    ("ssl", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:ssl)\b"#),
+    ("pyjwt", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:jwt)\b"#),
+    ("PyNaCl", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:nacl)\b"#),
+    ("paramiko", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:paramiko)\b"#),
+    ("python-jose", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:jose)\b"#),
+    ("Authlib", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:authlib)\b"#),
+    ("rsa", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:rsa)\b"#),
+    ("ecdsa", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:ecdsa)\b"#),
+    ("pyOpenSSL", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:OpenSSL)\b"#),
+    ("M2Crypto", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:M2Crypto)\b"#),
+    ("liboqs-python", Language::Python, r#"(?m)^[ \t]*(?:from|import)\s+(?:oqs)\b"#),
+    ("node:crypto", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:(?:node:)?crypto)["']"#),
+    ("node-forge", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:node-forge)["']"#),
+    ("tweetnacl", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:tweetnacl)["']"#),
+    ("jsonwebtoken", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:jsonwebtoken)["']"#),
+    ("crypto-js", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:crypto-js(?:/[^"\']*)?)["']"#),
+    ("jose", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:jose|node-jose)["']"#),
+    ("elliptic", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:elliptic)["']"#),
+    ("noble", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:@noble/[^"\']+)["']"#),
+    ("libsodium", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:libsodium-wrappers(?:-sumo)?|sodium-native)["']"#),
+    ("jsrsasign", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:jsrsasign)["']"#),
+    ("openpgp", Language::JavaScript, r#"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)["'](?:openpgp)["']"#),
+    ("WebCrypto", Language::JavaScript, r#"\bcrypto\.subtle\."#),
+    ("javax.crypto", Language::Java, r#"\bimport\s+(?:static\s+)?(?:javax\.crypto)\."#),
+    ("java.security", Language::Java, r#"\bimport\s+(?:static\s+)?(?:java\.security)\."#),
+    ("javax.net.ssl", Language::Java, r#"\bimport\s+(?:static\s+)?(?:javax\.net\.ssl)\."#),
+    ("BouncyCastle", Language::Java, r#"\bimport\s+(?:static\s+)?(?:org\.bouncycastle)\."#),
+    ("jjwt", Language::Java, r#"\bimport\s+(?:static\s+)?(?:io\.jsonwebtoken)\."#),
+    ("nimbus-jose-jwt", Language::Java, r#"\bimport\s+(?:static\s+)?(?:com\.nimbusds\.jose)\."#),
+    ("java-jwt", Language::Java, r#"\bimport\s+(?:static\s+)?(?:com\.auth0\.jwt)\."#),
+    ("Tink", Language::Java, r#"\bimport\s+(?:static\s+)?(?:com\.google\.crypto\.tink)\."#),
+    ("commons-codec", Language::Java, r#"\bimport\s+(?:static\s+)?(?:org\.apache\.commons\.codec\.digest)\."#),
+    ("Conscrypt", Language::Java, r#"\bimport\s+(?:static\s+)?(?:org\.conscrypt)\."#),
+    ("Android Keystore", Language::Java, r#"\bimport\s+(?:static\s+)?(?:android\.security\.keystore)\."#),
+    ("System.Security.Cryptography", Language::DotNet, r#"\b(?:using|Imports|open)\s+(?:static\s+)?(?:System\.Security\.Cryptography)\b"#),
+    ("System.Net.Security", Language::DotNet, r#"\b(?:using|Imports|open)\s+(?:static\s+)?(?:System\.Net\.Security)\b"#),
+    ("BouncyCastle", Language::DotNet, r#"\b(?:using|Imports|open)\s+(?:static\s+)?(?:Org\.BouncyCastle)\b"#),
+    ("Microsoft.IdentityModel", Language::DotNet, r#"\b(?:using|Imports|open)\s+(?:static\s+)?(?:Microsoft\.IdentityModel|System\.IdentityModel\.Tokens\.Jwt)\b"#),
+    ("NSec", Language::DotNet, r#"\b(?:using|Imports|open)\s+(?:static\s+)?(?:NSec\.Cryptography)\b"#),
+    ("openssl", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:openssl/)"#),
+    ("mbedtls", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:mbedtls/|psa/crypto)"#),
+    ("wolfssl", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:wolfssl/|wolfcrypt/)"#),
+    ("libsodium", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:sodium\.h|sodium/)"#),
+    ("libgcrypt", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:gcrypt\.h)"#),
+    ("gnutls", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:gnutls/|nettle/)"#),
+    ("cryptopp", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:cryptopp/|crypto\+\+/)"#),
+    ("botan", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:botan/)"#),
+    ("liboqs", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:oqs/)"#),
+    ("CommonCrypto", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:CommonCrypto/)"#),
+    ("Windows CNG", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:(?i:bcrypt|ncrypt|wincrypt)\.h)"#),
+    ("s2n-tls", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:s2n\.h)"#),
+    ("nss", Language::C, r#"(?m)^[ \t]*#\s*(?:include|import)\s*[<"](?:pk11pub\.h|nss\.h)"#),
+    ("openssl", Language::Ruby, r#"(?m)^[ \t]*require\s+["'](?:openssl)["'/]"#),
+    ("digest", Language::Ruby, r#"(?m)^[ \t]*require\s+["'](?:digest)["'/]"#),
+    ("ruby-jwt", Language::Ruby, r#"(?m)^[ \t]*require\s+["'](?:jwt)["'/]"#),
+    ("rbnacl", Language::Ruby, r#"(?m)^[ \t]*require\s+["'](?:rbnacl)["'/]"#),
+    ("openssl", Language::Php, r#"\bopenssl_[a-z0-9_]+\s*\("#),
+    ("libsodium", Language::Php, r#"\bsodium_crypto_"#),
+    ("phpseclib", Language::Php, r#"\bphpseclib\d?\\"#),
+    ("php-jwt", Language::Php, r#"\bFirebase\\JWT\\"#),
+    ("CryptoKit", Language::Swift, r#"(?m)^[ \t]*(?:@\w+\s+)?import\s+(?:CryptoKit|Crypto)\b"#),
+    ("CommonCrypto", Language::Swift, r#"(?m)^[ \t]*(?:@\w+\s+)?import\s+CommonCrypto\b"#),
+    ("pointycastle", Language::Dart, r#"\bimport\s+["']package:pointycastle/"#),
+    ("crypto", Language::Dart, r#"\bimport\s+["']package:(?:crypto|cryptography)/"#),
+    ("Digest", Language::Perl, r#"(?m)^[ \t]*use\s+Digest::"#),
+    ("Crypt", Language::Perl, r#"(?m)^[ \t]*use\s+Crypt::"#),
+    ("System.Security.Cryptography", Language::PowerShell, r#"\bSecurity\.Cryptography\b"#),
+];
 
 #[cfg(test)]
 mod tests {
@@ -902,6 +903,34 @@ mod tests {
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// The other editions check the same file.
+    #[test]
+    fn crypto_libraries_are_recognised_in_each_language() {
+        let cases = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/crypto-imports.txt"),
+        )
+        .unwrap();
+        for case in cases.lines().filter(|l| !l.starts_with('#')) {
+            let [extension, library, text] = case.splitn(3, '|').collect::<Vec<_>>()[..] else {
+                panic!("{case}");
+            };
+            let file = format!("x.{}", extension.trim());
+            let language =
+                Language::from_path(std::path::Path::new(&file)).unwrap_or(Language::Generic);
+            let found: Vec<_> = LIBRARIES
+                .iter()
+                .filter(|p| p.language == language && p.regex.is_match(text.trim_start()))
+                .map(|p| p.library_name)
+                .collect();
+            let expected: Vec<_> = Some(library.trim())
+                .filter(|l| !l.is_empty())
+                .into_iter()
+                .collect();
+            assert_eq!(found, expected, "{case}");
+        }
     }
 
     #[test]

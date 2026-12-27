@@ -44,6 +44,7 @@ public static class Program
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Library calls, configuration and commands are found in code", () => TestCryptoCalls(repoRoot));
+        Run("Crypto libraries are recognised in each language", () => TestCryptoImports(repoRoot));
         Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
         Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
@@ -719,6 +720,16 @@ public static class Program
             var (algorithm, names) = (line[0].Trim(), found[$"{n:D3}"].ToList());
             Assert(algorithm.Length == 0 ? names.Count == 0 : names.Any(f => f == algorithm || f.StartsWith(algorithm + "-", StringComparison.Ordinal)), $"{string.Join('|', line)}: found {string.Join(", ", names)}");
         }
+    });
+
+    /// <summary>The Rust and PowerShell suites check the same file.</summary>
+    private static void TestCryptoImports(string repoRoot) => WithTempDir(tmp =>
+    {
+        var cases = File.ReadAllLines(Path.Combine(repoRoot, "tests", "fixtures", "crypto-imports.txt")).Where(l => !l.StartsWith('#')).Select(l => l.Split('|', 3).Select(p => p.Trim()).ToArray()).ToList();
+        foreach (var (n, line) in cases.Index()) File.WriteAllText(Path.Combine(tmp, $"{n:D3}.{line[0]}"), line[2] + "\n");
+        var found = CodebaseScanner.ScanDirectory(tmp).Findings.Where(f => f.Evidence["library_name"] is not null).ToLookup(f => f.SourceLocation.Split('.')[0], f => f.Evidence["library_name"]!.GetValue<string>());
+        foreach (var (n, line) in cases.Index())
+            Assert(string.Join(",", found[$"{n:D3}"]) == line[1], $"{string.Join(" | ", line)}: found {string.Join(", ", found[$"{n:D3}"])}");
     });
 
     private static void TestCodebaseHygiene() => WithTempDir(tmp =>

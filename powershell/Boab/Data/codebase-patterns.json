@@ -723,157 +723,668 @@
   ],
   "libraries": [
     {
-      "regex": "\\buse\\s+ring(?:::|;)",
+      "regex": "\\buse\\s+(?:ring)(?:::|;)",
       "library_name": "ring",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+rustls(?:::|;)",
+      "regex": "\\buse\\s+(?:rustls)(?:::|;)",
       "library_name": "rustls",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+openssl(?:::|;)",
+      "regex": "\\buse\\s+(?:openssl)(?:::|;)",
       "library_name": "openssl",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+sha2(?:::|;)",
+      "regex": "\\buse\\s+(?:sha2)(?:::|;)",
       "library_name": "sha2",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+rsa(?:::|;)",
+      "regex": "\\buse\\s+(?:rsa)(?:::|;)",
       "library_name": "rsa",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+ed25519_dalek(?:::|;)",
+      "regex": "\\buse\\s+(?:ed25519_dalek)(?:::|;)",
       "library_name": "ed25519-dalek",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\\buse\\s+aws_lc_rs(?:::|;)",
+      "regex": "\\buse\\s+(?:aws_lc_rs)(?:::|;)",
       "library_name": "aws-lc-rs",
       "language": "Rust",
       "confidence": "medium"
     },
     {
-      "regex": "\"crypto/[a-z0-9]+\"",
+      "regex": "\\buse\\s+(?:p256)(?:::|;)",
+      "library_name": "p256",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:p384)(?:::|;)",
+      "library_name": "p384",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:p521)(?:::|;)",
+      "library_name": "p521",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:k256)(?:::|;)",
+      "library_name": "k256",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:x25519_dalek)(?:::|;)",
+      "library_name": "x25519-dalek",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:curve25519_dalek)(?:::|;)",
+      "library_name": "curve25519-dalek",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:aes|aes_gcm|aes_gcm_siv|aes_siv)(?:::|;)",
+      "library_name": "aes",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:chacha20poly1305)(?:::|;)",
+      "library_name": "chacha20poly1305",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:md5|md_5)(?:::|;)",
+      "library_name": "md5",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:sha1)(?:::|;)",
+      "library_name": "sha1",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:sha3)(?:::|;)",
+      "library_name": "sha3",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:native_tls)(?:::|;)",
+      "library_name": "native-tls",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:boring)(?:::|;)",
+      "library_name": "boring",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:jsonwebtoken)(?:::|;)",
+      "library_name": "jsonwebtoken",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:ml_kem)(?:::|;)",
+      "library_name": "ml-kem",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:ml_dsa)(?:::|;)",
+      "library_name": "ml-dsa",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:slh_dsa)(?:::|;)",
+      "library_name": "slh-dsa",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:pqcrypto\\w*)(?:::|;)",
+      "library_name": "pqcrypto",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:oqs)(?:::|;)",
+      "library_name": "oqs",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:orion)(?:::|;)",
+      "library_name": "orion",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:sodiumoxide)(?:::|;)",
+      "library_name": "sodiumoxide",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:hpke)(?:::|;)",
+      "library_name": "hpke",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"crypto(?:/[a-z0-9]+)+\"",
       "library_name": "stdlib crypto",
       "language": "Go",
       "confidence": "medium"
     },
     {
-      "regex": "\"golang\\.org/x/crypto/[a-z0-9]+\"",
+      "regex": "\"golang\\.org/x/crypto(?:/[a-z0-9_]+)+\"",
       "library_name": "x/crypto",
       "language": "Go",
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^\\s*(?:from|import)\\s+cryptography(?:\\.|\\s|$)",
+      "regex": "\"github\\.com/cloudflare/circl/",
+      "library_name": "circl",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/(?:golang-jwt/jwt|dgrijalva/jwt-go)",
+      "library_name": "golang-jwt",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/(?:go-jose/go-jose|lestrrat-go/jwx)",
+      "library_name": "go-jose",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"filippo\\.io/age",
+      "library_name": "age",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:cryptography)\\b",
       "library_name": "cryptography",
       "language": "Python",
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^\\s*(?:from|import)\\s+Crypto(?:\\.|\\s|$)",
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:Crypto|Cryptodome)\\b",
       "library_name": "pycryptodome",
       "language": "Python",
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^\\s*(?:from|import)\\s+hashlib",
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:hashlib)\\b",
       "library_name": "hashlib",
       "language": "Python",
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^\\s*(?:from|import)\\s+ssl",
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:ssl)\\b",
       "library_name": "ssl",
       "language": "Python",
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^\\s*(?:from|import)\\s+jwt",
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:jwt)\\b",
       "library_name": "pyjwt",
       "language": "Python",
       "confidence": "medium"
     },
     {
-      "regex": "require\\(\\s*[\"'](?:node:)?crypto[\"']\\s*\\)",
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:nacl)\\b",
+      "library_name": "PyNaCl",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:paramiko)\\b",
+      "library_name": "paramiko",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:jose)\\b",
+      "library_name": "python-jose",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:authlib)\\b",
+      "library_name": "Authlib",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:rsa)\\b",
+      "library_name": "rsa",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:ecdsa)\\b",
+      "library_name": "ecdsa",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:OpenSSL)\\b",
+      "library_name": "pyOpenSSL",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:M2Crypto)\\b",
+      "library_name": "M2Crypto",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:oqs)\\b",
+      "library_name": "liboqs-python",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:(?:node:)?crypto)[\"']",
       "library_name": "node:crypto",
       "language": "JavaScript",
       "confidence": "medium"
     },
     {
-      "regex": "from\\s+[\"'](?:node:)?crypto[\"']",
-      "library_name": "node:crypto",
-      "language": "JavaScript",
-      "confidence": "medium"
-    },
-    {
-      "regex": "require\\(\\s*[\"']node-forge[\"']\\s*\\)",
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:node-forge)[\"']",
       "library_name": "node-forge",
       "language": "JavaScript",
       "confidence": "medium"
     },
     {
-      "regex": "require\\(\\s*[\"']tweetnacl[\"']\\s*\\)",
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:tweetnacl)[\"']",
       "library_name": "tweetnacl",
       "language": "JavaScript",
       "confidence": "medium"
     },
     {
-      "regex": "require\\(\\s*[\"']jsonwebtoken[\"']\\s*\\)",
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:jsonwebtoken)[\"']",
       "library_name": "jsonwebtoken",
       "language": "JavaScript",
       "confidence": "medium"
     },
     {
-      "regex": "\\bimport\\s+javax\\.crypto\\.",
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:crypto-js(?:/[^\"\\']*)?)[\"']",
+      "library_name": "crypto-js",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:jose|node-jose)[\"']",
+      "library_name": "jose",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:elliptic)[\"']",
+      "library_name": "elliptic",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:@noble/[^\"\\']+)[\"']",
+      "library_name": "noble",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:libsodium-wrappers(?:-sumo)?|sodium-native)[\"']",
+      "library_name": "libsodium",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:jsrsasign)[\"']",
+      "library_name": "jsrsasign",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:openpgp)[\"']",
+      "library_name": "openpgp",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bcrypto\\.subtle\\.",
+      "library_name": "WebCrypto",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:javax\\.crypto)\\.",
       "library_name": "javax.crypto",
       "language": "Java",
       "confidence": "medium"
     },
     {
-      "regex": "\\bimport\\s+java\\.security\\.",
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:java\\.security)\\.",
       "library_name": "java.security",
       "language": "Java",
       "confidence": "medium"
     },
     {
-      "regex": "\\bimport\\s+org\\.bouncycastle\\.",
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:javax\\.net\\.ssl)\\.",
+      "library_name": "javax.net.ssl",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.bouncycastle)\\.",
       "library_name": "BouncyCastle",
       "language": "Java",
       "confidence": "medium"
     },
     {
-      "regex": "\\busing\\s+System\\.Security\\.Cryptography\\b",
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:io\\.jsonwebtoken)\\.",
+      "library_name": "jjwt",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:com\\.nimbusds\\.jose)\\.",
+      "library_name": "nimbus-jose-jwt",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:com\\.auth0\\.jwt)\\.",
+      "library_name": "java-jwt",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:com\\.google\\.crypto\\.tink)\\.",
+      "library_name": "Tink",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.apache\\.commons\\.codec\\.digest)\\.",
+      "library_name": "commons-codec",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.conscrypt)\\.",
+      "library_name": "Conscrypt",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:android\\.security\\.keystore)\\.",
+      "library_name": "Android Keystore",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:System\\.Security\\.Cryptography)\\b",
       "library_name": "System.Security.Cryptography",
       "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:System\\.Net\\.Security)\\b",
+      "library_name": "System.Net.Security",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:Org\\.BouncyCastle)\\b",
+      "library_name": "BouncyCastle",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:Microsoft\\.IdentityModel|System\\.IdentityModel\\.Tokens\\.Jwt)\\b",
+      "library_name": "Microsoft.IdentityModel",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:NSec\\.Cryptography)\\b",
+      "library_name": "NSec",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:openssl/)",
+      "library_name": "openssl",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:mbedtls/|psa/crypto)",
+      "library_name": "mbedtls",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:wolfssl/|wolfcrypt/)",
+      "library_name": "wolfssl",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:sodium\\.h|sodium/)",
+      "library_name": "libsodium",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:gcrypt\\.h)",
+      "library_name": "libgcrypt",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:gnutls/|nettle/)",
+      "library_name": "gnutls",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:cryptopp/|crypto\\+\\+/)",
+      "library_name": "cryptopp",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:botan/)",
+      "library_name": "botan",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:oqs/)",
+      "library_name": "liboqs",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:CommonCrypto/)",
+      "library_name": "CommonCrypto",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:(?i:bcrypt|ncrypt|wincrypt)\\.h)",
+      "library_name": "Windows CNG",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:s2n\\.h)",
+      "library_name": "s2n-tls",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:pk11pub\\.h|nss\\.h)",
+      "library_name": "nss",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:openssl)[\"'/]",
+      "library_name": "openssl",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:digest)[\"'/]",
+      "library_name": "digest",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:jwt)[\"'/]",
+      "library_name": "ruby-jwt",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:rbnacl)[\"'/]",
+      "library_name": "rbnacl",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bopenssl_[a-z0-9_]+\\s*\\(",
+      "library_name": "openssl",
+      "language": "Php",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bsodium_crypto_",
+      "library_name": "libsodium",
+      "language": "Php",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bphpseclib\\d?\\\\",
+      "library_name": "phpseclib",
+      "language": "Php",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bFirebase\\\\JWT\\\\",
+      "library_name": "php-jwt",
+      "language": "Php",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:@\\w+\\s+)?import\\s+(?:CryptoKit|Crypto)\\b",
+      "library_name": "CryptoKit",
+      "language": "Swift",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:@\\w+\\s+)?import\\s+CommonCrypto\\b",
+      "library_name": "CommonCrypto",
+      "language": "Swift",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+[\"']package:pointycastle/",
+      "library_name": "pointycastle",
+      "language": "Dart",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+[\"']package:(?:crypto|cryptography)/",
+      "library_name": "crypto",
+      "language": "Dart",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*use\\s+Digest::",
+      "library_name": "Digest",
+      "language": "Perl",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*use\\s+Crypt::",
+      "library_name": "Crypt",
+      "language": "Perl",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bSecurity\\.Cryptography\\b",
+      "library_name": "System.Security.Cryptography",
+      "language": "PowerShell",
       "confidence": "medium"
     }
   ],
   "extensions": {
+    "c": "C",
+    "cc": "C",
     "cjs": "JavaScript",
+    "cpp": "C",
     "cs": "DotNet",
+    "cxx": "C",
+    "dart": "Dart",
     "fs": "DotNet",
     "go": "Go",
+    "groovy": "Java",
+    "h": "C",
+    "hh": "C",
+    "hpp": "C",
     "java": "Java",
     "js": "JavaScript",
     "jsx": "JavaScript",
     "kt": "Java",
     "kts": "Java",
+    "m": "C",
     "mjs": "JavaScript",
+    "mm": "C",
+    "php": "Php",
+    "pl": "Perl",
+    "pm": "Perl",
+    "ps1": "PowerShell",
+    "psm1": "PowerShell",
     "py": "Python",
+    "rb": "Ruby",
     "rs": "Rust",
+    "scala": "Java",
+    "swift": "Swift",
     "ts": "JavaScript",
     "tsx": "JavaScript",
     "vb": "DotNet"

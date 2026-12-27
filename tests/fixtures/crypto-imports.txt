@@ -1,0 +1,93 @@
+# Library imports that all three editions must recognise. Each line is
+# "file extension | library | text". A line with no library must report none.
+c | openssl | #include <openssl/evp.h>
+h | openssl | #include <openssl/ssl.h>
+cpp | mbedtls | #include "mbedtls/aes.h"
+c | wolfssl | #include <wolfssl/ssl.h>
+c | libsodium | #include <sodium.h>
+c | libgcrypt | #include <gcrypt.h>
+c | gnutls | #include <gnutls/gnutls.h>
+cpp | cryptopp | #include <cryptopp/rsa.h>
+cpp | botan | #include <botan/rsa.h>
+c | liboqs | #include <oqs/oqs.h>
+c | CommonCrypto | #include <CommonCrypto/CommonDigest.h>
+cpp | Windows CNG | #include <bcrypt.h>
+rb | openssl | require 'openssl'
+rb | digest | require "digest"
+rb | ruby-jwt | require 'jwt'
+php | openssl | openssl_encrypt($d, $c, $k);
+php | phpseclib | use phpseclib3\Crypt\RSA;
+php | php-jwt | use Firebase\JWT\JWT;
+swift | CryptoKit | import CryptoKit
+swift | CommonCrypto | import CommonCrypto
+m | CommonCrypto | #import <CommonCrypto/CommonDigest.h>
+py | PyNaCl | import nacl.signing
+py | paramiko | import paramiko
+py | python-jose | from jose import jwt
+py | rsa | import rsa
+py | ecdsa | import ecdsa
+py | pyOpenSSL | from OpenSSL import crypto
+py | liboqs-python | import oqs
+py | cryptography | from cryptography.hazmat import x
+py | pycryptodome | from Cryptodome.Cipher import AES
+js | crypto-js | const CryptoJS = require('crypto-js')
+js | jose | import * as jose from 'jose'
+js | elliptic | import { ec } from "elliptic"
+js | noble | import { ed25519 } from '@noble/curves/ed25519'
+js | node-forge | const forge = require("node-forge")
+ts | node-forge | import forge from 'node-forge'
+ts | jsonwebtoken | import jwt from 'jsonwebtoken'
+ts | tweetnacl | import nacl from "tweetnacl"
+js | WebCrypto | await crypto.subtle.digest(a, b)
+js | node:crypto | import crypto from 'crypto'
+js | libsodium | import sodium from 'libsodium-wrappers'
+go | golang-jwt | "github.com/golang-jwt/jwt/v5"
+go | circl | "github.com/cloudflare/circl/kem"
+go | x/crypto | "golang.org/x/crypto/ssh"
+go | stdlib crypto | "crypto/tls"
+go | stdlib crypto | "crypto/internal/fips140/x"
+go | age | "filippo.io/age"
+java | jjwt | import io.jsonwebtoken.Jwts;
+java | nimbus-jose-jwt | import com.nimbusds.jose.JWSAlgorithm;
+java | Tink | import com.google.crypto.tink.Aead;
+java | commons-codec | import org.apache.commons.codec.digest.DigestUtils;
+java | java.security | import java.security.MessageDigest;
+java | javax.net.ssl | import javax.net.ssl.SSLContext;
+kt | javax.crypto | import javax.crypto.Cipher
+scala | javax.crypto | import javax.crypto.Cipher
+groovy | java.security | import java.security.KeyPair
+cs | BouncyCastle | using Org.BouncyCastle.Crypto;
+cs | Microsoft.IdentityModel | using Microsoft.IdentityModel.Tokens;
+cs | Microsoft.IdentityModel | using System.IdentityModel.Tokens.Jwt;
+cs | System.Net.Security | using System.Net.Security;
+vb | System.Security.Cryptography | Imports System.Security.Cryptography
+fs | System.Security.Cryptography | open System.Security.Cryptography
+ps1 | System.Security.Cryptography | [System.Security.Cryptography.SHA1]::Create()
+rs | rustls | use rustls::ClientConfig;
+rs | ring | use ring::digest;
+rs | p256 | use p256::SecretKey;
+rs | k256 | use k256::SecretKey;
+rs | ed25519-dalek | use ed25519_dalek::SigningKey;
+rs | x25519-dalek | use x25519_dalek::PublicKey;
+rs | jsonwebtoken | use jsonwebtoken::encode;
+rs | aes | use aes_gcm::Aes256Gcm;
+rs | md5 | use md5::Digest;
+rs | sha1 | use sha1::Sha1;
+rs | native-tls | use native_tls::TlsConnector;
+rs | ml-kem | use ml_kem::MlKem768;
+rs | pqcrypto | use pqcrypto::kem;
+rs | orion | use orion::aead;
+rs | openssl | use openssl::ssl;
+dart | pointycastle | import 'package:pointycastle/export.dart';
+dart | crypto | import 'package:crypto/crypto.dart';
+pl | Digest | use Digest::MD5;
+py | | import bcrypt
+py | | import ssl_helpers
+js | | import x from "./crypto"
+js | | import y from "jose-utils"
+c | | #include "myopenssl/evp.h"
+rs | | use p256k1::x;
+go | | "cryptoutil/x"
+java | | import java.securityx.Foo;
+txt | | import hashlib
+swift | | import CryptoSwiftUI
