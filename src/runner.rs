@@ -2162,8 +2162,24 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             .unwrap_or(0),
         None => 0,
     };
+    let (scoped_inventory, scoped_system) = match args.system.as_deref() {
+        Some(spec) => {
+            let sid = resolve_system_id(&systems, spec)?;
+            let matched = systems
+                .iter()
+                .find(|s| s.id == sid)
+                .cloned()
+                .ok_or_else(|| anyhow!("no system with id {}", sid))?;
+            let inv: Vec<_> = inventory
+                .into_iter()
+                .filter(|a| a.system_id == Some(sid))
+                .collect();
+            (inv, Some(matched))
+        }
+        None => (inventory, None),
+    };
     let today = time::OffsetDateTime::now_utc();
-    let scored: Vec<_> = inventory
+    let scored: Vec<_> = scoped_inventory
         .into_iter()
         .map(|a| {
             let sys = a
@@ -2179,81 +2195,139 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
     let certs = summarize_certificate_health(&scored, today);
 
     let mut next_steps: Vec<String> = Vec::new();
-    if systems.is_empty() {
-        next_steps.push(
-            "Register a business system: boab system add --name \"Payments\" --classification protected --criticality mission_critical"
-                .into(),
-        );
-    }
-    if summary.total_assets == 0 {
-        if target_count > 0 {
-            next_steps.push("Run saved scan targets: boab scan run".into());
+    if let Some(sys) = scoped_system.as_ref() {
+        if summary.total_assets == 0 {
+            next_steps.push(format!(
+                "Link assets to '{}' via `boab inventory edit <id> --system \"{}\"` or scan with `--system \"{}\"`",
+                sys.name, sys.name, sys.name
+            ));
         } else {
-            next_steps.push(
-                "Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`"
-                    .into(),
-            );
+            if certs.expired > 0 {
+                next_steps.push(format!(
+                    "Replace or retire {} expired certificate(s) recorded in this inventory",
+                    certs.expired
+                ));
+            }
+            if certs.valid_past_2030 > 0 {
+                next_steps.push(format!(
+                    "Plan rotation for {} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline",
+                    certs.valid_past_2030
+                ));
+            }
+            if !plans.iter().any(|p| p.milestone.year() == 2028)
+                && (summary.tier_1 + summary.tier_2) > 0
+            {
+                next_steps.push(
+                    "Generate a 2028 transition plan: boab plan generate --milestone 2028".into(),
+                );
+            }
+            if snapshots == 0 {
+                next_steps.push(
+                    "Save a baseline snapshot for tracking progress: boab snapshot save baseline"
+                        .into(),
+                );
+            }
+            next_steps.push(format!(
+                "Check '{}' against published PQC guidance: boab check --guidance asd-pqc --system \"{}\"",
+                sys.name, sys.name
+            ));
+            next_steps.push("Generate executive report: boab report --format html".into());
         }
     } else {
-        if certs.expired > 0 {
-            next_steps.push(format!(
-                "Replace or retire {} expired certificate(s) recorded in this inventory",
-                certs.expired
-            ));
-        }
-        if certs.valid_past_2030 > 0 {
-            next_steps.push(format!(
-                "Plan rotation for {} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline",
-                certs.valid_past_2030
-            ));
-        }
-        if summary.unassigned_assets > 0 && !systems.is_empty() {
-            next_steps.push(format!(
-                "Inspect {} unassigned asset(s) with `boab inventory list --unassigned` and link them via `boab inventory edit <id> --system <name>`",
-                summary.unassigned_assets
-            ));
-        }
-        if !plans.iter().any(|p| p.milestone.year() == 2028)
-            && (summary.tier_1 + summary.tier_2) > 0
-        {
+        if systems.is_empty() {
             next_steps.push(
-                "Generate a 2028 transition plan: boab plan generate --milestone 2028".into(),
-            );
-        }
-        if snapshots == 0 {
-            next_steps.push(
-                "Save a baseline snapshot for tracking progress: boab snapshot save baseline"
+                "Register a business system: boab system add --name \"Payments\" --classification protected --criticality mission_critical"
                     .into(),
             );
         }
-        next_steps.push(
-            "Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)"
-                .into(),
-        );
-        next_steps.push("Generate executive report: boab report --format html".into());
+        if summary.total_assets == 0 {
+            if target_count > 0 {
+                next_steps.push("Run saved scan targets: boab scan run".into());
+            } else {
+                next_steps.push(
+                    "Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`"
+                        .into(),
+                );
+            }
+        } else {
+            if certs.expired > 0 {
+                next_steps.push(format!(
+                    "Replace or retire {} expired certificate(s) recorded in this inventory",
+                    certs.expired
+                ));
+            }
+            if certs.valid_past_2030 > 0 {
+                next_steps.push(format!(
+                    "Plan rotation for {} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline",
+                    certs.valid_past_2030
+                ));
+            }
+            if summary.unassigned_assets > 0 && !systems.is_empty() {
+                next_steps.push(format!(
+                    "Inspect {} unassigned asset(s) with `boab inventory list --unassigned` and link them via `boab inventory edit <id> --system <name>`",
+                    summary.unassigned_assets
+                ));
+            }
+            if !plans.iter().any(|p| p.milestone.year() == 2028)
+                && (summary.tier_1 + summary.tier_2) > 0
+            {
+                next_steps.push(
+                    "Generate a 2028 transition plan: boab plan generate --milestone 2028".into(),
+                );
+            }
+            if snapshots == 0 {
+                next_steps.push(
+                    "Save a baseline snapshot for tracking progress: boab snapshot save baseline"
+                        .into(),
+                );
+            }
+            next_steps.push(
+                "Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)"
+                    .into(),
+            );
+            next_steps.push("Generate executive report: boab report --format html".into());
+        }
     }
 
     match args.format.to_ascii_lowercase().as_str() {
         "json" => {
+            let mut payload = serde_json::Map::new();
+            payload.insert(
+                "workspace".into(),
+                serde_json::json!(ws.root().display().to_string()),
+            );
+            if let Some(sys) = scoped_system.as_ref() {
+                payload.insert("system".into(), serde_json::json!(sys.name));
+            }
+            payload.insert(
+                "air_gapped".into(),
+                serde_json::json!(cfg.scanner.air_gapped),
+            );
+            payload.insert("systems".into(), serde_json::json!(systems.len()));
+            payload.insert("soci_systems".into(), serde_json::json!(soci_count));
+            payload.insert("saved_targets".into(), serde_json::json!(target_count));
+            payload.insert("scans".into(), serde_json::json!(scans.len()));
+            payload.insert("plans".into(), serde_json::json!(plans.len()));
+            payload.insert("snapshots".into(), serde_json::json!(snapshots));
+            payload.insert("summary".into(), serde_json::to_value(&summary)?);
+            payload.insert("certificates".into(), serde_json::to_value(&certs)?);
+            payload.insert("next_steps".into(), serde_json::to_value(&next_steps)?);
             println!(
                 "{}",
-                serde_json::to_string_pretty(&serde_json::json!({
-                    "workspace": ws.root().display().to_string(),
-                    "air_gapped": cfg.scanner.air_gapped,
-                    "systems": systems.len(),
-                    "soci_systems": soci_count,
-                    "saved_targets": target_count,
-                    "scans": scans.len(),
-                    "plans": plans.len(),
-                    "snapshots": snapshots,
-                    "summary": summary,
-                    "certificates": certs,
-                    "next_steps": next_steps,
-                }))?
+                serde_json::to_string_pretty(&serde_json::Value::Object(payload))?
             );
         }
         "text" => {
             println!("Workspace:  {}", ws.root().display());
+            if let Some(sys) = scoped_system.as_ref() {
+                println!(
+                    "System:     {} ({}, {}{})",
+                    sys.name,
+                    sys.classification.as_str(),
+                    sys.criticality.as_str(),
+                    if sys.is_soci { ", SOCI" } else { "" }
+                );
+            }
             println!(
                 "Security:   air_gapped = {}",
                 if cfg.scanner.air_gapped {
@@ -2314,6 +2388,9 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
         }
         "md" | "markdown" => {
             println!("## Boab PQC Readiness Status\n");
+            if let Some(sys) = scoped_system.as_ref() {
+                println!("- **System:** `{}`", sys.name);
+            }
             println!("- **Posture:** `{}`", summary.posture.to_ascii_uppercase());
             println!(
                 "- **Security:** `air_gapped = {}`",
@@ -2392,10 +2469,17 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
             return Ok(1);
         }
         if posture_rank(&summary.posture).is_none_or(|r| r >= threshold_rank) {
-            eprintln!(
-                "error: workspace posture '{}' meets or exceeds --fail-on '{}'",
-                summary.posture, threshold_label
-            );
+            if let Some(sys) = scoped_system.as_ref() {
+                eprintln!(
+                    "error: system '{}' posture '{}' meets or exceeds --fail-on '{}'",
+                    sys.name, summary.posture, threshold_label
+                );
+            } else {
+                eprintln!(
+                    "error: workspace posture '{}' meets or exceeds --fail-on '{}'",
+                    summary.posture, threshold_label
+                );
+            }
             return Ok(1);
         }
     }

@@ -1423,9 +1423,23 @@ function Invoke-BoabRunStatus {
     try {
         $cfg = Read-BoabConfig -Workspace $ws
         $systems = Get-BoabStoredSystem -Workspace $ws
-        $inventory = Get-BoabStoredInventory -Workspace $ws
+        $allInventory = Get-BoabStoredInventory -Workspace $ws
         $scans = Get-BoabScanSummaries $ws
         $plans = Get-BoabStoredPlan -Workspace $ws
+
+        $scopedSystem = $null
+        $inventory = New-BoabList
+        if (-not [string]::IsNullOrEmpty([string]$v.system)) {
+            $sid = Resolve-BoabOptionalSystemId -Workspace $ws -Spec ([string]$v.system)
+            $scopedSystem = Find-BoabSystemById -Systems $systems -Id $sid
+            if ($null -eq $scopedSystem) { throw (New-BoabException ("no system with id {0}" -f $sid)) }
+            foreach ($item in $allInventory) {
+                if ([string]$item.system_id -ceq [string]$sid) { $inventory.Add($item) }
+            }
+        }
+        else {
+            foreach ($item in $allInventory) { $inventory.Add($item) }
+        }
 
         $snapDir = Join-BoabPath (Get-BoabWorkspacePath -Workspace $ws -Kind Dir) 'snapshots'
         $snapshots = if ([System.IO.Directory]::Exists($snapDir)) {
@@ -1543,36 +1557,60 @@ function Invoke-BoabRunStatus {
 
         $sociCount = @($systems | Where-Object { $_.is_soci }).Count
         $nextSteps = New-BoabList
-        if ($systems.Count -eq 0) {
-            $nextSteps.Add('Register a business system: boab system add --name "Payments" --classification protected --criticality mission_critical')
-        }
-        if ($totalAssets -eq 0) {
-            if ($targetCount -gt 0) {
-                $nextSteps.Add('Run saved scan targets: boab scan run')
+        if ($null -ne $scopedSystem) {
+            if ($totalAssets -eq 0) {
+                $nextSteps.Add(("Link assets to '{0}' via ``boab inventory edit <id> --system `"{0}`"`` or scan with ``--system `"{0}`"``" -f $scopedSystem.name))
             }
             else {
-                $nextSteps.Add('Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`')
+                if ($certExpired -gt 0) {
+                    $nextSteps.Add(("Replace or retire {0} expired certificate(s) recorded in this inventory" -f $certExpired))
+                }
+                if ($certPast2030 -gt 0) {
+                    $nextSteps.Add(("Plan rotation for {0} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline" -f $certPast2030))
+                }
+                $has2028 = @($plans | Where-Object { (Get-BoabMilestoneYear $_.milestone) -eq 2028 }).Count -gt 0
+                if (-not $has2028 -and ($tier1 + $tier2) -gt 0) {
+                    $nextSteps.Add('Generate a 2028 transition plan: boab plan generate --milestone 2028')
+                }
+                if ($snapshots -eq 0) {
+                    $nextSteps.Add('Save a baseline snapshot for tracking progress: boab snapshot save baseline')
+                }
+                $nextSteps.Add(("Check '{0}' against published PQC guidance: boab check --guidance asd-pqc --system `"{0}`"" -f $scopedSystem.name))
+                $nextSteps.Add('Generate executive report: boab report --format html')
             }
         }
         else {
-            if ($certExpired -gt 0) {
-                $nextSteps.Add(("Replace or retire {0} expired certificate(s) recorded in this inventory" -f $certExpired))
+            if ($systems.Count -eq 0) {
+                $nextSteps.Add('Register a business system: boab system add --name "Payments" --classification protected --criticality mission_critical')
             }
-            if ($certPast2030 -gt 0) {
-                $nextSteps.Add(("Plan rotation for {0} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline" -f $certPast2030))
+            if ($totalAssets -eq 0) {
+                if ($targetCount -gt 0) {
+                    $nextSteps.Add('Run saved scan targets: boab scan run')
+                }
+                else {
+                    $nextSteps.Add('Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`')
+                }
             }
-            if ($unassigned -gt 0 -and $systems.Count -gt 0) {
-                $nextSteps.Add(("Inspect {0} unassigned asset(s) with ``boab inventory list --unassigned`` and link them via ``boab inventory edit <id> --system <name>``" -f $unassigned))
+            else {
+                if ($certExpired -gt 0) {
+                    $nextSteps.Add(("Replace or retire {0} expired certificate(s) recorded in this inventory" -f $certExpired))
+                }
+                if ($certPast2030 -gt 0) {
+                    $nextSteps.Add(("Plan rotation for {0} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline" -f $certPast2030))
+                }
+                if ($unassigned -gt 0 -and $systems.Count -gt 0) {
+                    $nextSteps.Add(("Inspect {0} unassigned asset(s) with ``boab inventory list --unassigned`` and link them via ``boab inventory edit <id> --system <name>``" -f $unassigned))
+                }
+                $has2028 = @($plans | Where-Object { (Get-BoabMilestoneYear $_.milestone) -eq 2028 }).Count -gt 0
+                if (-not $has2028 -and ($tier1 + $tier2) -gt 0) {
+                    $nextSteps.Add('Generate a 2028 transition plan: boab plan generate --milestone 2028')
+                }
+                if ($snapshots -eq 0) {
+                    $nextSteps.Add('Save a baseline snapshot for tracking progress: boab snapshot save baseline')
+                }
+                $nextSteps.Add('Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)')
+                $nextSteps.Add('Generate executive report: boab report --format html')
             }
-            $has2028 = @($plans | Where-Object { (Get-BoabMilestoneYear $_.milestone) -eq 2028 }).Count -gt 0
-            if (-not $has2028 -and ($tier1 + $tier2) -gt 0) {
-                $nextSteps.Add('Generate a 2028 transition plan: boab plan generate --milestone 2028')
-            }
-            if ($snapshots -eq 0) {
-                $nextSteps.Add('Save a baseline snapshot for tracking progress: boab snapshot save baseline')
-            }
-            $nextSteps.Add('Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)')
-            $nextSteps.Add('Generate executive report: boab report --format html')
         }
 
         $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
@@ -1582,22 +1620,29 @@ function Invoke-BoabRunStatus {
         switch -CaseSensitive ($fmt) {
             'json' {
                 $payload = [ordered]@{
-                    workspace     = $ws.Root
-                    air_gapped    = $airGap
-                    systems       = [long]$systems.Count
-                    soci_systems  = [long]$sociCount
-                    saved_targets = [long]$targetCount
-                    scans         = [long]$scans.Count
-                    plans         = [long]$plans.Count
-                    snapshots     = [long]$snapshots
-                    summary       = $summary
-                    certificates  = $certs
-                    next_steps    = $nextSteps
+                    workspace = $ws.Root
                 }
+                if ($null -ne $scopedSystem) {
+                    $payload['system'] = [string]$scopedSystem.name
+                }
+                $payload['air_gapped'] = $airGap
+                $payload['systems'] = [long]$systems.Count
+                $payload['soci_systems'] = [long]$sociCount
+                $payload['saved_targets'] = [long]$targetCount
+                $payload['scans'] = [long]$scans.Count
+                $payload['plans'] = [long]$plans.Count
+                $payload['snapshots'] = [long]$snapshots
+                $payload['summary'] = $summary
+                $payload['certificates'] = $certs
+                $payload['next_steps'] = $nextSteps
                 Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $payload)
             }
             'text' {
                 Write-BoabStdout $Context ("Workspace:  {0}" -f $ws.Root)
+                if ($null -ne $scopedSystem) {
+                    $sociSuffix = if ([bool]$scopedSystem.is_soci) { ', SOCI' } else { '' }
+                    Write-BoabStdout $Context ("System:     {0} ({1}, {2}{3})" -f $scopedSystem.name, $scopedSystem.classification, $scopedSystem.criticality, $sociSuffix)
+                }
                 Write-BoabStdout $Context ("Security:   air_gapped = {0}" -f $airGapStr)
                 Write-BoabStdout $Context ("Posture:    {0}" -f $posture.ToUpperInvariant())
                 Write-BoabStdout $Context ("Systems:    {0} ({1} SOCI)" -f $systems.Count, $sociCount)
@@ -1617,6 +1662,9 @@ function Invoke-BoabRunStatus {
             }
             { $_ -in @('md', 'markdown') } {
                 Write-BoabStdout $Context "## Boab PQC Readiness Status`n"
+                if ($null -ne $scopedSystem) {
+                    Write-BoabStdout $Context ("- **System:** ``{0}``" -f $scopedSystem.name)
+                }
                 Write-BoabStdout $Context ("- **Posture:** ``{0}``" -f $posture.ToUpperInvariant())
                 Write-BoabStdout $Context ("- **Security:** ``air_gapped = {0}``" -f $airGapStr)
                 Write-BoabStdout $Context ("- **Systems:** {0} ({1} SOCI)" -f $systems.Count, $sociCount)
@@ -1664,7 +1712,12 @@ function Invoke-BoabRunStatus {
             }
             $pRank = Get-BoabPostureRank -Posture $posture
             if ($null -eq $pRank -or [int]$pRank -ge [int]$failOnRank) {
-                Write-BoabStderr $Context ("error: workspace posture '{0}' meets or exceeds --fail-on '{1}'" -f $posture, $failOnLabel)
+                if ($null -ne $scopedSystem) {
+                    Write-BoabStderr $Context ("error: system '{0}' posture '{1}' meets or exceeds --fail-on '{2}'" -f $scopedSystem.name, $posture, $failOnLabel)
+                }
+                else {
+                    Write-BoabStderr $Context ("error: workspace posture '{0}' meets or exceeds --fail-on '{1}'" -f $posture, $failOnLabel)
+                }
                 return 1
             }
         }

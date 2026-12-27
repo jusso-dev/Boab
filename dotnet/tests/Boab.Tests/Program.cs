@@ -549,6 +549,15 @@ public static class Program
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status"]) == 0, "status failed");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--format", "md"]) == 0, "status md failed");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--fail-on", "critical"]) == 1, "status --fail-on critical should fail on broken fixture");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--system", "Core API", "--format", "json"]) == 0, "status --system json failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--system", "Core API", "--format", "md"]) == 0, "status --system md failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--system", "Core API", "--fail-on", "critical"]) == 1, "status --system --fail-on critical should fail on Core API");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "system", "add", "--name", "Empty Sys", "--criticality", "low"]) == 0, "add Empty Sys failed");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "status", "--system", "Empty Sys", "--fail-on", "moderate"]) == 0, "status --system on clean Empty Sys should pass --fail-on moderate");
+            bool missingSysThrew = false;
+            try { await Boab.Program.RunAsync(["--workspace", tmp, "status", "--system", "NoSuchSystem"]); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no system named")) { missingSysThrew = true; }
+            Assert(missingSysThrew, "status --system with unknown system should throw");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "system", "show", "Core API", "--format", "json"]) == 0, "system show json failed");
             var checkMd = Path.Combine(tmp, "check-asd.md");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "check", "--guidance", "asd-pqc", "--format", "md", "-o", checkMd]) == 0, "check asd-pqc md failed");

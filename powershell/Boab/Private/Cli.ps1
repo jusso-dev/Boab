@@ -47,6 +47,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'SEVERITY'))
     }
     'status'          = @{ Args = @(
+            (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
             (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'POSTURE'))
     }

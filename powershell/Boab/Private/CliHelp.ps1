@@ -106,11 +106,12 @@ Show a quick summary of workspace posture and next steps
 Usage: boab status [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: text, json, or md [default: text]
+      --system <SYSTEM>        Scope the status summary to a single business system (UUID or name)
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
-      --fail-on <POSTURE>      Exit with code 1 if workspace posture meets or exceeds this threshold
-                               (or coverage is incomplete): critical, high, moderate, or low
+      --format <FORMAT>        Output format: text, json, or md [default: text]
       --verbose                Increase log verbosity to DEBUG
+      --fail-on <POSTURE>      Exit with code 1 if posture meets or exceeds this threshold (or
+                               coverage is incomplete): critical, high, moderate, or low
       --quiet                  Reduce log verbosity to ERROR
       --no-progress            Disable progress bars and spinners
   -h, --help                   Print help

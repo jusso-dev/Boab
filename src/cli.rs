@@ -77,10 +77,13 @@ pub enum Command {
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
+    /// Scope the status summary to a single business system (UUID or name).
+    #[arg(long)]
+    pub system: Option<String>,
     /// Output format: text, json, or md.
     #[arg(long, default_value = "text")]
     pub format: String,
-    /// Exit with code 1 if workspace posture meets or exceeds this threshold (or coverage is incomplete): critical, high, moderate, or low.
+    /// Exit with code 1 if posture meets or exceeds this threshold (or coverage is incomplete): critical, high, moderate, or low.
     #[arg(long, value_name = "POSTURE")]
     pub fail_on: Option<String>,
 }

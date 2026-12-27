@@ -1737,3 +1737,175 @@ fn scoring_weight_overrides_validate_and_change_priorities() {
     let cfg_reset = std::fs::read_to_string(ws.path().join(".boab/config.toml")).unwrap();
     assert!(!cfg_reset.contains("[scoring]"));
 }
+
+#[test]
+fn status_system_scoping_and_fail_on_gate_work() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+    let pay_dir = ws.path().join("payments");
+    let clean_dir = ws.path().join("clean");
+    std::fs::create_dir_all(&pay_dir).unwrap();
+    std::fs::create_dir_all(&clean_dir).unwrap();
+    std::fs::write(pay_dir.join("pay.py"), "LEGACY = 'MD5'\nKEY = 'RSA-2048'\n").unwrap();
+    std::fs::write(clean_dir.join("ok.rs"), "let _ = \"SHA-256\";\n").unwrap();
+
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Payments",
+            "--classification",
+            "protected",
+            "--criticality",
+            "mission_critical",
+            "--soci",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Clean API",
+            "--classification",
+            "official",
+            "--criticality",
+            "standard",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            pay_dir.to_str().unwrap(),
+            "--system",
+            "Payments",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            clean_dir.to_str().unwrap(),
+            "--system",
+            "Clean API",
+        ])
+        .assert()
+        .success();
+
+    // Workspace-wide status is CRITICAL (no "system" key in JSON).
+    let whole: Value = serde_json::from_slice(
+        &boab()
+            .args(["--workspace", ws_str, "status", "--format", "json"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert!(whole.get("system").is_none());
+    assert_eq!(whole["summary"]["posture"], "critical");
+    assert_eq!(whole["summary"]["total_assets"], 3);
+
+    // Scoped to Payments: CRITICAL, fails --fail-on high with system-scoped message.
+    let pay_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "status",
+                "--system",
+                "payments",
+                "--format",
+                "json",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(pay_json["system"], "Payments");
+    assert_eq!(pay_json["summary"]["posture"], "critical");
+    assert_eq!(pay_json["summary"]["total_assets"], 2);
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "status",
+            "--system",
+            "Payments",
+            "--fail-on",
+            "high",
+        ])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "System:     Payments (protected, mission_critical, SOCI)",
+        ))
+        .stderr(predicate::str::contains(
+            "system 'Payments' posture 'critical' meets or exceeds --fail-on 'high'",
+        ));
+
+    // Scoped to Clean API: LOW, passes --fail-on moderate even though workspace is CRITICAL.
+    let clean_json: Value = serde_json::from_slice(
+        &boab()
+            .args([
+                "--workspace",
+                ws_str,
+                "status",
+                "--system",
+                "Clean API",
+                "--format",
+                "json",
+                "--fail-on",
+                "moderate",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout,
+    )
+    .unwrap();
+    assert_eq!(clean_json["system"], "Clean API");
+    assert_eq!(clean_json["summary"]["posture"], "low");
+    assert_eq!(clean_json["summary"]["total_assets"], 1);
+
+    // Markdown output includes System line.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "status",
+            "--system",
+            "Clean API",
+            "--format",
+            "md",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("- **System:** `Clean API`"));
+
+    // Unknown system fails cleanly with exit 1.
+    boab()
+        .args(["--workspace", ws_str, "status", "--system", "Ghost"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("no system named 'Ghost'"));
+}

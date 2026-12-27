@@ -170,11 +170,25 @@ public static class Program
         var ws = BoabWorkspace.Open(workspace);
         var cfg = BoabWorkspace.LoadConfig(ws);
         var systems = BoabWorkspace.LoadSystems(ws);
-        var inv = BoabWorkspace.LoadInventory(ws);
+        var allInv = BoabWorkspace.LoadInventory(ws);
         var scans = BoabWorkspace.ListScans(ws);
         var plans = BoabWorkspace.ListPlans(ws);
         var snaps = Snapshots.List(ws);
         var today = DateTimeOffset.UtcNow;
+
+        var systemArg = GetOption(args, "--system");
+        BoabSystem? scopedSystem = null;
+        List<CryptoAsset> inv = allInv;
+        if (!string.IsNullOrWhiteSpace(systemArg))
+        {
+            var trimmed = systemArg.Trim();
+            scopedSystem = Guid.TryParse(trimmed, out var sid)
+                ? systems.FirstOrDefault(s => s.Id == sid)
+                    ?? throw new InvalidOperationException($"no system with id {sid}")
+                : systems.FirstOrDefault(s => s.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException($"no system named '{trimmed}' (run `boab system list` to view registered systems)");
+            inv = allInv.Where(a => a.SystemId == scopedSystem.Id).ToList();
+        }
 
         var scored = inv.Select(a => (a, Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, cfg.Scoring))).ToList();
         int vuln = scored.Count(x => x.a.PqcStatus == PqcStatus.Vulnerable);
@@ -203,22 +217,41 @@ public static class Program
 
         if (format == "json")
         {
-            Console.WriteLine(JsonSerializer.Serialize(new
+            if (scopedSystem is not null)
             {
-                workspace = ws.Root,
-                air_gapped = cfg.AirGapped,
-                posture,
-                systems = systems.Count,
-                assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
-                triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
-                artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
-            }, BoabJson.Options));
+                Console.WriteLine(JsonSerializer.Serialize(new
+                {
+                    workspace = ws.Root,
+                    system = scopedSystem.Name,
+                    air_gapped = cfg.AirGapped,
+                    posture,
+                    systems = systems.Count,
+                    assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
+                    triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
+                    artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
+                }, BoabJson.Options));
+            }
+            else
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new
+                {
+                    workspace = ws.Root,
+                    air_gapped = cfg.AirGapped,
+                    posture,
+                    systems = systems.Count,
+                    assets = new { total = inv.Count, vulnerable = vuln, unknown = unk, hybrid = hyb, resistant = res, symmetric_ok = sym },
+                    triage = new { tier_1 = t1, tier_2 = t2, tier_3 = t3, tier_4 = t4, broken_today = broken },
+                    artefacts = new { scans = scans.Count, plans = plans.Count, snapshots = snaps.Count }
+                }, BoabJson.Options));
+            }
         }
         else if (format is "md" or "markdown")
         {
             Console.WriteLine($"## Boab PQC Posture: `{posture.ToUpperInvariant()}`");
             Console.WriteLine();
             Console.WriteLine($"- **Workspace:** `{ws.Root}`");
+            if (scopedSystem is not null)
+                Console.WriteLine($"- **System:** `{scopedSystem.Name}`");
             Console.WriteLine($"- **Systems:** {systems.Count} ({systems.Count(s => s.IsSoci)} SOCI)");
             Console.WriteLine($"- **Assets:** {inv.Count} total | {vuln} vulnerable | {unk} unknown | {hyb} hybrid | {res} resistant | {sym} symmetric_ok");
             Console.WriteLine($"- **Triage:** Tier 1: {t1} | Tier 2: {t2} | Tier 3: {t3} | Tier 4: {t4} | Broken today: {broken}");
@@ -227,6 +260,8 @@ public static class Program
         else
         {
             Console.WriteLine($"Workspace:  {ws.Root}");
+            if (scopedSystem is not null)
+                Console.WriteLine($"System:     {scopedSystem.Name} ({scopedSystem.Classification.WireName()}, {scopedSystem.Criticality.WireName()}{(scopedSystem.IsSoci ? ", SOCI" : "")})");
             Console.WriteLine($"Runtime:    .NET {Environment.Version.Major}.{Environment.Version.Minor} (self-contained C#)");
             Console.WriteLine($"Posture:    {posture.ToUpperInvariant()}");
             Console.WriteLine($"Security:   air_gapped = {(cfg.AirGapped ? "true (offline default)" : "false")}");
@@ -238,7 +273,9 @@ public static class Program
 
         if (failThreshold.HasValue && (PostureRank(posture) ?? 0) >= failThreshold.Value)
         {
-            Console.Error.WriteLine($"posture '{posture}' meets or exceeds --fail-on '{failOn}'");
+            Console.Error.WriteLine(scopedSystem is not null
+                ? $"system '{scopedSystem.Name}' posture '{posture}' meets or exceeds --fail-on '{failOn}'"
+                : $"posture '{posture}' meets or exceeds --fail-on '{failOn}'");
             return 1;
         }
         return 0;
@@ -1029,7 +1066,7 @@ public static class Program
     {
         ["init"] = ["--force!", "--yes!"],
         ["quickstart"] = ["--endpoint", "--system", "--criticality"],
-        ["status"] = ["--format", "--fail-on"],
+        ["status"] = ["--system", "--format", "--fail-on"],
         ["check"] = ["--guidance", "--profile", "--system", "--format", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
         ["system show"] = ["--format"],
