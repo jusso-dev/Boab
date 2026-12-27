@@ -328,16 +328,21 @@ fn decode_text(bytes: Vec<u8>) -> Option<String> {
 fn redact_private_keys(snippet: &str) -> String {
     static WHOLE: Lazy<Regex> = Lazy::new(|| {
         Regex::new(
-            r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)",
+            r"(?s)-----BEGIN [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----|\z)",
         )
         .expect("invalid built-in regex")
     });
     static TAIL: Lazy<Regex> = Lazy::new(|| {
-        Regex::new(r"(?s)\A.*-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+        Regex::new(r"(?s)\A.*-----END [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----")
             .expect("invalid built-in regex")
     });
+    static AGE_KEY: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"AGE-SECRET-KEY-1[A-Z0-9]{16,}").expect("invalid built-in regex"));
     let whole = WHOLE.replace_all(snippet, "[REDACTED PRIVATE KEY]");
-    TAIL.replace(&whole, "[REDACTED PRIVATE KEY]").into_owned()
+    let tail = TAIL.replace(&whole, "[REDACTED PRIVATE KEY]");
+    AGE_KEY
+        .replace_all(&tail, "[REDACTED PRIVATE KEY]")
+        .into_owned()
 }
 
 fn line_and_snippet(
@@ -497,6 +502,20 @@ mod tests {
             assert!(!record.contains("SECRET"), "{record}");
             assert!(record.contains("[REDACTED PRIVATE KEY]"));
         }
+
+        // Hyphenated PQC PEM headers (e.g. ML-DSA) and age secret keys must also be redacted.
+        let pqc_key =
+            format!("-----BEGIN ML-DSA {label}-----\nPQCSECRETBODY\n-----END ML-DSA {label}-----");
+        let age_key = "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
+        let redacted_pqc = redact_private_keys(&format!("alg=ML-DSA-65\n{pqc_key}"));
+        assert!(!redacted_pqc.contains("PQCSECRETBODY"), "{redacted_pqc}");
+        assert!(redacted_pqc.contains("[REDACTED PRIVATE KEY]"));
+        let redacted_age = redact_private_keys(&format!("X25519 key: {age_key}"));
+        assert!(
+            !redacted_age.contains("QPZRY9X8GF2TVDW0S3"),
+            "{redacted_age}"
+        );
+        assert!(redacted_age.contains("[REDACTED PRIVATE KEY]"));
     }
 
     #[test]

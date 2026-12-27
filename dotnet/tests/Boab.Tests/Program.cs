@@ -586,6 +586,19 @@ public static class Program
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "md", "-o", customMdOut]) == 0, "custom weight md report failed");
             Assert(File.ReadAllText(customMdOut).Contains("100% algorithm vulnerability"), "custom weight md report missing active weight percentages");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "default"]) == 0, "reset scoring weights failed");
+
+            // Verify X-Wing maps to NIST Level 3 in CBOM and PQC/age private keys are redacted in snippets
+            Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "X-Wing", PqcStatus = PqcStatus.Hybrid }) == 3, "X-Wing should map to NIST Level 3");
+            var secretDir = Directory.CreateDirectory(Path.Combine(tmp, "secret-check")).FullName;
+            File.WriteAllText(
+                Path.Combine(secretDir, "keys.conf"),
+                "X25519 AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L\n"
+                + "ML-DSA-65 -----BEGIN ML-DSA PRIVATE KEY----- PQCSECRETBODY -----END ML-DSA PRIVATE KEY-----\n");
+            var secretScan = CodebaseScanner.ScanDirectory(secretDir);
+            var secretJson = JsonSerializer.Serialize(secretScan, BoabJson.Options);
+            Assert(!secretJson.Contains("QPZRY9X8GF2TVDW0S3"), "age secret key leaked into scan snippet");
+            Assert(!secretJson.Contains("PQCSECRETBODY"), "hyphenated PQC private key leaked into scan snippet");
+            Assert(secretJson.Contains("[REDACTED PRIVATE KEY]"), "redaction marker missing for redacted private key");
             Assert(!File.ReadAllText(ws.ConfigPath).Contains("[scoring]"), "reset to default must omit [scoring]");
 
             // Verify --probe-hsts is blocked in air-gapped mode

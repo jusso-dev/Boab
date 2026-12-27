@@ -121,7 +121,7 @@ function Get-BoabNistQuantumSecurityLevel {
     $algo = ConvertTo-BoabAsciiLower $Asset.algorithm_name
     $has = { param($s) $algo.Contains($s) }
     if ((& $has 'ml-kem-512') -or (& $has 'mlkem-512') -or (& $has 'mlkem512') -or (& $has 'kyber512')) { return [long]1 }
-    if ((& $has 'ml-kem-768') -or (& $has 'mlkem-768') -or (& $has 'mlkem768') -or (& $has 'kyber768')) { return [long]3 }
+    if ((& $has 'ml-kem-768') -or (& $has 'mlkem-768') -or (& $has 'mlkem768') -or (& $has 'kyber768') -or (& $has 'x-wing') -or (& $has 'xwing')) { return [long]3 }
     if ((& $has 'ml-kem-1024') -or (& $has 'mlkem-1024') -or (& $has 'mlkem1024') -or (& $has 'kyber1024')) { return [long]5 }
     if ((& $has 'ml-dsa-44') -or (& $has 'mldsa-44') -or (& $has 'mldsa44') -or (& $has 'dilithium2')) { return [long]2 }
     if ((& $has 'ml-dsa-65') -or (& $has 'mldsa-65') -or (& $has 'mldsa65') -or (& $has 'dilithium3')) { return [long]3 }

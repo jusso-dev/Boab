@@ -188,12 +188,18 @@ public static class CodebaseScanner
     }
 
     private static readonly Regex PrivateKey = new(
-        @"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)", RegexOptions.Singleline | RegexOptions.Compiled);
+        @"-----BEGIN [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----|\z)", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex PrivateKeyTail = new(
+        @"\A.*-----END [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex AgeSecretKey = new(
+        @"AGE-SECRET-KEY-1[A-Z0-9]{16,}", RegexOptions.Compiled);
 
     /// <summary>Snippets are stored in the workspace, so private key material is removed before they are cut to length.</summary>
     private static string Snippet(string line)
     {
         var text = PrivateKey.Replace(line.Trim(), "[REDACTED PRIVATE KEY]");
+        text = PrivateKeyTail.Replace(text, "[REDACTED PRIVATE KEY]");
+        text = AgeSecretKey.Replace(text, "[REDACTED PRIVATE KEY]");
         return text.Length > 180 ? text[..180] : text;
     }
 

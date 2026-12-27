@@ -27,7 +27,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use uuid::Uuid;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// CycloneDX JSON media type. The spec version is appended as a parameter.
 pub const CYCLONEDX_MEDIA_TYPE: &str = "application/vnd.cyclonedx+json";
@@ -77,6 +77,17 @@ impl fmt::Debug for PushRequest {
             .field("total_timeout", &self.total_timeout)
             .field("retries", &self.retries)
             .finish()
+    }
+}
+
+impl Drop for PushRequest {
+    fn drop(&mut self) {
+        if let Some(tok) = self.token.as_mut() {
+            tok.zeroize();
+        }
+        for (_, v) in &mut self.headers {
+            v.zeroize();
+        }
     }
 }
 
@@ -205,8 +216,11 @@ pub fn parse_header(raw: &str) -> Result<(String, String)> {
     if !valid_name {
         bail!("invalid header name in --header: {:?}", name);
     }
-    if value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
-        bail!("header {} has a value with line breaks", name);
+    if value.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+        bail!(
+            "header {} has a value with invalid control characters",
+            name
+        );
     }
     if RESERVED_HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
         bail!(
@@ -263,6 +277,27 @@ pub fn push(req: &PushRequest, body: &[u8], spec_version: &str) -> Result<PushOu
             "refusing to push over plain HTTP to {}; use https:// or pass --insecure",
             redact_url(&req.url)
         );
+    }
+    if req
+        .token
+        .as_deref()
+        .is_some_and(|t| t.bytes().any(|b| b.is_ascii_control()))
+    {
+        bail!("push token contains invalid control characters or line breaks");
+    }
+    if req
+        .run_id
+        .as_deref()
+        .is_some_and(|r| r.bytes().any(|b| b.is_ascii_control()))
+    {
+        bail!("--run-id contains invalid control characters or line breaks");
+    }
+    for (name, value) in &req.headers {
+        if name.bytes().any(|b| b.is_ascii_control())
+            || value.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f)
+        {
+            bail!("custom push header contains invalid control characters");
+        }
     }
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -483,6 +518,17 @@ fn response_complete(raw: &[u8]) -> bool {
         return false;
     };
     let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+    if let Some(status_line) = head.lines().next() {
+        if let Some(code) = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse::<u16>().ok())
+        {
+            if code == 204 || code == 304 || (100..200).contains(&code) {
+                return true;
+            }
+        }
+    }
     if let Some(len) = head
         .lines()
         .find_map(|l| l.strip_prefix("content-length:"))
@@ -790,5 +836,42 @@ mod tests {
             describe_status(&resp, Some("s3cr3t")),
             "HTTP 401 Unauthorized: bad token [REDACTED]"
         );
+    }
+
+    #[test]
+    fn push_rejects_control_chars_in_token_and_run_id_without_leaking_secret() {
+        let secret = "super-secret-token-value";
+        let req_bad_tok = PushRequest {
+            url: "https://example.com/cbom".into(),
+            token: Some(format!("{secret}\r\nX-Injected: 1")),
+            headers: vec![],
+            run_id: None,
+            insecure: false,
+            connect_timeout: Duration::from_secs(1),
+            total_timeout: Duration::from_secs(1),
+            retries: 0,
+            retry_delay: Duration::from_millis(1),
+        };
+        let err = push(&req_bad_tok, b"{}", "1.6").unwrap_err().to_string();
+        assert!(err.contains("control characters"), "{err}");
+        assert!(!err.contains(secret), "secret leaked in error: {err}");
+
+        let req_bad_run = PushRequest {
+            url: "https://example.com/cbom".into(),
+            token: None,
+            headers: vec![],
+            run_id: Some("run-1\r\nX-Bad: 1".into()),
+            insecure: false,
+            connect_timeout: Duration::from_secs(1),
+            total_timeout: Duration::from_secs(1),
+            retries: 0,
+            retry_delay: Duration::from_millis(1),
+        };
+        let err = push(&req_bad_run, b"{}", "1.6").unwrap_err().to_string();
+        assert!(err.contains("--run-id"), "{err}");
+
+        assert!(parse_header("X-Control=abc\x07def").is_err());
+        assert!(response_complete(b"HTTP/1.1 204 No Content\r\n\r\n"));
+        assert!(response_complete(b"HTTP/1.1 304 Not Modified\r\n\r\n"));
     }
 }

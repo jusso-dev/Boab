@@ -729,9 +729,10 @@ function ConvertFrom-BoabSourceBytes {
 function Hide-BoabPrivateKey {
     <# Port of `redact_private_keys`: no private key material in stored snippets. #>
     param([AllowEmptyString()] [string] $Snippet)
-    $label = '[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----'
+    $label = '[A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----'
     $whole = [regex]::Replace($Snippet, "(?s)-----BEGIN $label.*?(?:-----END $label|\z)", '[REDACTED PRIVATE KEY]')
-    return [regex]::Replace($whole, "(?s)\A.*-----END $label", '[REDACTED PRIVATE KEY]')
+    $tail = [regex]::Replace($whole, "(?s)\A.*-----END $label", '[REDACTED PRIVATE KEY]')
+    return [regex]::Replace($tail, 'AGE-SECRET-KEY-1[A-Z0-9]{16,}', '[REDACTED PRIVATE KEY]')
 }
 
 function Get-BoabLineAndSnippet {

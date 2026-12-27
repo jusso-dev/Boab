@@ -139,6 +139,8 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
         || algo.contains("mlkem-768")
         || algo.contains("mlkem768")
         || algo.contains("kyber768")
+        || algo.contains("x-wing")
+        || algo.contains("xwing")
     {
         return 3;
     }
@@ -577,6 +579,8 @@ mod tests {
             ("ML-KEM-768", PqcStatus::Resistant, 3),
             ("X25519MLKEM768", PqcStatus::Hybrid, 3),
             ("SecP256r1MLKEM768", PqcStatus::Hybrid, 3),
+            ("X-Wing", PqcStatus::Hybrid, 3),
+            ("xwing", PqcStatus::Hybrid, 3),
             ("ML-KEM-1024", PqcStatus::Resistant, 5),
             ("SecP384r1MLKEM1024", PqcStatus::Hybrid, 5),
             ("ML-DSA-44", PqcStatus::Resistant, 2),

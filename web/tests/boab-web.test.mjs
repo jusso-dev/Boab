@@ -114,6 +114,14 @@ test("PEM parser strips private key blocks and flags privateKeyDetected", async 
   assert.equal(res.privateKeyDetected, true);
   assert.equal(res.certs.length, 1);
   assert.equal(res.certs[0].subjectCn, "priv.example.gov.au");
+
+  const pqcCombined = `-----BEGIN ML-DSA PRIVATE KEY-----\nPQCSECRETBODY\n-----END ML-DSA PRIVATE KEY-----\nAGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L\n${pem}`;
+  const stripped = stripPrivateKeys(pqcCombined);
+  assert.ok(!stripped.includes("PQCSECRETBODY"));
+  assert.ok(!stripped.includes("QPZRY9X8GF2TVDW0S3"));
+  const pqcRes = await parsePemCertificates(pqcCombined, "pqc-bundle.pem");
+  assert.equal(pqcRes.privateKeyDetected, true);
+  assert.equal(pqcRes.certs.length, 1);
 });
 
 test("ASD LATICE scoring matches Rust src/scoring.rs rules", () => {

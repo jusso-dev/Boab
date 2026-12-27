@@ -530,13 +530,17 @@ export async function parseX509Der(derBytes, source = "der") {
 }
 
 /**
- * Remove private key blocks, including one cut short before its END line.
+ * Remove private key blocks (including hyphenated PQC headers such as ML-DSA,
+ * PGP private key blocks, truncated blocks without an END line, and age secret
+ * keys) so key material is never parsed, stored, or logged.
  */
 export function stripPrivateKeys(pemText) {
-  return pemText.replace(
-    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|(?=-----BEGIN )|$)/g,
-    ""
-  );
+  return pemText
+    .replace(
+      /-----BEGIN [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----|(?=-----BEGIN )|$)/g,
+      ""
+    )
+    .replace(/AGE-SECRET-KEY-1[A-Z0-9]{16,}/g, "");
 }
 
 /**
@@ -545,7 +549,9 @@ export function stripPrivateKeys(pemText) {
  * parsed, stored, or logged.
  */
 export async function parsePemCertificates(pemText, source = "pem") {
-  const privateKeyDetected = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(pemText);
+  const privateKeyDetected =
+    /-----BEGIN [A-Z0-9 -]*PRIVATE KEY(?: BLOCK)?-----/.test(pemText) ||
+    /AGE-SECRET-KEY-1[A-Z0-9]{16,}/.test(pemText);
   // Strip any private key blocks immediately before further processing.
   const sanitised = stripPrivateKeys(pemText);
 

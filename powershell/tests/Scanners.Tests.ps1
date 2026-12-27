@@ -426,6 +426,19 @@ Describe 'Codebase scanner: parity with Rust output' {
             Assert-ScanMatchesReference -Actual (Get-NormalizedScan -Scan $scan -Root $scan.target) -Expected (Get-ExpectedScan -Key 'edge_inc')
         }
     }
+
+    It 'redacts hyphenated PQC PEM private keys and age secret keys' {
+        $label = 'PRIVATE KEY'
+        $pqcPem = "alg=ML-DSA-65`n-----BEGIN ML-DSA $label-----`nPQCSECRETBODY`n-----END ML-DSA $label-----"
+        $redactedPqc = Hide-BoabPrivateKey -Snippet $pqcPem
+        $redactedPqc | Should -Not -BeLike '*PQCSECRETBODY*'
+        $redactedPqc | Should -BeLike '*`[REDACTED PRIVATE KEY`]*'
+
+        $age = 'X25519 key: AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L'
+        $redactedAge = Hide-BoabPrivateKey -Snippet $age
+        $redactedAge | Should -Not -BeLike '*QPZRY9X8GF2TVDW0S3*'
+        $redactedAge | Should -BeLike '*`[REDACTED PRIVATE KEY`]*'
+    }
 }
 
 Describe 'Certificate store scanner' {
