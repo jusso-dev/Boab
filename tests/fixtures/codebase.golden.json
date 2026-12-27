@@ -271,7 +271,7 @@
     "confidence": "high",
     "evidence": {
       "kind": "algorithm_match",
-      "algorithm_name": "ML-DSA",
+      "algorithm_name": "ML-DSA-65",
       "pqc_status": "resistant",
       "parameter_set": {
         "primitive": "signature"
@@ -287,7 +287,7 @@
     "confidence": "high",
     "evidence": {
       "kind": "algorithm_match",
-      "algorithm_name": "ML-DSA",
+      "algorithm_name": "ML-DSA-65",
       "pqc_status": "resistant",
       "parameter_set": {
         "primitive": "signature"
@@ -303,7 +303,7 @@
     "confidence": "high",
     "evidence": {
       "kind": "algorithm_match",
-      "algorithm_name": "ML-KEM",
+      "algorithm_name": "ML-KEM-768",
       "pqc_status": "resistant",
       "parameter_set": {
         "primitive": "kem"
@@ -319,7 +319,7 @@
     "confidence": "high",
     "evidence": {
       "kind": "algorithm_match",
-      "algorithm_name": "ML-KEM",
+      "algorithm_name": "ML-KEM-768",
       "pqc_status": "resistant",
       "parameter_set": {
         "primitive": "kem"

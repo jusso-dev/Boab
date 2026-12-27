@@ -130,3 +130,34 @@ X448 | crypto.diffieHellman('x448')
  | uint32_t x448; design_desk = parsaved(raise);
  | const alg = pickAlgorithm(options); // aesthetic
  | codec.generate_private_key(xwings, falconry512)
+# Post-quantum parameter sets, which decide whether guidance is met.
+ML-KEM-768|kem::DecapsulationKey::generate(&ML_KEM_768)?;
+ML-KEM-768|dk, err := mlkem.GenerateKey768()
+ML-KEM-1024|ek, err := mlkem.NewEncapsulationKey1024(b)
+ML-KEM-768|using var key = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+ML-KEM-1024|KeyPairGenerator.getInstance("ML-KEM-1024")
+ML-KEM-768|g.initialize(NamedParameterSpec.ML_KEM_768);
+ML-KEM-768|key = mlkem.MLKEM768PrivateKey.generate()
+ML-KEM-768|EVP_PKEY_CTX_new_id(NID_ML_KEM_768, NULL)
+ML-KEM-512|OQS_KEM_new(OQS_KEM_alg_ml_kem_512)
+ML-KEM-768|crypto_kem_mlkem768_keypair(pk, sk);
+ML-KEM-768|MLKEM768_generate_key(pub, seed, &priv);
+ML-KEM-768|import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
+ML-KEM-768|let (dk, ek) = MlKem768::generate(&mut rng);
+ML-KEM-768|let key = try MLKEM768.PrivateKey()
+ML-KEM-768|generateKeyPairSync('ml-kem-768')
+ML-KEM-1024|openssl genpkey -algorithm ML-KEM-1024
+ML-KEM|KeyPairGenerator.getInstance("ML-KEM")
+ML-DSA-65|using var key = MLDsa.GenerateKey(MLDsaAlgorithm.MLDsa65);
+ML-DSA-87|key = mldsa.MLDSA87PrivateKey.generate()
+ML-DSA-44|crypto_pqsign_mldsa44_keypair(pk, sk);
+ML-DSA-65|OQS_SIG_new(OQS_SIG_alg_ml_dsa_65)
+ML-DSA-65|MLDSA65_sign(sig, &priv, msg, len, NULL, 0);
+ML-DSA-65|priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+ML-DSA-87|{"alg": "ML-DSA-87"}
+ML-DSA|Signature.getInstance("ML-DSA")
+X25519MLKEM768|KexAlgorithms mlkem768x25519-sha256
+X-Wing|let key = try XWingMLKEM768X25519.PrivateKey()
+sntrup761x25519|KexAlgorithms sntrup761x25519-sha512@openssh.com
+|html_dsa_65
+|const xmlkemp = 768

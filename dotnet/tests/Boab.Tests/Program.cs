@@ -234,8 +234,8 @@ public static class Program
                     && f.Evidence["pqc_status"]?.GetValue<string>() == status);
             Assert(HasFinding("X25519MLKEM768", "hybrid"), "X25519MLKEM768 should classify as hybrid");
             Assert(HasFinding("SecP384r1MLKEM1024", "hybrid"), "SecP384r1MLKEM1024 should classify as hybrid");
-            Assert(HasFinding("ML-KEM", "resistant"), "ML-KEM-1024 should classify as resistant");
-            Assert(HasFinding("ML-DSA", "resistant"), "ML-DSA-87 should classify as resistant");
+            Assert(HasFinding("ML-KEM-1024", "resistant"), "ML-KEM-1024 should classify as resistant");
+            Assert(HasFinding("ML-DSA-87", "resistant"), "ML-DSA-87 should classify as resistant");
             Assert(HasFinding("FN-DSA", "resistant"), "FN-DSA-512 should classify as resistant");
             Assert(HasFinding("XMSS", "resistant"), "XMSS should classify as resistant");
             Assert(HasFinding("Ed448", "vulnerable"), "Ed448 should classify as vulnerable");

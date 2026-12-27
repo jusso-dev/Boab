@@ -87,6 +87,9 @@ pub struct AlgorithmPattern {
     pub confidence: Confidence,
     pub primitive: Option<&'static str>,
     pub key_size_bits: Option<u32>,
+    /// Skip this pattern in a file where an algorithm whose name starts with this
+    /// was found, because that says more.
+    pub unless: Option<&'static str>,
 }
 
 fn rx(s: &str) -> Regex {
@@ -107,10 +110,55 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             confidence: Confidence::High,
             primitive: Some(primitive),
             key_size_bits,
+            unless: None,
         },
     ));
+    patterns.extend(post_quantum());
     patterns
 });
+
+/// ML-KEM and ML-DSA with their parameter set, which decides whether a use meets
+/// the guidance, then without. Underscores count as the edge of a name, as in
+/// `NID_ML_KEM_768`. `X25519MLKEM768` is a different algorithm.
+fn post_quantum() -> Vec<AlgorithmPattern> {
+    const SIZED: &[(&str, &str, &str, &str)] = &[
+        ("ML-KEM-512", "kem", "KEM", "512"),
+        ("ML-KEM-768", "kem", "KEM", "768"),
+        ("ML-KEM-1024", "kem", "KEM", "1024"),
+        ("ML-DSA-44", "signature", "DSA", "44"),
+        ("ML-DSA-65", "signature", "DSA", "65"),
+        ("ML-DSA-87", "signature", "DSA", "87"),
+    ];
+    let pattern = |algorithm_name, primitive, regex: String, unless| AlgorithmPattern {
+        regex: rx(&regex),
+        algorithm_name,
+        pqc_status: PqcStatus::Resistant,
+        confidence: Confidence::High,
+        primitive: Some(primitive),
+        key_size_bits: None,
+        unless,
+    };
+    let mut patterns: Vec<_> = SIZED
+        .iter()
+        .map(|(name, primitive, kind, size)| {
+            let end = r"(?:\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)";
+            let mut regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}[-_]?{size}{end}");
+            if *kind == "KEM" {
+                // Go puts the size in the function name.
+                regex.push_str(&format!(r"|\bmlkem\.(?:Generate|New)\w*Key{size}\b"));
+            }
+            pattern(*name, *primitive, regex, None)
+        })
+        .collect();
+    for (name, primitive, kind, sized) in [
+        ("ML-KEM", "kem", "KEM", "ML-KEM-"),
+        ("ML-DSA", "signature", "DSA", "ML-DSA-"),
+    ] {
+        let regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}(?:\b|_)");
+        patterns.push(pattern(name, primitive, regex, Some(sized)));
+    }
+    patterns
+}
 
 /// Visit each use of an algorithm in `content`, until `visit` returns false. It
 /// is told whether the use is the first that this pattern found. Text already
@@ -123,6 +171,14 @@ pub fn for_each_algorithm(
     // One at a time: each pattern starts with literals that make it quick to
     // rule out, and a single automaton for all of them is 30 times slower.
     for pattern in GENERIC.iter() {
+        let more_precise = |prefix: &str| {
+            taken
+                .iter()
+                .any(|(name, uses)| name.starts_with(prefix) && !uses.is_empty())
+        };
+        if pattern.unless.is_some_and(more_precise) {
+            continue;
+        }
         let taken = taken.entry(pattern.algorithm_name).or_default();
         let mut first = true;
         for m in pattern.regex.find_iter(content) {
@@ -149,7 +205,7 @@ type Use = (
 
 #[rustfmt::skip]
 const USES: &[Use] = {
-    use PqcStatus::{SymmetricOk, Vulnerable};
+    use PqcStatus::{Hybrid, SymmetricOk, Vulnerable};
     &[
         // Java, Go and X.509 names such as SHA256withRSA.
         ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
@@ -176,6 +232,7 @@ const USES: &[Use] = {
         ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"["'`]ES512["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES512\b|\bSignatureAlgorithm\.ES512\b"#),
         ("Ed25519", Vulnerable, "signature", Some(255), r#"["'`]EdDSA["'`]|(?i:alg|algorithms?)\s*[:=]\s*EdDSA\b"#),
         ("X25519", Vulnerable, "key_agreement", Some(255), r#"(?i)\bCurve25519\b"#),
+        ("sntrup761x25519", Hybrid, "kem", None, r#"\bsntrup761x25519-sha512\b"#),
         ("ECDH", Vulnerable, "key_agreement", None, r#"["'`](?:ECDHE?|ecdhe?)["'`]|\bECDH-ES\b|\bECDiffieHellman(?:Cng|OpenSsl)?\b|\bcreateECDH\b|\bec\.ECDH\b|\bECDH_compute_key\b|\becdh\.P(?:256|384|521)\b|\bp(?:256|384|521)::ecdh\b|\bP(?:256|384|521)\.KeyAgreement\b|\becdh-sha2-nistp"#),
         ("DH", Vulnerable, "key_agreement", None, r#"\bgetInstance\(\s*"DH"|["'`]Diffie-?Hellman["'`]|\b(?:create|get)DiffieHellman|\bDH_(?:generate_|compute_key|new\b|get_)|\bdh\.generate_parameters\b|\bDH(?:Parameter|PublicKey|PrivateKey)Spec\b|\bopenssl\s+dhparam\b|\bssl_dhparam\b|\bffdhe\d{4}\b|\bdiffie-hellman-group"#),
         ("DSA", Vulnerable, "signature", None, r#"(?i:\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?DSA\b)|\bgetInstance\(\s*"DSA"|\bDSA\.(?:Create|generate)\b|\bDSACryptoServiceProvider\b|\bdsa\.(?:GenerateKey|GenerateParameters|generate_private_key)\b|\bDSA_(?:generate_|sign\b|verify\b|do_)|\bssh-dss\b|\bopenssl\s+(?:dsaparam|gendsa)\b|\bEVP_PKEY_DSA\b|\bPKey::DSA\b|\bssh-keygen\b[^\n]{0,200}-t\s*dsa\b"#),
@@ -203,6 +260,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -213,6 +271,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         // RSA sizes.
         AlgorithmPattern {
@@ -222,6 +281,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(1024),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?2048\b"#),
@@ -230,6 +290,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(2048),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?3072\b"#),
@@ -238,6 +299,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(3072),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?4096\b"#),
@@ -246,6 +308,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(4096),
+            unless: None,
         },
         // Elliptic.
         AlgorithmPattern {
@@ -255,6 +318,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?384(?:\b|_)"#),
@@ -263,6 +327,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(384),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?521(?:\b|_)"#),
@@ -271,6 +336,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(521),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bED25519\b"#),
@@ -279,6 +345,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(255),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bED448\b"#),
@@ -287,6 +354,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(456),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bX25519\b"#),
@@ -295,6 +363,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("key_agreement"),
             key_size_bits: Some(255),
+            unless: None,
         },
         AlgorithmPattern {
             // Generated field arithmetic has variables called x448, so in lower
@@ -305,6 +374,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("key_agreement"),
             key_size_bits: Some(448),
+            unless: None,
         },
         // DSA sizes.
         AlgorithmPattern {
@@ -314,6 +384,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(1024),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDSA[-_]?2048\b"#),
@@ -322,6 +393,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(2048),
+            unless: None,
         },
         // Symmetric ok.
         AlgorithmPattern {
@@ -331,6 +403,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("block_cipher"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)(?:\b|_)AES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\b|_)"#),
@@ -339,6 +412,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("block_cipher"),
             key_size_bits: Some(128),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bChaCha20(?:[-_]?Poly1305)?\b"#),
@@ -347,6 +421,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("stream_cipher"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -357,6 +432,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -367,6 +443,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -377,6 +454,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?256\b"#),
@@ -385,6 +463,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?384\b"#),
@@ -393,6 +472,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?512\b"#),
@@ -401,24 +481,9 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("hash"),
             key_size_bits: None,
+            unless: None,
         },
         // PQC.
-        AlgorithmPattern {
-            regex: rx(r#"(?i)\bML[-_]?KEM[-_]?(?:512|768|1024)?\b"#),
-            algorithm_name: "ML-KEM",
-            pqc_status: PqcStatus::Resistant,
-            confidence: Confidence::High,
-            primitive: Some("kem"),
-            key_size_bits: None,
-        },
-        AlgorithmPattern {
-            regex: rx(r#"(?i)\bML[-_]?DSA[-_]?(?:44|65|87)?\b"#),
-            algorithm_name: "ML-DSA",
-            pqc_status: PqcStatus::Resistant,
-            confidence: Confidence::High,
-            primitive: Some("signature"),
-            key_size_bits: None,
-        },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSLH[-_]?DSA\b"#),
             algorithm_name: "SLH-DSA",
@@ -426,6 +491,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bKyber(?:512|768|1024)?\b"#),
@@ -434,6 +500,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("kem"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDilithium[2-5]?\b"#),
@@ -442,6 +509,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bXMSS\b"#),
@@ -450,6 +518,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bFN[-_]?DSA\b"#),
@@ -458,31 +527,35 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         // Hybrid signal.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bX25519MLKEM768\b"#),
+            regex: rx(r#"(?i)\bX25519MLKEM768\b|\bmlkem768x25519-sha256\b"#),
             algorithm_name: "X25519MLKEM768",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
             primitive: Some("kem"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSecP256r1MLKEM768\b"#),
+            regex: rx(r#"(?i)\bSecP256r1MLKEM768\b|\bmlkem768nistp256-sha256\b"#),
             algorithm_name: "SecP256r1MLKEM768",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
             primitive: Some("kem"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSecP384r1MLKEM1024\b"#),
+            regex: rx(r#"(?i)\bSecP384r1MLKEM1024\b|\bmlkem1024nistp384-sha384\b"#),
             algorithm_name: "SecP384r1MLKEM1024",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
             primitive: Some("kem"),
             key_size_bits: None,
+            unless: None,
         },
         // Other broken or weak primitives.
         AlgorithmPattern {
@@ -494,6 +567,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("block_cipher"),
             key_size_bits: Some(168),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)(?:\b|_)RC4(?:\b|_)"#),
@@ -502,6 +576,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("stream_cipher"),
             key_size_bits: None,
+            unless: None,
         },
         // JWT alg tokens (often appear inside JSON or code).
         AlgorithmPattern {
@@ -511,6 +586,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(2048),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES256""#),
@@ -519,6 +595,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES384""#),
@@ -527,6 +604,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(384),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES512""#),
@@ -535,6 +613,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(521),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"EdDSA""#),
@@ -543,6 +622,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(255),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS256""#),
@@ -551,6 +631,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("mac"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS384""#),
@@ -559,6 +640,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("mac"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS512""#),
@@ -567,6 +649,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("mac"),
             key_size_bits: None,
+            unless: None,
         },
         // Names that identify an algorithm other than by its usual spelling.
         AlgorithmPattern {
@@ -576,6 +659,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("block_cipher"),
             key_size_bits: Some(192),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -586,6 +670,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -596,6 +681,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(384),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -606,6 +692,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(521),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bsecp256k1\b|\bES256K\b"#),
@@ -614,6 +701,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: Some(256),
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bARC4\b|\bARCFOUR\b"#),
@@ -622,6 +710,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("stream_cipher"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDESede(?:KeySpec)?\b"#),
@@ -630,14 +719,16 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("block_cipher"),
             key_size_bits: Some(168),
+            unless: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bX-?Wing\b"#),
+            regex: rx(r#"(?i)\bX-?Wing(?:MLKEM768X25519)?\b"#),
             algorithm_name: "X-Wing",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
             primitive: Some("kem"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bHSS[-_/]?LMS\b|\bLMS[-_/]?HSS\b"#),
@@ -646,6 +737,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bXMSS[-_]?MT\b"#),
@@ -654,6 +746,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bFalcon[-_]?(?:512|1024)\b"#),
@@ -662,6 +755,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         // Key generation calls. The size is often a variable, so it is not guessed.
         AlgorithmPattern {
@@ -673,6 +767,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -683,6 +778,7 @@ fn names() -> Vec<AlgorithmPattern> {
             confidence: Confidence::High,
             primitive: Some("signature"),
             key_size_bits: None,
+            unless: None,
         },
     ]
 }
@@ -839,6 +935,7 @@ mod tests {
                     "confidence": p.confidence,
                     "primitive": p.primitive,
                     "key_size_bits": p.key_size_bits,
+                    "unless": p.unless,
                 })
             })
             .collect();

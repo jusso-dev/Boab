@@ -24,7 +24,7 @@ replaced with `[REDACTED PRIVATE KEY]`.
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
 the same patterns, exported to `data/codebase-patterns.json`.
-`tests/fixtures/crypto-calls.txt` lists more than 120 spellings that all three
+`tests/fixtures/crypto-calls.txt` lists about 150 spellings that all three
 editions must find. The packs detect
 both:
 
@@ -44,6 +44,12 @@ both:
   `ssh-keygen -t rsa`, `openssl genrsa` and cipher suites such as
   `ECDHE-RSA-AES128-GCM-SHA256` or `TLS_RSA_WITH_RC4_128_SHA`. The key size is
   recorded only when the text names it, because it is often a variable.
+- ML-KEM and ML-DSA with their parameter set (`ML-KEM-768`, `ML-DSA-65`),
+  because guidance depends on it. Library spellings count, such as
+  `NID_ML_KEM_768`, `MLKEM768PrivateKey`, `mlkem.GenerateKey768()`,
+  `OQS_SIG_alg_ml_dsa_65` and `crypto_kem_mlkem768_keypair`. A use with no
+  parameter set is recorded as `ML-KEM` or `ML-DSA` only in a file that names
+  none.
 - Crypto library imports in Rust, Go, Python, JavaScript and TypeScript, Java,
   Kotlin, Scala and Groovy, C#, F# and VB, C, C++ and Objective-C, Ruby, PHP,
   Swift, Dart, Perl and PowerShell. For example, `use ring`,

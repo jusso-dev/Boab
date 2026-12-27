@@ -856,6 +856,8 @@ function Get-BoabCodebaseFileFindings {
     $taken = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[int]]]::new([System.StringComparer]::Ordinal)
     $patterns = if (Test-BoabLockFile ([System.IO.Path]::GetFileName($File))) { @() } else { Get-BoabGenericPatterns }
     foreach ($pat in $patterns) {
+        # A name with its parameter set says more.
+        if ($pat.Unless -and @($taken.get_Keys()).Where({ $_.StartsWith($pat.Unless, [System.StringComparison]::Ordinal) })) { continue }
         $found = [System.Collections.Generic.List[object]]::new()
         $used = $null
         [void]$taken.TryGetValue($pat.AlgorithmName, [ref]$used)

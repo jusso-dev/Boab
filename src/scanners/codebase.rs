@@ -476,7 +476,7 @@ mod tests {
             .evidence
             .get("algorithm_name")
             .and_then(|v| v.as_str())
-            == Some("ML-KEM")));
+            == Some("ML-KEM-768")));
     }
 
     #[test]

@@ -28,6 +28,7 @@ function Get-BoabPatternPack {
                     Confidence    = $p.confidence
                     Primitive     = $p.primitive
                     KeySizeBits   = $p.key_size_bits
+                    Unless        = $p.unless
                 }
             })
         Libraries  = @(foreach ($p in $json.libraries) {

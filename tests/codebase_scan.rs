@@ -54,7 +54,7 @@ fn fixture_scan_produces_inventory_then_idempotent_rescan() {
     assert!(algos.iter().any(|a| a == "MD5" || a == "SHA-1"));
     assert!(algos
         .iter()
-        .any(|a| a == "ML-KEM" || a == "ML-DSA" || a == "Kyber"));
+        .any(|a| a.starts_with("ML-KEM") || a.starts_with("ML-DSA")));
 
     // Second scan: count must not change.
     bin()
