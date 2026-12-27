@@ -102,7 +102,7 @@ impl GuidanceProfile {
                 "CNSA 2.0: ML-KEM-1024, ML-DSA-87, LMS/XMSS (firmware), AES-256, SHA-384/512"
             }
             Self::AsdPqc => {
-                "ASD ISM / FIPS 203-205: ML-KEM-768/1024 (or PQ/T hybrids), ML-DSA-65/87, SLH-DSA, AES-256, SHA-256/384/512; cease traditional asymmetric crypto by end of 2030"
+                "ASD ISM (ISM-1917 / ISM-1991 / ISM-1995 / ISM-1769): ML-KEM-1024 (ML-KEM-768 interim to 2030), ML-DSA-87 (ML-DSA-65 interim to 2030), SLH-DSA, AES-256, SHA-384/512; cease traditional asymmetric crypto by end of 2030"
             }
             Self::NistIr8547 => {
                 "NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA), SP 800-208 (LMS/XMSS); deprecate quantum-vulnerable public-key crypto after 2030, disallow after 2035"
@@ -320,6 +320,9 @@ pub struct CheckItem {
     pub recommendation: String,
     /// Why the asset is high value (empty when it is not).
     pub high_value: Vec<String>,
+    /// Applicable published control or standard identifiers (e.g. ASD ISM-1917, NIST FIPS 203).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<String>,
     pub priority: f32,
 }
 
@@ -467,6 +470,7 @@ pub fn check_with_profile(
             issue: a.issue,
             recommendation: a.recommendation,
             high_value: high_value_reasons(asset, system, a.root, today),
+            controls: controls_for_item(profile, a.action, asset),
             priority: score.priority,
         };
         let slot = &mut actions[usize::from(a.action - 1)];
@@ -861,12 +865,17 @@ fn rate_signature_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
     use Severity::*;
     let n = norm(name);
     let n = n.as_str();
-    if n.contains("ml-dsa-65")
-        || n.contains("mldsa65")
-        || n.contains("ml-dsa-87")
-        || n.contains("mldsa87")
-    {
-        return (Ok, format!("{name} meets ASD ISM post-quantum guidance"));
+    if n.contains("ml-dsa-87") || n.contains("mldsa87") {
+        return (
+            Ok,
+            format!("{name} meets ASD ISM-1991 and ISM-1917 post-quantum signature guidance"),
+        );
+    }
+    if n.contains("ml-dsa-65") || n.contains("mldsa65") {
+        return (
+            Ok,
+            format!("{name} is approved under ASD ISM-1991 today (prefer ML-DSA-87 for post-2030 longevity)"),
+        );
     }
     if n.contains("ml-dsa-44") || n.contains("mldsa44") {
         return (
@@ -983,10 +992,18 @@ fn rate_key_exchange_asd(name: &str, bits: Option<u64>) -> (Severity, String) {
     use Severity::*;
     let n = norm(name).replace('-', "");
     let n = n.as_str();
-    if n.contains("mlkem768") || n.contains("mlkem1024") {
+    if n.contains("mlkem1024") {
         return (
             Ok,
-            format!("{name} meets ASD ISM post-quantum key establishment guidance"),
+            format!(
+                "{name} meets ASD ISM-1995 and ISM-1917 post-quantum key establishment guidance"
+            ),
+        );
+    }
+    if n.contains("mlkem768") {
+        return (
+            Ok,
+            format!("{name} is approved under ASD ISM-1995 today (prefer ML-KEM-1024 for post-2030 longevity)"),
         );
     }
     if n.contains("mlkem512") {
@@ -1079,7 +1096,7 @@ fn rate_symmetric_asd(name: &str) -> (Severity, String) {
     } else if n.contains("aes-128") || n.contains("aes128") || n.contains("aes-192") {
         (
             Severity::Low,
-            format!("{name} is acceptable today; ASD ISM recommends AES-256 for post-2030 quantum margin"),
+            format!("{name} is acceptable today; ASD ISM-1769 does not approve AES-128 or AES-192 beyond 2030 (migrate to AES-256)"),
         )
     } else {
         (
@@ -1847,6 +1864,9 @@ pub fn render_text(report: &CheckReport, limit: usize) -> String {
             let _ = writeln!(out, "   {:<6} {}{}", item.severity.label(), item.asset, hv);
             let _ = writeln!(out, "          {}", item.issue);
             let _ = writeln!(out, "          -> {}", item.recommendation);
+            if !item.controls.is_empty() {
+                let _ = writeln!(out, "          controls: {}", item.controls.join(", "));
+            }
             let _ = writeln!(out, "          id {}", item.asset_id);
         }
         if open.len() > shown {
@@ -1954,20 +1974,30 @@ pub fn render_markdown(report: &CheckReport, limit: usize) -> String {
         if shown > 0 {
             let _ = writeln!(
                 out,
-                "| Severity | Asset | High-value factors | Issue | Recommendation |"
+                "| Severity | Asset | Controls | High-value factors | Issue | Recommendation |"
             );
-            let _ = writeln!(out, "| --- | --- | --- | --- | --- |");
+            let _ = writeln!(out, "| --- | --- | --- | --- | --- | --- |");
             for item in &open[..shown] {
                 let hv = if item.high_value.is_empty() {
                     "-".to_string()
                 } else {
                     esc(&item.high_value.join(", "))
                 };
+                let ctrls = if item.controls.is_empty() {
+                    "-".to_string()
+                } else {
+                    item.controls
+                        .iter()
+                        .map(|c| format!("`{}`", esc(c)))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
                 let _ = writeln!(
                     out,
-                    "| `{}` | {} | {} | {} | {} |",
+                    "| `{}` | {} | {} | {} | {} | {} |",
                     item.severity.label(),
                     esc(&item.asset),
+                    ctrls,
                     hv,
                     esc(&item.issue),
                     esc(&item.recommendation)
@@ -1993,6 +2023,147 @@ pub fn render_markdown(report: &CheckReport, limit: usize) -> String {
         }
     }
     out
+}
+
+/// Map a guidance item onto verified published control / standard identifiers.
+///
+/// ASD ISM identifiers come from the ASD Information Security Manual (ISM)
+/// *Guidelines for Cryptography*:
+/// - `ISM-0469`: ASD-Approved Cryptographic Protocol (AACP) for data in transit
+/// - `ISM-0471`: ASD-Approved Cryptographic Algorithms (AACAs)
+/// - `ISM-0472`: Diffie-Hellman (DH) modulus length (>= 2048, prefer 3072, cease by 2030)
+/// - `ISM-0474`: ECDH key size (prefer P-384, cease by 2030)
+/// - `ISM-1139`: Use only the latest version of TLS
+/// - `ISM-1766` / `ISM-1767`: SHA-2 hashing (prefer SHA-384 or SHA-512)
+/// - `ISM-1769`: AES key lengths (AES-128/192 not approved beyond 2030; use AES-256)
+/// - `ISM-1917`: PQC transition planning and 2030 support for ML-DSA-87, ML-KEM-1024, AES-256, SHA-384/512
+/// - `ISM-1990`: Prefer FIPS 140-3 validated PQC implementations
+/// - `ISM-1991`: ML-DSA-65/87 (prefer ML-DSA-87; ML-DSA-65 not approved beyond 2030)
+/// - `ISM-1995`: ML-KEM-768/1024 (prefer ML-KEM-1024; ML-KEM-768 not approved beyond 2030)
+fn controls_for_item(profile: GuidanceProfile, action: u8, asset: &CryptoAsset) -> Vec<String> {
+    let n = norm(&asset.algorithm_name);
+    let is_kem_or_ka = matches!(
+        asset.primitive,
+        Some(Primitive::KeyAgreement | Primitive::Kem)
+    ) || n.contains("ml-kem")
+        || n.contains("mlkem")
+        || n.contains("kyber")
+        || n.contains("x25519")
+        || n.contains("x448")
+        || n.contains("ecdh")
+        || n.contains("xwing")
+        || n.contains("x-wing");
+    let is_dh = n.contains("ffdhe") || n.starts_with("dh") || n.contains("diffie");
+    let is_stateful = n.starts_with("lms") || n.starts_with("hss") || n.contains("xmss");
+    let k = kind(asset);
+
+    let list: Vec<String> = match profile {
+        GuidanceProfile::AsdPqc => match action {
+            1 => vec!["ISM-1917".into(), "ISM-0471".into()],
+            2 => vec![
+                "ISM-1139".into(),
+                "ISM-0469".into(),
+                "ISM-1995".into(),
+                "ISM-1917".into(),
+            ],
+            3 => vec!["ISM-0471".into(), "ISM-1991".into(), "ISM-1917".into()],
+            4 => {
+                if is_kem_or_ka {
+                    vec![
+                        "ISM-0471".into(),
+                        "ISM-0474".into(),
+                        "ISM-1995".into(),
+                        "ISM-1917".into(),
+                    ]
+                } else {
+                    vec!["ISM-0471".into(), "ISM-1991".into(), "ISM-1917".into()]
+                }
+            }
+            5 => {
+                if n.contains("aes") {
+                    vec!["ISM-1769".into(), "ISM-1917".into()]
+                } else if n.contains("sha")
+                    && !n.contains("rsa")
+                    && !n.contains("ecdsa")
+                    && !n.contains("dsa")
+                {
+                    vec!["ISM-1766".into(), "ISM-1767".into(), "ISM-1917".into()]
+                } else if is_dh {
+                    vec!["ISM-0471".into(), "ISM-0472".into(), "ISM-1917".into()]
+                } else if is_kem_or_ka {
+                    vec![
+                        "ISM-0471".into(),
+                        "ISM-0474".into(),
+                        "ISM-1995".into(),
+                        "ISM-1917".into(),
+                    ]
+                } else if matches!(
+                    k,
+                    Some(
+                        crate::scanners::KIND_SSH_CONFIG_ALGORITHM
+                            | crate::scanners::KIND_OPENSSL_CONFIG
+                            | crate::scanners::KIND_OS_CRYPTO_POLICY
+                    )
+                ) {
+                    vec!["ISM-0469".into(), "ISM-0471".into(), "ISM-1917".into()]
+                } else if asset.asset_type == AssetType::LibraryDependency {
+                    vec!["ISM-1917".into(), "ISM-1990".into()]
+                } else {
+                    vec!["ISM-0471".into(), "ISM-1991".into(), "ISM-1917".into()]
+                }
+            }
+            _ => vec!["ISM-1917".into(), "ISM-0471".into()],
+        },
+        GuidanceProfile::NistIr8547 => match action {
+            1 => vec!["NIST IR 8547".into()],
+            2 => vec![
+                "NIST IR 8547".into(),
+                "FIPS 203".into(),
+                "SP 800-52r2".into(),
+            ],
+            3 => vec!["NIST IR 8547".into(), "FIPS 204".into(), "FIPS 205".into()],
+            4 => {
+                if broken(asset) {
+                    vec![
+                        "NIST IR 8547".into(),
+                        "SP 800-131A".into(),
+                        "FIPS 204".into(),
+                    ]
+                } else if is_stateful {
+                    vec!["NIST IR 8547".into(), "SP 800-208".into()]
+                } else if is_kem_or_ka {
+                    vec!["NIST IR 8547".into(), "FIPS 203".into()]
+                } else {
+                    vec!["NIST IR 8547".into(), "FIPS 204".into(), "FIPS 205".into()]
+                }
+            }
+            5 => {
+                if broken(asset) {
+                    vec!["NIST IR 8547".into(), "SP 800-131A".into()]
+                } else if is_kem_or_ka || is_dh {
+                    vec!["NIST IR 8547".into(), "FIPS 203".into()]
+                } else {
+                    vec![
+                        "NIST IR 8547".into(),
+                        "FIPS 203".into(),
+                        "FIPS 204".into(),
+                        "FIPS 205".into(),
+                    ]
+                }
+            }
+            _ => vec!["NIST IR 8547".into()],
+        },
+        GuidanceProfile::NsaPqc2026 => match action {
+            2 => vec![
+                "NSA PP-26-4956 Action 2".into(),
+                "CNSA 2.0".into(),
+                "CNSA 1.0".into(),
+            ],
+            6 => vec!["NSA PP-26-4956 Action 6".into(), "CNSA 1.0".into()],
+            a => vec![format!("NSA PP-26-4956 Action {a}"), "CNSA 2.0".into()],
+        },
+    };
+    list
 }
 
 #[cfg(test)]
@@ -2289,5 +2460,68 @@ mod tests {
             assert!(md.contains("## Sources"));
             assert!(!md.contains('\u{2014}'));
         }
+    }
+
+    #[test]
+    fn ism_and_nist_control_ids_map_per_category() {
+        let now = OffsetDateTime::now_utc();
+        let tls = asset(
+            AssetType::ProtocolEndpoint,
+            "TLS13_AES_256_GCM_SHA384",
+            json!({
+                "target": "api.example.gov.au:443",
+                "tls_version": "TLSv1.3",
+                "negotiated_group": "X25519"
+            }),
+        );
+        let cert = asset(
+            AssetType::Certificate,
+            "sha256WithRSAEncryption",
+            json!({
+                "key_size_bits": 2048,
+                "subject": "CN=api.example.gov.au",
+                "issuer": "CN=CA"
+            }),
+        );
+        let mut dh = asset(
+            AssetType::Algorithm,
+            "ffdhe2048",
+            json!({"key_size_bits": 2048}),
+        );
+        dh.primitive = Some(Primitive::KeyAgreement);
+
+        let asd = check_with_profile(
+            GuidanceProfile::AsdPqc,
+            &[tls.clone(), cert.clone(), dh.clone()],
+            &[],
+            &[],
+            now,
+        );
+        let tls_item = &asd.actions[1].items[0];
+        assert!(tls_item.controls.contains(&"ISM-1139".to_string()));
+        assert!(tls_item.controls.contains(&"ISM-0469".to_string()));
+        assert!(tls_item.controls.contains(&"ISM-1995".to_string()));
+        assert!(tls_item.controls.contains(&"ISM-1917".to_string()));
+
+        let cert_item = &asd.actions[3].items[0];
+        assert!(cert_item.controls.contains(&"ISM-0471".to_string()));
+        assert!(cert_item.controls.contains(&"ISM-1991".to_string()));
+
+        let dh_item = &asd.actions[4].items[0];
+        assert!(dh_item.controls.contains(&"ISM-0472".to_string()));
+
+        let txt = render_text(&asd, 5);
+        assert!(txt.contains("controls: ISM-1139, ISM-0469, ISM-1995, ISM-1917"));
+        let md = render_markdown(&asd, 5);
+        assert!(md.contains("| Severity | Asset | Controls |"));
+        assert!(md.contains("`ISM-1991`"));
+
+        let nist = check_with_profile(GuidanceProfile::NistIr8547, &[tls, cert], &[], &[], now);
+        assert!(nist.actions[1].items[0]
+            .controls
+            .contains(&"FIPS 203".to_string()));
+        assert!(nist.actions[3].items[0]
+            .controls
+            .contains(&"FIPS 204".to_string()));
     }
 }

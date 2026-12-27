@@ -223,7 +223,7 @@ public static class ReportWriters
                 ["shortDescription"] = new { text = "Classically broken or prohibited cryptographic primitive" },
                 ["helpUri"] = Guidance.AsdIsmCryptoUrl,
                 ["defaultConfiguration"] = new { level = "error" },
-                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "9.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism" } }
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "9.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "ISM-0471", "NIST-SP-800-131A" } }
             },
             new Dictionary<string, object?>
             {
@@ -232,7 +232,7 @@ public static class ReportWriters
                 ["shortDescription"] = new { text = "Expired or post-2030 quantum-vulnerable certificate" },
                 ["helpUri"] = Guidance.AsdPlanningPqcUrl,
                 ["defaultConfiguration"] = new { level = "error" },
-                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "8.0", ["tags"] = new[] { "security", "cryptography", "pqc", "certificates", "asd-ism" } }
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "8.0", ["tags"] = new[] { "security", "cryptography", "pqc", "certificates", "asd-ism", "ISM-1917", "ISM-1991" } }
             },
             new Dictionary<string, object?>
             {
@@ -241,7 +241,7 @@ public static class ReportWriters
                 ["shortDescription"] = new { text = "High-priority quantum-vulnerable cryptographic asset (Tier 1 or 2)" },
                 ["helpUri"] = Guidance.NistIr8547Url,
                 ["defaultConfiguration"] = new { level = "error" },
-                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "7.5", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "nist-ir-8547" } }
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "7.5", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1991", "ISM-1995", "nist-ir-8547" } }
             },
             new Dictionary<string, object?>
             {
@@ -250,7 +250,7 @@ public static class ReportWriters
                 ["shortDescription"] = new { text = "Quantum-vulnerable cryptographic asset requiring migration by 2030" },
                 ["helpUri"] = Guidance.NistIr8547Url,
                 ["defaultConfiguration"] = new { level = "warning" },
-                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "5.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "nist-ir-8547" } }
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "5.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "ISM-0471", "ISM-1917", "nist-ir-8547" } }
             },
             new Dictionary<string, object?>
             {
@@ -259,7 +259,7 @@ public static class ReportWriters
                 ["shortDescription"] = new { text = "Transitional PQ/T hybrid or unclassified cryptographic asset" },
                 ["helpUri"] = Guidance.AsdVendorQuestionsUrl,
                 ["defaultConfiguration"] = new { level = "note" },
-                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "3.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism" } }
+                ["properties"] = new Dictionary<string, object?> { ["security-severity"] = "3.0", ["tags"] = new[] { "security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1990" } }
             }
         };
 

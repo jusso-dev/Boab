@@ -43,7 +43,7 @@ fn sarif_rules() -> Value {
             "defaultConfiguration": { "level": "error" },
             "properties": {
                 "security-severity": "9.0",
-                "tags": ["security", "cryptography", "pqc", "asd-ism"]
+                "tags": ["security", "cryptography", "pqc", "asd-ism", "ISM-0471", "NIST-SP-800-131A"]
             }
         },
         {
@@ -59,7 +59,7 @@ fn sarif_rules() -> Value {
             "defaultConfiguration": { "level": "error" },
             "properties": {
                 "security-severity": "8.0",
-                "tags": ["security", "cryptography", "pqc", "certificates", "asd-ism"]
+                "tags": ["security", "cryptography", "pqc", "certificates", "asd-ism", "ISM-1917", "ISM-1991"]
             }
         },
         {
@@ -75,7 +75,7 @@ fn sarif_rules() -> Value {
             "defaultConfiguration": { "level": "error" },
             "properties": {
                 "security-severity": "7.5",
-                "tags": ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"]
+                "tags": ["security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1991", "ISM-1995", "nist-ir-8547"]
             }
         },
         {
@@ -91,7 +91,7 @@ fn sarif_rules() -> Value {
             "defaultConfiguration": { "level": "warning" },
             "properties": {
                 "security-severity": "5.0",
-                "tags": ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"]
+                "tags": ["security", "cryptography", "pqc", "asd-ism", "ISM-0471", "ISM-1917", "nist-ir-8547"]
             }
         },
         {
@@ -107,7 +107,7 @@ fn sarif_rules() -> Value {
             "defaultConfiguration": { "level": "note" },
             "properties": {
                 "security-severity": "3.0",
-                "tags": ["security", "cryptography", "pqc", "asd-ism"]
+                "tags": ["security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1990"]
             }
         }
     ])

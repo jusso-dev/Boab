@@ -26,8 +26,8 @@ Items explicitly deferred from v1, captured here so they are not lost.
 
 ## Reporting
 
-- ISM control mapping (specific control IDs per finding category).
 - Scoring weight overrides via `.boab/config.toml`.
+  (ASD ISM control IDs per finding category now ship in `boab check` and SARIF 2.1.0 output.)
 
 ## Operations
 

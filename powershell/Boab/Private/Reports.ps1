@@ -710,7 +710,7 @@ function New-BoabSarifReport {
             fullDescription      = [ordered]@{ text = 'Algorithms such as MD5, SHA-1, RC4, 3DES, DES, and RSA or DSA keys of 1024 bits or smaller are broken today and prohibited under the ASD Information Security Manual (ISM) and NIST SP 800-131A.' }
             helpUri              = 'https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/ism/cyber-security-guidelines/guidelines-cryptography'
             defaultConfiguration = [ordered]@{ level = 'error' }
-            properties           = [ordered]@{ 'security-severity' = '9.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism')) }
+            properties           = [ordered]@{ 'security-severity' = '9.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'ISM-0471', 'NIST-SP-800-131A')) }
         }
         [ordered]@{
             id                   = 'BOAB-PQC-002'
@@ -719,7 +719,7 @@ function New-BoabSarifReport {
             fullDescription      = [ordered]@{ text = 'X.509 certificates that are already expired or use quantum-vulnerable cryptography with validity extending past the end of 2030 violate ASD ISM transition milestones and require remediation or replacement planning.' }
             helpUri              = 'https://www.cyber.gov.au/resources-business-and-government/governance-and-user-education/governance/planning-post-quantum-cryptography'
             defaultConfiguration = [ordered]@{ level = 'error' }
-            properties           = [ordered]@{ 'security-severity' = '8.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'certificates', 'asd-ism')) }
+            properties           = [ordered]@{ 'security-severity' = '8.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'certificates', 'asd-ism', 'ISM-1917', 'ISM-1991')) }
         }
         [ordered]@{
             id                   = 'BOAB-PQC-003'
@@ -728,7 +728,7 @@ function New-BoabSarifReport {
             fullDescription      = [ordered]@{ text = 'Quantum-vulnerable public-key cryptography protecting high-value, long-lived, or mission-critical systems faces harvest-now-decrypt-later risk and should be prioritised for the ASD 2028 implementation milestone using NIST FIPS 203, 204, or 205.' }
             helpUri              = 'https://csrc.nist.gov/pubs/ir/8547/ipd'
             defaultConfiguration = [ordered]@{ level = 'error' }
-            properties           = [ordered]@{ 'security-severity' = '7.5'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'nist-ir-8547')) }
+            properties           = [ordered]@{ 'security-severity' = '7.5'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'ISM-1917', 'ISM-1991', 'ISM-1995', 'nist-ir-8547')) }
         }
         [ordered]@{
             id                   = 'BOAB-PQC-004'
@@ -737,7 +737,7 @@ function New-BoabSarifReport {
             fullDescription      = [ordered]@{ text = 'Traditional asymmetric cryptography (RSA, ECDSA, EdDSA, ECDH, DH) is vulnerable to cryptanalytically relevant quantum computers and must be ceased by the end of 2030 under ASD ISM guidance.' }
             helpUri              = 'https://csrc.nist.gov/pubs/ir/8547/ipd'
             defaultConfiguration = [ordered]@{ level = 'warning' }
-            properties           = [ordered]@{ 'security-severity' = '5.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'nist-ir-8547')) }
+            properties           = [ordered]@{ 'security-severity' = '5.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'ISM-0471', 'ISM-1917', 'nist-ir-8547')) }
         }
         [ordered]@{
             id                   = 'BOAB-PQC-005'
@@ -746,7 +746,7 @@ function New-BoabSarifReport {
             fullDescription      = [ordered]@{ text = 'Cryptographic libraries, unclassified assets, or transitional post-quantum hybrid configurations require vendor confirmation or ongoing tracking through to finalised FIPS 203, 204, or 205 deployment.' }
             helpUri              = 'https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors'
             defaultConfiguration = [ordered]@{ level = 'note' }
-            properties           = [ordered]@{ 'security-severity' = '3.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism')) }
+            properties           = [ordered]@{ 'security-severity' = '3.0'; tags = (New-BoabList @('security', 'cryptography', 'pqc', 'asd-ism', 'ISM-1917', 'ISM-1990')) }
         }
     )
 

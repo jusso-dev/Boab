@@ -110,6 +110,26 @@ Algorithm references found in source code are capped at MEDIUM unless the
 algorithm is classically broken, because code matches are pattern-based and
 less certain than parsed configuration.
 
+## ASD ISM control mapping
+
+When running `boab check --guidance asd-pqc` (and in SARIF 2.1.0 rule tags), Boab attaches verified ASD Information Security Manual (ISM) *Guidelines for Cryptography* control identifiers to each finding category:
+
+| ISM Control | Scope in Boab |
+| --- | --- |
+| `ISM-0469` | ASD-Approved Cryptographic Protocols (AACPs) for data in transit (TLS, SSH, host policies) |
+| `ISM-0471` | ASD-Approved Cryptographic Algorithms (AACAs) for certificates, keys, and application code |
+| `ISM-0472` | Diffie-Hellman (DH) minimum modulus (>= 2048 bits, prefer 3072 bits; cease by end of 2030) |
+| `ISM-0474` | ECDH key agreement (prefer NIST P-384; cease by end of 2030) |
+| `ISM-1139` | Use only the latest version of TLS (TLS 1.3) |
+| `ISM-1766`, `ISM-1767` | SHA-2 hashing (prefer SHA-384 or SHA-512) |
+| `ISM-1769` | AES symmetric encryption (AES-128 and AES-192 not approved beyond 2030; migrate to AES-256) |
+| `ISM-1917` | PQC transition planning and 2030 support for ML-DSA-87, ML-KEM-1024, AES-256, and SHA-384/512 |
+| `ISM-1990` | Prefer FIPS 140-3 validated implementations for ML-DSA and ML-KEM |
+| `ISM-1991` | ML-DSA-65 or ML-DSA-87 for digital signatures (ML-DSA-87 preferred; ML-DSA-65 not approved beyond 2030) |
+| `ISM-1995` | ML-KEM-768 or ML-KEM-1024 for key encapsulation (ML-KEM-1024 preferred; ML-KEM-768 not approved beyond 2030) |
+
+For `--guidance nist-ir-8547`, findings map to `NIST IR 8547`, `FIPS 203`, `FIPS 204`, `FIPS 205`, `SP 800-208`, `SP 800-131A`, and `SP 800-52r2`. For `--guidance nsa-pqc-2026`, findings map to `NSA PP-26-4956 Action 1-6`, `CNSA 2.0`, and `CNSA 1.0`.
+
 ## Limits
 
 - **TLS probe.** Boab's TLS client offers x25519, secp256r1 and secp384r1

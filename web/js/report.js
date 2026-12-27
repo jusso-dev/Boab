@@ -820,7 +820,7 @@ export function buildSarifReport(assessment) {
       shortDescription: { text: "Classically broken or prohibited cryptographic primitive" },
       helpUri: ASD_ISM_CRYPTO_URL,
       defaultConfiguration: { level: "error" },
-      properties: { "security-severity": "9.0", tags: ["security", "cryptography", "pqc", "asd-ism"] },
+      properties: { "security-severity": "9.0", tags: ["security", "cryptography", "pqc", "asd-ism", "ISM-0471", "NIST-SP-800-131A"] },
     },
     {
       id: "BOAB-PQC-002",
@@ -828,7 +828,7 @@ export function buildSarifReport(assessment) {
       shortDescription: { text: "Expired or post-2030 quantum-vulnerable certificate" },
       helpUri: ASD_PLANNING_PQC_URL,
       defaultConfiguration: { level: "error" },
-      properties: { "security-severity": "8.0", tags: ["security", "cryptography", "pqc", "certificates", "asd-ism"] },
+      properties: { "security-severity": "8.0", tags: ["security", "cryptography", "pqc", "certificates", "asd-ism", "ISM-1917", "ISM-1991"] },
     },
     {
       id: "BOAB-PQC-003",
@@ -836,7 +836,7 @@ export function buildSarifReport(assessment) {
       shortDescription: { text: "High-priority quantum-vulnerable certificate (Tier 1 or 2)" },
       helpUri: NIST_IR_8547_URL,
       defaultConfiguration: { level: "error" },
-      properties: { "security-severity": "7.5", tags: ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"] },
+      properties: { "security-severity": "7.5", tags: ["security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1991", "ISM-1995", "nist-ir-8547"] },
     },
     {
       id: "BOAB-PQC-004",
@@ -844,7 +844,7 @@ export function buildSarifReport(assessment) {
       shortDescription: { text: "Quantum-vulnerable certificate requiring migration by 2030" },
       helpUri: NIST_IR_8547_URL,
       defaultConfiguration: { level: "warning" },
-      properties: { "security-severity": "5.0", tags: ["security", "cryptography", "pqc", "asd-ism", "nist-ir-8547"] },
+      properties: { "security-severity": "5.0", tags: ["security", "cryptography", "pqc", "asd-ism", "ISM-0471", "ISM-1917", "nist-ir-8547"] },
     },
     {
       id: "BOAB-PQC-005",
@@ -852,7 +852,7 @@ export function buildSarifReport(assessment) {
       shortDescription: { text: "Transitional PQ/T hybrid or unclassified certificate" },
       helpUri: ASD_VENDOR_URL,
       defaultConfiguration: { level: "note" },
-      properties: { "security-severity": "3.0", tags: ["security", "cryptography", "pqc", "asd-ism"] },
+      properties: { "security-severity": "3.0", tags: ["security", "cryptography", "pqc", "asd-ism", "ISM-1917", "ISM-1990"] },
     },
   ];
 
