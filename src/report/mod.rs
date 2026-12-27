@@ -7,7 +7,17 @@ pub mod markdown;
 pub mod pdf;
 pub mod sarif;
 
+use time::{Date, OffsetDateTime, UtcOffset};
+
 use crate::model::asset::CryptoAsset;
+
+/// The date where the report is made. In Sydney the UTC date is yesterday's
+/// until 10 or 11 am. Falls back to UTC when the time zone is unknown.
+pub(crate) fn local_date(at: OffsetDateTime) -> Date {
+    UtcOffset::local_offset_at(at)
+        .map_or(at, |offset| at.to_offset(offset))
+        .date()
+}
 
 /// Where a finding in source code is: the scanned folder and the top-level
 /// folder or file inside it, such as `payments/src`. These assets are named after

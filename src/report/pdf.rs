@@ -170,7 +170,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
     let covered =
         usize::from(!plans.is_empty()) + usize::from(has_plan(2028)) + usize::from(has_plan(2030));
 
-    let date_str = human_date(today.date());
+    let date_str = human_date(super::local_date(today));
     let version = env!("CARGO_PKG_VERSION");
 
     let custom_title = options

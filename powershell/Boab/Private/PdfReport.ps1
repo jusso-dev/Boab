@@ -92,7 +92,7 @@ function ConvertTo-BoabPublicPdfHtml {
     # and repository links in header/footer).
     $html = New-BoabHtmlReport -Workspace $Workspace -Theme $pdfTheme
     $logoUri = Get-BoabPdfLogoDataUri
-    $today = [datetime]::UtcNow.ToString('d MMMM yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
+    $today = Format-BoabHtmlDate -At (Get-BoabNow)
     $titleText = if ($Title -and $Title.Trim()) { "{0} - Post-Quantum Cryptography Readiness Report" -f $Title.Trim() } else { 'Post-Quantum Cryptography Readiness Report' }
     $titleEsc = [System.Net.WebUtility]::HtmlEncode($titleText)
 

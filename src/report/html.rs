@@ -233,7 +233,7 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     h.push_str("<h1>Post-Quantum Cryptography Readiness Report</h1>\n");
     h.push_str(&format!(
         "<p class=\"meta\">Prepared {} &middot; Boab {} &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>\n",
-        human_date(today.date()),
+        human_date(super::local_date(today)),
         env!("CARGO_PKG_VERSION")
     ));
     let mut scan_counts = [0usize; 5];
@@ -633,7 +633,7 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
                 pct,
                 pct,
                 esc(&p.generated_at.format(&Rfc3339).unwrap_or_default()),
-                human_date(p.generated_at.date())
+                human_date(super::local_date(p.generated_at))
             ));
         }
         h.push_str("</tbody>\n</table></div>\n");

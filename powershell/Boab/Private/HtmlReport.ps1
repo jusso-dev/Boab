@@ -157,18 +157,20 @@ function Format-BoabHtmlPlural {
 }
 
 function Format-BoabHtmlDate {
-    # "2026-10-04..." -> "4 October 2026"
+    # "4 October 2026" where the report is made: in Sydney the UTC date is
+    # yesterday's until 10 or 11 am.
     [OutputType([string])]
-    param([int]$Year, [int]$Month, [int]$Day)
-    '{0} {1} {2}' -f $Day, $script:BoabHtmlMonths[$Month - 1], $Year
+    param([DateTimeOffset]$At)
+    $local = $At.LocalDateTime
+    '{0} {1} {2}' -f $local.Day, $script:BoabHtmlMonths[$local.Month - 1], $local.Year
 }
 
 function Format-BoabHtmlStoredDate {
-    # Date part of a stored RFC 3339 timestamp, in the timestamp's own offset.
+    # The local date of a stored RFC 3339 timestamp.
     [OutputType([string])]
     param([string]$Timestamp)
-    $inv = [System.Globalization.CultureInfo]::InvariantCulture
-    Format-BoabHtmlDate -Year ([int]::Parse($Timestamp.Substring(0, 4), $inv)) -Month ([int]::Parse($Timestamp.Substring(5, 2), $inv)) -Day ([int]::Parse($Timestamp.Substring(8, 2), $inv))
+    $p = ConvertFrom-BoabRfc3339 -Text $Timestamp
+    Format-BoabHtmlDate -At ([DateTimeOffset]::new($p.Year, $p.Month, $p.Day, $p.Hour, $p.Minute, $p.Second, [TimeSpan]::FromMinutes($p.OffsetMinutes)))
 }
 
 function Test-BoabHtmlWebUrl {
@@ -529,7 +531,7 @@ function New-BoabHtmlReport {
     & $add $script:BoabHtmlLogo
     & $add "<span class=`"brand-name`">Boab</span><span class=`"brand-tag`">Transitioning to post-quantum security</span></div>`n"
     & $add "<h1>Post-Quantum Cryptography Readiness Report</h1>`n"
-    & $add ("<p class=`"meta`">Prepared {0} &middot; Boab {1} &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>`n" -f (Format-BoabHtmlDate -Year $utc.Year -Month $utc.Month -Day $utc.Day), $version)
+    & $add ("<p class=`"meta`">Prepared {0} &middot; Boab {1} &middot; Aligned to the ASD 2026, 2028 and 2030 transition milestones</p>`n" -f (Format-BoabHtmlDate -At $now), $version)
     $scanCounts = @(0, 0, 0, 0, 0)
     foreach ($s in $scans) {
         switch -CaseSensitive ($s.scan_type) {

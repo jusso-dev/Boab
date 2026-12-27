@@ -546,3 +546,34 @@ fn sarif_report_is_valid_sarif_2_1_0() {
         0
     );
 }
+
+/// A board paper made at 9 am in Sydney must not carry yesterday's date.
+#[cfg(unix)]
+#[test]
+fn html_report_is_dated_where_it_is_made() {
+    let dir = TempDir::new().unwrap();
+    let prepared = |zone: &str| {
+        let out = dir.path().join("readiness.html");
+        Command::cargo_bin("boab")
+            .unwrap()
+            .env("TZ", zone)
+            .arg("--workspace")
+            .arg(dir.path())
+            .args(["report", "--format", "html", "-o"])
+            .arg(&out)
+            .assert()
+            .success();
+        let html = std::fs::read_to_string(&out).unwrap();
+        let (_, rest) = html.split_once("Prepared ").unwrap();
+        rest.split_once(" &middot;").unwrap().0.to_string()
+    };
+    Command::cargo_bin("boab")
+        .unwrap()
+        .arg("--workspace")
+        .arg(dir.path())
+        .arg("init")
+        .assert()
+        .success();
+    // 14 hours ahead and 12 behind: never the same date.
+    assert_ne!(prepared("AHEAD-14"), prepared("BEHIND12"));
+}

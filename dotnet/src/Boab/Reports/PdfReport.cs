@@ -72,7 +72,7 @@ public static class PdfReport
         int broken = scored.Count(x => x.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken);
         double exposedPct = total == 0 ? 0.0 : exposed * 100.0 / total;
 
-        var dateStr = today.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        var dateStr = HtmlReport.HumanDate(today);
         var titlePrefix = string.IsNullOrWhiteSpace(options.Title) ? null : options.Title.Trim();
         var docTitle = titlePrefix != null
             ? $"{titlePrefix} - Post-Quantum Cryptography Readiness Report"

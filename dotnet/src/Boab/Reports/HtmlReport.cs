@@ -394,7 +394,8 @@ public static class HtmlReport
         _ => "Algorithm"
     };
 
-    private static string HumanDate(DateTimeOffset at) => at.UtcDateTime.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The date where the report is made: in Sydney the UTC date is yesterday's until 10 or 11 am.</summary>
+    internal static string HumanDate(DateTimeOffset at) => at.LocalDateTime.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>`1234567` as `1,234,567`.</summary>
     private static string Group(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
