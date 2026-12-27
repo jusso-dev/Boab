@@ -26,8 +26,8 @@ public static class KmsScanner
             if (new FileInfo(path).Length > MaxKmsFileBytes)
                 throw new InvalidOperationException($"KMS export file exceeds the 64 MiB limit: {path}");
             var text = File.ReadAllText(path);
-            using var doc = JsonDocument.Parse(text);
-            ExtractFromElement(scan, doc.RootElement, path, providerOverride);
+            foreach (var root in ParseDocuments(text))
+                ExtractFromElement(scan, root, path, providerOverride);
         }
 
         // A listing names keys without their spec; drop those also described by another export.
@@ -39,6 +39,16 @@ public static class KmsScanner
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
+    }
+
+    /// <summary>Read one or more JSON documents, as appended `aws kms describe-key` output has several.</summary>
+    private static List<JsonElement> ParseDocuments(string text)
+    {
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(text), new JsonReaderOptions { AllowMultipleValues = true });
+        var documents = new List<JsonElement>();
+        while (reader.Read())
+            documents.Add(JsonElement.ParseValue(ref reader));
+        return documents;
     }
 
     private static void ExtractFromElement(Scan scan, JsonElement el, string path, string? providerOverride)
