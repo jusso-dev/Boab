@@ -257,7 +257,8 @@ public static class Program
     {
         var ws = BoabWorkspace.Open(workspace);
         var guidanceArg = GetOption(args, "--guidance") ?? GetOption(args, "--profile") ?? "nsa-pqc-2026";
-        var report = Guidance.Check(ws, guidanceArg);
+        var systemArg = GetOption(args, "--system");
+        var report = Guidance.Check(ws, guidanceArg, systemArg);
         var failOn = GetOption(args, "--fail-on");
         var outputPath = GetOption(args, "--output", "-o");
         var fmt = (GetOption(args, "--format") ?? "text").ToLowerInvariant();
@@ -271,6 +272,7 @@ public static class Program
             {
                 guidance = report.Profile,
                 heading = report.Heading,
+                system = report.SystemName,
                 sources = report.Sources,
                 findings = report.Findings
             }, BoabJson.Options) + "\n";
@@ -283,9 +285,14 @@ public static class Program
         {
             var sb = new System.Text.StringBuilder();
             sb.AppendLine(report.Heading);
+            if (!string.IsNullOrWhiteSpace(report.SystemName))
+                sb.AppendLine($"System:   {report.SystemName}");
             sb.AppendLine($"Findings: {report.Findings.Count} (high: {report.Findings.Count(f => f.Severity == "high")}, medium: {report.Findings.Count(f => f.Severity == "medium")}, low: {report.Findings.Count(f => f.Severity == "low")})");
             foreach (var f in report.Findings.Take(20))
-                sb.AppendLine($"  [{f.Severity.ToUpperInvariant()}] {f.AssetName}: {f.Reason}\n         -> {f.Recommendation}");
+            {
+                var ctrlLine = f.Controls.Count > 0 ? $"\n         controls: {string.Join(", ", f.Controls)}" : "";
+                sb.AppendLine($"  [{f.Severity.ToUpperInvariant()}] {f.AssetName}: {f.Reason}\n         -> {f.Recommendation}{ctrlLine}");
+            }
             sb.AppendLine("Sources:");
             foreach (var src in report.Sources)
                 sb.AppendLine($"  - {src.Title}: {src.Url}");
@@ -475,23 +482,104 @@ public static class Program
         {
             case "list":
             {
+                const long Asd2030Unix = 1_924_992_000;
+                var fmt = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
+                if (fmt is not ("table" or "json" or "csv"))
+                    throw new InvalidOperationException($"unknown inventory format: {fmt} (expected table, json, or csv)");
                 var tier = GetNumber(rest, "--tier", 1, 4);
                 var statusText = GetOption(rest, "--pqc-status");
                 var status = statusText == null ? (PqcStatus?)null : EnumParsing.ParsePqcStatus(statusText)
                     ?? throw new InvalidOperationException($"unknown pqc_status: {statusText} (expected vulnerable|hybrid|resistant|symmetric_ok|unknown)");
                 var algorithm = GetOption(rest, "--algorithm");
                 var systemText = GetOption(rest, "--system");
+                var unassigned = HasFlag(rest, "--unassigned");
+                if (unassigned && systemText != null)
+                    throw new InvalidOperationException("cannot use --unassigned together with --system");
                 var system = systemText == null ? null : BoabWorkspace.ResolveSystem(systems, systemText)
                     ?? throw new InvalidOperationException($"system not found: {systemText}");
+                var brokenOnly = HasFlag(rest, "--broken-only");
+                var expired = HasFlag(rest, "--expired");
+                var expiringWithin = GetNumber(rest, "--expiring-within", 0, 365_000);
+                var validPast2030 = HasFlag(rest, "--valid-past-2030");
+                if (expired && expiringWithin.HasValue)
+                    throw new InvalidOperationException("cannot use --expired together with --expiring-within");
+                var nowTs = today.ToUnixTimeSeconds();
+
                 var rows = inv
                     .Where(a => status == null || a.PqcStatus == status)
-                    .Where(a => system == null || a.SystemId == system.Id)
+                    .Where(a => unassigned ? a.SystemId == null : (system == null || a.SystemId == system.Id))
                     .Where(a => algorithm == null || a.AlgorithmName.Contains(algorithm, StringComparison.OrdinalIgnoreCase))
-                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
+                    .Where(a =>
+                    {
+                        if (!expired && !expiringWithin.HasValue && !validPast2030) return true;
+                        if (a.AssetType != AssetType.Certificate) return false;
+                        if (a.ParameterSet["not_after_unix"] is not System.Text.Json.Nodes.JsonValue nv || !nv.TryGetValue<long>(out var notAfter))
+                            return false;
+                        if (expired && notAfter >= nowTs) return false;
+                        if (expiringWithin.HasValue)
+                        {
+                            var horizon = nowTs + (long)expiringWithin.Value * 86_400L;
+                            if (notAfter < nowTs || notAfter > horizon) return false;
+                        }
+                        if (validPast2030 && (notAfter < Asd2030Unix || a.PqcStatus is not (PqcStatus.Vulnerable or PqcStatus.Unknown)))
+                            return false;
+                        return true;
+                    })
+                    .Select(a =>
+                    {
+                        var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
+                        return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today));
+                    })
                     .Where(row => tier == null || row.Score.TriageTier == tier)
+                    .Where(row => !brokenOnly || (!Scoring.IsTlsEndpoint(row.Asset) && row.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken))
                     .ToList();
+
+                if (fmt == "json")
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(
+                        rows.Select(r => new { asset = r.Asset, system = r.System?.Name, score = r.Score }).ToList(),
+                        BoabJson.Options));
+                    return 0;
+                }
+                if (fmt == "csv")
+                {
+                    Console.WriteLine("id,name,asset_type,algorithm,pqc_status,priority,triage_tier,migration_status,system,last_seen");
+                    foreach (var (a, sys, sc) in rows)
+                    {
+                        var typeWire = a.AssetType switch
+                        {
+                            AssetType.Algorithm => "algorithm",
+                            AssetType.Certificate => "certificate",
+                            AssetType.Key => "key",
+                            AssetType.LibraryDependency => "library_dependency",
+                            AssetType.ProtocolEndpoint => "protocol_endpoint",
+                            _ => "algorithm"
+                        };
+                        var migWire = a.MigrationStatus switch
+                        {
+                            MigrationStatus.NotStarted => "not_started",
+                            MigrationStatus.Planned => "planned",
+                            MigrationStatus.InProgress => "in_progress",
+                            MigrationStatus.Migrated => "migrated",
+                            MigrationStatus.NotApplicable => "not_applicable",
+                            _ => "not_started"
+                        };
+                        Console.WriteLine(string.Join(",",
+                            a.Id,
+                            CsvCell(a.Name),
+                            typeWire,
+                            CsvCell(a.AlgorithmName),
+                            a.PqcStatus.WireName(),
+                            sc.Priority.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                            sc.TriageTier,
+                            migWire,
+                            CsvCell(sys?.Name ?? ""),
+                            a.LastSeenAt.ToString("O")));
+                    }
+                    return 0;
+                }
                 if (rows.Count == 0) { Console.WriteLine("(no inventory entries)"); return 0; }
-                foreach (var (a, sc) in rows)
+                foreach (var (a, _, sc) in rows)
                 {
                     Console.WriteLine($"{a.Id}  T{sc.TriageTier} ({sc.Priority:F1})  {a.PqcStatus.WireName(),-12}  {a.AlgorithmName,-20}  {a.Name}");
                 }
@@ -713,8 +801,44 @@ public static class Program
             {
                 var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("plan id required");
                 if (!Guid.TryParse(idStr, out var id)) throw new InvalidOperationException($"invalid uuid: {idStr}");
-                Console.WriteLine(JsonSerializer.Serialize(BoabWorkspace.LoadPlan(ws, id), BoabJson.Options));
-                return 0;
+                var plan = BoabWorkspace.LoadPlan(ws, id);
+                var fmt = (GetOption(rest, "--format") ?? "json").ToLowerInvariant();
+                if (fmt == "json")
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(plan, BoabJson.Options));
+                    return 0;
+                }
+                if (fmt == "csv")
+                {
+                    Console.WriteLine("item_id,asset_id,asset_name,algorithm,triage_tier,priority,status,target_date,assignee,target_action,notes");
+                    foreach (var item in plan.Items)
+                    {
+                        var date = item.TargetDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var itemStatusWire = item.Status switch
+                        {
+                            PlanItemStatus.Pending => "pending",
+                            PlanItemStatus.InProgress => "in_progress",
+                            PlanItemStatus.Complete => "complete",
+                            PlanItemStatus.Deferred => "deferred",
+                            PlanItemStatus.NotApplicable => "not_applicable",
+                            _ => "pending"
+                        };
+                        Console.WriteLine(string.Join(",",
+                            item.Id,
+                            item.CryptoAssetId,
+                            CsvCell(item.AssetName),
+                            CsvCell(item.AlgorithmName),
+                            item.TriageTier,
+                            item.Priority.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                            itemStatusWire,
+                            date,
+                            CsvCell(item.Assignee ?? ""),
+                            CsvCell(item.TargetAction),
+                            CsvCell(item.Notes ?? "")));
+                    }
+                    return 0;
+                }
+                throw new InvalidOperationException($"unknown plan show format: {fmt} (expected json or csv)");
             }
             case "regenerate":
             {
@@ -862,10 +986,10 @@ public static class Program
         ["init"] = ["--force!", "--yes!"],
         ["quickstart"] = ["--endpoint", "--system", "--criticality"],
         ["status"] = ["--format", "--fail-on"],
-        ["check"] = ["--guidance", "--profile", "--format", "--output", "-o", "--fail-on"],
+        ["check"] = ["--guidance", "--profile", "--system", "--format", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],
         ["system show"] = ["--format"],
-        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--algorithm"],
+        ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
         ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system"],
         ["scan codebase"] = ["--name", "--exclude", "--system"],
         ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!"],
@@ -876,6 +1000,7 @@ public static class Program
         ["snapshot save"] = ["--output", "-o"],
         ["diff"] = ["--fail-on-regression!"],
         ["plan generate"] = ["--milestone", "--name"],
+        ["plan show"] = ["--format"],
         ["vendor add"] = ["--vendor", "--product", "--pqc-status", "--target-date", "--source-url", "--source-note"],
         ["report"] = ["--format", "--theme", "--title", "--browser", "--output", "-o"]
     };
@@ -905,10 +1030,25 @@ public static class Program
             : throw new InvalidOperationException($"invalid value '{raw}' for {name} (expected {min} to {max})");
     }
 
+    /// <summary>RFC 4180 CSV cell with formula-injection neutralisation.</summary>
+    private static string CsvCell(string raw)
+    {
+        var value = raw;
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            value = "'" + value;
+        return value.IndexOfAny([',', '"', '\n', '\r']) >= 0
+            ? "\"" + value.Replace("\"", "\"\"") + "\""
+            : value;
+    }
+
     private static List<string> Positionals(List<string> args)
     {
         var result = new List<string>();
-        var flagsWithNoValue = new HashSet<string> { "--force", "--yes", "--soci", "--probe-hsts", "--fail-on-regression" };
+        var flagsWithNoValue = new HashSet<string>
+        {
+            "--force", "--yes", "--soci", "--probe-hsts", "--fail-on-regression",
+            "--unassigned", "--broken-only", "--expired", "--valid-past-2030"
+        };
         for (int i = 0; i < args.Count; i++)
         {
             var a = args[i];

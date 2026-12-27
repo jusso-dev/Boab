@@ -28,7 +28,7 @@ public static class Program
         Run("Certificate store scan", () => TestCertScan(repoRoot));
         Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
-        Run("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheck(repoRoot));
+        await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
@@ -264,7 +264,7 @@ public static class Program
         Assert(scan.Findings.Count >= 1, "expected KMS findings");
     }
 
-    private static void TestPlansSnapshotsCheck(string repoRoot)
+    private static async Task TestPlansSnapshotsCheckAsync(string repoRoot)
     {
         var tmp = MakeTempDir();
         try
@@ -286,10 +286,21 @@ public static class Program
 
             var asdReport = Guidance.Check(ws, "asd-pqc");
             Assert(asdReport.Profile == "asd-pqc" && asdReport.Sources.Any(s => s.Url.Contains("cyber.gov.au")), "ASD profile missing cyber.gov.au source");
+            Assert(asdReport.Findings.Any(f => f.Controls.Contains("ISM-0471") && f.Controls.Contains("ISM-1917")), "ASD profile findings missing verified ISM control IDs");
             var nistReport = Guidance.Check(ws, "nist-ir-8547");
             Assert(nistReport.Profile == "nist-ir-8547" && nistReport.Sources.Any(s => s.Url.Contains("csrc.nist.gov")), "NIST profile missing csrc.nist.gov source");
+            Assert(nistReport.Findings.Any(f => f.Controls.Contains("NIST IR 8547")), "NIST profile findings missing NIST IR 8547 control tag");
             var mdCheck = Guidance.RenderMarkdown(asdReport);
-            Assert(mdCheck.Contains("## Official sources") && mdCheck.Contains("cyber.gov.au"), "Markdown guidance report missing sources");
+            Assert(mdCheck.Contains("## Official sources") && mdCheck.Contains("cyber.gov.au") && mdCheck.Contains("| Controls |"), "Markdown guidance report missing sources or Controls column");
+
+            // System-scoped check, plan show CSV, and certificate lifecycle inventory filters via CLI.
+            Assert(await Boab.Program.Main(["--workspace", tmp, "system", "add", "--name", "Payments", "--classification", "protected"]) == 0, "system add failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "check", "--guidance", "asd-pqc", "--system", "Payments", "--format", "json"]) == 0, "check --system failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "plan", "show", plan.Id.ToString(), "--format", "csv"]) == 0, "plan show --format csv failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--expired", "--format", "json"]) == 0, "inventory list --expired failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--expiring-within", "30", "--format", "csv"]) == 0, "inventory list --expiring-within failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--valid-past-2030", "--format", "json"]) == 0, "inventory list --valid-past-2030 failed");
+            Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--expired", "--expiring-within", "30"]) == 1, "conflicting --expired and --expiring-within must fail");
         }
         finally { Directory.Delete(tmp, true); }
     }
