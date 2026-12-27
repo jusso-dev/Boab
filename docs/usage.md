@@ -51,8 +51,9 @@ Classification options: `unofficial`, `official`, `official_sensitive`,
 `standard`, `essential`, `mission_critical`. Pass `--soci` for SOCI
 critical assets, which forces system criticality to 10.
 
-`boab system list`, `boab system edit`, and `boab system delete` round
-out the system commands.
+`boab system list` (`--format table|json|csv`), `boab system show <name-or-uuid>`
+(`--format text|json`), `boab system edit`, and `boab system delete` round out
+the system commands.
 
 ## 3. Run scanners
 
@@ -153,7 +154,7 @@ time:
 
 ```sh
 boab snapshot save baseline
-boab snapshot list --format json
+boab snapshot list --format json   # also supports --format csv
 boab snapshot verify baseline
 boab diff baseline
 boab diff baseline --fail-on-regression

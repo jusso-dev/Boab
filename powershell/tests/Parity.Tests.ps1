@@ -145,6 +145,11 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('system', 'edit', '--id', '{system1}', '--soci', 'true', '--lifetime-years', '7')
         Invoke-ParityStep @('system', 'list') -Table
         Invoke-ParityStep @('system', 'list', '--format', 'json')
+        Invoke-ParityStep @('system', 'list', '--format', 'csv')
+        Invoke-ParityStep @('system', 'show', 'Demo Payments') -Table
+        Invoke-ParityStep @('system', 'show', '{system0}', '--format', 'json')
+        Invoke-ParityStep @('system', 'show', 'NoSuchSystem')
+        Invoke-ParityStep @('system', 'show', '{system0}', '--format', 'xml')
         Invoke-ParityStep @('system', 'add', '--name', 'x', '--classification', 'nope')
         Invoke-ParityStep @('system', 'delete', '00000000-0000-0000-0000-000000000000')
         Assert-ParityFile '.boab/systems.json'
@@ -181,6 +186,10 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('inventory', 'show', '{asset0}')
         Invoke-ParityStep @('inventory', 'show', '{asset40}')
         Invoke-ParityStep @('inventory', 'show', '00000000-0000-0000-0000-000000000000')
+        Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--system', 'Demo Payments')
+        Invoke-ParityStep @('system', 'show', 'demo payments') -Table
+        Invoke-ParityStep @('system', 'show', '{system0}', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--clear-system')
     }
 
     It 'plans' {
@@ -189,6 +198,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('plan', 'generate', '--milestone', '2028')
         Invoke-ParityStep @('plan', 'generate', '--milestone', '2027')
         Invoke-ParityStep @('plan', 'list') -Table
+        Invoke-ParityStep @('plan', 'list', '--format', 'csv')
         Invoke-ParityStep @('plan', 'show', '{plan2030}')
         foreach ($ws in $script:RustWs, $script:PsWs) {
             $file = Join-Path $ws '.boab' 'plans' ((Get-SideToken -Ws $ws -Token '{plan2030}') + '.json')
@@ -217,6 +227,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
 
     It 'vendors' {
         Invoke-ParityStep @('vendor', 'list') -Table
+        Invoke-ParityStep @('vendor', 'list', '--format', 'csv')
         Invoke-ParityStep @('vendor', 'search', 'azure') -Table
         Invoke-ParityStep @('vendor', 'search', 'azure', '--format', 'json')
         Invoke-ParityStep @('vendor', 'add', '--vendor', 'Microsoft', '--product', 'Azure', '--pqc-status', 'resistant', '--target-date', '2026-Q4')
@@ -252,6 +263,11 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('--help')
         Invoke-ParityStep @('-V')
         Invoke-ParityStep @('system')
+        Invoke-ParityStep @('system', 'show', '--help')
+        Invoke-ParityStep @('system', 'list', '--help')
+        Invoke-ParityStep @('plan', 'list', '--help')
+        Invoke-ParityStep @('vendor', 'list', '--help')
+        Invoke-ParityStep @('snapshot', 'list', '--help')
         Invoke-ParityStep @('scan', 'tls', '--help')
         Invoke-ParityStep @('report', '--help')
         Invoke-ParityStep @('push', '--help')

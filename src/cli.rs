@@ -218,7 +218,7 @@ pub enum SnapshotCommand {
 
 #[derive(Debug, Args)]
 pub struct ListFormatArgs {
-    /// Output format: table or json.
+    /// Output format: table, json, or csv.
     #[arg(long, default_value = "table")]
     pub format: String,
 }
@@ -268,10 +268,21 @@ pub enum SystemCommand {
     Add(SystemAddArgs),
     /// List all systems.
     List(ListFormatArgs),
+    /// Show a single system and its linked cryptographic exposure.
+    Show(SystemShowArgs),
     /// Edit fields on an existing system.
     Edit(SystemEditArgs),
     /// Delete a system by id.
     Delete(SystemDeleteArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct SystemShowArgs {
+    /// System UUID or name.
+    pub system: String,
+    /// Output format: text or json.
+    #[arg(long, default_value = "text")]
+    pub format: String,
 }
 
 #[derive(Debug, Args)]

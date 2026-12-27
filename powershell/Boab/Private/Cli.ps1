@@ -49,7 +49,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text')
             (New-BoabArgSpec -Name 'fail_on' -Kind option -Long 'fail-on' -ValueName 'POSTURE'))
     }
-    'system'          = @{ Subcommands = @('add', 'list', 'edit', 'delete'); Args = @() }
+    'system'          = @{ Subcommands = @('add', 'list', 'show', 'edit', 'delete'); Args = @() }
     'system add'      = @{ Args = @(
             (New-BoabArgSpec -Name 'name' -Kind option -Long 'name' -ValueName 'NAME' -Required)
             (New-BoabArgSpec -Name 'description' -Kind option -Long 'description' -ValueName 'DESCRIPTION')
@@ -60,6 +60,10 @@ $script:BoabCommandSpec = @{
     }
     'system list'     = @{ Args = @(
             (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'table'))
+    }
+    'system show'     = @{ Args = @(
+            (New-BoabArgSpec -Name 'system' -Kind pos -ValueName 'SYSTEM' -Required)
+            (New-BoabArgSpec -Name 'format' -Kind option -Long 'format' -ValueName 'FORMAT' -Default 'text'))
     }
     'system edit'     = @{ Args = @(
             (New-BoabArgSpec -Name 'id' -Kind option -Long 'id' -ValueName 'ID' -Type uuid -Required)

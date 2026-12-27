@@ -151,6 +151,7 @@ Usage: boab system [OPTIONS] <COMMAND>
 Commands:
   add     Add a new system
   list    List all systems
+  show    Show a single system and its linked cryptographic exposure
   edit    Edit fields on an existing system
   delete  Delete a system by id
   help    Print this message or the help of the given subcommand(s)
@@ -207,7 +208,27 @@ List all systems
 Usage: boab system list [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
+      --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
+      --verbose                Increase log verbosity to DEBUG
+      --quiet                  Reduce log verbosity to ERROR
+      --no-progress            Disable progress bars and spinners
+  -h, --help                   Print help
+  -V, --version                Print version
+'@
+    }
+    'system show' = @{
+        Usage = 'boab system show [OPTIONS] <SYSTEM>'
+        Help  = @'
+Show a single system and its linked cryptographic exposure
+
+Usage: boab system show [OPTIONS] <SYSTEM>
+
+Arguments:
+  <SYSTEM>  System UUID or name
+
+Options:
+      --format <FORMAT>        Output format: text or json [default: text]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -757,7 +778,7 @@ List saved snapshots in .boab/snapshots/
 Usage: boab snapshot list [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -858,7 +879,7 @@ List plans in the workspace
 Usage: boab plan list [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
@@ -964,7 +985,7 @@ List the merged vendor registry
 Usage: boab vendor list [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: table or json [default: table]
+      --format <FORMAT>        Output format: table, json, or csv [default: table]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR

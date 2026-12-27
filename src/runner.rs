@@ -112,6 +112,26 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                     println!("{}", serde_json::to_string_pretty(&systems)?);
                     Ok(0)
                 }
+                "csv" => {
+                    println!(
+                        "id,name,classification,criticality,is_soci,expected_data_lifetime_years,description"
+                    );
+                    for s in &systems {
+                        let fields = [
+                            s.id.to_string(),
+                            csv_cell(&s.name, true),
+                            s.classification.as_str().to_string(),
+                            s.criticality.as_str().to_string(),
+                            if s.is_soci { "true" } else { "false" }.to_string(),
+                            s.expected_data_lifetime_years
+                                .map(|y| y.to_string())
+                                .unwrap_or_default(),
+                            csv_cell(s.description.as_deref().unwrap_or(""), true),
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
                 "table" => {
                     if systems.is_empty() {
                         println!("(no systems)");
@@ -138,10 +158,204 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                     Ok(0)
                 }
                 other => Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     other
                 )),
             }
+        }
+        SystemCommand::Show(args) => {
+            use crate::model::asset::{MigrationStatus, PqcStatus};
+            use crate::scoring;
+
+            let format = args.format.to_ascii_lowercase();
+            if !matches!(format.as_str(), "text" | "json") {
+                return Err(anyhow!(
+                    "unknown system show format: {} (expected text or json)",
+                    args.format
+                ));
+            }
+            let systems = storage::load_systems(&ws)?;
+            let trimmed = args.system.trim();
+            let sys_id = if let Ok(id) = uuid::Uuid::parse_str(trimmed) {
+                id
+            } else {
+                resolve_system_id(&systems, trimmed)?
+            };
+            let sys = systems
+                .iter()
+                .find(|s| s.id == sys_id)
+                .ok_or_else(|| anyhow!("no system with id {}", sys_id))?;
+
+            let inventory = storage::load_inventory(&ws)?;
+            let today = time::OffsetDateTime::now_utc();
+            let mut rows: Vec<_> = inventory
+                .iter()
+                .filter(|a| a.system_id == Some(sys.id))
+                .map(|a| {
+                    let score = scoring::score_asset(a, Some(sys), today);
+                    (a, score)
+                })
+                .collect();
+            rows.sort_by(|a, b| {
+                b.1.priority
+                    .total_cmp(&a.1.priority)
+                    .then_with(|| a.0.name.cmp(&b.0.name))
+            });
+
+            let mut vulnerable = 0usize;
+            let mut hybrid = 0usize;
+            let mut resistant = 0usize;
+            let mut symmetric_ok = 0usize;
+            let mut unknown = 0usize;
+            let mut tier1 = 0usize;
+            let mut tier2 = 0usize;
+            let mut tier3 = 0usize;
+            let mut tier4 = 0usize;
+            let mut classically_broken = 0usize;
+            let mut max_priority = 0.0_f32;
+            let mut not_started = 0usize;
+            let mut planned = 0usize;
+            let mut in_progress = 0usize;
+            let mut migrated = 0usize;
+            let mut not_applicable = 0usize;
+
+            for (a, score) in &rows {
+                match a.pqc_status {
+                    PqcStatus::Vulnerable => vulnerable += 1,
+                    PqcStatus::Hybrid => hybrid += 1,
+                    PqcStatus::Resistant => resistant += 1,
+                    PqcStatus::SymmetricOk => symmetric_ok += 1,
+                    PqcStatus::Unknown => unknown += 1,
+                }
+                match score.triage_tier {
+                    1 => tier1 += 1,
+                    2 => tier2 += 1,
+                    3 => tier3 += 1,
+                    _ => tier4 += 1,
+                }
+                if !scoring::is_tls_endpoint(a)
+                    && score.algorithm_vulnerability >= scoring::CLASSICALLY_BROKEN
+                {
+                    classically_broken += 1;
+                }
+                if score.priority > max_priority {
+                    max_priority = score.priority;
+                }
+                match a.migration_status {
+                    MigrationStatus::NotStarted => not_started += 1,
+                    MigrationStatus::Planned => planned += 1,
+                    MigrationStatus::InProgress => in_progress += 1,
+                    MigrationStatus::Migrated => migrated += 1,
+                    MigrationStatus::NotApplicable => not_applicable += 1,
+                }
+            }
+
+            if format == "json" {
+                let assets_json: Vec<serde_json::Value> = rows
+                    .iter()
+                    .map(|(a, score)| {
+                        serde_json::json!({
+                            "asset": a,
+                            "score": score,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "system": sys,
+                        "summary": {
+                            "total_assets": rows.len(),
+                            "classically_broken": classically_broken,
+                            "max_priority": max_priority,
+                            "by_pqc_status": {
+                                "vulnerable": vulnerable,
+                                "hybrid": hybrid,
+                                "resistant": resistant,
+                                "symmetric_ok": symmetric_ok,
+                                "unknown": unknown,
+                            },
+                            "by_tier": {
+                                "tier1": tier1,
+                                "tier2": tier2,
+                                "tier3": tier3,
+                                "tier4": tier4,
+                            },
+                            "by_migration_status": {
+                                "not_started": not_started,
+                                "planned": planned,
+                                "in_progress": in_progress,
+                                "migrated": migrated,
+                                "not_applicable": not_applicable,
+                            },
+                        },
+                        "assets": assets_json,
+                    }))?
+                );
+                return Ok(0);
+            }
+
+            println!("System: {} ({})", sys.name, sys.id);
+            if let Some(desc) = sys.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                println!("Description: {}", desc);
+            }
+            let lifetime = sys
+                .expected_data_lifetime_years
+                .map(|y| format!("{}y", y))
+                .unwrap_or_else(|| "-".to_string());
+            println!(
+                "Classification: {} | Criticality: {} | SOCI: {} | Data lifetime: {}",
+                sys.classification.as_str(),
+                sys.criticality.as_str(),
+                if sys.is_soci { "yes" } else { "no" },
+                lifetime
+            );
+            println!(
+                "Assets: {} (classically broken: {}, max priority: {:.1})",
+                rows.len(),
+                classically_broken,
+                max_priority
+            );
+            println!(
+                "PQC status: vulnerable {}, hybrid {}, resistant {}, symmetric_ok {}, unknown {}",
+                vulnerable, hybrid, resistant, symmetric_ok, unknown
+            );
+            println!(
+                "Triage tiers: Tier 1: {} | Tier 2: {} | Tier 3: {} | Tier 4: {}",
+                tier1, tier2, tier3, tier4
+            );
+            println!(
+                "Migration: migrated {}, in_progress {}, planned {}, not_started {}, not_applicable {}",
+                migrated, in_progress, planned, not_started, not_applicable
+            );
+            if rows.is_empty() {
+                println!("(no assets linked to this system)");
+                return Ok(0);
+            }
+            let mut table = Table::new();
+            table.load_style(presets::UTF8_FULL);
+            table.set_header(vec![
+                "ID",
+                "NAME",
+                "ALGORITHM",
+                "PQC",
+                "PRIORITY",
+                "TIER",
+                "STATUS",
+            ]);
+            for (a, score) in &rows {
+                table.add_row(vec![
+                    Cell::new(a.id),
+                    Cell::new(&a.name),
+                    Cell::new(&a.algorithm_name),
+                    Cell::new(crate::scanners::pqc_status_str(a.pqc_status)),
+                    Cell::new(format!("{:.1}", score.priority)),
+                    Cell::new(score.triage_tier),
+                    Cell::new(migration_status_label(a.migration_status)),
+                ]);
+            }
+            println!("{}", table);
+            Ok(0)
         }
         SystemCommand::Edit(args) => {
             let mut systems = storage::load_systems(&ws)?;
@@ -1134,6 +1348,24 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
                     println!("{}", serde_json::to_string_pretty(&plans)?);
                     Ok(0)
                 }
+                "csv" => {
+                    println!("id,name,milestone,item_count,generated_at");
+                    for p in &plans {
+                        let generated = p
+                            .generated_at
+                            .format(&time::format_description::well_known::Rfc3339)
+                            .unwrap_or_default();
+                        let fields = [
+                            p.id.to_string(),
+                            csv_cell(&p.name, true),
+                            p.milestone.year().to_string(),
+                            p.items.len().to_string(),
+                            generated,
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
                 "table" => {
                     if plans.is_empty() {
                         println!("(no plans)");
@@ -1159,7 +1391,7 @@ fn cmd_plan(workspace_root: &std::path::Path, sub: &PlanCommand) -> Result<i32> 
                     Ok(0)
                 }
                 other => Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     other
                 )),
             }
@@ -1312,6 +1544,21 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                     println!("{}", serde_json::to_string_pretty(&merged.entries)?);
                     Ok(0)
                 }
+                "csv" => {
+                    println!("vendor,product,pqc_status,target_date,source_url,source_note");
+                    for e in &merged.entries {
+                        let fields = [
+                            csv_cell(&e.vendor, true),
+                            csv_cell(&e.product, true),
+                            crate::scanners::pqc_status_str(e.pqc_status).to_string(),
+                            csv_cell(e.target_date.as_deref().unwrap_or(""), true),
+                            csv_cell(e.source_url.as_deref().unwrap_or(""), true),
+                            csv_cell(e.source_note.as_deref().unwrap_or(""), true),
+                        ];
+                        println!("{}", fields.join(","));
+                    }
+                    Ok(0)
+                }
                 "table" => {
                     if merged.entries.is_empty() {
                         println!("(no vendor entries)");
@@ -1333,7 +1580,7 @@ fn cmd_vendor(workspace_root: &std::path::Path, sub: &VendorCommand) -> Result<i
                     Ok(0)
                 }
                 other => Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     other
                 )),
             }
@@ -2031,9 +2278,9 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
         }
         SnapshotCommand::List(args) => {
             let format = args.format.to_ascii_lowercase();
-            if !matches!(format.as_str(), "table" | "json") {
+            if !matches!(format.as_str(), "table" | "json" | "csv") {
                 return Err(anyhow!(
-                    "unknown list format: {} (expected table or json)",
+                    "unknown list format: {} (expected table, json, or csv)",
                     args.format
                 ));
             }
@@ -2056,6 +2303,31 @@ fn cmd_snapshot(workspace_root: &std::path::Path, sub: &SnapshotCommand) -> Resu
                     })
                     .collect();
                 println!("{}", serde_json::to_string_pretty(&items)?);
+                return Ok(0);
+            }
+            if format == "csv" {
+                println!(
+                    "label,created_at,total_assets,vulnerable,tier1,classically_broken,posture,integrity_ok,content_sha256"
+                );
+                for (_, s) in &snaps {
+                    let ok = crate::snapshot::verify(s).unwrap_or(false);
+                    let created = s
+                        .created_at
+                        .format(&time::format_description::well_known::Rfc3339)
+                        .unwrap_or_default();
+                    let fields = [
+                        csv_cell(&s.label, true),
+                        created,
+                        s.summary.total_assets.to_string(),
+                        s.summary.vulnerable.to_string(),
+                        s.summary.tier_1.to_string(),
+                        s.summary.classically_broken.to_string(),
+                        csv_cell(&s.summary.posture, true),
+                        if ok { "true" } else { "false" }.to_string(),
+                        s.content_sha256.clone(),
+                    ];
+                    println!("{}", fields.join(","));
+                }
                 return Ok(0);
             }
             if snaps.is_empty() {

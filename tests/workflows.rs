@@ -672,3 +672,222 @@ fn machine_readable_list_outputs_filters_sorting_csv_safety_and_status_gate() {
         .assert()
         .success();
 }
+
+#[test]
+fn system_show_and_csv_list_exports_work() {
+    let ws = TempDir::new().unwrap();
+    let ws_str = ws.path().to_str().unwrap();
+    let app = ws.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(
+        app.join("crypto.py"),
+        "import hashlib\na = hashlib.md5(b'x')\nb = 'RSA-2048'\nc = 'SHA-256'\n",
+    )
+    .unwrap();
+
+    boab()
+        .args(["--workspace", ws_str, "init"])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "=Payments, Core",
+            "--description",
+            "Tier-1, settlement",
+            "--classification",
+            "protected",
+            "--criticality",
+            "mission_critical",
+            "--soci",
+            "--lifetime-years",
+            "20",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "add",
+            "--name",
+            "Empty Portal",
+            "--classification",
+            "official",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "scan",
+            "codebase",
+            app.to_str().unwrap(),
+            "--system",
+            "=Payments, Core",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "plan",
+            "generate",
+            "--milestone",
+            "2028",
+        ])
+        .assert()
+        .success();
+    boab()
+        .args(["--workspace", ws_str, "snapshot", "save", "baseline"])
+        .assert()
+        .success();
+
+    // `system show` resolves by case-insensitive name and renders linked exposure.
+    boab()
+        .args(["--workspace", ws_str, "system", "show", "=payments, core"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("System: =Payments, Core ("))
+        .stdout(predicate::str::contains("Description: Tier-1, settlement"))
+        .stdout(predicate::str::contains(
+            "Classification: protected | Criticality: mission_critical | SOCI: yes | Data lifetime: 20y",
+        ))
+        .stdout(predicate::str::contains("classically broken: 1"))
+        .stdout(predicate::str::contains("MD5"))
+        .stdout(predicate::str::contains("RSA"));
+
+    // `system show --format json` returns structured summary and priority-sorted assets.
+    let show_out = boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "show",
+            "=Payments, Core",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let show_json: Value = serde_json::from_slice(&show_out).unwrap();
+    assert_eq!(show_json["system"]["name"], "=Payments, Core");
+    assert_eq!(show_json["summary"]["classically_broken"], 1);
+    assert!(show_json["summary"]["total_assets"].as_u64().unwrap() >= 3);
+    assert!(show_json["summary"]["max_priority"].as_f64().unwrap() > 8.0);
+    let sys_id = show_json["system"]["id"].as_str().unwrap();
+
+    // Also resolves by UUID.
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "show",
+            sys_id,
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success();
+
+    // Empty system renders clean zero state.
+    boab()
+        .args(["--workspace", ws_str, "system", "show", "Empty Portal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "(no assets linked to this system)",
+        ))
+        .stdout(predicate::str::contains("max priority: 0.0"));
+
+    // Unknown system and invalid format fail cleanly with exit 1.
+    boab()
+        .args(["--workspace", ws_str, "system", "show", "NoSuchSystem"])
+        .assert()
+        .code(1);
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "system",
+            "show",
+            "Empty Portal",
+            "--format",
+            "yaml",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unknown system show format"));
+
+    // CSV exports across system, plan, vendor, and snapshot list commands.
+    let sys_csv = String::from_utf8(
+        boab()
+            .args(["--workspace", ws_str, "system", "list", "--format", "csv"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(sys_csv.starts_with(
+        "id,name,classification,criticality,is_soci,expected_data_lifetime_years,description\n"
+    ));
+    assert!(sys_csv.contains("\"'=Payments, Core\""));
+    assert!(sys_csv.contains("\"Tier-1, settlement\""));
+
+    let plan_csv = String::from_utf8(
+        boab()
+            .args(["--workspace", ws_str, "plan", "list", "--format", "csv"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(plan_csv.starts_with("id,name,milestone,item_count,generated_at\n"));
+    assert!(plan_csv.contains(",2028,"));
+
+    let vendor_csv = String::from_utf8(
+        boab()
+            .args(["--workspace", ws_str, "vendor", "list", "--format", "csv"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(
+        vendor_csv.starts_with("vendor,product,pqc_status,target_date,source_url,source_note\n")
+    );
+    assert!(vendor_csv.contains("OpenSSL"));
+
+    let snap_csv = String::from_utf8(
+        boab()
+            .args(["--workspace", ws_str, "snapshot", "list", "--format", "csv"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone(),
+    )
+    .unwrap();
+    assert!(snap_csv.starts_with(
+        "label,created_at,total_assets,vulnerable,tier1,classically_broken,posture,integrity_ok,content_sha256\n"
+    ));
+    assert!(snap_csv.contains("baseline,"));
+    assert!(snap_csv.contains(",true,"));
+}
