@@ -1538,6 +1538,125 @@ function Invoke-BoabRunCheck {
     finally { $guard.Dispose() }
 }
 
+function Invoke-BoabRunTarget {
+    param([hashtable]$Context, [hashtable]$Parsed, [string]$Sub)
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $v = $Parsed.Values
+        switch -CaseSensitive ($Sub) {
+            'add' {
+                $kind = ConvertFrom-BoabTargetKind -Value ([string]$v.kind)
+                $manifestPath = Resolve-BoabTargetWritePath -Workspace $ws -Explicit $v.file
+                $manifest = Read-BoabTargetManifestOrEmpty -Path $manifestPath
+                $vals = New-BoabList
+                if ($null -ne $v.values) { foreach ($x in @($v.values)) { $vals.Add([string]$x) } }
+                $inc = New-BoabList
+                if ($null -ne $v.include) { foreach ($x in @($v.include)) { $inc.Add([string]$x) } }
+                $exc = New-BoabList
+                if ($null -ne $v.exclude) { foreach ($x in @($v.exclude)) { $exc.Add([string]$x) } }
+
+                $target = [ordered]@{
+                    name            = [string]$v.name
+                    kind            = $kind
+                    system          = $v.system
+                    path            = $null
+                    root            = $null
+                    endpoints       = (New-BoabList)
+                    targets_file    = $v.targets_file
+                    files           = (New-BoabList)
+                    include         = $inc
+                    exclude         = $exc
+                    host            = $v.host
+                    password_file   = $v.password_file
+                    provider        = $v.provider
+                    rate_limit      = $v.rate_limit
+                    timeout_seconds = $v.timeout_seconds
+                    probe_hsts      = [bool]$v.probe_hsts
+                }
+                switch -CaseSensitive ($kind) {
+                    { $_ -in @('codebase', 'certs') } {
+                        if ($vals.Count -ne 1) {
+                            throw (New-BoabException ("{0} target requires exactly one --value <path>" -f $kind))
+                        }
+                        $target.path = [string]$vals[0]
+                    }
+                    'host' {
+                        if ($vals.Count -gt 1) {
+                            throw (New-BoabException 'host target accepts at most one --value <root>')
+                        }
+                        $target.root = if ($vals.Count -eq 1) { [string]$vals[0] } else { '/' }
+                    }
+                    'tls' {
+                        foreach ($x in $vals) { $target.endpoints.Add([string]$x) }
+                    }
+                    'kms' {
+                        foreach ($x in $vals) { $target.files.Add([string]$x) }
+                    }
+                }
+                $replaced = Set-BoabTargetInManifest -Manifest $manifest -Target $target
+                Save-BoabTargetManifest -Path $manifestPath -Manifest $manifest
+                $verb = if ($replaced) { 'updated' } else { 'added' }
+                Write-BoabStdout $Context ("{0} target '{1}' in {2}" -f $verb, $v.name, $manifestPath)
+                return 0
+            }
+            'list' {
+                $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'table'))
+                if ($fmt -cnotin @('table', 'json', 'csv')) {
+                    throw (New-BoabException ("unknown list format: {0} (expected table, json, or csv)" -f $v.format))
+                }
+                $readPath = Resolve-BoabTargetReadPath -Workspace $ws -Explicit $v.file
+                $targets = New-BoabList
+                if ($null -ne $readPath) {
+                    foreach ($t in @((Read-BoabTargetManifest -Path $readPath).targets)) { $targets.Add($t) }
+                }
+                if ($fmt -ceq 'json') {
+                    $jsonList = New-BoabList
+                    foreach ($t in $targets) { $jsonList.Add((ConvertTo-BoabTargetJsonObject -Target $t)) }
+                    Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $jsonList)
+                    return 0
+                }
+                if ($fmt -ceq 'csv') {
+                    Write-BoabStdout $Context 'name,kind,target,system'
+                    foreach ($t in $targets) {
+                        $fields = @(
+                            (Format-BoabCsvCell ([string]$t.name) $true),
+                            [string]$t.kind,
+                            (Format-BoabCsvCell (Get-BoabTargetSummary $t) $true),
+                            (Format-BoabCsvCell $(if ($null -ne $t.system) { [string]$t.system } else { '' }) $true)
+                        )
+                        Write-BoabStdout $Context ($fields -join ',')
+                    }
+                    return 0
+                }
+                if ($targets.Count -eq 0) {
+                    Write-BoabStdout $Context '(no scan targets configured)'
+                    return 0
+                }
+                $rows = New-BoabList
+                foreach ($t in $targets) {
+                    $rows.Add(@([string]$t.name, [string]$t.kind, (Get-BoabTargetSummary $t), $(if ($null -ne $t.system) { [string]$t.system } else { '-' })))
+                }
+                Write-BoabStdout $Context (Format-BoabTable -Header @('NAME', 'KIND', 'TARGET', 'SYSTEM') -Rows $rows)
+                return 0
+            }
+            'remove' {
+                $manifestPath = Resolve-BoabTargetWritePath -Workspace $ws -Explicit $v.file
+                $manifest = Read-BoabTargetManifest -Path $manifestPath
+                Remove-BoabTargetFromManifest -Manifest $manifest -Name ([string]$v.name)
+                Save-BoabTargetManifest -Path $manifestPath -Manifest $manifest
+                Remove-BoabForgottenTargetOutcomes -Workspace $ws -ManifestPath $manifestPath -ConfiguredTargets $manifest.targets
+                Write-BoabStdout $Context ("removed target '{0}' from {1}" -f $v.name, $manifestPath)
+                return 0
+            }
+            default {
+                throw (New-BoabException ("unknown target subcommand: {0}" -f $Sub))
+            }
+        }
+    }
+    finally { $guard.Dispose() }
+}
+
 function Invoke-BoabRunner {
     # runner::run for an already-parsed command line.
     param([hashtable]$Context, [hashtable]$Parsed)
@@ -1563,7 +1682,8 @@ function Invoke-BoabRunner {
             'snapshot' { return (Invoke-BoabRunSnapshot -Context $Context -Parsed $Parsed -Sub $sub) }
             'diff' { return (Invoke-BoabRunDiff -Context $Context -Parsed $Parsed) }
             'check' { return (Invoke-BoabRunCheck -Context $Context -Parsed $Parsed) }
-            { $_ -in @('quickstart', 'target') } {
+            'target' { return (Invoke-BoabRunTarget -Context $Context -Parsed $Parsed -Sub $sub) }
+            'quickstart' {
                 Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
                 return $script:BoabExitNotImplemented
             }

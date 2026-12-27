@@ -389,11 +389,53 @@ Describe 'status and unported commands' {
             $gate.ExitCode | Should -Be 1
             $gate.StdErr | Should -Match "meets or exceeds --fail-on 'critical'"
 
-            foreach ($cmd in @(@('target', 'list'), @('quickstart'))) {
-                $res = Invoke-BoabTest --workspace $ws @cmd
-                $res.ExitCode | Should -Be 64 -Because ($cmd -join ' ')
-                $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
-            }
+            $res = Invoke-BoabTest --workspace $ws quickstart
+            $res.ExitCode | Should -Be 64 -Because 'quickstart'
+            $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
+        }
+        finally {
+            Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'adds, lists (table/json/csv), updates, and removes saved scan targets' {
+        $ws = Initialize-ScannedWorkspace -Milestone 2030
+        try {
+            $empty = Invoke-BoabTest --workspace $ws target list
+            $empty.ExitCode | Should -Be 0
+            $empty.StdOut | Should -Match '\(no scan targets configured\)'
+
+            $addCode = Invoke-BoabTest --workspace $ws target add --name app --kind codebase --value ./src --system Payments --exclude fixtures
+            $addCode.ExitCode | Should -Be 0
+            $addCode.StdOut | Should -Match "added target 'app'"
+
+            $addTls = Invoke-BoabTest --workspace $ws target add --name edge --kind tls --value api.example.com:443 --value web.example.com:443 --timeout-seconds 15
+            $addTls.ExitCode | Should -Be 0
+            $addTls.StdOut | Should -Match "added target 'edge'"
+
+            $listJson = Invoke-BoabTest --workspace $ws target list --format json
+            $listJson.ExitCode | Should -Be 0
+            $arr = $listJson.StdOut | ConvertFrom-Json
+            $arr.Count | Should -Be 2
+            $arr[1].endpoints.Count | Should -Be 2
+            $arr[1].timeout_seconds | Should -Be 15
+
+            $listCsv = Invoke-BoabTest --workspace $ws target list --format csv
+            $listCsv.ExitCode | Should -Be 0
+            $listCsv.StdOut | Should -Match '^name,kind,target,system'
+            $listCsv.StdOut | Should -Match 'app,codebase,\./src,Payments'
+
+            $upd = Invoke-BoabTest --workspace $ws target add --name APP --kind codebase --value ./backend
+            $upd.ExitCode | Should -Be 0
+            $upd.StdOut | Should -Match "updated target 'APP'"
+
+            $rm = Invoke-BoabTest --workspace $ws target remove edge
+            $rm.ExitCode | Should -Be 0
+            $rm.StdOut | Should -Match "removed target 'edge'"
+
+            $rmMissing = Invoke-BoabTest --workspace $ws target remove nope
+            $rmMissing.ExitCode | Should -Be 1
+            $rmMissing.StdErr | Should -Match "no scan target named 'nope'"
         }
         finally {
             Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue

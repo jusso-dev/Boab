@@ -184,6 +184,23 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile '.boab/config.toml'
     }
 
+    It 'targets' {
+        Invoke-ParityStep @('target', 'list')
+        Invoke-ParityStep @('target', 'add', '--name', 'app', '--kind', 'codebase', '--value', './src', '--system', 'Demo Payments', '--exclude', 'fixtures', '--exclude', 'dist')
+        Invoke-ParityStep @('target', 'add', '--name', 'edge', '--kind', 'tls', '--value', 'api.example.com:443', '--value', 'web.example.com:443', '--timeout-seconds', '15')
+        Invoke-ParityStep @('target', 'add', '--name', '=formula', '--kind', 'certs', '--value', './certs')
+        Assert-ParityFile '.boab/targets.toml'
+        Invoke-ParityStep @('target', 'list') -Table
+        Invoke-ParityStep @('target', 'list', '--format', 'json')
+        Invoke-ParityStep @('target', 'list', '--format', 'csv')
+        Invoke-ParityStep @('target', 'add', '--name', 'APP', '--kind', 'codebase', '--value', './backend', '--system', 'Demo Payments')
+        Invoke-ParityStep @('target', 'remove', 'edge')
+        Invoke-ParityStep @('target', 'remove', '=formula')
+        Assert-ParityFile '.boab/targets.toml'
+        Invoke-ParityStep @('target', 'remove', 'app')
+        Invoke-ParityStep @('target', 'remove', 'missing')
+    }
+
     It 'scans, dedup and inventory' {
         Invoke-ParityStep @('scan', 'codebase', '{repo}/tests/fixtures/codebase') -Scan
         Invoke-ParityStep @('scan', 'certs', '{repo}/tests/fixtures/certs') -Scan

@@ -326,11 +326,57 @@ function Read-BoabTomlEscape {
     throw (New-BoabTomlError $Text $Pos 'invalid escape sequence')
 }
 
+function Read-BoabTomlArrayValue {
+    param([string]$Text, [ref]$Pos)
+    $p = $Pos.Value + 1
+    $len = $Text.Length
+    $list = [System.Collections.Generic.List[object]]::new()
+    while ($p -lt $len) {
+        while ($p -lt $len) {
+            $c = $Text[$p]
+            if ($c -eq ' ' -or $c -eq "`t" -or $c -eq "`r" -or $c -eq "`n") { $p++; continue }
+            if ($c -eq '#') {
+                $nl = $Text.IndexOf([char]"`n", $p)
+                $p = if ($nl -lt 0) { $len } else { $nl + 1 }
+                continue
+            }
+            break
+        }
+        if ($p -ge $len) { throw (New-BoabTomlError $Text $p 'unterminated array') }
+        if ($Text[$p] -eq ']') {
+            $Pos.Value = $p + 1
+            return , $list
+        }
+        $Pos.Value = $p
+        $val = Read-BoabTomlValue -Text $Text -Pos $Pos
+        $list.Add($val)
+        $p = $Pos.Value
+        while ($p -lt $len) {
+            $c = $Text[$p]
+            if ($c -eq ' ' -or $c -eq "`t" -or $c -eq "`r" -or $c -eq "`n") { $p++; continue }
+            if ($c -eq '#') {
+                $nl = $Text.IndexOf([char]"`n", $p)
+                $p = if ($nl -lt 0) { $len } else { $nl + 1 }
+                continue
+            }
+            break
+        }
+        if ($p -lt $len -and $Text[$p] -eq ',') { $p++; continue }
+        if ($p -lt $len -and $Text[$p] -eq ']') {
+            $Pos.Value = $p + 1
+            return , $list
+        }
+        throw (New-BoabTomlError $Text $p 'expected `,` or `]` in array')
+    }
+    throw (New-BoabTomlError $Text $p 'unterminated array')
+}
+
 function Read-BoabTomlValue {
     param([string]$Text, [ref]$Pos)
     $p = $Pos.Value
     if ($p -ge $Text.Length) { throw (New-BoabTomlError $Text $p 'string values must be quoted, expected literal string') }
     $ch = $Text[$p]
+    if ($ch -eq '[') { return , (Read-BoabTomlArrayValue -Text $Text -Pos $Pos) }
     if ($ch -eq '"' -or $ch -eq "'") { return Read-BoabTomlStringValue -Text $Text -Pos $Pos }
     $m = [regex]::Match($Text.Substring($p), '^[^\s#,\]\}]+')
     if (-not $m.Success) { throw (New-BoabTomlError $Text $p 'string values must be quoted, expected literal string') }
