@@ -103,8 +103,14 @@ BeforeAll {
 
     function script:Get-ParityReplacement {
         $r = @{}
-        foreach ($p in @($script:RustWs, $script:PsWs, $script:RustWsCanonical, $script:PsWsCanonical)) { if ($p) { $r[$p] = '<ws>' } }
+        foreach ($p in @($script:RustWs, $script:PsWs, $script:RustWsCanonical, $script:PsWsCanonical)) {
+            if ($p) {
+                $r[$p] = '<ws>'
+                $r[$p.Replace('\', '\\')] = '<ws>'
+            }
+        }
         $r[$script:RepoRoot] = '<repo>'
+        $r[$script:RepoRoot.Replace('\', '\\')] = '<repo>'
         $r
     }
 

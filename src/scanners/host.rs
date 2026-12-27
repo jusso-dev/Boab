@@ -437,6 +437,10 @@ impl Ctx<'_> {
                 "dsa" => "ssh-dss",
                 "ecdsa" => "ecdsa-sha2",
                 "ed25519" => "ssh-ed25519",
+                "ed448" => "ssh-ed448",
+                "mldsa44" | "ml-dsa-44" => "ssh-mldsa44",
+                "mldsa65" | "ml-dsa-65" => "ssh-mldsa65",
+                "mldsa87" | "ml-dsa-87" => "ssh-mldsa87",
                 _ => continue,
             };
             let key = SshPublicKey {
@@ -444,6 +448,7 @@ impl Ctx<'_> {
                 // OpenSSH only generates 1024-bit DSA host keys.
                 key_bits: match kind {
                     "ed25519" => Some(256),
+                    "ed448" => Some(456),
                     "dsa" => Some(1024),
                     _ => None,
                 },
@@ -965,6 +970,22 @@ fn mpint_bits(m: &[u8]) -> u64 {
 /// Canonical algorithm name and PQC status for an SSH public key type.
 fn ssh_key_algorithm(key_type: &str, curve: Option<&str>) -> (&'static str, PqcStatus) {
     let base = key_type.trim_end_matches("-cert-v01@openssh.com");
+    let lower = base.to_ascii_lowercase();
+    if lower.contains("mldsa") || lower.contains("ml-dsa") {
+        let name = if lower.contains("44") {
+            "ML-DSA-44"
+        } else if lower.contains("65") {
+            "ML-DSA-65"
+        } else if lower.contains("87") {
+            "ML-DSA-87"
+        } else {
+            "ML-DSA"
+        };
+        return (name, PqcStatus::Resistant);
+    }
+    if lower.contains("slhdsa") || lower.contains("slh-dsa") {
+        return ("SLH-DSA", PqcStatus::Resistant);
+    }
     let name = match base {
         "ssh-rsa" => "RSA",
         "ssh-dss" => "DSA",
@@ -1030,7 +1051,19 @@ pub fn classify_ssh_algorithm(directive: &str, name: &str) -> Option<SshAlgorith
                     a("ECDSA-P521", Vulnerable, "signature", Some(521))
                 }
                 b if b.contains("mldsa") || b.contains("ml-dsa") => {
-                    a("ML-DSA", Resistant, "signature", None)
+                    let alg = if b.contains("44") {
+                        "ML-DSA-44"
+                    } else if b.contains("65") {
+                        "ML-DSA-65"
+                    } else if b.contains("87") {
+                        "ML-DSA-87"
+                    } else {
+                        "ML-DSA"
+                    };
+                    a(alg, Resistant, "signature", None)
+                }
+                b if b.contains("slhdsa") || b.contains("slh-dsa") => {
+                    a("SLH-DSA", Resistant, "signature", None)
                 }
                 _ => a("unknown", Unknown, "signature", None),
             }
@@ -1060,6 +1093,17 @@ pub fn classify_ssh_algorithm(directive: &str, name: &str) -> Option<SshAlgorith
             _ if n.starts_with("mlkem768x25519") => a("X25519MLKEM768", Hybrid, "kem", None),
             _ if n.starts_with("mlkem768nistp256") => a("SecP256r1MLKEM768", Hybrid, "kem", None),
             _ if n.starts_with("mlkem1024nistp384") => a("SecP384r1MLKEM1024", Hybrid, "kem", None),
+            _ if n.starts_with("mlkem512") => a("ML-KEM-512", Hybrid, "kem", None),
+            _ if n.starts_with("xwing") || n.starts_with("x-wing") => {
+                a("X-Wing", Hybrid, "kem", None)
+            }
+            _ if n.contains("ml-kem-1024") || n.contains("mlkem1024") => {
+                a("ML-KEM-1024", Resistant, "kem", None)
+            }
+            _ if n.contains("ml-kem-768") || n.contains("mlkem768") => {
+                a("ML-KEM-768", Resistant, "kem", None)
+            }
+            _ if n.contains("ml-kem-512") => a("ML-KEM-512", Resistant, "kem", None),
             _ => a("unknown", Unknown, "key_agreement", None),
         },
         "Ciphers" => match n {
@@ -1317,6 +1361,29 @@ mod tests {
         let h =
             classify_ssh_algorithm("HostKeyAlgorithms", "ssh-rsa-cert-v01@openssh.com").unwrap();
         assert_eq!(h.name, "RSA-SHA-1");
+
+        // PQC SSH host key parameter sets and ML-KEM/X-Wing KEX variants.
+        let pq_h87 = classify_ssh_algorithm("HostKeyAlgorithms", "ssh-mldsa87").unwrap();
+        assert_eq!(
+            (pq_h87.name, pq_h87.status),
+            ("ML-DSA-87", PqcStatus::Resistant)
+        );
+        let pq_h65 = classify_ssh_algorithm("HostKeyAlgorithms", "ssh-mldsa65").unwrap();
+        assert_eq!(
+            (pq_h65.name, pq_h65.status),
+            ("ML-DSA-65", PqcStatus::Resistant)
+        );
+        let pq_slh = classify_ssh_algorithm("HostKeyAlgorithms", "ssh-slh-dsa-sha2-128f").unwrap();
+        assert_eq!(
+            (pq_slh.name, pq_slh.status),
+            ("SLH-DSA", PqcStatus::Resistant)
+        );
+        let xwing = classify_ssh_algorithm("KexAlgorithms", "xwing-sha256").unwrap();
+        assert_eq!((xwing.name, xwing.status), ("X-Wing", PqcStatus::Hybrid));
+        assert_eq!(
+            ssh_key_algorithm("ssh-mldsa87", None),
+            ("ML-DSA-87", PqcStatus::Resistant)
+        );
     }
 
     #[test]
