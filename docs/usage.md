@@ -137,8 +137,10 @@ or `nist-ir-8547` (NIST IR 8547 ipd and FIPS 203/204/205). See
 
 ```sh
 boab status
+boab status --format md
 boab status --format json --fail-on high
 boab inventory list
+boab inventory list --unassigned --sort priority
 boab inventory list --tier 1 --system "Payments" --sort priority
 boab inventory list --pqc-status vulnerable --broken-only --format csv
 boab inventory list --asset-type certificate --status not_started --format json
@@ -163,8 +165,9 @@ See [workflows.md](./workflows.md) for CI gating and Git storage patterns, and
 `inventory list` renders a Unicode table (or `--format json` / `--format csv`
 with CSV formula-injection neutralisation) with priority, tier, PQC status,
 and the system the asset is attached to. Filter by `--tier`, `--system` (name
-or UUID), `--algorithm`, `--pqc-status`, `--status`, `--asset-type`, or
-`--broken-only`, and order results with `--sort priority|tier|name|algorithm|last_seen`.
+or UUID), `--unassigned`, `--algorithm`, `--pqc-status`, `--status`,
+`--asset-type`, or `--broken-only`, and order results with
+`--sort priority|tier|name|algorithm|last_seen`.
 `system list`, `plan list`, `vendor list`, `vendor search`, `target list`, and
 `snapshot list` also support `--format json`.
 

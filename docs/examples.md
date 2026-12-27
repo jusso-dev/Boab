@@ -15,11 +15,11 @@ What it runs in a clean temporary workspace:
 
 1. `boab init` (air-gapped defaults)
 2. `boab system add` ("Quickstart API", PROTECTED, 15-year data lifetime)
-3. `boab scan run --file boab.toml --snapshot baseline --report` (scans a sample Python service and a public X.509 certificate, saves a SHA-256 baseline snapshot, and writes all 4 report formats)
+3. `boab scan run --file boab.toml --snapshot baseline --report` (scans a sample Python service and a public X.509 certificate, saves a SHA-256 baseline snapshot, and writes JSON, CBOM, SARIF, Markdown, and HTML reports)
 4. `boab status`
 5. `boab snapshot verify baseline` and `boab diff baseline --fail-on-regression`
-6. `boab check` (NSA PQC immediate actions)
-6. `boab plan generate --milestone 2028`
+6. `boab check` (NSA PQC immediate actions; also supports `--guidance asd-pqc` and `--guidance nist-ir-8547`)
+7. `boab plan generate --milestone 2028`
 
 ![Boab CLI Quickstart Output](assets/screenshots/cli-quickstart-run.png){ .boab-shot }
 
@@ -105,7 +105,8 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
               boab init
               boab scan run --report --theme ocean
               boab status
-              boab check --limit 0   # add --fail-on high to fail on CNSA gaps
+              boab status --format md >> "$GITHUB_STEP_SUMMARY"
+              boab check --guidance asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
 
           - name: Gate against regressions
             run: |
@@ -113,6 +114,7 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
               boab diff .boab-baselines/baseline.json --fail-on-regression
 
           - name: Upload reports
+            if: always()
             uses: actions/upload-artifact@v4
             with:
               name: boab-reports
@@ -140,7 +142,7 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
         - boab init
         - boab scan run --report --theme ocean
         - boab status
-        - boab check --limit 0   # add --fail-on high to fail on CNSA gaps
+        - boab check --guidance asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
         - |
           boab snapshot verify .boab-baselines/baseline.json
           boab diff .boab-baselines/baseline.json --fail-on-regression
@@ -149,6 +151,7 @@ Both pipelines run declarative `boab.toml` targets, verify the committed baselin
         expire_in: 30 days
         paths:
           - .boab/reports/bom.cdx.json
+          - .boab/reports/boab.sarif.json
           - .boab/reports/readiness.html
           - .boab/reports/readiness.md
           - .boab/reports/report.json

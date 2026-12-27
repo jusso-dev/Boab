@@ -106,7 +106,7 @@ Show a quick summary of workspace posture and next steps
 Usage: boab status [OPTIONS]
 
 Options:
-      --format <FORMAT>        Output format: text or json [default: text]
+      --format <FORMAT>        Output format: text, json, or md [default: text]
       --workspace <WORKSPACE>  Workspace root directory (default: current directory) [default: .]
       --fail-on <POSTURE>      Exit with code 1 if workspace posture meets or exceeds this threshold
                                (or coverage is incomplete): critical, high, moderate, or low
@@ -420,8 +420,9 @@ Options:
       --verbose                  Increase log verbosity to DEBUG
       --quiet                    Reduce log verbosity to ERROR
       --system <SYSTEM>          Filter by business system UUID or name
-      --algorithm <ALGORITHM>    Filter by substring match on algorithm name
       --no-progress              Disable progress bars and spinners
+      --unassigned               Show only assets not linked to any business system
+      --algorithm <ALGORITHM>    Filter by substring match on algorithm name
       --status <STATUS>          Filter by migration status: not_started, planned, in_progress,
                                  migrated, not_applicable
       --asset-type <ASSET_TYPE>  Filter by asset type: algorithm, certificate, key,
@@ -676,7 +677,7 @@ Options:
       --target <TARGET>        Run only the named target from the manifest
       --verbose                Increase log verbosity to DEBUG
       --quiet                  Reduce log verbosity to ERROR
-      --report                 Write json, cbom, md and html reports to .boab/reports/ after
+      --report                 Write json, cbom, sarif, md and html reports to .boab/reports/ after
                                scanning
       --no-progress            Disable progress bars and spinners
       --theme <THEME>          Theme for the HTML report when --report is set: auto, light, dark,

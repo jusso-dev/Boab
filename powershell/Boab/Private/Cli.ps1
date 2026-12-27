@@ -101,6 +101,7 @@ $script:BoabCommandSpec = @{
             (New-BoabArgSpec -Name 'pqc_status' -Kind option -Long 'pqc-status' -ValueName 'PQC_STATUS')
             (New-BoabArgSpec -Name 'tier' -Kind option -Long 'tier' -ValueName 'TIER' -Type u8)
             (New-BoabArgSpec -Name 'system' -Kind option -Long 'system' -ValueName 'SYSTEM')
+            (New-BoabArgSpec -Name 'unassigned' -Kind flag -Long 'unassigned')
             (New-BoabArgSpec -Name 'algorithm' -Kind option -Long 'algorithm' -ValueName 'ALGORITHM')
             (New-BoabArgSpec -Name 'status' -Kind option -Long 'status' -ValueName 'STATUS')
             (New-BoabArgSpec -Name 'asset_type' -Kind option -Long 'asset-type' -ValueName 'ASSET_TYPE')

@@ -158,11 +158,14 @@ function Resolve-BoabSystemFilterId {
 
 function Select-BoabInventoryRow {
     # The `inventory list` filters. Returns a list of @{ Asset; System; Score }.
-    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false)
+    param($Inventory, $Systems, [int]$Year, $PqcStatus, $Tier, $SystemId, $Algorithm, $MigrationStatus = $null, $AssetType = $null, [bool]$BrokenOnly = $false, [bool]$Unassigned = $false)
     $rows = New-BoabList
     foreach ($a in $Inventory) {
         if ($null -ne $PqcStatus -and -not (Test-BoabAsciiEqualIgnoreCase (Get-BoabDebugName $a.pqc_status) ([string]$PqcStatus)) -and -not (Test-BoabAsciiEqualIgnoreCase ([string]$a.pqc_status) ([string]$PqcStatus))) { continue }
-        if ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
+        if ($Unassigned) {
+            if ($null -ne $a.system_id -and [string]$a.system_id -ne '') { continue }
+        }
+        elseif ($null -ne $SystemId -and $a.system_id -cne $SystemId) { continue }
         if ($null -ne $MigrationStatus -and $a.migration_status -cne $MigrationStatus) { continue }
         if ($null -ne $AssetType -and $a.asset_type -cne $AssetType) { continue }
         if ($null -ne $Algorithm -and -not (ConvertTo-BoabAsciiLower $a.algorithm_name).Contains((ConvertTo-BoabAsciiLower ([string]$Algorithm)))) { continue }
@@ -193,6 +196,9 @@ function Invoke-BoabRunInventory {
         $known = 'vulnerable', 'hybrid', 'resistant', 'symmetric_ok', 'unknown'
         if ($null -ne $v.pqc_status -and $v.pqc_status -notin $known -and $v.pqc_status -ne 'symmetricok') {
             throw (New-BoabException ("unknown pqc_status: {0} (expected {1})" -f $v.pqc_status, ($known -join '|')))
+        }
+        if ([bool]$v.unassigned -and $null -ne $v.system) {
+            throw (New-BoabException 'cannot use --unassigned together with --system')
         }
         $sysId = if ($null -ne $v.system) { Resolve-BoabSystemFilterId -Systems $systems -Spec ([string]$v.system) } else { $null }
         $migStatus = $null
@@ -227,7 +233,7 @@ function Invoke-BoabRunInventory {
                 default { throw (New-BoabException ("unknown sort field: {0} (expected priority, tier, name, algorithm, or last_seen)" -f $normSort)) }
             }
         }
-        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only)
+        $rows = Select-BoabInventoryRow -Inventory $inventory -Systems $systems -Year $year -PqcStatus $v.pqc_status -Tier $v.tier -SystemId $sysId -Algorithm $v.algorithm -MigrationStatus $migStatus -AssetType $assetType -BrokenOnly ([bool]$v.broken_only) -Unassigned ([bool]$v.unassigned)
         if ($null -ne $sortKey) {
             $rows = Sort-BoabStable -Items $rows -Compare {
                 param($x, $y)
@@ -247,7 +253,7 @@ function Invoke-BoabRunInventory {
                     'name' {
                         $c = [System.StringComparer]::Ordinal.Compare((ConvertTo-BoabAsciiLower $x.Asset.name), (ConvertTo-BoabAsciiLower $y.Asset.name))
                         if ($c -ne 0) { return $c }
-                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.id, [string]$y.Asset.id)
+                        return [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
                     }
                     'algorithm' {
                         $c = [System.StringComparer]::Ordinal.Compare((ConvertTo-BoabAsciiLower $x.Asset.algorithm_name), (ConvertTo-BoabAsciiLower $y.Asset.algorithm_name))

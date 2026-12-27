@@ -39,8 +39,9 @@ boab quickstart --system "Payments" --criticality mission_critical \
 
 `quickstart` initialises `.boab/`, creates the system if it is new, saves
 certificate, host, TLS and code targets to `.boab/targets.toml`, runs them,
-writes all four reports, saves a `baseline` snapshot the first time, and prints
-the check. It is safe to re-run. Only `--endpoint` opens network connections.
+writes JSON, CBOM, SARIF, Markdown and HTML reports, saves a `baseline`
+snapshot the first time, and prints the check. It is safe to re-run. Only
+`--endpoint` opens network connections.
 
 On an existing workspace, run the check directly:
 
@@ -50,6 +51,7 @@ boab check --guidance asd-pqc             # ASD ISM & LATICE (2026/2028/2030)
 boab check --guidance nist-ir-8547        # NIST IR 8547 (2030/2035)
 boab check --limit 0                      # everything
 boab check --format json                  # for dashboards and tickets (includes sources)
+boab check --format md -o check.md        # Markdown report for PR comments or job summaries
 boab check --fail-on high                 # CI gate: exit 1 on any HIGH item
 ```
 

@@ -8,7 +8,6 @@ pqc-readiness:
     - cargo install --git https://github.com/jusso-dev/Boab --locked
     - boab init
     - boab scan run --report
-    - boab report --format sarif --output .boab/reports/boab.sarif.json
     - boab status
     - boab check --guidance asd-pqc --limit 0   # add --fail-on high to fail on guidance gaps
     - |

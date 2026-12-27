@@ -149,7 +149,7 @@ flowchart LR
   B --> C["Deduplicate &amp; Score<br/>(ASD LATICE Rubric)"]
   C --> D["Triage &amp; Plan<br/>(inventory edit / plan generate)"]
   D --> E["Snapshot &amp; Diff<br/>(SHA-256 baseline / CI gate)"]
-  E --> F["Export &amp; Share<br/>(PDF / HTML / CBOM / MD / JSON / Push)"]
+  E --> F["Export &amp; Share<br/>(PDF / HTML / CBOM / SARIF / MD / JSON / Push)"]
 ```
 
 ## Explore the Documentation
@@ -159,7 +159,7 @@ flowchart LR
 | [**5-Minute Quickstart**](getting-started.md) | Zero-to-report walkthrough + 30-second offline quickstart script |
 | [**.NET 11 C# Binary**](dotnet.md) | Zero-NuGet self-contained single-file .NET 11 binary for macOS, Windows, and Linux |
 | [**NSA PQC Immediate Actions**](nsa-pqc-immediate-actions.md) | `boab quickstart` and `boab check`: CNSA 2.0 ratings mapped to the NSA advisory, high-value assets first |
-| [**Reports &amp; HTML Themes**](reports.md) | Styled A4 PDF reports, screenshot gallery of all 6 HTML themes, live demos, CBOM, Markdown, and JSON |
+| [**Reports &amp; HTML Themes**](reports.md) | Styled A4 PDF reports, screenshot gallery of all 6 HTML themes, live demos, CBOM, SARIF, Markdown, and JSON |
 | [**Workflows &amp; Iteration**](workflows.md) | Declarative `boab.toml`, Git storage, snapshots, `boab diff` CI gates, and air-gapped relays |
 | [**Security Assurance**](security-assurance.md) | Trust boundaries, exact network surface, private-key guarantees, and assessor verification |
 | [**Examples &amp; CI Templates**](examples.md) | Copy-paste `boab.toml`, GitHub Actions, GitLab CI, and worked demos |

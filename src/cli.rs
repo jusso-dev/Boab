@@ -77,7 +77,7 @@ pub enum Command {
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
-    /// Output format: text or json.
+    /// Output format: text, json, or md.
     #[arg(long, default_value = "text")]
     pub format: String,
     /// Exit with code 1 if workspace posture meets or exceeds this threshold (or coverage is incomplete): critical, high, moderate, or low.
@@ -375,6 +375,9 @@ pub struct InventoryListArgs {
     /// Filter by business system UUID or name.
     #[arg(long)]
     pub system: Option<String>,
+    /// Show only assets not linked to any business system.
+    #[arg(long)]
+    pub unassigned: bool,
     /// Filter by substring match on algorithm name.
     #[arg(long)]
     pub algorithm: Option<String>,
@@ -426,7 +429,7 @@ pub struct ScanRunArgs {
     /// Run only the named target from the manifest.
     #[arg(long)]
     pub target: Option<String>,
-    /// Write json, cbom, md and html reports to .boab/reports/ after scanning.
+    /// Write json, cbom, sarif, md and html reports to .boab/reports/ after scanning.
     #[arg(long)]
     pub report: bool,
     /// Theme for the HTML report when --report is set: auto, light, dark, kimberley, ocean, or high-contrast.

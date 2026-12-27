@@ -34,14 +34,14 @@ jobs:
       - name: Initialise workspace (idempotent)
         run: boab init
 
-      - name: Run targets and generate reports
-        run: |
-          boab scan run --report
-          boab report --format sarif --output .boab/reports/boab.sarif.json
+      - name: Run targets and generate reports (JSON, CBOM, SARIF, Markdown, HTML)
+        run: boab scan run --report
 
       - name: Show posture summary
         # Add `--fail-on high` (or `critical`) to gate builds on overall posture.
-        run: boab status
+        run: |
+          boab status
+          boab status --format md >> "$GITHUB_STEP_SUMMARY"
 
       - name: PQC guidance check (ASD ISM / 2026-2030 roadmap)
         # Informational. Use `--fail-on high` to fail the build on guidance gaps,

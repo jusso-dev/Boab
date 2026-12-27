@@ -174,6 +174,8 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('inventory', 'list', '--pqc-status', 'vulnerable', '--algorithm', 'rsa') -Table
         Invoke-ParityStep @('inventory', 'list', '--pqc-status', 'symmetricok') -Table
         Invoke-ParityStep @('inventory', 'list', '--system', '{system0}')
+        Invoke-ParityStep @('inventory', 'list', '--unassigned', '--sort', 'name', '--format', 'json')
+        Invoke-ParityStep @('inventory', 'list', '--unassigned', '--system', '{system0}')
         Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'json')
         Invoke-ParityStep @('inventory', 'list', '--broken-only', '--sort', 'priority', '--format', 'csv')
         Invoke-ParityStep @('inventory', 'show', '{asset0}')
@@ -255,6 +257,9 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('push', '--help')
         Invoke-ParityStep @('quickstart', '--help')
         Invoke-ParityStep @('check', '--help')
+        Invoke-ParityStep @('status', '--help')
+        Invoke-ParityStep @('inventory', 'list', '--help')
+        Invoke-ParityStep @('scan', 'run', '--help')
         Invoke-ParityStep @('plan', '--help')
         Invoke-ParityStep @('plan', 'show', '--help')
         Invoke-ParityStep @('plan', 'edit', '--help')

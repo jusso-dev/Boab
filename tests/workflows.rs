@@ -85,18 +85,76 @@ fn target_manifest_scan_run_status_snapshot_and_diff_workflow() {
         .stdout(predicate::str::contains("[ok] payments-app (codebase)"))
         .stdout(predicate::str::contains("saved snapshot 'baseline'"))
         .stdout(predicate::str::contains(
-            "wrote json, cbom, md and html reports",
+            "wrote json, cbom, sarif, md and html reports",
         ));
 
-    // Verify all 4 reports were created.
+    // Verify all 5 reports were created.
     for name in [
         "report.json",
         "bom.cdx.json",
+        "boab.sarif.json",
         "readiness.md",
         "readiness.html",
     ] {
         assert!(ws.path().join(".boab/reports").join(name).is_file());
     }
+
+    // Invalid --theme on scan run --report fails fast.
+    boab()
+        .args([
+            "--workspace",
+            ws.path().to_str().unwrap(),
+            "scan",
+            "run",
+            "--report",
+            "--theme",
+            "bogus-theme",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unknown HTML theme"));
+
+    // Status Markdown output renders clean CI summary table.
+    boab()
+        .args([
+            "--workspace",
+            ws.path().to_str().unwrap(),
+            "status",
+            "--format",
+            "md",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("## Boab PQC Readiness Status"))
+        .stdout(predicate::str::contains("| Total assets |"));
+
+    // Inventory list --unassigned shows 0 rows when all assets are linked, and conflicts with --system.
+    boab()
+        .args([
+            "--workspace",
+            ws.path().to_str().unwrap(),
+            "inventory",
+            "list",
+            "--unassigned",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("(no inventory entries)"));
+    boab()
+        .args([
+            "--workspace",
+            ws.path().to_str().unwrap(),
+            "inventory",
+            "list",
+            "--unassigned",
+            "--system",
+            "Payments",
+        ])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "cannot use --unassigned together with --system",
+        ));
 
     // Status JSON should reflect linked Payments system and 0 unassigned assets.
     let status_out = boab()

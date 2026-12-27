@@ -29,9 +29,10 @@ boab quickstart --system "Payments" --criticality mission_critical
 ```
 
 This initialises `.boab/`, registers the system, saves certificate and code
-targets, scans them, writes JSON, CBOM, Markdown and HTML reports, saves a
+targets, scans them, writes JSON, CBOM, SARIF, Markdown and HTML reports, saves a
 `baseline` snapshot, and checks the results against the
-[NSA PQC immediate actions](nsa-pqc-immediate-actions.md), listing your
+[NSA PQC immediate actions](nsa-pqc-immediate-actions.md) (or `--guidance asd-pqc`
+/ `--guidance nist-ir-8547`), listing your
 high-value assets first. Add live TLS endpoints and a server's SSH/OpenSSL
 config when you are ready:
 
@@ -110,8 +111,8 @@ boab target add --name api-tls    --kind tls      --value api.example.com:443 --
 boab target list
 ```
 
-Then run every target, save a baseline snapshot, and refresh all four report
-formats in one command:
+Then run every target, save a baseline snapshot, and refresh all five report
+formats (JSON, CBOM, SARIF, Markdown, and HTML) in one command:
 
 ```sh
 boab scan run --snapshot baseline --report

@@ -22,7 +22,7 @@ flowchart LR
     Dedup["Dedup & Scoring"]
     Store["Atomic Workspace Writer"]
     Snap["SHA-256 Snapshots & Diff"]
-    Report["Reports (JSON / CBOM / MD / HTML)"]
+    Report["Reports (JSON / CBOM / SARIF / MD / HTML)"]
   end
 
   subgraph Local["Local Workspace (.boab/)"]

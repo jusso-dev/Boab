@@ -243,6 +243,9 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                     ));
                 }
             }
+            if args.unassigned && args.system.is_some() {
+                return Err(anyhow!("cannot use --unassigned together with --system"));
+            }
             let filter_system_id = match args.system.as_deref() {
                 Some(spec) => {
                     let trimmed = spec.trim();
@@ -279,9 +282,13 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         .unwrap_or(true)
                 })
                 .filter(|a| {
-                    filter_system_id
-                        .map(|s| a.system_id == Some(s))
-                        .unwrap_or(true)
+                    if args.unassigned {
+                        a.system_id.is_none()
+                    } else {
+                        filter_system_id
+                            .map(|s| a.system_id == Some(s))
+                            .unwrap_or(true)
+                    }
                 })
                 .filter(|a| {
                     filter_status
@@ -331,7 +338,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         a.0.name
                             .to_ascii_lowercase()
                             .cmp(&b.0.name.to_ascii_lowercase())
-                            .then_with(|| a.0.id.cmp(&b.0.id))
+                            .then_with(|| a.0.name.cmp(&b.0.name))
                     }),
                     InventorySort::Algorithm => rows.sort_by(|a, b| {
                         a.0.algorithm_name
@@ -847,6 +854,11 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
     use crate::targets::{self, TargetKind};
 
     let ws = Workspace::open(workspace_root)?;
+    let report_theme = if args.report {
+        Some(crate::report::html::HtmlTheme::parse(&args.theme)?)
+    } else {
+        None
+    };
     let cfg = config::load(&ws)?;
     let manifest_path = targets::resolve_read_path(&ws, args.file.as_deref()).ok_or_else(|| {
         anyhow!(
@@ -1080,15 +1092,15 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
         );
     }
 
-    if args.report {
-        let theme = crate::report::html::HtmlTheme::parse(&args.theme)?;
+    if let Some(theme) = report_theme {
         let reports_dir = ws.reports_dir();
         crate::report::json::write(&ws, &reports_dir.join("report.json"))?;
         crate::report::cbom::write(&ws, &reports_dir.join("bom.cdx.json"))?;
+        crate::report::sarif::write(&ws, &reports_dir.join("boab.sarif.json"))?;
         crate::report::markdown::write(&ws, &reports_dir.join("readiness.md"))?;
         crate::report::html::write_with_theme(&ws, &reports_dir.join("readiness.html"), theme)?;
         println!(
-            "wrote json, cbom, md and html reports to {}",
+            "wrote json, cbom, sarif, md and html reports to {}",
             reports_dir.display()
         );
     }
@@ -1637,7 +1649,7 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
         }
         if summary.unassigned_assets > 0 && !systems.is_empty() {
             next_steps.push(format!(
-                "Link {} unassigned asset(s) to a system with `boab inventory edit <id> --system <name>` or re-scan with `--system`",
+                "Inspect {} unassigned asset(s) with `boab inventory list --unassigned` and link them via `boab inventory edit <id> --system <name>`",
                 summary.unassigned_assets
             ));
         }
@@ -1740,9 +1752,68 @@ fn cmd_status(workspace_root: &std::path::Path, args: &StatusArgs) -> Result<i32
                 }
             }
         }
+        "md" | "markdown" => {
+            println!("## Boab PQC Readiness Status\n");
+            println!("- **Posture:** `{}`", summary.posture.to_ascii_uppercase());
+            println!(
+                "- **Security:** `air_gapped = {}`",
+                if cfg.scanner.air_gapped {
+                    "true (offline default)"
+                } else {
+                    "false"
+                }
+            );
+            println!("- **Systems:** {} ({} SOCI)", systems.len(), soci_count);
+            println!(
+                "- **Artefacts:** {} target(s), {} scan(s), {} plan(s), {} snapshot(s)\n",
+                target_count,
+                scans.len(),
+                plans.len(),
+                snapshots
+            );
+            println!("| Metric | Count |");
+            println!("| --- | ---: |");
+            println!("| Total assets | {} |", summary.total_assets);
+            println!("| Quantum-vulnerable | {} |", summary.vulnerable);
+            println!("| Unknown | {} |", summary.unknown);
+            println!("| Hybrid PQ/T | {} |", summary.hybrid);
+            println!("| Quantum-resistant | {} |", summary.resistant);
+            println!("| Symmetric OK | {} |", summary.symmetric_ok);
+            println!("| Tier 1 (before 2028) | {} |", summary.tier_1);
+            println!("| Tier 2 (within 2028) | {} |", summary.tier_2);
+            println!("| Tier 3 (2029-2030) | {} |", summary.tier_3);
+            println!("| Tier 4 (monitor) | {} |", summary.tier_4);
+            println!(
+                "| Classically broken today | {} |",
+                summary.classically_broken
+            );
+            println!("| Unassigned assets | {} |", summary.unassigned_assets);
+            if certs.total > 0 {
+                println!("\n### Certificate lifecycle\n");
+                println!("| Metric | Count |");
+                println!("| --- | ---: |");
+                println!("| Total certificates | {} |", certs.total);
+                println!("| Expired | {} |", certs.expired);
+                println!("| Expiring within 30 days | {} |", certs.expiring_30d);
+                println!(
+                    "| Quantum-vulnerable valid past 2030 | {} |",
+                    certs.valid_past_2030
+                );
+            }
+            println!(
+                "\n**Migration progress:** {} migrated, {} in progress, {} planned, {} not started",
+                summary.migrated, summary.in_progress, summary.planned, summary.not_started
+            );
+            if !next_steps.is_empty() {
+                println!("\n### Next steps\n");
+                for step in &next_steps {
+                    println!("- {}", step);
+                }
+            }
+        }
         other => {
             return Err(anyhow!(
-                "unknown status format: {} (expected text or json)",
+                "unknown status format: {} (expected text, json, or md)",
                 other
             ));
         }
