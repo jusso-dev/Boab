@@ -33,7 +33,7 @@ function Get-BoabTlsKeyExchange {
     param([AllowEmptyCollection()][string[]]$Groups, [bool]$HasTls13, [AllowEmptyCollection()][string[]]$Versions)
     $installed = $Versions -join ', '
     # True when every installed version has post-quantum key exchange, false when none has.
-    $has = @($Versions | Where-Object { $_ } | ForEach-Object { $p = $_.Split('.'); [int]$p[0] -gt 3 -or ([int]$p[0] -eq 3 -and [int]($p[1] -replace '\D') -ge 5) } | Select-Object -Unique)
+    $has = @($Versions | Where-Object { $_ } | ForEach-Object { Test-BoabVersionAtLeast $_ 3 5 } | Select-Object -Unique)
     $builtIn = if ($has.Count -eq 1) { $has[0] } else { $null }
     $choice = Get-BoabGroupChoice $Groups
     if ($choice -ceq 'classical') { return 'vulnerable', 'the configured groups are all classical' }
@@ -50,36 +50,12 @@ function Get-BoabTlsKeyExchange {
 
 function Get-BoabInstalledOpenSsl {
     # Versions of OpenSSL installed by the operating system, sorted.
-    param([hashtable]$Files)
-    # `libssl3`, `libssl3t64` or `libssl1.1`, but not `libssl-dev`.
-    $package = '^libssl[0-9][A-Za-z0-9.]*$'
-    # `3.0.13` from `1:3.0.13-0ubuntu3.5`. OpenSSL has a single digit major version;
-    # LibreSSL library files start at 40 or so.
-    $upstream = '^(?:[0-9]*:)?([0-9](?:\.[0-9]+){1,2}(?![0-9]|\.[0-9.])(?:[a-z](?![A-Za-z0-9]))?)'
+    param([hashtable]$Files, [System.Collections.IDictionary]$Packages)
     $found = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
-    # Distroless images have one file for each package.
-    $distroless = '/var/lib/dpkg/status.d'
-    $databases = [System.Collections.Generic.List[object]]::new()
-    $databases.Add(@('/var/lib/dpkg/status', 'Package', 'Version'))
-    foreach ($name in (Get-BoabHostDirectory -Files $Files -Path $distroless)) {
-        if ($name -cmatch $package) { $databases.Add(@("$distroless/$name", 'Package', 'Version')) }
-    }
-    foreach ($path in '/lib/apk/db/installed', '/usr/lib/apk/db/installed') { $databases.Add(@($path, 'P', 'V')) }
-    foreach ($database in $databases) {
-        $path, $nameKey, $versionKey = $database
-        $text = Read-BoabHostText -Files $Files -Path $path
-        if (-not $text) { continue }
-        foreach ($stanza in $text.Replace("`r`n", "`n").Split("`n`n")) {
-            if (-not $stanza.Contains('libssl', [System.StringComparison]::Ordinal)) { continue }
-            $field = { param($Key) $m = [regex]::Match($stanza, "(?m)^${Key}:(.*)$"); if ($m.Success) { $m.Groups[1].Value.Trim() } }
-            # A removed package can leave its record behind.
-            $status = & $field 'Status'
-            if ($null -ne $status -and -not $status.EndsWith(' installed', [System.StringComparison]::Ordinal)) { continue }
-            if ((& $field $nameKey) -cmatch $package -and (& $field $versionKey) -cmatch $upstream) { [void]$found.Add($Matches[1]) }
-        }
-    }
+    foreach ($name in $Packages.Keys) { if ($name -cne 'openssh-server') { $found.UnionWith([string[]]@($Packages[$name])) } }
     # RHEL, Fedora and SUSE name the library file after its full version. Reading that
-    # avoids opening the RPM database.
+    # avoids opening the RPM database. OpenSSL has a single digit major version; LibreSSL
+    # library files start at 40 or so.
     foreach ($dir in '/usr/lib64', '/usr/lib', '/lib64', '/lib') {
         foreach ($name in (Get-BoabHostDirectory -Files $Files -Path $dir)) {
             if ($name -cmatch '^libssl\.so\.([0-9]\.[0-9]+\.[0-9]+[a-z]?)$') { [void]$found.Add($Matches[1]) }

@@ -700,11 +700,16 @@ function Invoke-BoabAssessAsset {
                 default { 'Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.' }
             }
             $dir = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'directive')
-            $r = if ($dir -ceq 'KexAlgorithms') { Get-BoabGuidanceKexRating -Profile $Profile -Name $name -Bits $bits }
+            $reason = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'pqc_reason')
+            # When nothing is configured, say what decides it.
+            $r = if ($dir -ceq 'KexAlgorithms' -and $Asset.pqc_status -ceq 'unknown' -and $null -ne $reason) { @(2, $reason) }
+                elseif ($dir -ceq 'KexAlgorithms') { Get-BoabGuidanceKexRating -Profile $Profile -Name $name -Bits $bits }
                 elseif ($dir -ceq 'HostKeyAlgorithms') { Get-BoabGuidanceSignatureRating -Profile $Profile -Name $name -Bits $bits }
                 elseif (Test-BoabGuidanceBroken $Asset) { @(3, "$name is classically broken") }
                 else { Get-BoabGuidanceSymmetricRating -Profile $Profile -Name $name }
-            return @{ Action = 5; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
+            $issue = [string]$r[1]
+            if ($null -ne $reason -and $issue -cne $reason) { $issue = "${issue}: $reason" }
+            return @{ Action = 5; Severity = [int]$r[0]; Issue = $issue; Recommendation = $rec; Root = $false }
         }
         'vpn_connection' {
             $rec = switch -CaseSensitive ($Profile) {

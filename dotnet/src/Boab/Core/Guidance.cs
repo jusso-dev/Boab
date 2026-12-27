@@ -148,13 +148,17 @@ public static partial class Guidance
         switch (Text(asset, "kind"))
         {
             case "ssh_config_algorithm":
-                return A(5, Text(asset, "directive") switch
+                var why = Text(asset, "pqc_reason");
+                (Severity Severity, string Issue) rated = Text(asset, "directive") switch
                 {
+                    // Nothing is configured, so say what decides it.
+                    "KexAlgorithms" when asset.PqcStatus == PqcStatus.Unknown && why is not null => (Severity.Medium, why),
                     "KexAlgorithms" => RateKeyExchange(p, name, bits),
                     "HostKeyAlgorithms" => RateSignature(p, name, bits),
                     _ when IsBroken(asset) => (Severity.High, $"{name} is classically broken"),
                     _ => RateSymmetric(p, name)
-                }, SshConfigAdvice(p));
+                };
+                return A(5, why is null || rated.Issue == why ? rated : (rated.Severity, $"{rated.Issue}: {why}"), SshConfigAdvice(p));
             case "vpn_connection":
             {
                 var (severity, issue) = RateKeyExchange(p, name, bits);

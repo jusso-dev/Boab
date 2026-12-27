@@ -1,0 +1,3 @@
+# Example stock sshd_config for Boab tests
+Include /etc/ssh/sshd_config.d/*.conf
+UsePAM yes

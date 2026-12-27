@@ -81,7 +81,7 @@ Every new asset has `parameter_set.kind` set to one of these values:
 | --- | --- | --- | --- | --- |
 | `ssh_host_key` | `key` | `boab scan host` | One SSH host key (public key file, or private key file recognised by name) | `related-crypto-material` (`type` = `public-key`) |
 | `ssh_authorized_key` | `key` | `boab scan host` | One public key accepted for one account, in one `authorized_keys` file | `related-crypto-material` (`type` = `public-key`) |
-| `ssh_config_algorithm` | `algorithm` | `boab scan host` | One algorithm enabled in sshd `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers` or `MACs` | `algorithm` |
+| `ssh_config_algorithm` | `algorithm` | `boab scan host` | One algorithm enabled in sshd `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers` or `MACs`, or the default key exchange when it is not set | `algorithm` |
 | `os_crypto_policy` | `protocol_endpoint` | `boab scan host` | The RHEL/Fedora system-wide crypto policy | `protocol` (`type` = `other`) |
 | `openssl_config` | `protocol_endpoint` | `boab scan host` | One openssl.cnf and its includes | `protocol` (`type` = `tls`) |
 | `tls_server_config` | `protocol_endpoint` | `boab scan host` | TLS settings of one nginx, Apache httpd or HAProxy server | `protocol` (`type` = `tls`) |
@@ -122,7 +122,7 @@ Kind-specific `parameter_set` fields:
 | --- | --- |
 | `ssh_host_key` | `ssh_key_type` (e.g. `ssh-rsa`, `ecdsa-sha2-nistp256`), `fingerprint_sha256` (OpenSSH `SHA256:...`, absent when only the private key file was seen), `public_key_available`, `private_key_present`, `certificate` |
 | `ssh_authorized_key` | `ssh_key_type`, `fingerprint_sha256`, `user` (the account), `cert_authority` (`true` when the key signs user certificates) |
-| `ssh_config_algorithm` | `directive`, `ssh_name` (as written in the config), `list_modifier` (`replace`, `append`, `prepend`) |
+| `ssh_config_algorithm` | `directive`, `ssh_name` (as written in the config), `list_modifier` (`replace`, `append`, `prepend` or `default`). For the default key exchange also `installed_openssh[]` and `pqc_reason` |
 | `os_crypto_policy` | `policy`, `base_policy`, `subpolicies[]`, `backends[]`, `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `pqc_reason` |
 | `openssl_config` | `ssl_section` (the `system_default` section, or null), `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `config_files[]`, `installed_openssl[]` (versions installed by the operating system, empty when not known), `pqc_reason` |
 | `tls_server_config` | `server_software` (`nginx`, `Apache httpd` or `HAProxy`), `server_name`, `min_protocol`, `max_protocol`, `allowed_protocols[]` or null, `cipher_string`, `ciphersuites[]`, `groups[]`, `signature_algorithms[]`, `installed_openssl[]` (versions installed by the operating system, empty when not known), `pqc_reason` |

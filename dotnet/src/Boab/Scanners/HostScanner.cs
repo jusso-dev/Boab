@@ -96,11 +96,15 @@ public static class HostScanner
         public List<string> HostKeys { get; } = [];
         /// <summary>Real paths of every config file read, so each is read once.</summary>
         public HashSet<string> Visited { get; } = new(StringComparer.Ordinal);
+        /// <summary>Part of the configuration could not be read, so settings may be missing.</summary>
+        public bool Unreadable { get; private set; }
 
         public static SshConfig Load(HostRoot files)
         {
             var config = new SshConfig();
+            var errors = files.Errors.Count;
             config.Read(files, "/etc/ssh/sshd_config", 0);
+            config.Unreadable = files.Errors.Count > errors;
             return config;
         }
 
@@ -150,6 +154,8 @@ public static class HostScanner
 
     private sealed class Collector(HostRoot files, string host, Scan scan)
     {
+        private readonly HostPackages _packages = new(files);
+
         private void Add(string kind, string location, string assetName, string algorithm, string status, string? primitive, int? bits, JsonObject extra) =>
             scan.Findings.Add(new HostAsset(kind, host, location, assetName, algorithm, status, primitive, bits, extra).ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
@@ -308,6 +314,7 @@ public static class HostScanner
                 foreach (var (key, value) in ParseBackend(files.ReadLines(Backend) ?? []))
                     directives.TryAdd(key, (value, Backend));
 
+            if (!ssh.Unreadable) DefaultKeyExchange(directives.TryGetValue("kexalgorithms", out var kex) ? kex : null);
             foreach (var directive in SshDirectives)
             {
                 if (!directives.TryGetValue(directive.ToLowerInvariant(), out var setting)) continue;
@@ -325,6 +332,39 @@ public static class HostScanner
                     });
                 }
             }
+        }
+
+        /// <summary>
+        /// What sshd offers when its key exchange list is not set, or is only added to or removed from. The installed
+        /// OpenSSH version decides.
+        /// </summary>
+        private void DefaultKeyExchange((string Value, string Location)? setting)
+        {
+            const string Directive = "KexAlgorithms", Classical = "curve25519-sha256", Main = "/etc/ssh/sshd_config";
+            if (setting is null && !files.IsFile(Main)) return;
+            var (value, location) = setting ?? ("", Main);
+            if (value.Length > 0 && value[0] is not ('+' or '-' or '^')) return;
+            var removed = value.StartsWith('-') ? value[1..].Split(',', StringSplitOptions.TrimEntries) : [];
+            var versions = _packages.OpenSsh;
+            var installed = string.Join(", ", versions);
+            // The hybrid methods in the default list, and the release that added each.
+            var hybrids = new[] { ("mlkem768x25519-sha256", (9, 9)), ("sntrup761x25519-sha512", (9, 9)), ("sntrup761x25519-sha512@openssh.com", (8, 9)) }
+                .Where(h => versions.Length > 0 && versions.Min(HostPackages.MajorMinor).CompareTo(h.Item2) >= 0).Select(h => h.Item1).ToList();
+            var kept = hybrids.FirstOrDefault(h => !removed.Any(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(p, h, ignoreCase: false)));
+            var (name, reason) =
+                versions.Length == 0 ? (null, "sshd's default key exchange applies: OpenSSH 8.9 and later offer a post-quantum hybrid, earlier versions do not")
+                : kept is not null ? (kept, $"sshd's default key exchange applies, and the installed OpenSSH ({installed}) offers {kept}")
+                : hybrids.Count == 0 ? (Classical, $"sshd's default key exchange applies, and the installed OpenSSH ({installed}) has no post-quantum method in it: version 8.9 is the first that does")
+                : (Classical, "the configuration removes post-quantum key exchange from sshd's defaults");
+            var algorithm = name is null ? null : SshAlgorithms.Classify(Directive, name);
+            Add("ssh_config_algorithm", location, $"{host} sshd {Directive}: default", algorithm?.Name ?? "unknown", algorithm?.Status ?? "unknown", algorithm?.Primitive ?? "key_agreement", algorithm?.Bits, new JsonObject
+            {
+                ["directive"] = Directive,
+                ["ssh_name"] = "default",
+                ["list_modifier"] = "default",
+                ["installed_openssh"] = HostAsset.Strings(versions),
+                ["pqc_reason"] = reason
+            });
         }
 
         /// <summary>sshd_config lines (RHEL 9 and later) or a `CRYPTO_POLICY='-oKey=value ...'` line (RHEL 8).</summary>
@@ -382,7 +422,7 @@ public static class HostScanner
 
         public SystemOpenSsl OpenSslConfigs()
         {
-            var system = SystemOpenSsl.Find(files);
+            var system = SystemOpenSsl.Find(files, _packages);
             // Distro symlinks often point several of these at one file.
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var path in OpenSslConfigPaths)

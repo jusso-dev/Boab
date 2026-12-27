@@ -1422,11 +1422,22 @@ fn assess_for_profile(
                 GuidanceProfile::AsdPqc => "Configure sshd for ASD ISM PQC transition: enable ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-256/512 MACs; remove SHA-1 and weak DH groups.",
                 GuidanceProfile::NistIr8547 => "Configure sshd to enable FIPS 203 ML-KEM hybrid key exchange (mlkem768x25519-sha256 or mlkem1024nistp384-sha384), AES-256 ciphers and SHA-2 MACs; remove disallowed SHA-1 and weak DH groups.",
             };
+            let reason = param_str(asset, "pqc_reason");
             let rating = match param_str(asset, "directive") {
+                // Nothing is configured, so say what decides it.
+                Some("KexAlgorithms")
+                    if asset.pqc_status == PqcStatus::Unknown && reason.is_some() =>
+                {
+                    (Severity::Medium, reason.unwrap_or_default().to_string())
+                }
                 Some("KexAlgorithms") => rate_key_exchange_for_profile(profile, name, bits(asset)),
                 Some("HostKeyAlgorithms") => rate_signature_for_profile(profile, name, bits(asset)),
                 _ if broken(asset) => (Severity::High, format!("{name} is classically broken")),
                 _ => rate_symmetric_for_profile(profile, name),
+            };
+            let rating = match reason {
+                Some(reason) if rating.1 != reason => (rating.0, format!("{}: {reason}", rating.1)),
+                _ => rating,
             };
             return Some(a(5, rating, rec));
         }

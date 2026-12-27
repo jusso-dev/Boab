@@ -34,3 +34,10 @@ Status: install ok installed
 Architecture: amd64
 Version: 1.26.3-3+deb13u1
 Description: small, powerful, scalable web/proxy server
+
+Package: openssh-server
+Status: install ok installed
+Priority: optional
+Source: openssh
+Version: 1:10.0p1-7
+Description: secure shell (SSH) server, for secure access from remote machines

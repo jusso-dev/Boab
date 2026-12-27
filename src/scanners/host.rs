@@ -43,10 +43,12 @@ use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 
 mod openssl;
+mod packages;
 mod vpn;
 mod web;
 
 use openssl::{group_choice, key_exchange, GroupChoice, SystemOpenSsl};
+use packages::{is_openssh_package, major_minor, Packages};
 
 #[derive(Debug, Clone, Default)]
 pub struct HostScanOptions {
@@ -97,6 +99,7 @@ pub fn scan_root(root: &Path, options: &HostScanOptions) -> Result<Scan> {
         root: &root,
         host: &host,
         scan_id: scan.id,
+        packages: Packages::read(&rootfs),
     };
     let ssh = SshConfig::load(&ctx);
     ctx.ssh_host_keys(&ssh, &mut scan.findings);
@@ -373,6 +376,7 @@ struct Ctx<'a> {
     root: &'a Path,
     host: &'a str,
     scan_id: Uuid,
+    packages: Packages,
 }
 
 impl Ctx<'_> {
@@ -658,6 +662,9 @@ impl Ctx<'_> {
                 }
             }
         }
+        if !ssh.unreadable {
+            self.default_key_exchange(directives.get("kexalgorithms"), out);
+        }
         for directive in SSH_DIRECTIVES {
             let Some((value, location)) = directives.get(&directive.to_ascii_lowercase()) else {
                 continue;
@@ -689,6 +696,64 @@ impl Ctx<'_> {
                 }));
             }
         }
+    }
+
+    /// What sshd offers when its key exchange list is not set, or is only added
+    /// to or removed from. The installed OpenSSH version decides.
+    fn default_key_exchange(&self, setting: Option<&(String, String)>, out: &mut Vec<Finding>) {
+        const DIRECTIVE: &str = "KexAlgorithms";
+        let main = self.root.join("etc/ssh/sshd_config");
+        let (value, location) = match setting {
+            Some((value, location)) => (value.as_str(), location.clone()),
+            None if self.fs.is_file(&main) => ("", self.host_path(&main)),
+            None => return,
+        };
+        if !(value.is_empty() || value.starts_with(['+', '-', '^'])) {
+            return;
+        }
+        let removed: Vec<&str> = value
+            .strip_prefix('-')
+            .map_or_else(Vec::new, |v| v.split(',').map(str::trim).collect());
+        let versions = self.packages.versions(is_openssh_package);
+        let installed = versions.join(", ");
+        let oldest = versions.iter().map(|v| major_minor(v)).min();
+        // The hybrid methods in the default list, and the release that added each.
+        let hybrids: Vec<&str> = [
+            ("mlkem768x25519-sha256", (9, 9)),
+            ("sntrup761x25519-sha512", (9, 9)),
+            ("sntrup761x25519-sha512@openssh.com", (8, 9)),
+        ]
+        .into_iter()
+        .filter(|(_, since)| oldest.is_some_and(|v| v >= *since))
+        .map(|(name, _)| name)
+        .collect();
+        let kept = hybrids
+            .iter()
+            .find(|name| !removed.iter().any(|p| wildcard_match(p, name)));
+        let (name, reason) = match (oldest, kept) {
+            (None, _) => (None, "sshd's default key exchange applies: OpenSSH 8.9 and later offer a post-quantum hybrid, earlier versions do not".to_string()),
+            (_, Some(name)) => (Some(*name), format!("sshd's default key exchange applies, and the installed OpenSSH ({installed}) offers {name}")),
+            _ if hybrids.is_empty() => (Some("curve25519-sha256"), format!("sshd's default key exchange applies, and the installed OpenSSH ({installed}) has no post-quantum method in it: version 8.9 is the first that does")),
+            _ => (Some("curve25519-sha256"), "the configuration removes post-quantum key exchange from sshd's defaults".to_string()),
+        };
+        let algorithm = name.and_then(|name| classify_ssh_algorithm(DIRECTIVE, name));
+        let mut extra = Map::new();
+        extra.insert("directive".into(), Value::from(DIRECTIVE));
+        extra.insert("ssh_name".into(), Value::from("default"));
+        extra.insert("list_modifier".into(), Value::from("default"));
+        extra.insert("installed_openssh".into(), json!(versions));
+        extra.insert("pqc_reason".into(), Value::from(reason));
+        out.push(self.finding(HostAsset {
+            kind: KIND_SSH_CONFIG_ALGORITHM,
+            host: self.host,
+            location: &location,
+            asset_name: format!("{} sshd {DIRECTIVE}: default", self.host),
+            algorithm_name: algorithm.as_ref().map_or("unknown", |a| a.name).to_string(),
+            pqc_status: algorithm.as_ref().map_or(PqcStatus::Unknown, |a| a.status),
+            primitive: Some(algorithm.as_ref().map_or("key_agreement", |a| a.primitive)),
+            key_size_bits: algorithm.and_then(|a| a.bits),
+            extra,
+        }));
     }
 
     // --- RHEL/Fedora crypto policy -------------------------------------------
@@ -893,13 +958,17 @@ struct SshConfig {
     host_keys: Vec<String>,
     /// Resolved (in-root) paths of every config file read, so each is read once.
     visited: BTreeSet<PathBuf>,
+    /// Part of the configuration could not be read, so settings may be missing.
+    unreadable: bool,
 }
 
 impl SshConfig {
     fn load(ctx: &Ctx<'_>) -> Self {
         let mut cfg = SshConfig::default();
         let main = ctx.root.join("etc/ssh/sshd_config");
+        let errors = ctx.fs.errors.borrow().len();
         cfg.read(ctx, &main, 0);
+        cfg.unreadable = ctx.fs.errors.borrow().len() > errors;
         cfg
     }
 

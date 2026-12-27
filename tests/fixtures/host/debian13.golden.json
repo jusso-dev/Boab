@@ -34,6 +34,30 @@
     "primitive": null
   },
   {
+    "algorithm_name": "X25519MLKEM768",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "web02.example.internal sshd KexAlgorithms: default",
+    "parameter_set": {
+      "source_root": "web02.example.internal",
+      "kind": "ssh_config_algorithm",
+      "host": "web02.example.internal",
+      "location": "/etc/ssh/sshd_config",
+      "primitive": "kem",
+      "directive": "KexAlgorithms",
+      "ssh_name": "default",
+      "list_modifier": "default",
+      "installed_openssh": [
+        "10.0"
+      ],
+      "pqc_reason": "sshd's default key exchange applies, and the installed OpenSSH (10.0) offers mlkem768x25519-sha256",
+      "asset_key": "ssh_alg:web02.example.internal:KexAlgorithms:default",
+      "target": "/etc/ssh/sshd_config"
+    },
+    "pqc_status": "hybrid",
+    "primitive": "kem"
+  },
+  {
     "algorithm_name": "HAProxy MinProtocol default",
     "asset_type": "protocol_endpoint",
     "migration_difficulty": "medium",

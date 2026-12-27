@@ -608,6 +608,7 @@ function Add-BoabSshAlgorithmLists {
             }
         }
     }
+    if (-not $Ssh.Unreadable) { Add-BoabSshDefaultKeyExchange -Ctx $Ctx -Setting $directives['kexalgorithms'] }
     foreach ($directive in 'HostKeyAlgorithms', 'KexAlgorithms', 'Ciphers', 'MACs') {
         $setting = $directives[$directive.ToLowerInvariant()]
         if ($null -eq $setting) { continue }
@@ -622,6 +623,34 @@ function Add-BoabSshAlgorithmLists {
                 -Algorithm $algorithm[0] -Status $algorithm[1] -Primitive $algorithm[2] -Bits $algorithm[3] -Extra ([ordered]@{ directive = $directive; ssh_name = $name; list_modifier = $modifier })
         }
     }
+}
+
+function Add-BoabSshDefaultKeyExchange {
+    # What sshd offers when its key exchange list is not set, or is only added to or
+    # removed from. The installed OpenSSH version decides.
+    param([hashtable]$Ctx, $Setting)
+    $value, $location = '', '/etc/ssh/sshd_config'
+    if ($null -ne $Setting) { $value, $location = $Setting }
+    elseif (-not (Test-BoabHostPath -Files $Ctx.Files -Path $location -Type File)) { return }
+    if ($value -cnotmatch '^([-+^]|$)') { return }
+    $removed = @(if ($value.StartsWith('-')) { $value.Substring(1).Split(',') | ForEach-Object { '^' + [regex]::Escape($_.Trim()).Replace('\*', '.*').Replace('\?', '.') + '\z' } })
+    $versions = [string[]]@($Ctx.Packages['openssh-server'])
+    if ($null -eq $Ctx.Packages['openssh-server']) { $versions = [string[]]@() }
+    $installed = $versions -join ', '
+    # The hybrid methods in the default list, and the release that added each.
+    $hybrids = @(foreach ($method in @('mlkem768x25519-sha256', 9, 9), @('sntrup761x25519-sha512', 9, 9), @('sntrup761x25519-sha512@openssh.com', 8, 9)) {
+            if ($versions.Count -and -not @($versions | Where-Object { -not (Test-BoabVersionAtLeast $_ $method[1] $method[2]) }).Count) { $method[0] }
+        })
+    $kept = $hybrids | Where-Object { $name = $_; -not @($removed | Where-Object { $name -cmatch $_ }).Count } | Select-Object -First 1
+    $name, $reason =
+    if (-not $versions.Count) { $null, "sshd's default key exchange applies: OpenSSH 8.9 and later offer a post-quantum hybrid, earlier versions do not" }
+    elseif ($kept) { $kept, "sshd's default key exchange applies, and the installed OpenSSH ($installed) offers $kept" }
+    elseif (-not $hybrids.Count) { 'curve25519-sha256', "sshd's default key exchange applies, and the installed OpenSSH ($installed) has no post-quantum method in it: version 8.9 is the first that does" }
+    else { 'curve25519-sha256', "the configuration removes post-quantum key exchange from sshd's defaults" }
+    $algorithm = if ($name) { Get-BoabSshAlgorithm -Directive 'KexAlgorithms' -Name $name } else { 'unknown', 'unknown', 'key_agreement', $null }
+    Add-BoabHostFinding -Ctx $Ctx -Kind 'ssh_config_algorithm' -Location $location -AssetName "$($Ctx.Host) sshd KexAlgorithms: default" `
+        -Algorithm $algorithm[0] -Status $algorithm[1] -Primitive $algorithm[2] -Bits $algorithm[3] `
+        -Extra ([ordered]@{ directive = 'KexAlgorithms'; ssh_name = 'default'; list_modifier = 'default'; installed_openssh = [object[]]$versions; pqc_reason = $reason })
 }
 
 # ----------------------------------------------------------------------------
@@ -757,7 +786,7 @@ function Add-BoabHostOpenSslConfigs {
     # Also records on $Ctx what packaged TLS software on this host uses.
     param([hashtable]$Ctx)
     $files = $Ctx.Files
-    $Ctx.OpenSsl = @{ Versions = Get-BoabInstalledOpenSsl -Files $files; Config = $null; Path = $null }
+    $Ctx.OpenSsl = @{ Versions = Get-BoabInstalledOpenSsl -Files $files -Packages $Ctx.Packages; Config = $null; Path = $null }
     # Distro symlinks often point several of these at one file.
     $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($path in '/etc/ssl/openssl.cnf', '/etc/pki/tls/openssl.cnf', '/usr/lib/ssl/openssl.cnf', '/usr/local/ssl/openssl.cnf', '/etc/openssl/openssl.cnf') {
@@ -861,11 +890,15 @@ function Invoke-BoabHostScan {
         HostKeys   = [System.Collections.Generic.List[string]]::new()
         Visited    = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     }
+    $errors = $files.Errors.Count
     Read-BoabSshConfig -Files $files -Config $ssh -Path '/etc/ssh/sshd_config'
+    # Part of the configuration could not be read, so settings may be missing.
+    $ssh.Unreadable = $files.Errors.Count -gt $errors
     # A plain hashtable returns $null for directives that are not set.
     $directives = @{}
     foreach ($key in $ssh.Directives.Keys) { $directives[$key] = $ssh.Directives[$key] }
     $ssh.Directives = $directives
+    $ctx.Packages = Get-BoabHostPackages -Files $files
     Add-BoabSshHostKeys -Ctx $ctx -Ssh $ssh
     if ($SkipUserKeys) { $scan.config['user_keys_skipped'] = $true }
     else { Add-BoabSshAuthorizedKeys -Ctx $ctx -Ssh $ssh }

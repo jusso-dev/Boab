@@ -37,6 +37,31 @@
     "primitive": null
   },
   {
+    "algorithm_name": "X25519",
+    "asset_type": "algorithm",
+    "migration_difficulty": "medium",
+    "name": "edge03.example.internal sshd KexAlgorithms: default",
+    "parameter_set": {
+      "key_size_bits": 256,
+      "source_root": "edge03.example.internal",
+      "kind": "ssh_config_algorithm",
+      "host": "edge03.example.internal",
+      "location": "/etc/ssh/sshd_config",
+      "primitive": "key_agreement",
+      "directive": "KexAlgorithms",
+      "ssh_name": "default",
+      "list_modifier": "default",
+      "installed_openssh": [
+        "9.3"
+      ],
+      "pqc_reason": "the configuration removes post-quantum key exchange from sshd's defaults",
+      "asset_key": "ssh_alg:edge03.example.internal:KexAlgorithms:default",
+      "target": "/etc/ssh/sshd_config"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": "key_agreement"
+  },
+  {
     "algorithm_name": "nginx MinProtocol default",
     "asset_type": "protocol_endpoint",
     "migration_difficulty": "medium",

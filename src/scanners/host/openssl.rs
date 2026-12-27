@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::packages::{is_openssl_package, major_minor, upstream_version};
 use super::{Ctx, OpenSslSettings};
 use crate::model::asset::PqcStatus;
 
@@ -15,8 +16,6 @@ const DEFAULT_HYBRID_GROUP: &str = "x25519mlkem768";
 /// RHEL, Fedora and SUSE name the library file after its full version. Reading
 /// that avoids opening the RPM database.
 const LIBRARY_DIRS: &[&str] = &["usr/lib64", "usr/lib", "lib64", "lib"];
-
-const APK_DATABASES: &[&str] = &["lib/apk/db/installed", "usr/lib/apk/db/installed"];
 
 /// The OpenSSL that packaged software on the host uses.
 #[derive(Debug, Default)]
@@ -74,10 +73,7 @@ pub fn group_choice(groups: &[String]) -> GroupChoice {
 /// `Some(true)` when every installed version has post-quantum key exchange,
 /// `Some(false)` when none has, and `None` when that is not known.
 fn built_in_hybrid(versions: &[String]) -> Option<bool> {
-    let has = |v: &String| {
-        let mut parts = v.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-        (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (3, 5)
-    };
+    let has = |v: &String| major_minor(v) >= (3, 5);
     let first = has(versions.first()?);
     versions.iter().all(|v| has(v) == first).then_some(first)
 }
@@ -127,88 +123,21 @@ pub(super) fn key_exchange(
     (status, reason)
 }
 
-/// `3.0.13` from a package version such as `1:3.0.13-0ubuntu3.5`. OpenSSL has a
-/// single digit major version; LibreSSL library files start at 40 or so.
-fn upstream_version(text: &str) -> Option<String> {
-    let text = match text.split_once(':') {
-        Some((epoch, rest)) if epoch.bytes().all(|b| b.is_ascii_digit()) => rest,
-        _ => text,
-    };
-    let digits = text
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
-        .unwrap_or(text.len());
-    let number = text[..digits].trim_end_matches('.');
-    let mut parts = number.split('.');
-    if parts.next()?.len() != 1 || !(1..=2).contains(&parts.clone().count()) {
-        return None;
-    }
-    if parts.any(str::is_empty) {
-        return None;
-    }
-    // 1.1.1k and earlier have a patch letter; 3.5.0beta1 does not.
-    let mut rest = text[number.len()..].chars();
-    let letter = rest.next().filter(char::is_ascii_lowercase);
-    let alone = !rest.next().is_some_and(|c| c.is_ascii_alphanumeric());
-    Some(match letter {
-        Some(l) if alone => format!("{number}{l}"),
-        _ => number.to_string(),
-    })
-}
-
-/// `libssl3`, `libssl3t64` or `libssl1.1`, but not `libssl-dev`.
-fn is_openssl_package(name: &str) -> bool {
-    name.strip_prefix("libssl").is_some_and(|rest| {
-        rest.starts_with(|c: char| c.is_ascii_digit())
-            && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
-    })
-}
-
-/// OpenSSL versions in a dpkg (`Package: `) or apk (`P:`) database.
-fn packaged_versions(raw: &str, name: &str, version: &str, out: &mut BTreeSet<String>) {
-    let raw = raw.replace("\r\n", "\n");
-    for stanza in raw.split("\n\n") {
-        let field = |key: &str| {
-            stanza
-                .lines()
-                .find_map(|l| l.strip_prefix(key))
-                .map(str::trim)
-        };
-        // A removed package can leave its record behind.
-        let installed = field("Status:").is_none_or(|s| s.ends_with(" installed"));
-        if installed && field(name).is_some_and(is_openssl_package) {
-            out.extend(field(version).and_then(upstream_version));
-        }
-    }
-}
-
 impl Ctx<'_> {
     /// Versions of OpenSSL installed by the operating system.
     pub(super) fn installed_openssl(&self) -> Vec<String> {
-        let mut found = BTreeSet::new();
-        let mut dpkg = vec![self.root.join("var/lib/dpkg/status")];
-        // Distroless images have one file for each package.
-        let distroless = self.root.join("var/lib/dpkg/status.d");
-        dpkg.extend(
-            self.fs
-                .list_dir(&distroless)
-                .into_iter()
-                .filter(|(name, _)| is_openssl_package(name))
-                .map(|(_, path)| path),
-        );
-        for path in dpkg {
-            if let Some(raw) = self.fs.read_text(&path) {
-                packaged_versions(&raw, "Package:", "Version:", &mut found);
-            }
-        }
-        for path in APK_DATABASES {
-            if let Some(raw) = self.fs.read_text(&self.root.join(path)) {
-                packaged_versions(&raw, "P:", "V:", &mut found);
-            }
-        }
+        let mut found: BTreeSet<String> = self
+            .packages
+            .versions(is_openssl_package)
+            .into_iter()
+            .collect();
         for dir in LIBRARY_DIRS {
             for (name, _) in self.fs.list_dir(&self.root.join(dir)) {
+                // OpenSSL has a single digit major version; LibreSSL starts at 40 or so.
                 let version = name.strip_prefix("libssl.so.").filter(|v| {
-                    v.split('.').count() == 3 && upstream_version(v).as_deref() == Some(*v)
+                    v.find('.') == Some(1)
+                        && v.split('.').count() == 3
+                        && upstream_version(v).as_deref() == Some(*v)
                 });
                 found.extend(version.map(str::to_string));
             }
@@ -220,25 +149,6 @@ impl Ctx<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn package_versions_give_the_openssl_version() {
-        for (text, want) in [
-            ("3.0.13-0ubuntu3.5", Some("3.0.13")),
-            ("1:3.5.4-1~deb13u1", Some("3.5.4")),
-            ("1.1.1w-0+deb11u2", Some("1.1.1w")),
-            ("1.1.1k", Some("1.1.1k")),
-            ("3.5.0beta1-1", Some("3.5.0")),
-            ("3.5.0~~alpha1-1", Some("3.5.0")),
-            ("4.0", Some("4.0")),
-            ("56.0.1", None),
-            ("3", None),
-            ("3..1", None),
-            ("", None),
-        ] {
-            assert_eq!(upstream_version(text).as_deref(), want, "{text}");
-        }
-    }
 
     #[test]
     fn group_lists_follow_openssl_3_5_syntax() {
@@ -264,20 +174,6 @@ mod tests {
                 .collect();
             assert_eq!(group_choice(&groups), want, "{list}");
         }
-    }
-
-    #[test]
-    fn only_installed_libraries_count() {
-        let mut found = BTreeSet::new();
-        packaged_versions(
-            "Package: libssl1.1\nStatus: deinstall ok config-files\nVersion: 1.1.1w-0\n\n\
-             Package: libssl-dev\nStatus: install ok installed\nVersion: 3.4.0-1\n\n\
-             Package: libssl3t64\nStatus: install ok installed\nVersion: 3.5.4-1\n",
-            "Package:",
-            "Version:",
-            &mut found,
-        );
-        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["3.5.4"]);
     }
 
     #[test]

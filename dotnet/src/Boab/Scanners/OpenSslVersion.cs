@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Boab.Scanners;
@@ -48,7 +47,7 @@ internal sealed partial record SystemOpenSsl(string[] Versions)
     /// <summary>True when every installed version has post-quantum key exchange, false when none has, else null.</summary>
     private static bool? BuiltInHybrid(string[] versions)
     {
-        var has = versions.Select(v => v.Split('.')).Select(p => (int.Parse(p[0]), int.TryParse(p[1], out var minor) ? minor : 0).CompareTo((3, 5)) >= 0).Distinct().ToList();
+        var has = versions.Select(v => HostPackages.MajorMinor(v).CompareTo((3, 5)) >= 0).Distinct().ToList();
         return has.Count == 1 ? has[0] : null;
     }
 
@@ -69,47 +68,16 @@ internal sealed partial record SystemOpenSsl(string[] Versions)
         };
     }
 
-    /// <summary>`3.0.13` from `1:3.0.13-0ubuntu3.5`. OpenSSL has a single digit major version; LibreSSL library files start at 40 or so.</summary>
-    [GeneratedRegex(@"^(?:[0-9]*:)?([0-9](?:\.[0-9]+){1,2}(?![0-9]|\.[0-9.])(?:[a-z](?![A-Za-z0-9]))?)")]
-    private static partial Regex Upstream();
-
-    /// <summary>`libssl3`, `libssl3t64` or `libssl1.1`, but not `libssl-dev`.</summary>
-    [GeneratedRegex(@"^libssl[0-9][A-Za-z0-9.]*\z")]
-    private static partial Regex Package();
-
+    /// <summary>OpenSSL has a single digit major version; LibreSSL library files start at 40 or so.</summary>
     [GeneratedRegex(@"^libssl\.so\.([0-9]\.[0-9]+\.[0-9]+[a-z]?)\z")]
     private static partial Regex Library();
 
-    public static SystemOpenSsl Find(HostRoot files)
+    public static SystemOpenSsl Find(HostRoot files, HostPackages packages)
     {
-        var found = new SortedSet<string>(StringComparer.Ordinal);
-        const string Distroless = "/var/lib/dpkg/status.d";
-        foreach (var path in files.List(Distroless).Where(n => Package().IsMatch(n)).Select(n => $"{Distroless}/{n}").Prepend("/var/lib/dpkg/status"))
-            Packaged(files.ReadLines(path), "Package:", "Version:", found);
-        foreach (var path in new[] { "/lib/apk/db/installed", "/usr/lib/apk/db/installed" })
-            Packaged(files.ReadLines(path), "P:", "V:", found);
+        var found = new SortedSet<string>(packages.OpenSsl, StringComparer.Ordinal);
         // RHEL, Fedora and SUSE name the library file after its full version. Reading that avoids opening the RPM database.
         foreach (var dir in new[] { "/usr/lib64", "/usr/lib", "/lib64", "/lib" })
             found.UnionWith(files.List(dir).Select(n => Library().Match(n)).Where(m => m.Success).Select(m => m.Groups[1].Value));
         return new SystemOpenSsl([.. found]);
-    }
-
-    /// <summary>OpenSSL versions in a dpkg (`Package:`) or apk (`P:`) database.</summary>
-    private static void Packaged(string[]? lines, string nameKey, string versionKey, SortedSet<string> found)
-    {
-        string? name = null, version = null, status = null;
-        foreach (var line in (lines ?? []).Append(""))
-        {
-            if (line.Length == 0)
-            {
-                // A removed package can leave its record behind.
-                if (name is not null && version is not null && Package().IsMatch(name) && status?.EndsWith(" installed", StringComparison.Ordinal) != false && Upstream().Match(version) is { Success: true } match)
-                    found.Add(match.Groups[1].Value);
-                (name, version, status) = (null, null, null);
-            }
-            else if (line.StartsWith(nameKey, StringComparison.Ordinal)) name ??= line[nameKey.Length..].Trim();
-            else if (line.StartsWith(versionKey, StringComparison.Ordinal)) version ??= line[versionKey.Length..].Trim();
-            else if (line.StartsWith("Status:", StringComparison.Ordinal)) status ??= line["Status:".Length..].Trim();
-        }
     }
 }
