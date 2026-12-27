@@ -173,8 +173,7 @@
             "keygen",
             "encapsulate",
             "decapsulate"
-          ],
-          "nistQuantumSecurityLevel": 1
+          ]
         }
       }
     },
@@ -216,8 +215,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -237,8 +235,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -326,8 +323,7 @@
             "keygen",
             "sign",
             "verify"
-          ],
-          "nistQuantumSecurityLevel": 1
+          ]
         }
       }
     },
@@ -347,8 +343,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -368,8 +363,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -389,8 +383,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -479,8 +472,7 @@
           "cryptoFunctions": [
             "tag",
             "verify"
-          ],
-          "nistQuantumSecurityLevel": 1
+          ]
         }
       }
     },
@@ -500,8 +492,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -521,8 +512,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -542,8 +532,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -630,8 +619,7 @@
             "keygen",
             "encapsulate",
             "decapsulate"
-          ],
-          "nistQuantumSecurityLevel": 1
+          ]
         }
       }
     },
@@ -651,8 +639,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -672,8 +659,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -693,8 +679,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -760,8 +745,7 @@
             "keygen",
             "sign",
             "verify"
-          ],
-          "nistQuantumSecurityLevel": 1
+          ]
         }
       }
     },
@@ -781,8 +765,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -802,8 +785,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -823,8 +805,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -888,8 +869,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -947,8 +927,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -1010,8 +989,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -1031,8 +1009,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },

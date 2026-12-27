@@ -140,20 +140,20 @@ fn crypto_functions(p: Option<crate::model::asset::Primitive>) -> &'static [&'st
 
 /// NIST defines its categories by the cost of breaking AES-128, SHA-256, AES-192,
 /// SHA-384 and AES-256, so ciphers and hashes have a level of their own.
-fn symmetric_security_level(asset: &CryptoAsset, algo: &str) -> u32 {
+fn symmetric_security_level(asset: &CryptoAsset, algo: &str) -> Option<u32> {
     use crate::model::asset::Primitive::*;
     match asset.primitive {
         Some(Hash) => {
             // SHA-512/256 has a 256-bit digest.
             let digest = algo.rsplit('/').next().unwrap_or(algo);
             if digest.contains("512") {
-                5
+                Some(5)
             } else if digest.contains("384") {
-                4
+                Some(4)
             } else if digest.contains("256") {
-                2
+                Some(2)
             } else {
-                1
+                None
             }
         }
         Some(BlockCipher | StreamCipher) => {
@@ -164,20 +164,23 @@ fn symmetric_security_level(asset: &CryptoAsset, algo: &str) -> u32 {
             if bits == Some(256)
                 || (bits.is_none() && (algo.contains("256") || algo.contains("chacha20")))
             {
-                5
+                Some(5)
             } else if bits == Some(192) || (bits.is_none() && algo.contains("192")) {
-                3
+                Some(3)
             } else {
-                1
+                Some(1)
             }
         }
-        _ => 1,
+        _ => None,
     }
 }
 
-fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
-    if matches!(asset.pqc_status, PqcStatus::Vulnerable | PqcStatus::Unknown) {
-        return 0;
+/// `None` when it is not known. A level of 0 says that no category is met.
+fn nist_quantum_security_level(asset: &CryptoAsset) -> Option<u32> {
+    match asset.pqc_status {
+        PqcStatus::Vulnerable => return Some(0),
+        PqcStatus::Unknown => return None,
+        _ => {}
     }
     let algo = asset.algorithm_name.to_ascii_lowercase();
     if algo.contains("ml-kem-512")
@@ -185,7 +188,7 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
         || algo.contains("mlkem512")
         || algo.contains("kyber512")
     {
-        return 1;
+        return Some(1);
     }
     if algo.contains("ml-kem-768")
         || algo.contains("mlkem-768")
@@ -194,73 +197,70 @@ fn nist_quantum_security_level(asset: &CryptoAsset) -> u32 {
         || algo.contains("x-wing")
         || algo.contains("xwing")
     {
-        return 3;
+        return Some(3);
     }
     if algo.contains("ml-kem-1024")
         || algo.contains("mlkem-1024")
         || algo.contains("mlkem1024")
         || algo.contains("kyber1024")
     {
-        return 5;
+        return Some(5);
     }
     if algo.contains("ml-dsa-44")
         || algo.contains("mldsa-44")
         || algo.contains("mldsa44")
         || algo.contains("dilithium2")
     {
-        return 2;
+        return Some(2);
     }
     if algo.contains("ml-dsa-65")
         || algo.contains("mldsa-65")
         || algo.contains("mldsa65")
         || algo.contains("dilithium3")
     {
-        return 3;
+        return Some(3);
     }
     if algo.contains("ml-dsa-87")
         || algo.contains("mldsa-87")
         || algo.contains("mldsa87")
         || algo.contains("dilithium5")
     {
-        return 5;
+        return Some(5);
     }
     if algo.contains("slh-dsa") || algo.contains("slhdsa") || algo.contains("sphincs") {
         if algo.contains("256") {
-            return 5;
+            return Some(5);
         }
         if algo.contains("192") {
-            return 3;
+            return Some(3);
         }
         if algo.contains("128") {
-            return 1;
+            return Some(1);
         }
     }
     if algo.contains("fn-dsa") || algo.contains("fndsa") || algo.contains("falcon") {
         if algo.contains("1024") {
-            return 5;
+            return Some(5);
         }
         if algo.contains("512") {
-            return 1;
+            return Some(1);
         }
     }
     if algo.contains("hqc") {
         if algo.contains("256") {
-            return 5;
+            return Some(5);
         }
         if algo.contains("192") {
-            return 3;
+            return Some(3);
         }
         if algo.contains("128") {
-            return 1;
+            return Some(1);
         }
     }
     if matches!(asset.pqc_status, PqcStatus::SymmetricOk) {
         return symmetric_security_level(asset, &algo);
     }
-    if matches!(asset.pqc_status, PqcStatus::Resistant) {
-        return 1;
-    }
-    0
+    None
 }
 
 fn algorithm_properties(asset: &CryptoAsset) -> Value {
@@ -270,7 +270,7 @@ fn algorithm_properties(asset: &CryptoAsset) -> Value {
         .get("key_size_bits")
         .map(|b| format!("{} bits", b))
         .unwrap_or_else(|| asset.algorithm_name.clone());
-    json!({
+    let mut properties = json!({
         "primitive": primitive,
         "parameterSetIdentifier": parameter_set,
         // Boab sees that an algorithm is used, not where it runs or whether the
@@ -279,8 +279,11 @@ fn algorithm_properties(asset: &CryptoAsset) -> Value {
         "implementationPlatform": "unknown",
         "certificationLevel": ["unknown"],
         "cryptoFunctions": crypto_functions(asset.primitive),
-        "nistQuantumSecurityLevel": nist_quantum_security_level(asset)
-    })
+    });
+    if let Some(level) = nist_quantum_security_level(asset) {
+        properties["nistQuantumSecurityLevel"] = json!(level);
+    }
+    properties
 }
 
 /// Unknown values are left out: an empty date is not a valid CycloneDX date, and
@@ -662,30 +665,34 @@ mod tests {
     #[test]
     fn nist_quantum_security_levels_match_standards() {
         let cases = [
-            ("RSA-2048", PqcStatus::Vulnerable, 0),
-            ("unknown", PqcStatus::Unknown, 0),
-            ("ML-KEM-512", PqcStatus::Resistant, 1),
-            ("ML-KEM-768", PqcStatus::Resistant, 3),
-            ("X25519MLKEM768", PqcStatus::Hybrid, 3),
-            ("SecP256r1MLKEM768", PqcStatus::Hybrid, 3),
-            ("X-Wing", PqcStatus::Hybrid, 3),
-            ("xwing", PqcStatus::Hybrid, 3),
-            ("ML-KEM-1024", PqcStatus::Resistant, 5),
-            ("SecP384r1MLKEM1024", PqcStatus::Hybrid, 5),
-            ("ML-DSA-44", PqcStatus::Resistant, 2),
-            ("mldsa44", PqcStatus::Resistant, 2),
-            ("ML-DSA-65", PqcStatus::Resistant, 3),
-            ("ML-DSA-87", PqcStatus::Resistant, 5),
-            ("SLH-DSA-SHA2-128s", PqcStatus::Resistant, 1),
-            ("SLH-DSA-SHAKE-192f", PqcStatus::Resistant, 3),
-            ("SLH-DSA-SHA2-256f", PqcStatus::Resistant, 5),
-            ("SPHINCS+-256s", PqcStatus::Resistant, 5),
-            ("FN-DSA-512", PqcStatus::Resistant, 1),
-            ("FN-DSA-1024", PqcStatus::Resistant, 5),
-            ("Falcon-1024", PqcStatus::Resistant, 5),
-            ("HQC-128", PqcStatus::Resistant, 1),
-            ("HQC-192", PqcStatus::Resistant, 3),
-            ("HQC-256", PqcStatus::Resistant, 5),
+            ("RSA-2048", PqcStatus::Vulnerable, Some(0)),
+            ("unknown", PqcStatus::Unknown, None),
+            ("ML-KEM-512", PqcStatus::Resistant, Some(1)),
+            ("ML-KEM-768", PqcStatus::Resistant, Some(3)),
+            ("X25519MLKEM768", PqcStatus::Hybrid, Some(3)),
+            ("SecP256r1MLKEM768", PqcStatus::Hybrid, Some(3)),
+            ("X-Wing", PqcStatus::Hybrid, Some(3)),
+            ("xwing", PqcStatus::Hybrid, Some(3)),
+            ("ML-KEM-1024", PqcStatus::Resistant, Some(5)),
+            ("SecP384r1MLKEM1024", PqcStatus::Hybrid, Some(5)),
+            ("ML-DSA-44", PqcStatus::Resistant, Some(2)),
+            ("mldsa44", PqcStatus::Resistant, Some(2)),
+            ("ML-DSA-65", PqcStatus::Resistant, Some(3)),
+            ("ML-DSA-87", PqcStatus::Resistant, Some(5)),
+            ("SLH-DSA-SHA2-128s", PqcStatus::Resistant, Some(1)),
+            ("SLH-DSA-SHAKE-192f", PqcStatus::Resistant, Some(3)),
+            ("SLH-DSA-SHA2-256f", PqcStatus::Resistant, Some(5)),
+            ("SPHINCS+-256s", PqcStatus::Resistant, Some(5)),
+            ("FN-DSA-512", PqcStatus::Resistant, Some(1)),
+            ("FN-DSA-1024", PqcStatus::Resistant, Some(5)),
+            ("Falcon-1024", PqcStatus::Resistant, Some(5)),
+            ("HQC-128", PqcStatus::Resistant, Some(1)),
+            ("HQC-192", PqcStatus::Resistant, Some(3)),
+            ("HQC-256", PqcStatus::Resistant, Some(5)),
+            // The parameter set is not recorded, or NIST gives no category.
+            ("ML-DSA", PqcStatus::Resistant, None),
+            ("LMS", PqcStatus::Resistant, None),
+            ("sntrup761x25519", PqcStatus::Hybrid, None),
         ];
         for (name, status, expected) in cases {
             let asset = algo_asset(name, status);
@@ -700,19 +707,19 @@ mod tests {
     #[test]
     fn symmetric_levels_follow_the_nist_categories() {
         use crate::model::asset::Primitive::{self, *};
-        let cases: [(&str, Primitive, Option<u64>, u32); 12] = [
-            ("AES-128-GCM", BlockCipher, None, 1),
-            ("AES-192", BlockCipher, None, 3),
-            ("AES-256-GCM", BlockCipher, None, 5),
-            ("AES", BlockCipher, Some(256), 5),
-            ("AES", BlockCipher, None, 1),
-            ("ChaCha20-Poly1305", StreamCipher, None, 5),
-            ("SHA-256", Hash, None, 2),
-            ("SHA-384", Hash, None, 4),
-            ("SHA3-512", Hash, None, 5),
-            ("SHA-512/256", Hash, None, 2),
-            ("BLAKE2b", Hash, None, 1),
-            ("HMAC-SHA256", Mac, Some(256), 1),
+        let cases: [(&str, Primitive, Option<u64>, Option<u32>); 12] = [
+            ("AES-128-GCM", BlockCipher, None, Some(1)),
+            ("AES-192", BlockCipher, None, Some(3)),
+            ("AES-256-GCM", BlockCipher, None, Some(5)),
+            ("AES", BlockCipher, Some(256), Some(5)),
+            ("AES", BlockCipher, None, Some(1)),
+            ("ChaCha20-Poly1305", StreamCipher, None, Some(5)),
+            ("SHA-256", Hash, None, Some(2)),
+            ("SHA-384", Hash, None, Some(4)),
+            ("SHA3-512", Hash, None, Some(5)),
+            ("SHA-512/256", Hash, None, Some(2)),
+            ("BLAKE2b", Hash, None, None),
+            ("HMAC-SHA256", Mac, Some(256), None),
         ];
         for (name, primitive, bits, expected) in cases {
             let mut asset = algo_asset(name, PqcStatus::SymmetricOk);

@@ -228,8 +228,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -291,8 +290,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     },
@@ -312,8 +310,7 @@
           ],
           "cryptoFunctions": [
             "unknown"
-          ],
-          "nistQuantumSecurityLevel": 0
+          ]
         }
       }
     }

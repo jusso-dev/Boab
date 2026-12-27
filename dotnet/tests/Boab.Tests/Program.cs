@@ -147,6 +147,7 @@ public static class Program
         Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "FN-DSA-1024", PqcStatus = PqcStatus.Resistant }) == 5, "FN-DSA-1024 level 5");
         Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "HQC-128", PqcStatus = PqcStatus.Resistant }) == 1, "HQC-128 level 1");
         Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "RSA-2048", PqcStatus = PqcStatus.Vulnerable }) == 0, "RSA-2048 level 0");
+        Assert(ReportWriters.NistQuantumSecurityLevel(new CryptoAsset { AlgorithmName = "ML-DSA", PqcStatus = PqcStatus.Resistant }) is null, "no level without a parameter set");
 
         var sys = new BoabSystem { Name = "Payments", Classification = Classification.Protected, Criticality = Criticality.MissionCritical, IsSoci = true, ExpectedDataLifetimeYears = 15 };
         var sc = Scoring.ScoreAsset(new CryptoAsset { AlgorithmName = "MD5", PqcStatus = PqcStatus.Vulnerable, MigrationDifficulty = MigrationDifficulty.Medium }, sys, DateTimeOffset.UtcNow);

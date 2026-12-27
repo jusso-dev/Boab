@@ -141,9 +141,9 @@ function Get-BoabSymmetricSecurityLevel {
         if ($digest.Contains('512')) { return [long]5 }
         if ($digest.Contains('384')) { return [long]4 }
         if ($digest.Contains('256')) { return [long]2 }
-        return [long]1
+        return $null
     }
-    if ($Asset.primitive -cnotin 'block_cipher', 'stream_cipher') { return [long]1 }
+    if ($Asset.primitive -cnotin 'block_cipher', 'stream_cipher') { return $null }
     $bits = Get-BoabJsonU64 (Get-BoabJsonField $Asset.parameter_set 'key_size_bits')
     if ($null -eq $bits) {
         $bits = if ($Algorithm.Contains('256') -or $Algorithm.Contains('chacha20')) { 256 } elseif ($Algorithm.Contains('192')) { 192 } else { 128 }
@@ -154,8 +154,10 @@ function Get-BoabSymmetricSecurityLevel {
 }
 
 function Get-BoabNistQuantumSecurityLevel {
+    # $null when it is not known. A level of 0 says that no category is met.
     param([System.Collections.IDictionary]$Asset)
-    if ($Asset.pqc_status -ceq 'vulnerable' -or $Asset.pqc_status -ceq 'unknown') { return [long]0 }
+    if ($Asset.pqc_status -ceq 'vulnerable') { return [long]0 }
+    if ($Asset.pqc_status -ceq 'unknown') { return $null }
     $algo = ConvertTo-BoabAsciiLower $Asset.algorithm_name
     $has = { param($s) $algo.Contains($s) }
     if ((& $has 'ml-kem-512') -or (& $has 'mlkem-512') -or (& $has 'mlkem512') -or (& $has 'kyber512')) { return [long]1 }
@@ -179,8 +181,7 @@ function Get-BoabNistQuantumSecurityLevel {
         if (& $has '128') { return [long]1 }
     }
     if ($Asset.pqc_status -ceq 'symmetric_ok') { return (Get-BoabSymmetricSecurityLevel -Asset $Asset -Algorithm $algo) }
-    if ($Asset.pqc_status -ceq 'resistant') { return [long]1 }
-    [long]0
+    $null
 }
 
 $script:BoabHostCryptoPropertyFields = @(
@@ -361,17 +362,19 @@ function Get-BoabCbomComponent {
         if (Test-BoabJsonHasField $ps 'key_size_bits') {
             $paramSet = '{0} bits' -f (ConvertTo-BoabJson -InputObject (Get-BoabJsonField $ps 'key_size_bits') -Compress)
         }
-        [ordered]@{
-            primitive                = Get-BoabCbomPrimitive $Asset.primitive
-            parameterSetIdentifier   = $paramSet
+        $properties = [ordered]@{
+            primitive              = Get-BoabCbomPrimitive $Asset.primitive
+            parameterSetIdentifier = $paramSet
             # Boab sees that an algorithm is used, not where it runs or whether the
             # module is validated. `none` would claim that it is not.
-            executionEnvironment     = 'unknown'
-            implementationPlatform   = 'unknown'
-            certificationLevel       = (New-BoabList @('unknown'))
-            cryptoFunctions          = (New-BoabList (Get-BoabCbomFunction $Asset.primitive))
-            nistQuantumSecurityLevel = Get-BoabNistQuantumSecurityLevel $Asset
+            executionEnvironment   = 'unknown'
+            implementationPlatform = 'unknown'
+            certificationLevel     = (New-BoabList @('unknown'))
+            cryptoFunctions        = (New-BoabList (Get-BoabCbomFunction $Asset.primitive))
         }
+        $level = Get-BoabNistQuantumSecurityLevel $Asset
+        if ($null -ne $level) { $properties['nistQuantumSecurityLevel'] = $level }
+        $properties
     }
     $hcKind = Get-BoabCbomParamStr $Asset 'kind'
     if ($null -ne $hcKind -and $script:BoabHostCryptoKinds -ccontains $hcKind) {

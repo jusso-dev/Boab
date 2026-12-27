@@ -297,7 +297,7 @@ directory is the output of one such run:
 - [`inventory.json`](./examples/demo/reports/inventory.json): native
   Boab schema (18 assets, 12 quantum-vulnerable).
 - [`cbom.cdx.json`](./examples/demo/reports/cbom.cdx.json): CycloneDX
-  1.6 CBOM, each entry tagged with `nistQuantumSecurityLevel`.
+  1.6 CBOM, with `nistQuantumSecurityLevel` where it is known.
 - [`readiness.md`](./examples/demo/reports/readiness.md): the
   board-ready Markdown readiness report, ranked by LATICE priority.
 - [`readiness.html`](./examples/demo/reports/readiness.html): the
@@ -356,7 +356,7 @@ inventory entry maps to a `components[].type = "cryptographic-asset"`
 with the appropriate `cryptoProperties` block (`algorithm`,
 `certificate`, `related-crypto-material`, or `protocol`). Boab sets
 `nistQuantumSecurityLevel` per asset so consumers can sort by NIST
-security categories 1, 2, 3, or 5.
+security categories 1 to 5. It is left out when the category is not known.
 
 ### Markdown readiness report
 

@@ -45,9 +45,9 @@ below. All other assets keep the mapping above unchanged.
 
 Boab sets `nistQuantumSecurityLevel` per asset:
 
-- `0` for vulnerable classical primitives and unknown algorithms.
-- `1` for ML-KEM-512, AES-128, and quantum-safe algorithms whose strength is
-  not recorded.
+- `0` for algorithms that a quantum computer breaks. It means that no category is
+  met.
+- `1` for ML-KEM-512 and AES-128, and for AES when the key size is not recorded.
 - `2` for ML-DSA-44 / Dilithium2 and SHA-256.
 - `3` for ML-KEM-768, ML-DSA-65, Dilithium3 and AES-192.
 - `4` for SHA-384.
@@ -55,6 +55,10 @@ Boab sets `nistQuantumSecurityLevel` per asset:
 
 NIST defines the categories by the cost of breaking AES-128 (1), SHA-256 (2),
 AES-192 (3), SHA-384 (4) and AES-256 (5).
+
+The field is left out when the category is not known: unknown algorithms,
+ML-KEM or ML-DSA with no parameter set recorded, and algorithms that NIST gives
+no category, such as LMS, XMSS, sntrup761 and message authentication codes.
 
 ## What Boab does not claim
 
@@ -178,7 +182,8 @@ Each new asset becomes one component with `type` =
   the keystore type). `oid` is the certificate public key OID for
   keystore entries.
 - `algorithm`: `algorithmProperties` as for other algorithms, with
-  `nistQuantumSecurityLevel` 0 for vulnerable algorithms.
+  `nistQuantumSecurityLevel` 0 for vulnerable algorithms and none for unknown
+  ones.
 - `protocol_endpoint`: `protocolProperties` with `type` (`tls` for
   `openssl_config`, `other` for `os_crypto_policy`), `version` (the
   `MinProtocol`, or `unknown`), and `cipherSuites[].name` (TLS 1.3

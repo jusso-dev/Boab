@@ -71,9 +71,11 @@ public static class ReportWriters
         BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(report) + "\n");
     }
 
-    public static int NistQuantumSecurityLevel(CryptoAsset asset)
+    /// <summary>Null when it is not known. A level of 0 says that no category is met.</summary>
+    public static int? NistQuantumSecurityLevel(CryptoAsset asset)
     {
-        if (asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown) return 0;
+        if (asset.PqcStatus == PqcStatus.Vulnerable) return 0;
+        if (asset.PqcStatus == PqcStatus.Unknown) return null;
         var algo = asset.AlgorithmName.ToLowerInvariant();
         if (algo.Contains("ml-kem-512") || algo.Contains("mlkem-512") || algo.Contains("mlkem512") || algo.Contains("kyber512")) return 1;
         if (algo.Contains("ml-kem-768") || algo.Contains("mlkem-768") || algo.Contains("mlkem768") || algo.Contains("kyber768") || algo.Contains("x-wing") || algo.Contains("xwing")) return 3;
@@ -98,21 +100,21 @@ public static class ReportWriters
             if (algo.Contains("192")) return 3;
             if (algo.Contains("128")) return 1;
         }
-        return asset.PqcStatus switch { PqcStatus.SymmetricOk => SymmetricLevel(asset, algo), PqcStatus.Resistant => 1, _ => 0 };
+        return asset.PqcStatus == PqcStatus.SymmetricOk ? SymmetricLevel(asset, algo) : null;
     }
 
     /// <summary>
     /// NIST defines its categories by the cost of breaking AES-128, SHA-256, AES-192, SHA-384 and AES-256, so
     /// ciphers and hashes have a level of their own.
     /// </summary>
-    private static int SymmetricLevel(CryptoAsset asset, string algo)
+    private static int? SymmetricLevel(CryptoAsset asset, string algo)
     {
         if (asset.Primitive == Primitive.Hash)
         {
             var digest = algo[(algo.LastIndexOf('/') + 1)..]; // SHA-512/256 has a 256-bit digest
-            return digest.Contains("512") ? 5 : digest.Contains("384") ? 4 : digest.Contains("256") ? 2 : 1;
+            return digest.Contains("512") ? 5 : digest.Contains("384") ? 4 : digest.Contains("256") ? 2 : null;
         }
-        if (asset.Primitive is not (Primitive.BlockCipher or Primitive.StreamCipher)) return 1;
+        if (asset.Primitive is not (Primitive.BlockCipher or Primitive.StreamCipher)) return null;
         var bits = asset.ParameterSet["key_size_bits"] is JsonValue v && v.TryGetValue<long>(out var n) ? n
             : algo.Contains("256") || algo.Contains("chacha20") ? 256 : algo.Contains("192") ? 192 : 128;
         return bits switch { 256 => 5, 192 => 3, _ => 1 };

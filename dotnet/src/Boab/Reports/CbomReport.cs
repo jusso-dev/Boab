@@ -113,9 +113,9 @@ internal static class CbomReport
                     ["executionEnvironment"] = "unknown",
                     ["implementationPlatform"] = "unknown",
                     ["certificationLevel"] = new JsonArray("unknown"),
-                    ["cryptoFunctions"] = new JsonArray(Functions(asset.Primitive).Select(f => (JsonNode?)f).ToArray()),
-                    ["nistQuantumSecurityLevel"] = ReportWriters.NistQuantumSecurityLevel(asset)
+                    ["cryptoFunctions"] = new JsonArray(Functions(asset.Primitive).Select(f => (JsonNode?)f).ToArray())
                 };
+                if (ReportWriters.NistQuantumSecurityLevel(asset) is { } level) crypto["algorithmProperties"]!["nistQuantumSecurityLevel"] = level;
                 break;
         }
         if ((asset.AlgorithmOid ?? (kind is null ? null : Text(asset, "public_key_algorithm_oid"))) is { Length: > 0 } oid) crypto["oid"] = oid;

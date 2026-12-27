@@ -708,7 +708,8 @@ ${certTableSection}
 
 /**
  * Classical strength in bits (NIST SP 800-57) and NIST post-quantum category
- * of a certificate's public key.
+ * of a certificate's public key. Either is undefined when it is not known: a
+ * category of 0 says that none is met.
  */
 function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatus }) {
   const pq = /^(?:ML-DSA-(44|65|87)|SLH-DSA-\w+-(128|192|256)|(?:FN-DSA|Falcon)-(512|1024)|ML-KEM-(512|768|1024)|HQC-(128|192|256))/i.exec(
@@ -728,17 +729,17 @@ function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatu
     }[pq[1] || pq[2] || pq[3] || pq[4] || pq[5]];
     return {
       classical: { 1: 128, 2: 128, 3: 192, 5: 256 }[category],
-      quantum: pqcStatus === "resistant" ? category : 0,
+      quantum: pqcStatus === "resistant" ? category : undefined,
     };
   }
   if (/^x-?wing$/i.test(publicKeyAlgorithm)) {
     return {
       classical: 192,
-      quantum: pqcStatus === "hybrid" || pqcStatus === "resistant" ? 3 : 0,
+      quantum: pqcStatus === "hybrid" || pqcStatus === "resistant" ? 3 : undefined,
     };
   }
   if (/^(?:XMSS|LMS|HSS)\b/i.test(publicKeyAlgorithm)) {
-    return { classical: 128, quantum: pqcStatus === "resistant" ? 1 : 0 };
+    return { classical: 128, quantum: undefined };
   }
   let classical;
   if (publicKeyAlgorithm === "RSA" || publicKeyAlgorithm === "DSA") {
@@ -749,7 +750,7 @@ function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatu
   } else if (bits) {
     classical = Math.min(256, Math.floor(bits / 2));
   }
-  return { classical, quantum: 0 };
+  return { classical, quantum: pqcStatus === "vulnerable" ? 0 : undefined };
 }
 
 /**
@@ -774,7 +775,7 @@ export function buildCycloneDxCbom(assessment) {
       algorithmProperties: {
         primitive: "signature",
         parameterSetIdentifier: c.keyLabel,
-        // Omitted from the JSON when the key strength is not known.
+        // Both are omitted from the JSON when they are not known.
         classicalSecurityLevel: securityLevels(c).classical,
         nistQuantumSecurityLevel: securityLevels(c).quantum,
       },

@@ -333,8 +333,8 @@ test("CBOM security levels follow the public key", () => {
   assert.deepEqual(levels("FN-DSA-512", null, "resistant"), [128, 1]);
   assert.deepEqual(levels("FN-DSA-1024", null, "resistant"), [256, 5]);
   assert.deepEqual(levels("SLH-DSA-SHA2-192f", null, "resistant"), [192, 3]);
-  assert.deepEqual(levels("XMSS", null, "resistant"), [128, 1]);
-  assert.deepEqual(levels("Unknown (crt.sh metadata only)", null, "unknown"), [undefined, 0]);
+  assert.deepEqual(levels("XMSS", null, "resistant"), [128, undefined]);
+  assert.deepEqual(levels("Unknown (crt.sh metadata only)", null, "unknown"), [undefined, undefined]);
 });
 
 test("Hybrid and stateful PQC names score accurately and SARIF 2.1.0 classifies certificates", () => {
