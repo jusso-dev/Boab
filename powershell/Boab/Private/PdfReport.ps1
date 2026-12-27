@@ -165,7 +165,8 @@ function Export-BoabPdfReport {
             }
         }
         else {
-            $fileUri = ([System.Uri]$htmlPath).AbsoluteUri
+            # Not a cast: `[System.Uri]'/tmp/x'` is a relative address, with no AbsoluteUri, on macOS and Linux.
+            $fileUri = [System.Uri]::new($htmlPath).AbsoluteUri
             $ok = $false
             $attempt = 0
             foreach ($flag in @('--headless=new', '--headless')) {

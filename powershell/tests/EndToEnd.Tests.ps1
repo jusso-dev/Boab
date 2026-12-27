@@ -336,6 +336,27 @@ Describe 'reports.rs' {
         $f.Name | Should -BeExactly 'readiness.html'
     }
 
+    It 'gives the browser the report to print as a PDF' -Skip:$IsWindows {
+        # Without an address Chrome prints its new tab page, which looks like success.
+        $tmp = Initialize-ScannedWorkspace
+        $browser = Join-Path $tmp 'browser'
+        $seen = Join-Path $tmp 'seen.html'
+        $script = @(
+            '#!/bin/sh'
+            'for a in "$@"; do case "$a" in --print-to-pdf=*) out="${a#*=}" ;; file://*) page="${a#file://}" ;; esac; done'
+            ('cp "$page" "{0}"' -f $seen)
+            'printf "%%PDF-1.4\n0123456789\n%%%%EOF\n" > "$out"'
+        )
+        [System.IO.File]::WriteAllText($browser, ($script -join "`n") + "`n")
+        chmod +x $browser
+        $pdf = Join-Path $tmp 'out.pdf'
+        $r = Invoke-BoabTest --workspace $tmp report --format pdf --title 'Payments' --browser $browser -o $pdf
+        $r.ExitCode | Should -Be 0 -Because $r.StdErr
+        [System.IO.File]::Exists($pdf) | Should -BeTrue
+        [System.IO.File]::ReadAllText($seen) | Should -Match 'Post-Quantum Cryptography Readiness Report'
+        Remove-Item -LiteralPath $tmp -Recurse -Force
+    }
+
     It 'rejects an invalid format' {
         $r = Invoke-BoabTest --workspace $script:ReportWs report --format xml
         $r.ExitCode | Should -Be 1
