@@ -348,11 +348,91 @@ function Remove-BoabTargetFromManifest {
     $Manifest.targets = $kept
 }
 
+function Resolve-BoabTargetBaseDir {
+    param([hashtable]$Workspace, [string]$ManifestPath)
+    $targetsPath = Join-BoabPath (Get-BoabWorkspacePath -Workspace $Workspace -Kind Dir) 'targets.toml'
+    $same = ($ManifestPath -ceq $targetsPath)
+    if (-not $same) {
+        try {
+            $a = Resolve-BoabCanonicalPath -Path $ManifestPath
+            $b = Resolve-BoabCanonicalPath -Path $targetsPath
+            if ($a -ceq $b) { $same = $true }
+        }
+        catch { $null = $_ }
+    }
+    if ($same) { return $Workspace.Root }
+    $parent = [System.IO.Path]::GetDirectoryName($ManifestPath)
+    if (-not [string]::IsNullOrEmpty($parent)) { return $parent }
+    $Workspace.Root
+}
+
+function Resolve-BoabTargetRelativePath {
+    param([string]$BaseDir, [string]$Path)
+    if ([System.IO.Path]::IsPathRooted($Path)) { return $Path }
+    Join-BoabPath $BaseDir $Path
+}
+
+function Save-BoabRunOutcomes {
+    param(
+        [hashtable]$Workspace,
+        [string]$ManifestCanonPath,
+        $ConfiguredTargets,
+        [string]$StartedAtRfc3339,
+        $Outcomes
+    )
+    $rfPath = Join-BoabPath (Get-BoabWorkspacePath -Workspace $Workspace -Kind Dir) 'run-failures.json'
+    $stored = [ordered]@{}
+    if ([System.IO.File]::Exists($rfPath)) {
+        $raw = Read-BoabJsonFile -Path $rfPath
+        if ($null -ne $raw -and $raw -is [System.Collections.IDictionary]) {
+            foreach ($k in $raw.Keys) { $stored[[string]$k] = $raw[$k] }
+        }
+    }
+    $retained = [ordered]@{}
+    foreach ($key in $stored.Keys) {
+        $keep = $true
+        try {
+            $pair = ConvertFrom-BoabJson -Json ([string]$key)
+            if ($pair -is [System.Collections.IList] -and $pair.Count -eq 2 -and [string]$pair[0] -ceq $ManifestCanonPath) {
+                $tName = [string]$pair[1]
+                $found = $false
+                foreach ($t in @($ConfiguredTargets)) { if ([string]$t.name -ceq $tName) { $found = $true; break } }
+                if (-not $found) { $keep = $false }
+            }
+        }
+        catch { $keep = $true }
+        if ($keep) { $retained[$key] = $stored[$key] }
+    }
+    $newKey = Get-BoabRfc3339Key -Text $StartedAtRfc3339
+    foreach ($entry in @($Outcomes)) {
+        $key = ConvertTo-BoabJson -InputObject @($ManifestCanonPath, [string]$entry.Name) -Compress
+        $shouldWrite = $true
+        if ($retained.Contains($key)) {
+            $oldAt = Get-BoabJsonStr (Get-BoabJsonField $retained[$key] 'started_at')
+            if ($null -ne $oldAt) {
+                $oldKey = Get-BoabRfc3339Key -Text $oldAt
+                if ($oldKey.CompareTo($newKey) -gt 0) { $shouldWrite = $false }
+            }
+        }
+        if ($shouldWrite) {
+            $retained[$key] = [ordered]@{
+                started_at = $StartedAtRfc3339
+                failed     = (-not [bool]$entry.Covered)
+            }
+        }
+    }
+    $sortedKeys = [string[]]@($retained.Keys)
+    [Array]::Sort($sortedKeys, [System.StringComparer]::Ordinal)
+    $ordered = [ordered]@{}
+    foreach ($k in $sortedKeys) { $ordered[$k] = $retained[$k] }
+    Write-BoabJsonFile -Path $rfPath -Value $ordered
+}
+
 function Remove-BoabForgottenTargetOutcomes {
     param([hashtable]$Workspace, [string]$ManifestPath, $ConfiguredTargets)
     $rfPath = Join-BoabPath (Get-BoabWorkspacePath -Workspace $Workspace -Kind Dir) 'run-failures.json'
     if (-not [System.IO.File]::Exists($rfPath)) { return }
-    $canon = (Get-Item -LiteralPath (Resolve-BoabFullPath -Path $ManifestPath)).FullName
+    $canon = Resolve-BoabCanonicalPath -Path $ManifestPath
     $stored = Read-BoabJsonFile -Path $rfPath
     if ($null -eq $stored -or $stored -isnot [System.Collections.IDictionary]) { return }
     $next = [ordered]@{}
@@ -364,12 +444,12 @@ function Remove-BoabForgottenTargetOutcomes {
             if ($pair -is [System.Collections.IList] -and $pair.Count -eq 2 -and [string]$pair[0] -ceq $canon) {
                 $tName = [string]$pair[1]
                 $found = $false
-                foreach ($t in $ConfiguredTargets) { if ([string]$t.name -ceq $tName) { $found = $true; break } }
+                foreach ($t in @($ConfiguredTargets)) { if ([string]$t.name -ceq $tName) { $found = $true; break } }
                 if (-not $found) { $keep = $false; $changed = $true }
             }
         }
         catch { $keep = $true }
         if ($keep) { $next[$key] = $stored[$key] }
     }
-    if ($changed) { Write-BoabJsonFile -Path $rfPath -InputObject $next }
+    if ($changed) { Write-BoabJsonFile -Path $rfPath -Value $next }
 }

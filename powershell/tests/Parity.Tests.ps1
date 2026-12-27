@@ -194,6 +194,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('target', 'list', '--format', 'json')
         Invoke-ParityStep @('target', 'list', '--format', 'csv')
         Invoke-ParityStep @('target', 'add', '--name', 'APP', '--kind', 'codebase', '--value', './backend', '--system', 'Demo Payments')
+        Invoke-ParityStep @('scan', 'run', '--dry-run', '--snapshot', 'dry-snap', '--report')
         Invoke-ParityStep @('target', 'remove', 'edge')
         Invoke-ParityStep @('target', 'remove', '=formula')
         Assert-ParityFile '.boab/targets.toml'
@@ -347,6 +348,27 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile 'custom.md'
         Assert-ParityFile 'custom.html'
         Invoke-ParityStep @('config', 'set', 'scoring.weights', 'default')
+    }
+
+    It 'scan run and --system linking' {
+        # Dry-run catches missing system before it is registered
+        Invoke-ParityStep @('scan', 'run', '--file', '{repo}/examples/quickstart/boab.toml', '--dry-run')
+        Invoke-ParityStep @('system', 'add', '--name', 'Quickstart API', '--classification', 'protected', '--criticality', 'essential')
+        Invoke-ParityStep @('scan', 'run', '--file', '{repo}/examples/quickstart/boab.toml', '--dry-run', '--snapshot', 'quick-base', '--report')
+        Invoke-ParityStep @('scan', 'run', '--file', '{repo}/examples/quickstart/boab.toml', '--report') -Scan
+        Assert-ParityFile '.boab/run-failures.json'
+        Assert-ParityFile '.boab/reports/readiness.md'
+        Invoke-ParityStep @('inventory', 'list', '--system', 'Quickstart API', '--format', 'json')
+        # Verify scan run --snapshot creates mutually verifiable SHA-256 snapshots across runtimes
+        $rustSnapRun = Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'scan', 'run', '--file', (Join-Path $script:RepoRoot 'examples' 'quickstart' 'boab.toml'), '--target', 'quickstart-certs', '--snapshot', 'quick-base')
+        $rustSnapRun.ExitCode | Should -Be 0
+        $newScans = @(Get-ScanFileSet -Ws $script:RustWs | ForEach-Object { Join-Path $script:RustWs '.boab' 'scans' $_ } | Sort-Object { (Get-Content -Raw -LiteralPath $_ | ConvertFrom-Json -AsHashtable).started_at })
+        Add-BoabQueuedScan -Path $newScans[-1]
+        $psSnapRun = Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'scan', 'run', '--file', (Join-Path $script:RepoRoot 'examples' 'quickstart' 'boab.toml'), '--target', 'quickstart-certs', '--snapshot', 'quick-base') -PassThru
+        $psSnapRun.ExitCode | Should -Be 0
+        $psSnapRun.StdOut | Should -Match "saved snapshot 'quick-base'"
+        (Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', 'verify', (Join-Path $script:RustWs '.boab' 'snapshots' 'quick-base.json')) -PassThru).ExitCode | Should -Be 0
+        (Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'snapshot', 'verify', (Join-Path $script:PsWs '.boab' 'snapshots' 'quick-base.json'))).ExitCode | Should -Be 0
     }
 
     It 'help, version and usage errors' {

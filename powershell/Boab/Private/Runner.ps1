@@ -594,12 +594,401 @@ function Invoke-BoabRunInventory {
     0
 }
 
+function Resolve-BoabOptionalSystemId {
+    param([hashtable]$Workspace, [AllowNull()][string]$Spec)
+    if ([string]::IsNullOrEmpty($Spec)) { return $null }
+    $systems = Get-BoabStoredSystem -Workspace $Workspace
+    $trimmed = $Spec.Trim()
+    $parsedUuid = $null
+    try { $parsedUuid = ConvertFrom-BoabUuidText -Text $trimmed } catch { $parsedUuid = $null }
+    if ($null -ne $parsedUuid) {
+        if ($null -ne (Find-BoabSystemById -Systems $systems -Id $parsedUuid)) { return $parsedUuid }
+        throw (New-BoabException ("no system with id {0}" -f $parsedUuid))
+    }
+    $matches = @($systems | Where-Object { Test-BoabAsciiEqualIgnoreCase $_.name $trimmed })
+    if ($matches.Count -eq 0) {
+        throw (New-BoabException ("no system named '{0}' (run ``boab system list`` to view registered systems)" -f $trimmed))
+    }
+    if ($matches.Count -gt 1) {
+        throw (New-BoabException ("multiple systems match '{0}'; pass the system UUID instead" -f $trimmed))
+    }
+    [string]$matches[0].id
+}
+
+function Read-BoabTlsTargetsFile {
+    param([Parameter(Mandatory)][string]$Path)
+    $maxBytes = 1024L * 1024L
+    $full = Resolve-BoabFullPath -Path $Path
+    if (-not [System.IO.File]::Exists($full)) {
+        throw (New-BoabException ("open TLS targets file {0}: No such file or directory" -f $Path))
+    }
+    $fi = [System.IO.FileInfo]::new($full)
+    if ($fi.Length -gt $maxBytes) {
+        throw (New-BoabException ("TLS targets file {0} exceeds maximum size of {1} bytes" -f $Path, $maxBytes))
+    }
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($full)
+        $raw = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+    }
+    catch {
+        throw (New-BoabException ("TLS targets file {0} is not valid UTF-8" -f $Path))
+    }
+    $out = New-BoabList
+    foreach ($line in ($raw -split "`n")) {
+        $l = $line.TrimEnd("`r").Trim()
+        if ($l.Length -gt 0 -and -not $l.StartsWith('#')) { $out.Add($l) }
+    }
+    , $out
+}
+
+function Invoke-BoabDryRunScanTargets {
+    param(
+        [hashtable]$Context,
+        [hashtable]$Workspace,
+        [hashtable]$Config,
+        [string]$ManifestPath,
+        [string]$BaseDir,
+        $SelectedTargets,
+        [hashtable]$Values,
+        [AllowNull()][string]$ReportTheme
+    )
+    $airGapStr = if ([bool]$Config.scanner.air_gapped) { 'true' } else { 'false' }
+    Write-BoabStdout $Context ("dry run: manifest {0} ({1} target(s), air_gapped = {2})" -f $ManifestPath, $SelectedTargets.Count, $airGapStr)
+    $errors = 0
+    $networkTargets = 0
+
+    foreach ($target in $SelectedTargets) {
+        $issues = New-BoabList
+        if (-not [string]::IsNullOrEmpty([string]$target.system)) {
+            try { [void](Resolve-BoabOptionalSystemId -Workspace $Workspace -Spec ([string]$target.system)) }
+            catch { $issues.Add((Get-BoabErrorMessage $_)) }
+        }
+        $detail = switch -CaseSensitive ([string]$target.kind) {
+            'codebase' {
+                if (-not [string]::IsNullOrEmpty([string]$target.path)) {
+                    $resolved = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$target.path)
+                    if (-not (Test-BoabPathExists (Resolve-BoabFullPath -Path $resolved))) {
+                        $issues.Add(("path does not exist: {0}" -f $resolved))
+                    }
+                    "offline, path $resolved"
+                }
+                else {
+                    $issues.Add('missing path')
+                    'offline'
+                }
+            }
+            'certs' {
+                if (-not [string]::IsNullOrEmpty([string]$target.path)) {
+                    $resolved = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$target.path)
+                    if (-not (Test-BoabPathExists (Resolve-BoabFullPath -Path $resolved))) {
+                        $issues.Add(("path does not exist: {0}" -f $resolved))
+                    }
+                    if (-not [string]::IsNullOrEmpty([string]$target.password_file)) {
+                        $pwPath = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$target.password_file)
+                        if (-not (Test-BoabPathExists (Resolve-BoabFullPath -Path $pwPath))) {
+                            $issues.Add(("password file does not exist: {0}" -f $pwPath))
+                        }
+                    }
+                    "offline, path $resolved"
+                }
+                else {
+                    $issues.Add('missing path')
+                    'offline'
+                }
+            }
+            'host' {
+                if (-not [string]::IsNullOrEmpty([string]$target.root)) {
+                    $resolved = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$target.root)
+                    if (-not (Test-BoabPathExists (Resolve-BoabFullPath -Path $resolved))) {
+                        $issues.Add(("root does not exist: {0}" -f $resolved))
+                    }
+                    "offline, root $resolved"
+                }
+                else {
+                    $issues.Add('missing root')
+                    'offline'
+                }
+            }
+            'kms' {
+                if (-not [string]::IsNullOrEmpty([string]$target.provider)) {
+                    $prov = (ConvertTo-BoabAsciiLower ([string]$target.provider).Trim())
+                    if ($prov -cnotin @('aws', 'azure', 'gcp')) {
+                        $issues.Add(("unknown provider: {0} (expected aws, azure or gcp)" -f $target.provider))
+                    }
+                }
+                $filesCount = if ($null -ne $target.files) { @($target.files).Count } else { 0 }
+                if ($filesCount -eq 0) {
+                    $issues.Add('no KMS export files specified')
+                }
+                else {
+                    foreach ($f in @($target.files)) {
+                        $resolved = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$f)
+                        if (-not (Test-BoabPathExists (Resolve-BoabFullPath -Path $resolved))) {
+                            $issues.Add(("file does not exist: {0}" -f $resolved))
+                        }
+                    }
+                }
+                "offline, $filesCount file(s)"
+            }
+            'tls' {
+                $networkTargets++
+                if ([bool]$target.probe_hsts -and [bool]$Config.scanner.air_gapped) {
+                    $issues.Add('--probe-hsts is forbidden while scanner.air_gapped = true')
+                }
+                $rate = if (-not [string]::IsNullOrEmpty([string]$target.rate_limit)) { [string]$target.rate_limit } else { [string]$Config.scanner.default_rate_limit }
+                if ($null -eq (ConvertFrom-BoabRateLimit -Value $rate)) {
+                    $issues.Add(("invalid rate limit: {0}" -f $rate))
+                }
+                $timeout = if ($null -ne $target.timeout_seconds) { [long]$target.timeout_seconds } else { [long]$Config.scanner.tls_timeout_seconds }
+                if ($timeout -eq 0L -or $timeout -gt 600L) {
+                    $issues.Add('timeout_seconds must be between 1 and 600')
+                }
+                $endpoints = New-BoabList
+                if ($null -ne $target.endpoints) {
+                    foreach ($ep in @($target.endpoints)) { $endpoints.Add([string]$ep) }
+                }
+                if (-not [string]::IsNullOrEmpty([string]$target.targets_file)) {
+                    $resolved = Resolve-BoabTargetRelativePath -BaseDir $BaseDir -Path ([string]$target.targets_file)
+                    try {
+                        foreach ($ep in @(Read-BoabTlsTargetsFile -Path $resolved)) { $endpoints.Add([string]$ep) }
+                    }
+                    catch {
+                        $issues.Add((Get-BoabErrorMessage $_))
+                    }
+                }
+                $excluded = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                if ($null -ne $target.exclude) {
+                    foreach ($ex in @($target.exclude)) { [void]$excluded.Add((ConvertTo-BoabAsciiLower ([string]$ex).Trim())) }
+                }
+                $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                $activeCount = 0
+                foreach ($ep in $endpoints) {
+                    $t = $ep.Trim()
+                    if ($t.Length -eq 0) { continue }
+                    $low = ConvertTo-BoabAsciiLower $t
+                    if ($excluded.Contains($low)) { continue }
+                    if ($seen.Add($low)) { $activeCount++ }
+                }
+                if ($activeCount -eq 0 -and $issues.Count -eq 0) {
+                    $issues.Add('no active TLS endpoints after excludes')
+                }
+                "network: TLS, $activeCount endpoint(s), rate $rate, timeout ${timeout}s"
+            }
+        }
+
+        $sysNote = if (-not [string]::IsNullOrEmpty([string]$target.system)) { ", system '$($target.system)'" } else { '' }
+        if ($issues.Count -eq 0) {
+            Write-BoabStdout $Context ("  [ok] {0} ({1}): {2}{3}" -f $target.name, $target.kind, $detail, $sysNote)
+        }
+        else {
+            $errors++
+            Write-BoabStderr $Context ("  [error] {0} ({1}): {2}" -f $target.name, $target.kind, ($issues -join '; '))
+        }
+    }
+
+    if (-not [string]::IsNullOrEmpty([string]$Values.snapshot)) {
+        Write-BoabStdout $Context ("  [plan] would save snapshot '{0}'" -f $Values.snapshot)
+    }
+    if (-not [string]::IsNullOrEmpty($ReportTheme)) {
+        $reportsDir = Get-BoabWorkspacePath -Workspace $Workspace -Kind Reports
+        Write-BoabStdout $Context ("  [plan] would write json, cbom, sarif, md and html reports (theme {0}) to {1}" -f $ReportTheme, $reportsDir)
+    }
+    Write-BoabStdout $Context ("dry run summary: {0} valid, {1} invalid, {2} network target(s) (no scans executed)" -f ($SelectedTargets.Count - $errors), $errors, $networkTargets)
+    if ($errors -gt 0) { 1 } else { 0 }
+}
+
+function Invoke-BoabRunScanRun {
+    param([hashtable]$Context, [hashtable]$Parsed)
+    $v = $Parsed.Values
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $reportTheme = if ([bool]$v.report) { Resolve-BoabHtmlTheme -Theme ([string]($v.theme ?? 'auto')) } else { $null }
+    if (-not [string]::IsNullOrEmpty([string]$v.snapshot)) {
+        Test-BoabSnapshotLabel -Label ([string]$v.snapshot)
+    }
+    $cfg = Read-BoabConfig -Workspace $ws
+    $manifestPath = Resolve-BoabTargetReadPath -Workspace $ws -Explicit $v.file
+    if ($null -eq $manifestPath) {
+        throw (New-BoabException 'no target manifest found; add targets with `boab target add ...` or create boab.toml')
+    }
+    $manifestCanon = Resolve-BoabCanonicalPath -Path $manifestPath
+    $manifest = Read-BoabTargetManifest -Path $manifestPath
+    $baseDir = Resolve-BoabTargetBaseDir -Workspace $ws -ManifestPath $manifestPath
+
+    $selected = New-BoabList
+    if (-not [string]::IsNullOrEmpty([string]$v.target)) {
+        foreach ($t in @($manifest.targets)) {
+            if (Test-BoabAsciiEqualIgnoreCase ([string]$t.name) ([string]$v.target)) { $selected.Add($t) }
+        }
+        if ($selected.Count -eq 0) {
+            throw (New-BoabException ("no target named '{0}' in {1}" -f $v.target, $manifestPath))
+        }
+    }
+    else {
+        foreach ($t in @($manifest.targets)) { $selected.Add($t) }
+    }
+
+    if ($selected.Count -eq 0) {
+        throw (New-BoabException ("no targets configured in {0} (add one with ``boab target add``)" -f $manifestPath))
+    }
+
+    if ([bool]$v.dry_run) {
+        return (Invoke-BoabDryRunScanTargets -Context $Context -Workspace $ws -Config $cfg -ManifestPath $manifestPath -BaseDir $baseDir -SelectedTargets $selected -Values $v -ReportTheme $reportTheme)
+    }
+
+    $startedAtIso = Format-BoabRfc3339 -Value (Get-BoabNow)
+    $beforeCount = (Get-BoabStoredInventory -Workspace $ws).Count
+    $failedTargets = 0
+    $succeededTargets = 0
+    $runOutcomes = New-BoabList
+
+    foreach ($target in $selected) {
+        $systemId = $null
+        $sysFailed = $false
+        if (-not [string]::IsNullOrEmpty([string]$target.system)) {
+            try {
+                $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec ([string]$target.system)
+            }
+            catch {
+                Write-BoabStderr $Context ("target '{0}' failed: {1}" -f $target.name, (Get-BoabErrorMessage $_))
+                $failedTargets++
+                $runOutcomes.Add(@{ Name = [string]$target.name; Covered = $false })
+                $sysFailed = $true
+            }
+        }
+        if ($sysFailed) { continue }
+
+        $recordedFailure = $false
+        $ok = $false
+        $findings = 0
+        $errMsg = ''
+        try {
+            switch -CaseSensitive ([string]$target.kind) {
+                'codebase' {
+                    if ([string]::IsNullOrEmpty([string]$target.path)) { throw (New-BoabException 'missing path') }
+                    $path = Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$target.path)
+                    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabCodebaseScan'
+                    $splat = @{ Path = $path; Name = [string]$target.name }
+                    if ($null -ne $target.include -and @($target.include).Count -gt 0) { $splat.Include = [string[]]@($target.include) }
+                    if ($null -ne $target.exclude -and @($target.exclude).Count -gt 0) { $splat.Exclude = [string[]]@($target.exclude) }
+                    $scan = & $scanner @splat
+                    $findings = @($scan.findings).Count
+                    [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
+                    if ($null -ne $scan.error_message) {
+                        $recordedFailure = $true
+                        throw (New-BoabException ([string]$scan.error_message))
+                    }
+                    $ok = $true
+                }
+                'certs' {
+                    if ([string]::IsNullOrEmpty([string]$target.path)) { throw (New-BoabException 'missing path') }
+                    $path = Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$target.path)
+                    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabCertStoreScan'
+                    $splat = @{ Path = $path; Name = [string]$target.name }
+                    if (-not [string]::IsNullOrEmpty([string]$target.password_file)) {
+                        $splat.PasswordFile = Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$target.password_file)
+                    }
+                    $scan = & $scanner @splat
+                    $findings = @($scan.findings).Count
+                    [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
+                    if ($null -ne $scan.error_message) {
+                        $recordedFailure = $true
+                        throw (New-BoabException ([string]$scan.error_message))
+                    }
+                    $ok = $true
+                }
+                'tls' {
+                    $endpoints = New-BoabList
+                    if ($null -ne $target.endpoints) {
+                        foreach ($ep in @($target.endpoints)) { $endpoints.Add([string]$ep) }
+                    }
+                    if (-not [string]::IsNullOrEmpty([string]$target.targets_file)) {
+                        $tfResolved = Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$target.targets_file)
+                        foreach ($ep in @(Read-BoabTlsTargetsFile -Path $tfResolved)) { $endpoints.Add([string]$ep) }
+                    }
+                    $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabTlsScan'
+                    $splat = @{
+                        Targets        = [string[]]$endpoints
+                        RateLimit      = if (-not [string]::IsNullOrEmpty([string]$target.rate_limit)) { [string]$target.rate_limit } else { [string]$cfg.scanner.default_rate_limit }
+                        TimeoutSeconds = if ($null -ne $target.timeout_seconds) { [UInt64]$target.timeout_seconds } else { [UInt64]$cfg.scanner.tls_timeout_seconds }
+                        ProbeHsts      = [bool]$target.probe_hsts
+                        Name           = [string]$target.name
+                        AirGapped      = [bool]$cfg.scanner.air_gapped
+                    }
+                    if ($null -ne $target.exclude -and @($target.exclude).Count -gt 0) { $splat.Exclude = [string[]]@($target.exclude) }
+                    $scans = @(foreach ($s in (& $scanner @splat)) { $s })
+                    if ($scans.Count -eq 0) { throw (New-BoabException 'no endpoints assessed') }
+                    $failedEp = 0
+                    $sumFindings = 0
+                    foreach ($s in $scans) {
+                        if ($s.status -cne 'completed') { $failedEp++ }
+                        $sumFindings += @($s.findings).Count
+                        [void](Invoke-BoabPromotion -Workspace $ws -Scan $s -Local -SystemId $systemId)
+                    }
+                    if ($failedEp -gt 0) {
+                        $recordedFailure = $true
+                        throw (New-BoabException ("{0} endpoint(s) failed" -f $failedEp))
+                    }
+                    $findings = $sumFindings
+                    $ok = $true
+                }
+                'host' {
+                    throw (New-BoabException 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary')
+                }
+                'kms' {
+                    throw (New-BoabException 'boab scan kms is not yet implemented in the PowerShell port; use the Rust boab binary')
+                }
+            }
+        }
+        catch {
+            $errMsg = Get-BoabErrorMessage $_
+            $ok = $false
+        }
+
+        $runOutcomes.Add(@{ Name = [string]$target.name; Covered = ($ok -or $recordedFailure) })
+        if ($ok) {
+            $succeededTargets++
+            Write-BoabStdout $Context ("[ok] {0} ({1}): {2} finding(s)" -f $target.name, $target.kind, $findings)
+        }
+        else {
+            $failedTargets++
+            Write-BoabStderr $Context ("[fail] {0} ({1}): {2}" -f $target.name, $target.kind, $errMsg)
+        }
+    }
+
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        Save-BoabRunOutcomes -Workspace $ws -ManifestCanonPath $manifestCanon -ConfiguredTargets $manifest.targets -StartedAtRfc3339 $startedAtIso -Outcomes $runOutcomes
+        $afterCount = (Get-BoabStoredInventory -Workspace $ws).Count
+        $added = [Math]::Max(0, $afterCount - $beforeCount)
+        Write-BoabStdout $Context ("run complete: {0} succeeded, {1} failed; inventory {2} entries (+{3} new)" -f $succeededTargets, $failedTargets, $afterCount, $added)
+
+        if (-not [string]::IsNullOrEmpty([string]$v.snapshot)) {
+            $saved = Save-BoabSnapshot -Workspace $ws -Label ([string]$v.snapshot) -OutputPath $null
+            Write-BoabStdout $Context ("saved snapshot '{0}' to {1} (sha256: {2})" -f $saved.Snapshot.label, $saved.Path, $saved.Snapshot.content_sha256.Substring(0, 12))
+        }
+
+        if (-not [string]::IsNullOrEmpty($reportTheme)) {
+            $reportsDir = Get-BoabWorkspacePath -Workspace $ws -Kind Reports
+            Export-BoabJsonReport -Workspace $ws -Path (Join-BoabPath $reportsDir 'report.json')
+            Export-BoabCbomReport -Workspace $ws -Path (Join-BoabPath $reportsDir 'bom.cdx.json')
+            Export-BoabSarifReport -Workspace $ws -Path (Join-BoabPath $reportsDir 'boab.sarif.json')
+            Export-BoabMarkdownReport -Workspace $ws -Path (Join-BoabPath $reportsDir 'readiness.md')
+            Export-BoabHtmlReport -Workspace $ws -Path (Join-BoabPath $reportsDir 'readiness.html') -Theme $reportTheme
+            Write-BoabStdout $Context ("wrote json, cbom, sarif, md and html reports to {0}" -f $reportsDir)
+        }
+    }
+    finally { $guard.Dispose() }
+
+    if ($failedTargets -gt 0) { 1 } else { 0 }
+}
+
 function Invoke-BoabRunScan {
     param([hashtable]$Context, [hashtable]$Parsed, [string]$Sub)
     $v = $Parsed.Values
     switch ($Sub) {
         'codebase' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
             if ($null -ne $v.path) { $path = $v.path }
             elseif ($null -ne $v.git) {
                 Write-BoabStderr $Context 'git cloning is not yet implemented; pass a local path instead'
@@ -612,22 +1001,17 @@ function Invoke-BoabRunScan {
             if ($v.exclude.Count -gt 0) { $splat.Exclude = [string[]]$v.exclude }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             $scan = & $scanner @splat
-            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
             Write-BoabStdout $Context ("scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
             return [int]($null -ne $scan.error_message)
         }
         'tls' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
             $cfg = Read-BoabConfig -Workspace $ws
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
             $targets = New-BoabList $v.targets
             if ($null -ne $v.targets_file) {
-                $file = Resolve-BoabFullPath -Path $v.targets_file
-                try { $raw = Read-BoabTextFile -Path $file }
-                catch { throw (New-BoabException (Get-BoabIoErrorText -Exception $_ -Path $file)) }
-                foreach ($line in ($raw -split "`n")) {
-                    $l = $line.TrimEnd("`r").Trim()
-                    if ($l.Length -gt 0 -and -not $l.StartsWith('#')) { $targets.Add($l) }
-                }
+                foreach ($l in @(Read-BoabTlsTargetsFile -Path ([string]$v.targets_file))) { $targets.Add($l) }
             }
             if ($targets.Count -eq 0) { throw (New-BoabException 'no TLS targets specified; pass host:port or --targets-file') }
             $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabTlsScan'
@@ -646,7 +1030,7 @@ function Invoke-BoabRunScan {
             $failed=($scans.Count -eq 0)
             foreach ($scan in $scans) {
                 if ($scan.status -ne "completed") { $failed=$true }
-                $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
+                $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
                 Write-BoabStdout $Context ("tls scan {0} target={1} status={2} findings={3}" -f $scan.id, $scan.target, (Get-BoabDebugName $scan.status), @($scan.findings).Count)
             }
             Write-BoabStdout $Context ("inventory now has {0} entries" -f $count)
@@ -654,14 +1038,35 @@ function Invoke-BoabRunScan {
         }
         'certs' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
             $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabCertStoreScan'
             $splat = @{ Path = $v.path }
             if ($null -ne $v.password_file) { $splat.PasswordFile = $v.password_file }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             $scan = & $scanner @splat
-            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local).Count
+            $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
             Write-BoabStdout $Context ("cert scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
             return [int]($null -ne $scan.error_message)
+        }
+        'run' {
+            return (Invoke-BoabRunScanRun -Context $Context -Parsed $Parsed)
+        }
+        'import' {
+            $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+            $systemId = Resolve-BoabOptionalSystemId -Workspace $ws -Spec $v.system
+            $imported = 0
+            $totalFindings = 0
+            $invCount = (Get-BoabStoredInventory -Workspace $ws).Count
+            foreach ($f in @($v.files)) {
+                $full = Resolve-BoabFullPath -Path ([string]$f)
+                try { $scan = Read-BoabJsonFile -Path $full -Converter 'ConvertTo-BoabScanFromJson' }
+                catch { throw (New-BoabException ("import scan record from {0}: {1}" -f $f, (Get-BoabErrorMessage $_))) }
+                $totalFindings += @($scan.findings).Count
+                $invCount = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -SystemId $systemId).Count
+                $imported++
+            }
+            Write-BoabStdout $Context ("imported {0} scan(s): {1} findings, inventory {2} entries" -f $imported, $totalFindings, $invCount)
+            return 0
         }
         'host' {
             Write-BoabStderr $Context 'boab scan host is not yet implemented in the PowerShell port; use the Rust boab binary'

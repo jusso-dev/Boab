@@ -543,4 +543,69 @@ Describe 'status and unported commands' {
             Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
+
+    It 'executes declarative targets with scan run (--dry-run, --target, --snapshot, --report), scan import, and --system' {
+        $ws = New-BoabTestDirectory
+        try {
+            (Invoke-BoabTest --workspace $ws init).ExitCode | Should -Be 0
+            (Invoke-BoabTest --workspace $ws system add --name 'Quickstart API' --classification protected --criticality essential).ExitCode | Should -Be 0
+
+            $qsManifest = Join-Path $script:RepoRoot 'examples' 'quickstart' 'boab.toml'
+
+            # Dry run reports valid targets and planned actions without writing scans
+            $dry = Invoke-BoabTest --workspace $ws scan run --file $qsManifest --dry-run --snapshot baseline --report
+            $dry.ExitCode | Should -Be 0
+            $dry.StdOut | Should -Match '\[ok\] quickstart-app \(codebase\):'
+            $dry.StdOut | Should -Match '\[ok\] quickstart-certs \(certs\):'
+            $dry.StdOut | Should -Match "\[plan\] would save snapshot 'baseline'"
+            $dry.StdOut | Should -Match 'dry run summary: 2 valid, 0 invalid, 0 network target\(s\)'
+
+            # Execute single target with --target, --snapshot, and --report
+            Add-BoabQueuedScan -Path (Join-Path $script:RepoRoot 'powershell' 'tests' 'fixtures' 'scans' '03-codebase-demo.json')
+            $runOne = Invoke-BoabTest --workspace $ws scan run --file $qsManifest --target quickstart-app --snapshot baseline --report
+            $runOne.ExitCode | Should -Be 0
+            $runOne.StdOut | Should -Match '\[ok\] quickstart-app \(codebase\):'
+            $runOne.StdOut | Should -Match 'run complete: 1 succeeded, 0 failed'
+            $runOne.StdOut | Should -Match "saved snapshot 'baseline'"
+            $runOne.StdOut | Should -Match 'wrote json, cbom, sarif, md and html reports'
+            Test-Path -LiteralPath (Join-Path $ws '.boab' 'reports' 'boab.sarif.json') | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path $ws '.boab' 'run-failures.json') | Should -BeTrue
+
+            # Every asset promoted by quickstart-app should be linked to Quickstart API
+            $inv = (Invoke-BoabTest --workspace $ws inventory list --system 'Quickstart API' --format json).StdOut | ConvertFrom-Json
+            $inv.Count | Should -BeGreaterThan 0
+
+            # Missing target in manifest fails cleanly
+            $missing = Invoke-BoabTest --workspace $ws scan run --file $qsManifest --target nope
+            $missing.ExitCode | Should -Be 1
+            $missing.StdErr | Should -Match "no target named 'nope'"
+
+            # Add a broken local target so scan run records a failure, then verify target remove clears run-failures.json
+            (Invoke-BoabTest --workspace $ws target add --name 'broken' --kind codebase --value './does-not-exist' --system 'NoSuchSys').ExitCode | Should -Be 0
+            $failRun = Invoke-BoabTest --workspace $ws scan run
+            $failRun.ExitCode | Should -Be 1
+            $failRun.StdErr | Should -Match "target 'broken' failed:"
+            (Invoke-BoabTest --workspace $ws target remove broken).ExitCode | Should -Be 0
+            $rfJson = [System.IO.File]::ReadAllText((Join-Path $ws '.boab' 'run-failures.json')) | ConvertFrom-Json
+            @($rfJson.PSObject.Properties | Where-Object { $_.Name -like '*"broken"*' }).Count | Should -Be 0
+
+            # scan import promotes a standalone scan record and links it with --system
+            $ws2 = New-BoabTestDirectory
+            try {
+                (Invoke-BoabTest --workspace $ws2 init).ExitCode | Should -Be 0
+                (Invoke-BoabTest --workspace $ws2 system add --name 'Imported Sys' --classification official --criticality standard).ExitCode | Should -Be 0
+                $imp = Invoke-BoabTest --workspace $ws2 scan import (Join-Path $script:RepoRoot 'powershell' 'tests' 'fixtures' 'scans' '04-certs-demo.json') --system 'Imported Sys'
+                $imp.ExitCode | Should -Be 0
+                $imp.StdOut | Should -Match '^imported 1 scan\(s\):'
+                $impInv = (Invoke-BoabTest --workspace $ws2 inventory list --system 'Imported Sys' --format json).StdOut | ConvertFrom-Json
+                $impInv.Count | Should -BeGreaterThan 0
+            }
+            finally {
+                Remove-Item -LiteralPath $ws2 -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }

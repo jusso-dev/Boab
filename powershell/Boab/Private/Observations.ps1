@@ -115,7 +115,7 @@ function Get-BoabInitialObservations($Workspace,$Inventory) {
     $state
 }
 
-function Save-BoabObservation($Workspace,$Scan,[bool]$Local) {
+function Save-BoabObservation($Workspace,$Scan,[bool]$Local,[AllowNull()][string]$SystemId=$null) {
     $dir=Join-Path $Workspace.Root '.boab'
     $inventory=Get-BoabStoredInventory $Workspace
     $existing=Join-Path $dir "scans/$($Scan.id).json"
@@ -133,6 +133,12 @@ function Save-BoabObservation($Workspace,$Scan,[bool]$Local) {
         }
         if (!(Test-BoabJsonEqual $copy $prior)) { throw "Conflicting evidence for scan $($Scan.id)" }
         return ,$inventory
+    }
+    $systems=Get-BoabStoredSystem -Workspace $Workspace
+    if (-not [string]::IsNullOrEmpty($SystemId)) {
+        if ($null -eq (Find-BoabSystemById -Systems $systems -Id $SystemId)) {
+            throw (New-BoabException ("unknown system {0}" -f $SystemId))
+        }
     }
     $path=Join-Path $dir 'observations.json'
     $state=if ([IO.File]::Exists($path)) { Read-BoabJsonFile $path } else { Get-BoabInitialObservations $Workspace $inventory }
@@ -168,6 +174,12 @@ function Save-BoabObservation($Workspace,$Scan,[bool]$Local) {
         $updated=Merge-BoabFindingIntoInventory $Scan $inventory
         $members=[Collections.Generic.HashSet[string]]::new()
         foreach ($f in $Scan.findings) { if ($f.crypto_asset_id) { [void]$members.Add($f.crypto_asset_id) } }
+        foreach ($a in $updated) {
+            $linked = ($null -ne $a.system_id) -and ($null -ne (Find-BoabSystemById -Systems $systems -Id ([string]$a.system_id)))
+            if (-not $linked -and $members.Contains([string]$a.id)) {
+                $a.system_id = if ([string]::IsNullOrEmpty($SystemId)) { $null } else { $SystemId }
+            }
+        }
         $complete=(!$Scan.error_message -and $Scan.config['coverage_complete'] -and ($Scan.scan_type -cne 'codebase' -or ($Scan.config['include'] -is [Collections.IList] -and !$Scan.config['include'].Count -and $Scan.config['exclude'] -is [Collections.IList] -and !$Scan.config['exclude'].Count)))
         if ($prior) { if ($complete) { $inactive.UnionWith([string[]]$prior.members) } else { $members.UnionWith([string[]]$prior.members) } }
         $state.sources[$scope]=[ordered]@{at=$at;id=$Scan.id;members=@($members);received_at=Get-BoabTimestamp}

@@ -390,10 +390,11 @@ function Invoke-BoabPromotion {
     param(
         [Parameter(Mandatory)][hashtable]$Workspace,
         [Parameter(Mandatory)]$Scan,
-        [switch]$Local
+        [switch]$Local,
+        [AllowNull()][string]$SystemId = $null
     )
     $guard=Enter-BoabWorkspaceLock $Workspace
     try {
-        , (Save-BoabObservation $Workspace $Scan ([bool]$Local))
+        , (Save-BoabObservation $Workspace $Scan ([bool]$Local) $SystemId)
     } finally { $guard.Dispose() }
 }
