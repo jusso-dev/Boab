@@ -432,7 +432,7 @@ pub(crate) fn paths(ws: &Workspace) -> Result<Vec<PathBuf>> {
 pub fn list(ws: &Workspace) -> Result<Vec<(PathBuf, Snapshot)>> {
     let mut out = Vec::new();
     for path in paths(ws)? {
-        // One unreadable file (for example a snapshot saved by the .NET edition)
+        // One unreadable file (for example one saved by an older .NET edition)
         // must not hide the others.
         match load_snapshot_file(&path) {
             Ok(snap) => out.push((path, snap)),
@@ -722,6 +722,17 @@ mod tests {
     use super::*;
     use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus};
     use tempfile::TempDir;
+
+    /// The .NET and PowerShell suites verify the same file. If this fails, snapshots
+    /// people have already saved no longer verify.
+    #[test]
+    fn a_saved_snapshot_still_verifies() {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports/snapshot.json");
+        let snap = load_snapshot_file(&path).unwrap();
+        assert!(verify(&snap).unwrap());
+        assert_eq!(snap.assets.len(), snap.summary.total_assets);
+    }
 
     #[test]
     fn unrepeated_post_quantum_probe_is_not_a_regression() {

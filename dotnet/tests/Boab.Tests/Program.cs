@@ -417,6 +417,37 @@ public static class Program
         Assert(described.Findings.Count == 3, $"expected every concatenated document, got {described.Findings.Count}");
     }
 
+    /// <summary>Snapshots saved by the Rust edition, by older versions of this one, and JSON reports.</summary>
+    private static void CheckSharedSnapshots(string repoRoot, BoabWorkspace ws)
+    {
+        var shared = Path.Combine(repoRoot, "tests", "fixtures", "reports", "snapshot.json");
+        var rust = Snapshots.LoadForDiff(ws, shared);
+        Assert(rust.Assets.Count == rust.Count("total_assets") && rust.Assets.Count > 40, "the Rust snapshot was misread");
+        var tampered = Path.Combine(ws.Root, "tampered.json");
+        File.WriteAllText(tampered, File.ReadAllText(shared).Replace("\"triage_tier\": 1", "\"triage_tier\": 2"));
+        Assert(!Snapshots.Verify(Snapshots.Load(ws, tampered)), "a changed snapshot must fail verification");
+
+        // Before the shared format this edition saved the whole inventory.
+        var systems = BoabWorkspace.LoadSystems(ws).OrderBy(s => s.Id).ToList();
+        var inventory = BoabWorkspace.LoadInventory(ws).OrderBy(a => a.Id).ToList();
+        var digest = BoabWorkspace.Sha256Hex(JsonSerializer.Serialize(new { systems, inventory }, BoabJson.CompactOptions));
+        var older = Path.Combine(ws.SnapshotsDir, "older.json");
+        File.WriteAllText(older, JsonSerializer.Serialize(new { schema_version = 1, label = "older", created_at = DateTimeOffset.UtcNow, content_sha256 = digest, systems, inventory }, BoabJson.Options));
+        var report = Path.Combine(ws.Root, "report.json");
+        ReportWriters.WriteJson(ws, report);
+        foreach (var path in new[] { "older", report })
+        {
+            var diff = Snapshots.Diff(Snapshots.LoadForDiff(ws, path), Snapshots.BuildLive(ws, "live"));
+            Assert(diff.Added.Count + diff.Removed.Count + diff.Changed.Count == 0, $"{path} should match the workspace");
+        }
+        File.WriteAllText(older, File.ReadAllText(older).Replace("\"name\": \"MD5\"", "\"name\": \"SHA-256\""));
+        var refused = false;
+        try { Snapshots.LoadForDiff(ws, "older"); }
+        catch (InvalidOperationException ex) { refused = ex.Message.Contains("integrity check FAILED"); }
+        Assert(refused, "a changed older snapshot must be refused");
+        File.Delete(older);
+    }
+
     private static async Task TestPlansSnapshotsCheckAsync(string repoRoot)
     {
         var tmp = MakeTempDir();
@@ -429,10 +460,11 @@ public static class Program
             var plan = Plans.Generate(ws, TargetMilestone.Y2030);
             Assert(plan.Items.Count > 0, "expected 2030 plan items");
 
-            var snap = Snapshots.Save(ws, "baseline");
-            Assert(Snapshots.Verify(snap), "snapshot SHA-256 verify failed");
-            var (added, removed, changed) = Snapshots.Diff(snap.Inventory, BoabWorkspace.LoadInventory(ws));
-            Assert(added.Count == 0 && removed.Count == 0 && changed.Count == 0, "diff against unchanged workspace should be empty");
+            var (snap, _) = Snapshots.Save(ws, "baseline");
+            Assert(Snapshots.Verify(Snapshots.Load(ws, "baseline")), "snapshot SHA-256 verify failed");
+            var diff = Snapshots.Diff(snap, Snapshots.BuildLive(ws, "live"));
+            Assert(diff.Added.Count == 0 && diff.Removed.Count == 0 && diff.Changed.Count == 0, "diff against unchanged workspace should be empty");
+            CheckSharedSnapshots(repoRoot, ws);
 
             var checkFindings = Guidance.CheckNsaImmediateActions(ws);
             Assert(checkFindings.Count > 0, "expected NSA check findings on fixture codebase");
@@ -796,17 +828,18 @@ public static class Program
         File.WriteAllText(ws.ConfigPath, "schema_version = 1\n[scanner]\nair_gapped = true\n");
         Assert(!BoabWorkspace.LoadConfig(ws).ProbePqc, "probe_pqc must default to false");
 
-        static CryptoAsset Endpoint(PqcStatus status, string? probe) => new()
-        {
-            AssetType = AssetType.ProtocolEndpoint,
-            PqcStatus = status,
-            ParameterSet = new System.Text.Json.Nodes.JsonObject { ["pqc_probe"] = probe }
-        };
+        static SnapshotAsset Endpoint(PqcStatus status, string? probe, int tier = 3, int vulnerability = 5) =>
+            new("endpoint", Guid.Empty, "example.com:443", AssetType.ProtocolEndpoint, "X25519", status, MigrationStatus.NotStarted, null, 5.0, tier, vulnerability, probe);
+        var live = Snapshots.BuildLive(ws, "live");
+        AssetChange Change(SnapshotAsset from, SnapshotAsset to) => Snapshots.Diff(live with { Assets = [from] }, live with { Assets = [to] }).Changed.Single();
         var supported = Endpoint(PqcStatus.Hybrid, "supported");
         foreach (var probe in new[] { null, "inconclusive" })
-            Assert(!Snapshots.IsRegression(supported, Endpoint(PqcStatus.Vulnerable, probe)), $"probe '{probe}' must not count as a regression");
-        Assert(Snapshots.IsRegression(supported, Endpoint(PqcStatus.Vulnerable, "not_supported")), "a refusal is a regression");
-        Assert(Snapshots.IsRegression(Endpoint(PqcStatus.Hybrid, null), Endpoint(PqcStatus.Vulnerable, null)), "other status drops are regressions");
+            Assert(Change(supported, Endpoint(PqcStatus.Vulnerable, probe, tier: 2)) is { Regression: false, ProbeMissing: true }, $"probe '{probe}' must not count as a regression");
+        Assert(Change(supported, Endpoint(PqcStatus.Vulnerable, "not_supported")).Regression, "a refusal is a regression");
+        Assert(Change(Endpoint(PqcStatus.Hybrid, null), Endpoint(PqcStatus.Vulnerable, null)).Regression, "other status drops are regressions");
+        Assert(Change(Endpoint(PqcStatus.Vulnerable, null), Endpoint(PqcStatus.Vulnerable, null, tier: 2)).Regression, "a more urgent tier is a regression");
+        Assert(Change(supported, Endpoint(PqcStatus.Hybrid, null, tier: 4, vulnerability: 10)).Regression, "newly broken is a regression, probe or not");
+        Assert(!Change(Endpoint(PqcStatus.Vulnerable, null), Endpoint(PqcStatus.Hybrid, null, tier: 4)).Regression, "an improvement is not a regression");
     });
 
     private static void TestPqcProbeReplies()

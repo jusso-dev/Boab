@@ -327,3 +327,18 @@ Describe 'CBOM and SARIF reports' {
         }
     }
 }
+
+Describe 'Saved snapshots' {
+    It 'still verify when another edition saved them' {
+        InModuleScope Boab -Parameters @{ Shared = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'reports' 'snapshot.json'); Dir = (Join-Path $TestDrive 'snapshots') } {
+            param($Shared, $Dir)
+            [void][System.IO.Directory]::CreateDirectory($Dir)
+            $ws = (Initialize-BoabWorkspaceLayout -Root $Dir).Workspace
+            $snapshot = Read-BoabSnapshotForDiff -Workspace $ws -Spec $Shared
+            @($snapshot.assets).Count | Should -Be $snapshot.summary.total_assets
+            $tampered = Join-Path $Dir 'tampered.json'
+            [System.IO.File]::WriteAllText($tampered, [System.IO.File]::ReadAllText($Shared).Replace('"triage_tier": 1', '"triage_tier": 2'))
+            { Read-BoabSnapshotForDiff -Workspace $ws -Spec $tampered } | Should -Throw 'snapshot integrity check FAILED*'
+        }
+    }
+}

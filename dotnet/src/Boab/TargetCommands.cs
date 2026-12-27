@@ -146,8 +146,8 @@ public static partial class Program
         Console.WriteLine($"run complete: {selected.Count - failed} succeeded, {failed} failed; inventory {after} entries (+{Math.Max(0, after - before)} new)");
         if (snapshot is not null)
         {
-            var saved = Snapshots.Save(ws, snapshot);
-            Console.WriteLine($"saved snapshot '{saved.Label}' to {Path.Combine(ws.SnapshotsDir, saved.Label + ".json")} (sha256: {saved.ContentSha256[..12]})");
+            var (saved, path) = Snapshots.Save(ws, snapshot);
+            Console.WriteLine($"saved snapshot '{saved.Label}' to {path} (sha256: {saved.Digest[..12]})");
         }
         if (report)
         {

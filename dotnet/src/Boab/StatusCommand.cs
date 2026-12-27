@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Boab.Core;
 using Boab.Models;
@@ -27,12 +26,6 @@ public static partial class Program
         }
         return new CertificateHealth(total, expired, soon, past, missing);
     }
-
-    private static string Posture(int total, int exposed, int tier1, int tier2) =>
-        tier1 > 0 ? "critical"
-        : tier2 > 0 || (total > 0 && exposed * 100f / total >= 50f) ? "high"
-        : exposed > 0 ? "moderate"
-        : "low";
 
     private static int CmdStatus(string workspace, List<string> args)
     {
@@ -68,35 +61,10 @@ public static partial class Program
             inventory = inventory.Where(a => a.SystemId == scoped.Id).ToList();
         }
 
-        var scores = inventory.Select(a => Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, cfg.Scoring)).ToList();
-        int Status(PqcStatus status) => inventory.Count(a => a.PqcStatus == status);
-        int Tier(int tier) => scores.Count(s => s.TriageTier == tier);
-        int Migration(MigrationStatus status) => inventory.Count(a => a.MigrationStatus == status);
+        var scored = inventory.Select(a => (a, Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, cfg.Scoring))).ToList();
         var coverage = ScanCoverage.Of(ws, scans);
-        // A scan that is missing or incomplete can hide anything, so it outranks what was found.
-        var posture = coverage.Label != "assessed" ? coverage.Label
-            : Posture(inventory.Count, Status(PqcStatus.Vulnerable) + Status(PqcStatus.Unknown), Tier(1), Tier(2));
-        var summary = new JsonObject
-        {
-            ["total_assets"] = inventory.Count,
-            ["vulnerable"] = Status(PqcStatus.Vulnerable),
-            ["unknown"] = Status(PqcStatus.Unknown),
-            ["hybrid"] = Status(PqcStatus.Hybrid),
-            ["resistant"] = Status(PqcStatus.Resistant),
-            ["symmetric_ok"] = Status(PqcStatus.SymmetricOk),
-            ["tier_1"] = Tier(1),
-            ["tier_2"] = Tier(2),
-            ["tier_3"] = Tier(3),
-            ["tier_4"] = Tier(4),
-            ["classically_broken"] = scores.Count(s => s.AlgorithmVulnerability >= Scoring.ClassicallyBroken),
-            ["unassigned_assets"] = inventory.Count(a => systems.All(s => s.Id != a.SystemId)),
-            ["migrated"] = Migration(MigrationStatus.Migrated),
-            ["in_progress"] = Migration(MigrationStatus.InProgress),
-            ["planned"] = Migration(MigrationStatus.Planned),
-            ["not_started"] = Migration(MigrationStatus.NotStarted),
-            ["posture"] = posture,
-            ["coverage"] = new JsonObject { ["assessed"] = coverage.Assessed, ["incomplete"] = coverage.Incomplete }
-        };
+        var summary = PostureSummary.Of(scored, systems, coverage);
+        var posture = summary["posture"]!.GetValue<string>();
         var certificates = SummariseCertificates(inventory, today);
         var steps = NextSteps(scoped, systems.Count, summary, certificates, targets, snapshots, plans.Any(p => p.Milestone == TargetMilestone.Y2028));
 
@@ -123,8 +91,7 @@ public static partial class Program
                 ["missing_expiry"] = certificates.MissingExpiry
             };
             payload["next_steps"] = new JsonArray(steps.Select(s => (JsonNode?)s).ToArray());
-            // Quotes and backticks as they are, so the commands can be copied.
-            Console.WriteLine(payload.ToJsonString(new JsonSerializerOptions(BoabJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Console.WriteLine(CanonicalJson.Pretty(payload));
         }
         else if (format == "text")
         {

@@ -300,6 +300,9 @@ public static class Dedup
         return added;
     }
 
+    /// <summary>This workspace's collector id, or null before its first scan.</summary>
+    internal static Guid? LocalCollector(BoabWorkspace ws) => File.Exists(ws.CollectorIdPath) ? LoadOrCreateCollectorId(ws) : null;
+
     private static Guid LoadOrCreateCollectorId(BoabWorkspace ws)
     {
         if (File.Exists(ws.CollectorIdPath))

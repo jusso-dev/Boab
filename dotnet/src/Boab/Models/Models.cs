@@ -435,6 +435,7 @@ public sealed class Scan
 public sealed class RiskScore
 {
     public int AlgorithmVulnerability { get; set; }
+    [JsonPropertyName("harvest_now_decrypt_later")]
     public int HndlExposure { get; set; }
     public int DataSensitivity { get; set; }
     public int SystemCriticality { get; set; }
@@ -476,6 +477,8 @@ public sealed class VendorEntry
     public string? TargetDate { get; set; }
     public string? SourceUrl { get; set; }
     public string? SourceNote { get; set; }
+    public DateTimeOffset? LastVerifiedAt { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? MatchKeywords { get; set; }
 }
 
@@ -483,16 +486,6 @@ public sealed class VendorRegistryFile
 {
     public int SchemaVersion { get; set; } = 1;
     public List<VendorEntry> Entries { get; set; } = new();
-}
-
-public sealed class SnapshotRecord
-{
-    public int SchemaVersion { get; set; } = 1;
-    public string Label { get; set; } = "";
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public string ContentSha256 { get; set; } = "";
-    public List<BoabSystem> Systems { get; set; } = new();
-    public List<CryptoAsset> Inventory { get; set; } = new();
 }
 
 public sealed class ScoringWeights

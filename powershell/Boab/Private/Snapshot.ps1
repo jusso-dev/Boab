@@ -11,7 +11,7 @@ function Test-BoabSnapshotLabel {
     if ($Label.StartsWith('.') -or $Label.Contains('..')) {
         throw (New-BoabException "snapshot label must not start with '.' or contain '..'")
     }
-    if ($Label -notmatch '^[A-Za-z0-9._-]+$') {
+    if ($Label -notmatch '^[A-Za-z0-9._-]+\z') {
         throw (New-BoabException "snapshot label may only contain ASCII letters, digits, '-', '_' and '.'")
     }
 }

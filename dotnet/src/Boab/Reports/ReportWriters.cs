@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Boab.Core;
 using Boab.Models;
 
@@ -12,66 +13,64 @@ public static class ReportWriters
     public const string Version = "0.1.0";
     public const string RepoUrl = "https://github.com/jusso-dev/Boab";
 
+    /// <summary>The whole workspace with scores. `boab diff` in any edition reads it.</summary>
     public static void WriteJson(BoabWorkspace ws, string outPath)
     {
+        static JsonNode? Node<T>(T value) => JsonSerializer.SerializeToNode(value, BoabJson.Options);
         var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
-        var inventory = BoabWorkspace.LoadInventory(ws);
         var scans = BoabWorkspace.ListScans(ws);
-        var plans = BoabWorkspace.ListPlans(ws);
         var registry = VendorRegistry.LoadMerged(ws);
+        var coverage = ScanCoverage.Of(ws, scans);
         var today = DateTimeOffset.UtcNow;
+        var collector = Dedup.LocalCollector(ws);
 
-        var scored = inventory
-            .Select(a =>
-            {
-                var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-                return new { asset = a, score = Scoring.ScoreAsset(a, sys, today, weights) };
-            })
-            .OrderByDescending(x => x.score.Priority)
-            .ToList();
-
-        var doc = new Dictionary<string, object?>
+        var report = new JsonObject
         {
-            ["metadata"] = new
-            {
-                tool = "boab",
-                runtime = "dotnet",
-                version = Version,
-                generated_at = today,
-                repository = RepoUrl
-            }
+            ["metadata"] = new JsonObject { ["tool"] = "boab", ["version"] = Version, ["generated_at"] = CanonicalJson.Time(today) }
         };
         if (!weights.IsDefault)
         {
-            doc["scoring_weights"] = new
+            report["scoring_weights"] = new JsonObject
             {
-                algo_vuln_weight = weights.AlgoVulnWeight,
-                hndl_weight = weights.HndlWeight,
-                data_sens_weight = weights.DataSensWeight,
-                sys_crit_weight = weights.SysCritWeight,
-                mig_diff_weight = weights.MigDiffWeight
+                ["algo_vuln_weight"] = weights.AlgoVulnWeight,
+                ["hndl_weight"] = weights.HndlWeight,
+                ["data_sens_weight"] = weights.DataSensWeight,
+                ["sys_crit_weight"] = weights.SysCritWeight,
+                ["mig_diff_weight"] = weights.MigDiffWeight
             };
         }
-        doc["systems"] = systems;
-        doc["inventory"] = inventory;
-        doc["scored_inventory"] = scored;
-        doc["scans"] = scans.Select(s => new
+        report["systems"] = Node(systems);
+        report["inventory"] = new JsonArray(BoabWorkspace.LoadInventory(ws).Select(a =>
         {
-            s.Id,
-            s.Name,
-            s.ScanType,
-            s.Status,
-            s.Target,
-            s.StartedAt,
-            s.CompletedAt,
-            finding_count = s.Findings.Count,
-            s.ErrorMessage
-        }).ToList();
-        doc["plans"] = plans;
-        doc["vendor_registry"] = registry;
-
-        BoabWorkspace.WriteTextAtomic(outPath, JsonSerializer.Serialize(doc, BoabJson.Options) + "\n");
+            var asset = Node(a)!;
+            var score = Node(Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights))!;
+            score["priority"] = CanonicalJson.Score(score["priority"]!.GetValue<double>());
+            asset["risk_score"] = score;
+            asset["snapshot_key"] = Snapshots.Key(a, ws, collector);
+            return asset;
+        }).ToArray());
+        report["scans"] = new JsonArray(scans.OrderBy(s => s.StartedAt).ThenBy(s => s.Id).Select(s => (JsonNode?)new JsonObject
+        {
+            ["id"] = s.Id.ToString(),
+            ["name"] = s.Name,
+            ["scan_type"] = Node(s.ScanType),
+            ["status"] = Node(s.Status),
+            ["target"] = s.Target,
+            ["started_at"] = CanonicalJson.Time(s.StartedAt),
+            ["finding_count"] = s.Findings.Count,
+            ["scope"] = Dedup.Scope(s),
+            ["complete"] = ScanCoverage.IsComplete(s)
+        }).ToArray());
+        report["coverage"] = new JsonObject { ["assessed"] = coverage.Assessed, ["incomplete"] = coverage.Incomplete };
+        report["plans"] = Node(BoabWorkspace.ListPlans(ws).OrderBy(p => p.GeneratedAt));
+        report["vendor_coverage"] = new JsonObject
+        {
+            ["total"] = registry.Entries.Count,
+            ["by_status"] = new JsonObject(registry.Entries.GroupBy(e => e.PqcStatus.Replace("_", "")).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count())))
+        };
+        report["vendor_registry"] = new JsonObject { ["entries"] = Node(registry.Entries.OrderBy(e => e.Vendor.ToLowerInvariant(), StringComparer.Ordinal).ThenBy(e => e.Product.ToLowerInvariant(), StringComparer.Ordinal)) };
+        BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(report) + "\n");
     }
 
     public static int NistQuantumSecurityLevel(CryptoAsset asset)

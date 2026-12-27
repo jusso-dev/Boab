@@ -692,69 +692,6 @@ public static partial class Program
         }
     }
 
-    private static int CmdSnapshot(string workspace, List<string> args)
-    {
-        if (args.Count == 0) throw new InvalidOperationException("usage: boab snapshot <save|list|verify>");
-        var ws = BoabWorkspace.Open(workspace);
-        var sub = args[0].ToLowerInvariant();
-        var rest = args.Skip(1).ToList();
-
-        switch (sub)
-        {
-            case "save":
-            {
-                var label = Positionals(rest).FirstOrDefault();
-                var snap = Snapshots.Save(ws, label, GetOption(rest, "--output", "-o"));
-                Console.WriteLine($"saved snapshot '{snap.Label}' ({snap.Inventory.Count} assets, sha256={snap.ContentSha256[..16]})");
-                return 0;
-            }
-            case "list":
-            {
-                var snaps = Snapshots.List(ws);
-                if (snaps.Count == 0) { Console.WriteLine("(no snapshots)"); return 0; }
-                foreach (var s in snaps)
-                    Console.WriteLine($"{s.Label}  {s.CreatedAt:O}  {s.Inventory.Count} assets  sha256={s.ContentSha256[..16]}");
-                return 0;
-            }
-            case "verify":
-            {
-                var target = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("snapshot label or path required");
-                var snap = Snapshots.Load(ws, target);
-                if (!Snapshots.Verify(snap))
-                    throw new InvalidOperationException($"snapshot '{snap.Label}' integrity FAILED");
-                Console.WriteLine($"snapshot '{snap.Label}' integrity OK");
-                return 0;
-            }
-            default:
-                throw new InvalidOperationException($"unknown snapshot subcommand: {sub}");
-        }
-    }
-
-    private static int CmdDiff(string workspace, List<string> args)
-    {
-        var pos = Positionals(args);
-        if (pos.Count == 0) throw new InvalidOperationException("usage: boab diff <from> [to]");
-        var ws = BoabWorkspace.Open(workspace);
-        var fromSnap = Snapshots.Load(ws, pos[0]);
-        var toInv = pos.Count > 1 ? Snapshots.Load(ws, pos[1]).Inventory : BoabWorkspace.LoadInventory(ws);
-        var (added, removed, changed) = Snapshots.Diff(fromSnap.Inventory, toInv);
-
-        Console.WriteLine($"Diff against '{fromSnap.Label}': +{added.Count} added, -{removed.Count} removed, ~{changed.Count} changed");
-        foreach (var a in added) Console.WriteLine($"  + {a.Name} ({a.AlgorithmName}, {a.PqcStatus.WireName()})");
-        foreach (var r in removed) Console.WriteLine($"  - {r.Name} ({r.AlgorithmName})");
-        foreach (var (b, a) in changed)
-        {
-            var note = Snapshots.IsRegression(b, a) ? " [REGRESSION]"
-                : Snapshots.ProbeMissing(b, a) ? " [post-quantum probe not repeated]" : "";
-            Console.WriteLine($"  ~ {a.Name}: {b.PqcStatus.WireName()} -> {a.PqcStatus.WireName()}{note}");
-        }
-
-        if (HasFlag(args, "--fail-on-regression") &&
-            (added.Any(a => Snapshots.IsExposed(a.PqcStatus)) || changed.Any(c => Snapshots.IsRegression(c.Before, c.After))))
-            return 1;
-        return 0;
-    }
-
     private static int CmdPlan(string workspace, List<string> args)
     {
         if (args.Count == 0) throw new InvalidOperationException("usage: boab plan <generate|list|show|regenerate>");
@@ -1051,7 +988,8 @@ public static partial class Program
         ["target list"] = ["--file", "-f", "--format"],
         ["target remove"] = ["--file", "-f"],
         ["snapshot save"] = ["--output", "-o"],
-        ["diff"] = ["--fail-on-regression!"],
+        ["snapshot list"] = ["--format"],
+        ["diff"] = ["--format", "--fail-on-regression!"],
         ["plan generate"] = ["--milestone", "--name"],
         ["plan show"] = ["--format"],
         ["vendor list"] = ["--format"],

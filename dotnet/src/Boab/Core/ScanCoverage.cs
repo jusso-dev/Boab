@@ -7,7 +7,7 @@ namespace Boab.Core;
 /// How many scopes the newest scan covered fully, and how many it did not. A saved target that could not
 /// be scanned counts as incomplete until it is.
 /// </summary>
-internal readonly record struct ScanCoverage(int Assessed, int Incomplete)
+public readonly record struct ScanCoverage(int Assessed, int Incomplete)
 {
     /// <summary>`unassessed`, `incomplete` or `assessed`.</summary>
     public string Label => Assessed == 0 ? "unassessed" : Incomplete > 0 ? "incomplete" : "assessed";
