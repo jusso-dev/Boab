@@ -23,11 +23,16 @@ public static class CertStoreScanner
         if (!Directory.Exists(fullRoot) && !File.Exists(fullRoot))
             throw new InvalidOperationException($"certificate path does not exist: {rootPath}");
 
+        const long MaxPasswordFileBytes = 64 * 1024;
+        const long MaxCertFileBytes = 32 * 1024 * 1024;
+
         string? password = null;
         if (!string.IsNullOrWhiteSpace(passwordFile))
         {
             if (!File.Exists(passwordFile))
                 throw new InvalidOperationException($"password file not found: {passwordFile}");
+            if (new FileInfo(passwordFile).Length > MaxPasswordFileBytes)
+                throw new InvalidOperationException($"password file exceeds the 64 KiB limit: {passwordFile}");
             password = File.ReadAllText(passwordFile).TrimEnd('\r', '\n');
         }
 
@@ -53,14 +58,16 @@ public static class CertStoreScanner
                 .OrderBy(f => f, StringComparer.Ordinal)
                 .ToArray();
 
+        var errors = new List<string>();
         foreach (var file in files)
         {
             var ext = Path.GetExtension(file).ToLowerInvariant();
             var rel = File.Exists(fullRoot) ? Path.GetFileName(file) : Path.GetRelativePath(fullRoot, file).Replace('\\', '/');
             try
             {
+                if (new FileInfo(file).Length > MaxCertFileBytes)
+                    throw new InvalidDataException("file exceeds the 32 MiB limit");
                 var bytes = File.ReadAllBytes(file);
-                if (bytes.Length > 32 * 1024 * 1024) throw new InvalidDataException("file exceeds the 32 MiB limit");
 
                 void Add(X509Certificate2Collection certs)
                 {
@@ -88,9 +95,12 @@ public static class CertStoreScanner
             catch (Exception ex)
             {
                 // The reason never includes the password or key bytes.
-                scan.ErrorMessage = $"incomplete certificate collection: {rel}: {ex.Message}";
+                errors.Add($"{rel}: {ex.Message}");
             }
         }
+
+        if (errors.Count > 0)
+            scan.ErrorMessage = $"incomplete certificate collection: {string.Join("; ", errors)}";
 
         if (!string.IsNullOrWhiteSpace(hostLabel)) scan.Config["host"] = host;
         // coverage_complete stays unset, as in the Rust edition: a store that could not be read must

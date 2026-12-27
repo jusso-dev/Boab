@@ -18,10 +18,13 @@ public static class KmsScanner
             Target = string.Join(", ", list)
         };
 
+        const long MaxKmsFileBytes = 64 * 1024 * 1024;
         foreach (var path in list)
         {
             if (!File.Exists(path))
                 throw new InvalidOperationException($"KMS export file not found: {path}");
+            if (new FileInfo(path).Length > MaxKmsFileBytes)
+                throw new InvalidOperationException($"KMS export file exceeds the 64 MiB limit: {path}");
             var text = File.ReadAllText(path);
             using var doc = JsonDocument.Parse(text);
             ExtractFromElement(scan, doc.RootElement, path, providerOverride);
@@ -125,24 +128,76 @@ public static class KmsScanner
         });
     }
 
-    private static (string Algo, int? Bits, PqcStatus Status) MapSpec(string spec)
+    public static (string Algo, int? Bits, PqcStatus Status) MapSpec(string spec)
     {
-        var u = spec.ToUpperInvariant();
-        if (u.Contains("ML_KEM") || u.Contains("ML_DSA")) return (spec, null, PqcStatus.Resistant);
+        var u = spec.ToUpperInvariant().Replace('-', '_');
+        var isComposite = u.Contains("HYBRID") || u.Contains("COMPOSITE");
         if (u.Contains("XWING")) return ("X-Wing", null, PqcStatus.Hybrid);
+        foreach (var (needle, canonical) in new[]
+        {
+            ("ML_DSA_44", "ML-DSA-44"), ("ML_DSA_65", "ML-DSA-65"), ("ML_DSA_87", "ML-DSA-87"),
+            ("ML_KEM_512", "ML-KEM-512"), ("ML_KEM_768", "ML-KEM-768"), ("ML_KEM_1024", "ML-KEM-1024"),
+            ("FN_DSA_512", "FN-DSA-512"), ("FN_DSA_1024", "FN-DSA-1024"),
+            ("FALCON_512", "FN-DSA-512"), ("FALCON_1024", "FN-DSA-1024")
+        })
+        {
+            if (u.Contains(needle)) return (canonical, null, isComposite ? PqcStatus.Hybrid : PqcStatus.Resistant);
+        }
+        if (u.Contains("SLH_DSA")) return (SlhDsaCanonicalName(u), null, isComposite ? PqcStatus.Hybrid : PqcStatus.Resistant);
+        if (u.Contains("ML_KEM") || u.Contains("ML_DSA"))
+            return (spec.Replace('_', '-'), null, isComposite ? PqcStatus.Hybrid : PqcStatus.Resistant);
+        if (u.Contains("XMSS")) return ("XMSS", null, PqcStatus.Resistant);
+        if (u.Contains("HSS")) return ("HSS-LMS", null, PqcStatus.Resistant);
+        if (u.Contains("LMS")) return ("LMS", null, PqcStatus.Resistant);
+
+        if (u is "SYMMETRIC_DEFAULT" or "GOOGLE_SYMMETRIC_ENCRYPTION") return ("AES-256-GCM", 256, PqcStatus.SymmetricOk);
+        if (u.StartsWith("AES_", StringComparison.Ordinal))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(u, @"^AES_(\d+)");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out var aesBits))
+                return ($"AES-{aesBits}", aesBits, PqcStatus.SymmetricOk);
+            return ("AES", null, PqcStatus.SymmetricOk);
+        }
         if (u.Contains("SYMMETRIC")) return ("AES-256-GCM", 256, PqcStatus.SymmetricOk);
-        if (u.Contains("HMAC")) return (spec, null, PqcStatus.SymmetricOk);
+        if (u.StartsWith("HMAC", StringComparison.Ordinal))
+        {
+            if (u.Contains("SHA3_"))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(u, @"SHA3_(\d+)");
+                if (m.Success && int.TryParse(m.Groups[1].Value, out var hBits))
+                    return ($"HMAC-SHA3-{hBits}", hBits, PqcStatus.SymmetricOk);
+                return ("HMAC-SHA3", null, PqcStatus.SymmetricOk);
+            }
+            if (u.EndsWith("_SHA1", StringComparison.Ordinal) || u == "HMAC_SHA1")
+                return ("HMAC-SHA1", 160, PqcStatus.Vulnerable);
+            var sha = System.Text.RegularExpressions.Regex.Match(u, @"SHA_?(\d+)$");
+            if (sha.Success && int.TryParse(sha.Groups[1].Value, out var sBits))
+                return ($"HMAC-SHA{sBits}", sBits, PqcStatus.SymmetricOk);
+            return ("HMAC", null, PqcStatus.SymmetricOk);
+        }
         // RSA_2048 (AWS), RSA_SIGN_PSS_3072_SHA256 (GCP), or RSA with no size recorded.
         if (u.Contains("RSA"))
         {
             var size = System.Text.RegularExpressions.Regex.Match(u, @"(?<!\d)\d{4}(?!\d)");
             return ("RSA", size.Success ? int.Parse(size.Value) : null, PqcStatus.Vulnerable);
         }
-        if (u.Contains("P256") || u.Contains("P-256")) return ("ECDSA-P256", 256, PqcStatus.Vulnerable);
-        if (u.Contains("P384") || u.Contains("P-384")) return ("ECDSA-P384", 384, PqcStatus.Vulnerable);
-        if (u.Contains("P521") || u.Contains("P-521")) return ("ECDSA-P521", 521, PqcStatus.Vulnerable);
-        if (u.Contains("ED25519")) return ("Ed25519", 256, PqcStatus.Vulnerable);
-        if (u.StartsWith("EC")) return ("ECDSA", null, PqcStatus.Vulnerable);
+        if (u.Contains("ED25519") || u.Contains("EDWARDS25519")) return ("Ed25519", 256, PqcStatus.Vulnerable);
+        if (u.Contains("ED448") || u.Contains("EDWARDS448")) return ("Ed448", 456, PqcStatus.Vulnerable);
+        if (u.Contains("SECP256K1") || u.Contains("P256K") || u.Contains("P_256K")) return ("ECDSA-secp256k1", 256, PqcStatus.Vulnerable);
+        if (u == "SM2") return ("SM2", 256, PqcStatus.Vulnerable);
+        if (u.Contains("P256") || u.Contains("P_256")) return ("ECDSA-P256", 256, PqcStatus.Vulnerable);
+        if (u.Contains("P384") || u.Contains("P_384")) return ("ECDSA-P384", 384, PqcStatus.Vulnerable);
+        if (u.Contains("P521") || u.Contains("P_521")) return ("ECDSA-P521", 521, PqcStatus.Vulnerable);
+        if (u.StartsWith("EC", StringComparison.Ordinal)) return ("ECDSA", null, PqcStatus.Vulnerable);
         return ("unknown", null, PqcStatus.Unknown);
+    }
+
+    private static string SlhDsaCanonicalName(string upperSpec)
+    {
+        var hash = upperSpec.Contains("SHAKE") ? "SHAKE" : upperSpec.Contains("SHA2") ? "SHA2" : null;
+        var m = System.Text.RegularExpressions.Regex.Match(upperSpec, @"(128|192|256)(S|F)");
+        if (hash != null && m.Success)
+            return $"SLH-DSA-{hash}-{m.Groups[1].Value}{m.Groups[2].Value.ToLowerInvariant()}";
+        return "SLH-DSA";
     }
 }

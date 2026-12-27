@@ -34,6 +34,7 @@ public static class HostScanner
             Target = fullRoot
         };
 
+        const long MaxHostConfigBytes = 2 * 1024 * 1024;
         var unread = new List<string>();
 
         // 1. SSH host public keys (/etc/ssh/ssh_host_*_key.pub)
@@ -44,21 +45,13 @@ public static class HostScanner
             {
                 try
                 {
+                    if (new FileInfo(pub).Length > MaxHostConfigBytes) { unread.Add(Path.GetFileName(pub)); continue; }
                     var parts = File.ReadAllText(pub).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (parts.Length < 2) continue;
                     var keyType = parts[0];
                     // OpenSSH form, over the key blob: the same identity the Rust edition records.
                     var fp = "SHA256:" + Convert.ToBase64String(SHA256.HashData(Convert.FromBase64String(parts[1]))).TrimEnd('=');
-                    var algo = keyType switch
-                    {
-                        "ssh-rsa" => "RSA",
-                        "ssh-ed25519" => "Ed25519",
-                        "ecdsa-sha2-nistp256" => "ECDSA-P256",
-                        "ecdsa-sha2-nistp384" => "ECDSA-P384",
-                        "ecdsa-sha2-nistp521" => "ECDSA-P521",
-                        "ssh-dss" => "DSA",
-                        _ => keyType
-                    };
+                    var (algo, pqcStatus) = ClassifySshHostKeyType(keyType);
                     var logicalPath = "/etc/ssh/" + Path.GetFileName(pub);
                     var ev = new JsonObject
                     {
@@ -67,7 +60,7 @@ public static class HostScanner
                         ["location"] = logicalPath,
                         ["algorithm_name"] = algo,
                         ["fingerprint_sha256"] = fp,
-                        ["pqc_status"] = "vulnerable",
+                        ["pqc_status"] = pqcStatus,
                         ["name"] = $"{algo} SSH host key ({host})",
                         ["asset_key"] = $"ssh_host_key:{host}:{fp}"
                     };
@@ -89,6 +82,8 @@ public static class HostScanner
             {
                 try
                 {
+                    if (new FileInfo(sshdCfg).Length > MaxHostConfigBytes)
+                        throw new IOException("sshd_config exceeds the 2 MiB limit");
                     foreach (var raw in File.ReadAllLines(sshdCfg))
                     {
                         var line = raw.Trim();
@@ -99,12 +94,7 @@ public static class HostScanner
                         if (dir is not ("KexAlgorithms" or "Ciphers" or "MACs" or "HostKeyAlgorithms")) continue;
                         foreach (var alg in toks[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         {
-                            var lower = alg.ToLowerInvariant();
-                            var pqc = dir == "KexAlgorithms"
-                                ? (lower.Contains("mlkem") || lower.Contains("sntrup") ? "hybrid" : "vulnerable")
-                                : dir == "HostKeyAlgorithms"
-                                    ? "vulnerable"
-                                    : (lower.Contains("sha1") || lower.Contains("md5") || lower.Contains("3des") || lower.Contains("arcfour") ? "vulnerable" : "symmetric_ok");
+                            var pqc = ClassifySshConfigStatus(dir, alg);
                             var ev = new JsonObject
                             {
                                 ["kind"] = "ssh_config_algorithm",
@@ -136,6 +126,8 @@ public static class HostScanner
         {
             try
             {
+                if (new FileInfo(policyFile).Length > MaxHostConfigBytes)
+                    throw new IOException("crypto-policies file exceeds the 2 MiB limit");
                 var policy = File.ReadAllText(policyFile).Trim();
                 var pqc = policy.Contains("PQ", StringComparison.OrdinalIgnoreCase) ? "hybrid" : "vulnerable";
                 var ev = new JsonObject
@@ -166,5 +158,59 @@ public static class HostScanner
         scan.Status = ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
+    }
+
+    private static (string Algo, string PqcStatus) ClassifySshHostKeyType(string keyType)
+    {
+        var baseName = keyType.EndsWith("-cert-v01@openssh.com", StringComparison.OrdinalIgnoreCase)
+            ? keyType[..^"-cert-v01@openssh.com".Length]
+            : keyType;
+        var lower = baseName.ToLowerInvariant();
+        if (lower.Contains("mldsa") || lower.Contains("ml-dsa"))
+        {
+            var ml = lower.Contains("44") ? "ML-DSA-44" : lower.Contains("65") ? "ML-DSA-65" : lower.Contains("87") ? "ML-DSA-87" : "ML-DSA";
+            return (ml, "resistant");
+        }
+        if (lower.Contains("slhdsa") || lower.Contains("slh-dsa"))
+            return ("SLH-DSA", "resistant");
+        return baseName switch
+        {
+            "ssh-rsa" => ("RSA", "vulnerable"),
+            "ssh-ed25519" => ("Ed25519", "vulnerable"),
+            "ssh-ed448" => ("Ed448", "vulnerable"),
+            "ecdsa-sha2-nistp256" => ("ECDSA-P256", "vulnerable"),
+            "ecdsa-sha2-nistp384" => ("ECDSA-P384", "vulnerable"),
+            "ecdsa-sha2-nistp521" => ("ECDSA-P521", "vulnerable"),
+            "ssh-dss" => ("DSA", "vulnerable"),
+            _ => (keyType, "unknown")
+        };
+    }
+
+    private static string ClassifySshConfigStatus(string directive, string alg)
+    {
+        var lower = alg.ToLowerInvariant();
+        if (directive == "KexAlgorithms")
+        {
+            if (lower.StartsWith("mlkem768x25519", StringComparison.Ordinal)
+                || lower.StartsWith("mlkem768nistp256", StringComparison.Ordinal)
+                || lower.StartsWith("mlkem1024nistp384", StringComparison.Ordinal)
+                || lower.StartsWith("mlkem512", StringComparison.Ordinal)
+                || lower.StartsWith("sntrup", StringComparison.Ordinal)
+                || lower.StartsWith("xwing", StringComparison.Ordinal)
+                || lower.StartsWith("x-wing", StringComparison.Ordinal))
+                return "hybrid";
+            if (lower.Contains("ml-kem") || lower.Contains("mlkem"))
+                return "resistant";
+            return "vulnerable";
+        }
+        if (directive == "HostKeyAlgorithms")
+        {
+            if (lower.Contains("mldsa") || lower.Contains("ml-dsa") || lower.Contains("slhdsa") || lower.Contains("slh-dsa"))
+                return "resistant";
+            return "vulnerable";
+        }
+        return lower.Contains("sha1") || lower.Contains("md5") || lower.Contains("3des") || lower.Contains("arcfour")
+            ? "vulnerable"
+            : "symmetric_ok";
     }
 }

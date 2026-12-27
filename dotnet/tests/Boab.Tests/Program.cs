@@ -181,6 +181,26 @@ public static class Program
             var scan2 = CodebaseScanner.ScanDirectory(fixture);
             int added2 = Dedup.PromoteIntoWorkspace(ws, scan2);
             Assert(added2 == 0, $"second scan must be idempotent, got {added2} new entries");
+
+            // Expanded PQC hybrid/pure and classical patterns preserve parameter sets and status.
+            var extraDir = Path.Combine(tmp, "extra");
+            Directory.CreateDirectory(extraDir);
+            File.WriteAllText(Path.Combine(extraDir, "crypto.rs"),
+                "const A = \"X25519MLKEM768\";\nconst B = \"SecP384r1MLKEM1024\";\nconst C = \"ML-KEM-1024\";\nconst D = \"ML-DSA-87\";\nconst E = \"FN-DSA-512\";\nconst F = \"XMSS\";\nconst G = \"Ed448\";\nconst H = \"SHA3-256\";\nconst I = \"secp256k1\";\n");
+            var extraScan = CodebaseScanner.ScanDirectory(extraDir);
+            bool HasFinding(string algo, string status) =>
+                extraScan.Findings.Any(f =>
+                    f.Evidence["algorithm_name"]?.GetValue<string>() == algo
+                    && f.Evidence["pqc_status"]?.GetValue<string>() == status);
+            Assert(HasFinding("X25519MLKEM768", "hybrid"), "X25519MLKEM768 should classify as hybrid");
+            Assert(HasFinding("SecP384r1MLKEM1024", "hybrid"), "SecP384r1MLKEM1024 should classify as hybrid");
+            Assert(HasFinding("ML-KEM-1024", "resistant"), "ML-KEM-1024 should preserve parameter set and classify as resistant");
+            Assert(HasFinding("ML-DSA-87", "resistant"), "ML-DSA-87 should preserve parameter set and classify as resistant");
+            Assert(HasFinding("FN-DSA-512", "resistant"), "FN-DSA-512 should classify as resistant");
+            Assert(HasFinding("XMSS", "resistant"), "XMSS should classify as resistant");
+            Assert(HasFinding("Ed448", "vulnerable"), "Ed448 should classify as vulnerable");
+            Assert(HasFinding("SHA3-256", "symmetric_ok"), "SHA3-256 should classify as symmetric_ok");
+            Assert(HasFinding("ECDSA-secp256k1", "vulnerable"), "secp256k1 should classify as ECDSA-secp256k1");
         }
         finally { Directory.Delete(tmp, true); }
     }
@@ -210,16 +230,32 @@ public static class Program
             var sshDir = Path.Combine(hostRoot, "etc", "ssh");
             Directory.CreateDirectory(sshDir);
             File.WriteAllText(Path.Combine(sshDir, "ssh_host_ed25519_key.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyBlobOnly user@host\n");
-            File.WriteAllText(Path.Combine(sshDir, "sshd_config"), "KexAlgorithms curve25519-sha256,mlkem768x25519-sha256\n");
+            File.WriteAllText(Path.Combine(sshDir, "ssh_host_mldsa87_key.pub"), "ssh-mldsa87 AAAAC3NzaC1lZDI1NTE5AAAAIPqcHostKeyBlobA user@host\n");
+            File.WriteAllText(Path.Combine(sshDir, "sshd_config"), "KexAlgorithms curve25519-sha256,mlkem768x25519-sha256,xwing-sha256,ml-kem-1024\nHostKeyAlgorithms ssh-ed25519,ssh-mldsa87,ssh-slh-dsa-sha2-128f\n");
             var scan = HostScanner.ScanHost(hostRoot, "web01");
-            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key"), "missing ssh_host_key finding");
-            Assert(scan.Findings.Any(f => f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing mlkem hybrid KEX finding");
+            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key" && f.Evidence["algorithm_name"]?.GetValue<string>() == "Ed25519" && f.Evidence["pqc_status"]?.GetValue<string>() == "vulnerable"), "missing classical ssh_host_key finding");
+            Assert(scan.Findings.Any(f => f.Evidence["kind"]?.GetValue<string>() == "ssh_host_key" && f.Evidence["algorithm_name"]?.GetValue<string>() == "ML-DSA-87" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing PQC ML-DSA-87 ssh_host_key finding");
+            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "mlkem768x25519-sha256" && f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing mlkem hybrid KEX finding");
+            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "xwing-sha256" && f.Evidence["pqc_status"]?.GetValue<string>() == "hybrid"), "missing xwing hybrid KEX finding");
+            Assert(scan.Findings.Any(f => f.Evidence["algorithm_name"]?.GetValue<string>() == "ml-kem-1024" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing pure ml-kem-1024 KEX finding");
+            Assert(scan.Findings.Any(f => f.Evidence["directive"]?.GetValue<string>() == "HostKeyAlgorithms" && f.Evidence["algorithm_name"]?.GetValue<string>() == "ssh-mldsa87" && f.Evidence["pqc_status"]?.GetValue<string>() == "resistant"), "missing PQC HostKeyAlgorithms finding");
         }
         finally { Directory.Delete(tmp, true); }
     }
 
     private static void TestKmsScan(string repoRoot)
     {
+        // Unit checks on expanded KMS PQC/hybrid/symmetric spec mapping
+        Assert(KmsScanner.MapSpec("ML_DSA_87") == ("ML-DSA-87", null, PqcStatus.Resistant), "ML_DSA_87 should map to ML-DSA-87 resistant");
+        Assert(KmsScanner.MapSpec("ML_KEM_1024_HYBRID") == ("ML-KEM-1024", null, PqcStatus.Hybrid), "ML_KEM_1024_HYBRID should map to ML-KEM-1024 hybrid");
+        Assert(KmsScanner.MapSpec("SLH_DSA_SHA2_128F") == ("SLH-DSA-SHA2-128f", null, PqcStatus.Resistant), "SLH_DSA_SHA2_128F should map to SLH-DSA-SHA2-128f resistant");
+        Assert(KmsScanner.MapSpec("FN_DSA_512") == ("FN-DSA-512", null, PqcStatus.Resistant), "FN_DSA_512 should map to FN-DSA-512 resistant");
+        Assert(KmsScanner.MapSpec("XMSS_SHA2_10_256") == ("XMSS", null, PqcStatus.Resistant), "XMSS should map to resistant");
+        Assert(KmsScanner.MapSpec("HMAC_SHA3_256") == ("HMAC-SHA3-256", 256, PqcStatus.SymmetricOk), "HMAC_SHA3_256 should map to symmetric_ok");
+        Assert(KmsScanner.MapSpec("HMAC_SHA1") == ("HMAC-SHA1", 160, PqcStatus.Vulnerable), "HMAC_SHA1 should map to vulnerable");
+        Assert(KmsScanner.MapSpec("ECC_SECG_P256K1") == ("ECDSA-secp256k1", 256, PqcStatus.Vulnerable), "ECC_SECG_P256K1 should map to ECDSA-secp256k1");
+        Assert(KmsScanner.MapSpec("ECC_NIST_EDWARDS448") == ("Ed448", 456, PqcStatus.Vulnerable), "ECC_NIST_EDWARDS448 should map to Ed448");
+
         var fixture = Path.Combine(repoRoot, "tests", "fixtures", "kms");
         if (!Directory.Exists(fixture)) return;
         var files = Directory.GetFiles(fixture, "*.json").Where(f => Path.GetFileName(f).Contains("aws")).Take(1).ToArray();
@@ -367,6 +403,11 @@ public static class Program
         Assert(Status(mlDsa, mlDsa) == PqcStatus.Resistant, "ML-DSA certificate should be resistant");
         Assert(Status(mlDsa, rsaKey) == PqcStatus.Vulnerable, "RSA key under an ML-DSA CA is vulnerable");
         Assert(Status("1.3.101.112", "1.3.101.112") == PqcStatus.Vulnerable, "Ed25519 is vulnerable");
+        Assert(Status("1.2.840.113549.1.9.16.3.17", "1.2.840.113549.1.9.16.3.17") == PqcStatus.Resistant, "HSS-LMS should be resistant");
+        Assert(Status("1.3.6.1.5.5.7.6.34", "1.3.6.1.5.5.7.6.34") == PqcStatus.Resistant, "XMSS should be resistant");
+        Assert(Status("1.2.156.10197.1.501", "1.2.156.10197.1.301") == PqcStatus.Vulnerable, "SM2-with-SM3 should be vulnerable");
+        Assert(CertificateAlgorithms.NonNistCurveName("1.3.132.0.10") == "secp256k1", "secp256k1 OID should resolve");
+        Assert(CertificateAlgorithms.KeyAlgorithm("EC", 256, "secp256k1") == "ECDSA-secp256k1", "non-NIST curve name should format as ECDSA-secp256k1");
         WithTempDir(tmp =>
         {
             using var cert = SelfSigned("weak.example", 1024);
@@ -380,6 +421,14 @@ public static class Program
             Dedup.PromoteIntoWorkspace(ws, scan);
             var asset = BoabWorkspace.LoadInventory(ws).Single();
             Assert(asset.AlgorithmName == "sha256WithRSAEncryption" && Scoring.AlgoVulnScore(asset) == 10, "RSA-1024 certificate should be classically broken");
+
+            // Multiple malformed certificate files should all be reported instead of overwriting earlier errors.
+            var badDir = Directory.CreateDirectory(Path.Combine(tmp, "bad")).FullName;
+            File.WriteAllText(Path.Combine(badDir, "a.pem"), "not a cert");
+            File.WriteAllText(Path.Combine(badDir, "b.pem"), "also not a cert");
+            var badScan = CertStoreScanner.ScanDirectory(badDir);
+            Assert(badScan.ErrorMessage != null && badScan.ErrorMessage.Contains("a.pem") && badScan.ErrorMessage.Contains("b.pem"),
+                $"expected both broken cert files in ErrorMessage, got: {badScan.ErrorMessage}");
         });
     }
 

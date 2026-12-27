@@ -485,9 +485,14 @@ public static class Dedup
         var groupName = GetStr(evidence, "negotiated_group");
         if (!string.IsNullOrEmpty(groupName))
         {
-            var g = groupName.ToLowerInvariant();
-            if (g.Contains("mlkem") || g.Contains("kyber")) return PqcStatus.Hybrid;
-            if (g.Contains("x25519") || g.Contains("secp") || g.Contains("p-256") || g.Contains("p-384") || g.Contains("p-521") || g.Contains("ffdhe") || g.Contains("x448"))
+            var g = groupName.ToLowerInvariant().Replace("-", "").Replace("_", "");
+            if (g.Contains("xwing")) return PqcStatus.Hybrid;
+            if (g.Contains("mlkem") || g.Contains("kyber") || g.Contains("sntrup"))
+            {
+                var hybrid = g.Contains("x25519") || g.Contains("25519") || g.Contains("secp") || g.Contains("p256") || g.Contains("p384");
+                return hybrid || g.Contains("kyber") || g.Contains("sntrup") ? PqcStatus.Hybrid : PqcStatus.Resistant;
+            }
+            if (g.Contains("x25519") || g.Contains("secp") || g.Contains("p256") || g.Contains("p384") || g.Contains("p521") || g.Contains("ffdhe") || g.Contains("x448"))
                 return PqcStatus.Vulnerable;
         }
         return PqcStatus.Unknown;
@@ -613,6 +618,7 @@ public static class Dedup
                     ["signature_algorithm"] = sig
                 };
                 if (f.Evidence["public_key_bits"] != null) ps["key_size_bits"] = f.Evidence["public_key_bits"]!.DeepClone();
+                if (f.Evidence["public_key_curve"] != null) ps["public_key_curve"] = f.Evidence["public_key_curve"]!.DeepClone();
                 if (f.Evidence["not_after_unix"] != null) ps["not_after_unix"] = f.Evidence["not_after_unix"]!.DeepClone();
                 if (f.Evidence["target"] != null) ps["target"] = f.Evidence["target"]!.DeepClone();
                 var key = $"cert:{fp}";
@@ -621,7 +627,7 @@ public static class Dedup
                     AssetType = AssetType.Certificate,
                     // A classical key under a post-quantum signature: name the weak half.
                     AlgorithmName = status == PqcStatus.Vulnerable && CertificateAlgorithms.IsPqc(sig)
-                        ? CertificateAlgorithms.KeyAlgorithm(pk, GetU64(f.Evidence, "public_key_bits"))
+                        ? CertificateAlgorithms.KeyAlgorithm(pk, GetU64(f.Evidence, "public_key_bits"), GetStr(f.Evidence, "public_key_curve"))
                         : sig,
                     Primitive = Primitive.Signature,
                     ParameterSet = ps,

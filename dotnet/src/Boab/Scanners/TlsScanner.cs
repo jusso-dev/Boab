@@ -197,10 +197,20 @@ public static class TlsScanner
         var pkOid = cert.PublicKey.Oid.Value ?? "";
         var pkName = CertificateAlgorithms.KeyName(pkOid);
         int? keyBits = null;
+        string? nonNistCurve = null;
         try
         {
             if (cert.GetRSAPublicKey() is { } rsa) keyBits = rsa.KeySize;
-            else if (cert.GetECDsaPublicKey() is { } ec) keyBits = ec.KeySize;
+            else if (cert.GetECDsaPublicKey() is { } ec)
+            {
+                keyBits = ec.KeySize;
+                try
+                {
+                    var curveOid = ec.ExportParameters(false).Curve.Oid?.Value;
+                    nonNistCurve = CertificateAlgorithms.NonNistCurveName(curveOid);
+                }
+                catch { /* unsupported curve export */ }
+            }
             else if (cert.GetDSAPublicKey() is { } dsa) keyBits = dsa.KeySize;
         }
         catch { /* non-standard key */ }
@@ -223,6 +233,7 @@ public static class TlsScanner
             ["fingerprint_sha256"] = fp,
             ["pqc_status"] = pqc.WireName()
         };
+        if (nonNistCurve != null) ev["public_key_curve"] = nonNistCurve;
 
         return new Finding
         {
