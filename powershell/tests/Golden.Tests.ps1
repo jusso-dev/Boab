@@ -201,3 +201,53 @@ Describe 'KMS listings' {
         }
     }
 }
+
+Describe 'Certificates and keystores' {
+    It 'match the golden findings shared with the Rust and .NET suites' {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures') } {
+            param($Fixtures)
+            $Fixtures = Resolve-BoabCanonicalPath -Path $Fixtures
+            $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'certificates.golden.json')))
+            $password = Join-Path $Fixtures 'keystores' 'password.txt'
+            $findings = @(foreach ($path in (Join-Path 'keystores' 'app.jks'), 'jceks', 'certs') {
+                    (Invoke-BoabCertStoreScan -Path (Join-Path $Fixtures $path) -PasswordFile $password -HostLabel 'fixture').findings
+                })
+            $findings.Count | Should -Be $golden.Count
+            if ($IsWindows) { return } # Paths inside the evidence use the platform separator.
+            for ($i = 0; $i -lt $golden.Count; $i++) {
+                foreach ($field in 'evidence', 'confidence', 'source_location', 'source_type') {
+                    $actual = (ConvertTo-BoabJson @($findings[$i].$field)).Replace($Fixtures, '<ROOT>')
+                    Test-BoabJsonEqual (ConvertFrom-BoabJson -Json $actual) (ConvertFrom-BoabJson -Json (ConvertTo-BoabJson @($golden[$i].$field))) | Should -BeTrue -Because "$field of finding $i ($actual)"
+                }
+            }
+        }
+    }
+
+    It 'warn when other users can read the password file' -Skip:$IsWindows {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures'); Dir = $TestDrive } {
+            param($Fixtures, $Dir)
+            $password = Join-Path $Dir 'password.txt'
+            [System.IO.File]::Copy((Join-Path $Fixtures 'keystores' 'password.txt'), $password)
+            foreach ($case in @('UserRead, UserWrite', 0), @('UserRead, UserWrite, GroupRead, OtherRead', 1)) {
+                [System.IO.File]::SetUnixFileMode($password, $case[0])
+                $warnings = @()
+                [void](Invoke-BoabCertStoreScan -Path (Join-Path $Fixtures 'keystores') -PasswordFile $password -HostLabel 'fixture' -WarningVariable warnings -WarningAction SilentlyContinue)
+                $warnings.Count | Should -Be $case[1]
+                if ($warnings.Count) { "$warnings" | Should -Match 'password.txt has permissive mode 0644; recommend' }
+            }
+        }
+    }
+
+    It 'list a damaged Java keystore instead of failing' {
+        InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures'); Dir = $TestDrive } {
+            param($Fixtures, $Dir)
+            $bytes = [System.IO.File]::ReadAllBytes((Join-Path $Fixtures 'jceks' 'secrets.jceks'))
+            foreach ($length in 5, 11, 40, [int]($bytes.Length / 2), ($bytes.Length - 21)) {
+                $file = Join-Path $Dir "cut-$length.jceks"
+                [System.IO.File]::WriteAllBytes($file, $bytes[0..($length - 1)])
+                $scan = Invoke-BoabCertStoreScan -Path $file -HostLabel 'fixture'
+                @($scan.findings | ForEach-Object { $_.evidence.kind }) | Should -Be @('cert_or_keystore_file') -Because "$length bytes"
+            }
+        }
+    }
+}

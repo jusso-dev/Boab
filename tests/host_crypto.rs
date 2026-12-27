@@ -369,6 +369,40 @@ fn jks_with_wrong_password_is_listed_unverified() {
 }
 
 #[test]
+fn unreadable_stores_are_reported_in_path_order_with_a_useful_reason() {
+    let tmp = init();
+    let dir = tmp.path().join("ks");
+    fs::create_dir_all(dir.join("a")).unwrap();
+    let store = fixture("keystores/truststore.p12");
+    for name in ["z.p12", "m.pfx", "a/deep.p12"] {
+        fs::copy(&store, dir.join(name)).unwrap();
+    }
+    let pw = tmp.path().join("pw");
+    fs::write(&pw, "wrong\n").unwrap();
+    let options = boab::scanners::cert_store::CertStoreOptions {
+        password_file: Some(pw),
+        host: Some("fixture".into()),
+        name: None,
+    };
+    let scan = boab::scanners::cert_store::scan_path(&dir, &options).unwrap();
+    let errors = scan.config["collection_errors"].as_array().unwrap();
+    let starts: Vec<PathBuf> = ["a/deep.p12", "m.pfx", "z.p12"]
+        .iter()
+        .map(|n| dir.canonicalize().unwrap().join(n))
+        .collect();
+    assert_eq!(errors.len(), starts.len());
+    for (error, path) in errors.iter().zip(starts) {
+        assert_eq!(
+            error.as_str().unwrap(),
+            format!(
+                "{}: not a readable PKCS#12 store (wrong or missing password, or damaged file)",
+                path.display()
+            )
+        );
+    }
+}
+
+#[test]
 fn kms_listings_record_metadata_only() {
     let tmp = init();
     let files: Vec<String> = [

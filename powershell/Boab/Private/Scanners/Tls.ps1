@@ -1207,30 +1207,11 @@ function Get-BoabTlsPopulatedFindings {
     $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'host' -SourceLocation $Target -Evidence $endpoint -Confidence 'high'))
     foreach ($der in $Result.CertChain) {
         try {
-            $c = ConvertFrom-BoabX509Der -Der ([byte[]]$der)
+            $out.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $Target -Der ([byte[]]$der)))
         }
         catch {
             Write-Debug "could not parse cert from ${Target}: $($_.Exception.Message)"
-            continue
         }
-        $sigName = Get-BoabFriendlySignatureName -Oid $c.SignatureOid
-        $pkName = Get-BoabFriendlyPublicKeyName -Oid $c.PublicKeyOid
-        $ev = [ordered]@{
-            kind                     = 'tls_certificate'
-            target                   = $Target
-            subject                  = $c.Subject
-            issuer                   = $c.Issuer
-            signature_algorithm      = $sigName
-            signature_algorithm_oid  = $c.SignatureOid
-            public_key_algorithm     = $pkName
-            public_key_algorithm_oid = $c.PublicKeyOid
-            public_key_bits          = Get-BoabApproximateKeyBits -Cert $c
-            not_before_unix          = [long]$c.NotBeforeUnix
-            not_after_unix           = [long]$c.NotAfterUnix
-            fingerprint_sha256       = $c.FingerprintSha256
-            pqc_status               = Get-BoabCertificatePqcStatus -SignatureName $sigName -PublicKeyName $pkName
-        }
-        $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'cert_subject' -SourceLocation "$Target|$($c.Subject)" -Evidence $ev -Confidence 'high'))
     }
     return , $out
 }

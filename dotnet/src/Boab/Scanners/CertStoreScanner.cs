@@ -45,7 +45,7 @@ public static class CertStoreScanner
                     AttributesToSkip = FileAttributes.Hidden | FileAttributes.ReparsePoint
                 })
                 .Where(f => Extensions.Contains(Path.GetExtension(f)))
-                .Order(StringComparer.Ordinal).ToArray();
+                .OrderBy(f => f.Replace(Path.DirectorySeparatorChar, '\0'), StringComparer.Ordinal).ToArray();
 
         var errors = new List<string>();
         foreach (var file in files)
@@ -75,6 +75,12 @@ public static class CertStoreScanner
         if (!File.Exists(path)) throw new InvalidOperationException($"password file not found: {path}");
         if (new FileInfo(path).Length > MaxPasswordFileBytes)
             throw new InvalidOperationException($"password file exceeds the 64 KiB limit: {path}");
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = (int)File.GetUnixFileMode(path) & 0x1FF;
+            if ((mode & 0x3F) != 0)
+                Console.Error.WriteLine($"warning: password file {path} has permissive mode {Convert.ToString(mode, 8).PadLeft(4, '0')}; recommend `chmod 600`");
+        }
         return File.ReadAllText(path).Trim();
     }
 
@@ -92,7 +98,10 @@ public static class CertStoreScanner
         {
             case ".p12" or ".pfx":
                 // Aliases are not available on every platform, so only the certificates are recorded.
-                Add(X509CertificateLoader.LoadPkcs12Collection(bytes, password ?? ""));
+                X509Certificate2Collection store;
+                try { store = X509CertificateLoader.LoadPkcs12Collection(bytes, password ?? ""); }
+                catch (System.Security.Cryptography.CryptographicException) { throw new InvalidDataException("not a readable PKCS#12 store (wrong or missing password, or damaged file)"); }
+                Add(store);
                 break;
             case ".jks" or ".jceks":
                 try

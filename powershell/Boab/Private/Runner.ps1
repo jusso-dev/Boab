@@ -887,6 +887,7 @@ function Invoke-BoabRunScanRun {
                     if (-not [string]::IsNullOrEmpty([string]$target.password_file)) {
                         $splat.PasswordFile = Resolve-BoabTargetRelativePath -BaseDir $baseDir -Path ([string]$target.password_file)
                     }
+                    if ($null -ne $target.host) { $splat.HostLabel = [string]$target.host }
                     $scan = & $scanner @splat
                     $findings = @($scan.findings).Count
                     [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
@@ -1061,6 +1062,7 @@ function Invoke-BoabRunScan {
             $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabCertStoreScan'
             $splat = @{ Path = $v.path }
             if ($null -ne $v.password_file) { $splat.PasswordFile = $v.password_file }
+            if ($null -ne $v.host) { $splat.HostLabel = [string]$v.host }
             if ($null -ne $v.name) { $splat.Name = $v.name }
             $scan = & $scanner @splat
             $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count

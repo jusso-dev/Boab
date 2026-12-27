@@ -156,7 +156,8 @@ function Start-BoabCertificateScan {
     <#
     .SYNOPSIS
     Scan a directory of certificate / keystore files - equivalent of
-    `boab scan certs <path>`.
+    `boab scan certs <path>`. -HostLabel names the host recorded on keystore
+    entries; it defaults to this machine.
 
     .EXAMPLE
     Start-BoabCertificateScan -Path ./certs
@@ -165,6 +166,7 @@ function Start-BoabCertificateScan {
     param(
         [Parameter(Mandatory, Position = 0)][string]$Path,
         [string]$PasswordFile,
+        [string]$HostLabel,
         [string]$Name,
         [string]$Workspace = '.'
     )
@@ -172,6 +174,7 @@ function Start-BoabCertificateScan {
     $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabCertStoreScan'
     $splat = @{ Path = $Path }
     if ($PasswordFile) { $splat.PasswordFile = $PasswordFile }
+    if ($HostLabel) { $splat.HostLabel = $HostLabel }
     if ($Name) { $splat.Name = $Name }
     if ($PSCmdlet.ShouldProcess($Path, 'Scan certificate store')) {
         $scan = & $scanner @splat

@@ -171,6 +171,8 @@ fn walk_files<F: FnMut(&Path)>(root: &Path, mut f: F) -> bool {
         .hidden(true)
         .git_ignore(false)
         .require_git(false)
+        // The same tree always gives the same scan, and the same first error.
+        .sort_by_file_path(|a, b| a.cmp(b))
         .build();
     let mut complete = true;
     for entry in walker {
@@ -383,8 +385,9 @@ fn parse_pkcs12(
     // `from_pkcs12` verifies the MAC only when the file carries one, so
     // record whether there was one to verify.
     let mac_present = pkcs12_has_mac(bytes);
-    let store = KeyStore::from_pkcs12(bytes, password.unwrap_or(""), Pkcs12ImportPolicy::Relaxed)
-        .with_context(|| format!("parse PKCS12 {}", file.display()))?;
+    let store =
+        KeyStore::from_pkcs12(bytes, password.unwrap_or(""), Pkcs12ImportPolicy::Relaxed)
+            .context("not a readable PKCS#12 store (wrong or missing password, or damaged file)")?;
     let mut out = Vec::new();
     let mut entries = Vec::new();
     for (alias, entry) in store.entries() {

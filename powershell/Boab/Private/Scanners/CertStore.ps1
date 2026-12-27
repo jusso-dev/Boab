@@ -526,53 +526,98 @@ function ConvertFrom-BoabX509Der {
     }
 }
 
-function Get-BoabApproximateKeyBits {
+function Get-BoabCertificateCurveName {
+    <# Port of `ec_curve_name`: the named curve of an EC key, else $null. #>
+    param([Parameter(Mandatory)] $Cert)
+    switch -CaseSensitive ($Cert.PublicKeyParamOid) {
+        '1.2.840.10045.3.1.7' { return 'P-256' }
+        '1.3.132.0.34' { return 'P-384' }
+        '1.3.132.0.35' { return 'P-521' }
+        '1.3.132.0.10' { return 'secp256k1' }
+        '1.2.840.10045.3.1.1' { return 'P-192' }
+        '1.3.132.0.33' { return 'P-224' }
+        '1.3.36.3.3.2.8.1.1.7' { return 'brainpoolP256r1' }
+        '1.3.36.3.3.2.8.1.1.11' { return 'brainpoolP384r1' }
+        '1.3.36.3.3.2.8.1.1.13' { return 'brainpoolP512r1' }
+        '1.2.156.10197.1.301' { return 'SM2' }
+    }
+    $null
+}
+
+function Get-BoabCertificateKeyBits {
     <#
     .SYNOPSIS
-    Port of tls.rs `approximate_key_bits`: RSA modulus size the way
-    x509-parser's `RSAPublicKey::key_size` computes it (8 * (len - 1) when the
-    first modulus byte has its top bit clear, else 0), EC point
-    ((len - 1) * 8 / 2), $null for anything else or on parse failure.
+    Port of `certificate_key_bits`: public key size, or $null when it is not known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Cert)
     $data = [byte[]]$Cert.PublicKeyData
-    if ($Cert.PublicKeyOid -eq '1.2.840.113549.1.1.1') {
-        try {
-            $seq = Read-BoabDerHeader -Bytes $data -Offset 0
-            Assert-BoabDerTag -Header $seq -Class 0 -Tag 16 -What 'RSAPublicKey'
-            $parts = Get-BoabDerChildren -Bytes $data -Header $seq
-            if ($parts.Count -lt 2) { return $null }
-            Assert-BoabDerTag -Header $parts[0] -Class 0 -Tag 2 -What 'modulus'
-            Assert-BoabDerTag -Header $parts[1] -Class 0 -Tag 2 -What 'exponent'
-            $mod = Get-BoabDerContent -Bytes $data -Header $parts[0]
-            if ($mod.Length -gt 0 -and ($mod[0] -band 0x80) -eq 0) {
-                return [long](8 * ($mod.Length - 1))
+    $integer = {
+        param($header)
+        Assert-BoabDerTag -Header $header -Class 0 -Tag 2 -What 'INTEGER'
+        , [byte[]](Get-BoabDerContent -Bytes $data -Header $header)
+    }
+    try {
+        switch -CaseSensitive ($Cert.PublicKeyOid) {
+            '1.3.101.112' { return 256L }
+            '1.3.101.113' { return 456L }
+            '1.2.840.113549.1.1.1' {
+                $seq = Read-BoabDerHeader -Bytes $data -Offset 0
+                Assert-BoabDerTag -Header $seq -Class 0 -Tag 16 -What 'RSAPublicKey'
+                $parts = Get-BoabDerChildren -Bytes $data -Header $seq
+                $modulus = & $integer $parts[0]
+                [void](& $integer $parts[1])
+                # A modulus is written with a leading zero byte.
+                if ($modulus.Length -gt 1 -and $modulus[0] -lt 0x80) { return [long](8 * ($modulus.Length - 1)) }
             }
-            return [long]0
-        }
-        catch {
-            return $null
+            '1.2.840.10040.4.1' {
+                $value = & $integer (Read-BoabDerHeader -Bytes $data -Offset 0)
+                $zeros = 0
+                while ($zeros -lt $value.Length -and $value[$zeros] -eq 0) { $zeros++ }
+                if ($zeros -lt $value.Length) { return [long](8 * ($value.Length - $zeros)) }
+            }
+            '1.2.840.10045.2.1' {
+                # The named curve gives the real size; the point is byte-aligned.
+                switch -CaseSensitive (Get-BoabCertificateCurveName $Cert) {
+                    { $_ -cin 'P-256', 'secp256k1', 'brainpoolP256r1', 'SM2' } { return 256L }
+                    { $_ -cin 'P-384', 'brainpoolP384r1' } { return 384L }
+                    'P-521' { return 521L }
+                    'brainpoolP512r1' { return 512L }
+                    'P-192' { return 192L }
+                    'P-224' { return 224L }
+                }
+                if ($data.Length -gt 1) {
+                    if ($data[0] -eq 4) { return [long](($data.Length - 1) * 4) }
+                    if ($data[0] -in 2, 3) { return [long](($data.Length - 1) * 8) }
+                }
+            }
         }
     }
-    if ($Cert.PublicKeyOid -eq '1.2.840.10045.2.1') {
-        # The named curve gives the real size; the point width is byte-aligned.
-        switch ($Cert.PublicKeyParamOid) {
-            '1.2.840.10045.3.1.7' { return [long]256 }
-            '1.3.132.0.10' { return [long]256 }
-            '1.3.132.0.34' { return [long]384 }
-            '1.3.132.0.35' { return [long]521 }
-            '1.2.840.10045.3.1.1' { return [long]192 }
-            '1.3.132.0.33' { return [long]224 }
-        }
-        $n = [Math]::Max($data.Length - 1, 0)
-        return [long][Math]::Floor(($n * 8) / 2)
+    catch { $null = $_ }
+    $null
+}
+
+function Get-BoabPublicKeyClass {
+    <# Port of `classify_public_key_with_curve`: @{ Name; Status; Primitive }. #>
+    param([string] $KeyName, $Bits, $Curve)
+    $lower = $KeyName.ToLowerInvariant()
+    if ($lower -cin 'rsa', 'dsa', 'sm2') { return @{ Name = $lower.ToUpperInvariant(); Status = 'vulnerable'; Primitive = 'signature' } }
+    if ($lower -ceq 'ec') {
+        $name = if ($Curve -ceq 'SM2') { 'SM2' }
+        elseif ($Curve -cmatch '^P-(\d+)$') { "ECDSA-P$($Matches[1])" }
+        elseif ($null -ne $Curve) { "ECDSA-$Curve" }
+        elseif ($Bits -in 256, 384, 521) { "ECDSA-P$Bits" }
+        else { 'ECDSA' }
+        return @{ Name = $name; Status = 'vulnerable'; Primitive = 'signature' }
     }
-    return $null
+    if ($lower -cin 'ed25519', 'ed448') { return @{ Name = $KeyName; Status = 'vulnerable'; Primitive = 'signature' } }
+    if ($lower -cin 'x25519', 'x448') { return @{ Name = $KeyName; Status = 'vulnerable'; Primitive = 'key_agreement' } }
+    if (Test-BoabPqcName $KeyName) { return @{ Name = $KeyName; Status = 'resistant'; Primitive = $(if ($lower -cmatch 'ml-?kem') { 'kem' } else { 'signature' }) } }
+    @{ Name = $KeyName; Status = 'unknown'; Primitive = 'signature' }
 }
 
 function Get-BoabPqcOidName {
-    <# Port of `pqc_oid_name`: NIST FIPS 203/204/205 identifiers, else $null. #>
+    <# Port of `pqc_oid_name`: NIST FIPS 203/204/205 and SP 800-208 identifiers, else $null. #>
     param([string] $Oid)
     switch -CaseSensitive ($Oid) {
         '2.16.840.1.101.3.4.3.17' { return 'ML-DSA-44' }
@@ -593,6 +638,9 @@ function Get-BoabPqcOidName {
         '2.16.840.1.101.3.4.4.1' { return 'ML-KEM-512' }
         '2.16.840.1.101.3.4.4.2' { return 'ML-KEM-768' }
         '2.16.840.1.101.3.4.4.3' { return 'ML-KEM-1024' }
+        # RFC 8708 / NIST SP 800-208 stateful hash-based signatures.
+        '1.2.840.113549.1.9.16.3.17' { return 'HSS-LMS' }
+        '1.3.6.1.5.5.7.6.34' { return 'XMSS' }
     }
     return $null
 }
@@ -611,7 +659,18 @@ function Get-BoabFriendlySignatureName {
         '1.2.840.113549.1.1.13' { return 'sha512WithRSAEncryption' }
         '1.2.840.113549.1.1.14' { return 'sha224WithRSAEncryption' }
         '1.2.840.10040.4.3' { return 'dsa-with-SHA1' }
+        '2.16.840.1.101.3.4.3.1' { return 'dsa-with-SHA224' }
         '2.16.840.1.101.3.4.3.2' { return 'dsa-with-SHA256' }
+        '2.16.840.1.101.3.4.3.3' { return 'dsa-with-SHA384' }
+        '2.16.840.1.101.3.4.3.4' { return 'dsa-with-SHA512' }
+        '2.16.840.1.101.3.4.3.9' { return 'ecdsa-with-SHA3-224' }
+        '2.16.840.1.101.3.4.3.10' { return 'ecdsa-with-SHA3-256' }
+        '2.16.840.1.101.3.4.3.11' { return 'ecdsa-with-SHA3-384' }
+        '2.16.840.1.101.3.4.3.12' { return 'ecdsa-with-SHA3-512' }
+        '2.16.840.1.101.3.4.3.13' { return 'rsassa-pkcs1-v1_5-with-SHA3-224' }
+        '2.16.840.1.101.3.4.3.14' { return 'rsassa-pkcs1-v1_5-with-SHA3-256' }
+        '2.16.840.1.101.3.4.3.15' { return 'rsassa-pkcs1-v1_5-with-SHA3-384' }
+        '2.16.840.1.101.3.4.3.16' { return 'rsassa-pkcs1-v1_5-with-SHA3-512' }
         '1.2.840.10045.4.1' { return 'ecdsa-with-SHA1' }
         '1.2.840.10045.4.3.1' { return 'ecdsa-with-SHA224' }
         '1.2.840.10045.4.3.2' { return 'ecdsa-with-SHA256' }
@@ -619,6 +678,7 @@ function Get-BoabFriendlySignatureName {
         '1.2.840.10045.4.3.4' { return 'ecdsa-with-SHA512' }
         '1.3.101.112' { return 'Ed25519' }
         '1.3.101.113' { return 'Ed448' }
+        '1.2.156.10197.1.501' { return 'SM2-with-SM3' }
     }
     return (Get-BoabPqcOidName $Oid) ?? $Oid
 }
@@ -632,6 +692,9 @@ function Get-BoabFriendlyPublicKeyName {
         '1.2.840.113549.1.1.10' { return 'RSA' }
         '1.2.840.10040.4.1' { return 'DSA' }
         '1.2.840.10045.2.1' { return 'EC' }
+        '1.2.156.10197.1.301' { return 'SM2' }
+        '1.3.101.110' { return 'X25519' }
+        '1.3.101.111' { return 'X448' }
         '1.3.101.112' { return 'Ed25519' }
         '1.3.101.113' { return 'Ed448' }
     }
@@ -641,7 +704,7 @@ function Get-BoabFriendlyPublicKeyName {
 function Test-BoabPqcName {
     <# Port of `is_pqc_name`. #>
     param([string] $Name)
-    return $Name.ToLowerInvariant() -cmatch 'ml-dsa|mldsa|slh-dsa|slhdsa|ml-kem|mlkem'
+    return $Name.ToLowerInvariant() -cmatch 'ml-dsa|mldsa|slh-dsa|slhdsa|ml-kem|mlkem|fn-dsa|fndsa|hss-lms|xmss'
 }
 
 function Get-BoabCertificatePqcStatus {
@@ -651,7 +714,7 @@ function Get-BoabCertificatePqcStatus {
     param([string] $SignatureName, [string] $PublicKeyName)
     $classical = {
         param($n)
-        -not (Test-BoabPqcName $n) -and ($n -eq 'ec' -or $n.ToLowerInvariant() -cmatch 'sha1|md5|md2|rsa|dsa|ed25519|ed448')
+        -not (Test-BoabPqcName $n) -and ($n -eq 'ec' -or $n.ToLowerInvariant() -cmatch 'sha1|md5|md2|rsa|dsa|ed25519|ed448|x25519|x448|sm2')
     }
     $sigPqc = Test-BoabPqcName $SignatureName
     if ((& $classical $SignatureName) -or ($sigPqc -and (& $classical $PublicKeyName))) { return 'vulnerable' }
@@ -715,7 +778,7 @@ function Get-BoabPemBlocks {
             }
             if (-not $found) { break } # MissingHeader: end of iteration
             $v = $line.Split([string[]]@('-----'), [System.StringSplitOptions]::None)
-            if ($v.Length -lt 3 -or $v[0].Length -ne 0) { $blocks.Add(@{ Error = 'invalid PEM header' }); break }
+            if ($v.Length -lt 3 -or $v[0].Length -ne 0) { $blocks.Add(@{ Error = 'invalid header' }); break }
             $label = $v[1].Substring(6).Trim()
             $sb = [System.Text.StringBuilder]::new()
             $complete = $false
@@ -731,7 +794,7 @@ function Get-BoabPemBlocks {
             $blocks.Add(@{ Label = $label; Der = [System.Convert]::FromBase64String($b64) })
         }
         catch {
-            $blocks.Add(@{ Error = 'not UTF-8 text' }) # I/O error (invalid UTF-8 line)
+            $blocks.Add(@{ Error = 'IO error: stream did not contain valid UTF-8' })
             break
         }
     }
@@ -777,10 +840,12 @@ function Get-BoabBagAttributeDer {
     return $null
 }
 
-function Get-BoabPkcs12CertificateDers {
+function Get-BoabPkcs12Entries {
     <#
     .SYNOPSIS
-    Certificates from a PKCS#12 file, chosen and ordered like Rust
+    Entries of a PKCS#12 file: @{ MacVerified; Entries }, each entry
+    @{ Alias; Type; Certificates } with the leaf first. MacVerified is $null when
+    the file carries no MAC. Entries are chosen and ordered like Rust
     `p12_keystore::KeyStore::from_pkcs12` + `entries()`:
       * the MAC (if any) must verify with the password ('' when none given);
       * every PKCS#8 shrouded key bag with a localKeyId becomes an entry whose
@@ -801,20 +866,12 @@ function Get-BoabPkcs12CertificateDers {
         [AllowNull()] [string] $Password
     )
     if ($null -eq $Password) { $Password = '' }
-    $pkcs12InfoType = 'System.Security.Cryptography.Pkcs.Pkcs12Info' -as [type]
-    if ($null -eq $pkcs12InfoType) {
-        # Fallback without bag-level access: every certificate in file order.
-        $coll = [System.Security.Cryptography.X509Certificates.X509Certificate2Collection]::new()
-        $coll.Import($Bytes, $Password, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet)
-        $list = [System.Collections.Generic.List[object]]::new()
-        foreach ($c in $coll) { $list.Add([byte[]]$c.RawData) }
-        return , $list
-    }
-
     $consumed = 0
-    $info = $pkcs12InfoType::Decode([System.ReadOnlyMemory[byte]]::new($Bytes), [ref]$consumed, $false)
+    $info = [System.Security.Cryptography.Pkcs.Pkcs12Info]::Decode([System.ReadOnlyMemory[byte]]::new($Bytes), [ref]$consumed, $false)
+    $macVerified = $null
     if ($info.IntegrityMode -eq [System.Security.Cryptography.Pkcs.Pkcs12IntegrityMode]::Password) {
         if (-not $info.VerifyMac($Password)) { throw 'PKCS12 MAC verification failed' }
+        $macVerified = $true
     }
 
     $keys = [System.Collections.Generic.List[object]]::new()
@@ -881,7 +938,7 @@ function Get-BoabPkcs12CertificateDers {
         foreach ($c in $certs) { if ($null -ne $c.LocalKeyId -and $c.LocalKeyId -eq $key.LocalKeyId) { $entry = $c; break } }
         if ($null -eq $entry) { continue }
         $alias = if ($null -ne $key.Friendly) { $key.Friendly } else { $entry.Subject }
-        $chain = [System.Collections.Generic.List[object]]::new()
+        $chain = [System.Collections.Generic.List[byte[]]]::new()
         $chain.Add($entry.Der)
         $leafSubject = $entry.Subject
         for ($guard = 0; $guard -lt 64; $guard++) {
@@ -892,49 +949,51 @@ function Get-BoabPkcs12CertificateDers {
             if ($issuer.Issuer -ceq $issuer.Subject) { break }
             $entry = $issuer
         }
-        $entries[$alias] = $chain
+        $entries[$alias] = @{ Alias = $alias; Type = 'private_key'; Certificates = $chain }
     }
     foreach ($c in $certs) {
         if ($null -eq $c.LocalKeyId -and $c.Trusted) {
             $alias = if ($null -ne $c.Friendly) { $c.Friendly } else { $c.Subject }
-            $one = [System.Collections.Generic.List[object]]::new()
+            $one = [System.Collections.Generic.List[byte[]]]::new()
             $one.Add($c.Der)
-            $entries[$alias] = $one
+            $entries[$alias] = @{ Alias = $alias; Type = 'trusted_certificate'; Certificates = $one }
         }
     }
-    $out = [System.Collections.Generic.List[object]]::new()
-    foreach ($kv in $entries.GetEnumerator()) {
-        foreach ($d in $kv.Value) { $out.Add($d) }
-    }
-    return , $out
+    @{ MacVerified = $macVerified; Entries = @($entries.Values) }
 }
 
 # ----------------------------------------------------------------------------
 # Certificate store scanner
 # ----------------------------------------------------------------------------
 
-function New-BoabCertStoreFinding {
-    <# Port of cert_store.rs `finding_from_der`. Throws if -Der is not a certificate. #>
-    param([string] $ScanId, [string] $FileDisplay, [byte[]] $Der)
+function New-BoabCertificateFinding {
+    <#
+    .SYNOPSIS
+    Finding for one certificate, shared by the TLS and certificate store scanners.
+    -Target is the endpoint or file it came from. Throws if -Der is not a certificate.
+    #>
+    param([string] $ScanId, [string] $Target, [byte[]] $Der)
     $c = ConvertFrom-BoabX509Der -Der $Der
     $sigName = Get-BoabFriendlySignatureName -Oid $c.SignatureOid
     $pkName = Get-BoabFriendlyPublicKeyName -Oid $c.PublicKeyOid
     $evidence = [ordered]@{
         kind                     = 'tls_certificate'
-        target                   = $FileDisplay
+        target                   = $Target
         subject                  = $c.Subject
         issuer                   = $c.Issuer
         signature_algorithm      = $sigName
         signature_algorithm_oid  = $c.SignatureOid
         public_key_algorithm     = $pkName
         public_key_algorithm_oid = $c.PublicKeyOid
-        public_key_bits          = Get-BoabApproximateKeyBits -Cert $c
+        public_key_bits          = Get-BoabCertificateKeyBits -Cert $c
         not_before_unix          = [long]$c.NotBeforeUnix
         not_after_unix           = [long]$c.NotAfterUnix
         fingerprint_sha256       = $c.FingerprintSha256
         pqc_status               = Get-BoabCertificatePqcStatus -SignatureName $sigName -PublicKeyName $pkName
     }
-    return New-BoabFinding -ScanId $ScanId -SourceType 'cert_subject' -SourceLocation "$FileDisplay|$($c.Subject)" -Evidence $evidence -Confidence 'high'
+    $curve = Get-BoabCertificateCurveName -Cert $c
+    if ($null -ne $curve -and $curve -cnotin 'P-256', 'P-384', 'P-521') { $evidence['public_key_curve'] = $curve }
+    return New-BoabFinding -ScanId $ScanId -SourceType 'cert_subject' -SourceLocation "$Target|$($c.Subject)" -Evidence $evidence -Confidence 'high'
 }
 
 function New-BoabKeystorePlaceholder {
@@ -946,6 +1005,61 @@ function New-BoabKeystorePlaceholder {
     return New-BoabFinding -ScanId $ScanId -SourceType 'file' -SourceLocation $FileDisplay -Evidence $evidence -Confidence 'low'
 }
 
+function Add-BoabKeystoreFindings {
+    <#
+    .SYNOPSIS
+    Certificates of a keystore, then one `keystore_entry` per alias. Port of
+    `keystore_entry_finding`. The leaf certificate gives the algorithm and size. A
+    secret key has no certificate and its type is inside the sealed bytes, so its
+    algorithm is unknown.
+    #>
+    param([System.Collections.Generic.List[object]] $Findings, [string] $ScanId, [string] $FileDisplay, [string] $HostLabel, [string] $StoreType, $IntegrityVerified, [object[]] $Entries, [switch] $EntriesLast)
+    $assets = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in $Entries) {
+        foreach ($der in $entry.Certificates) {
+            # An unreadable certificate is still counted by the entry below.
+            try { $Findings.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $FileDisplay -Der $der)) } catch { $null = $_ }
+        }
+        $extra = [ordered]@{
+            store_type         = $StoreType
+            alias              = $entry.Alias
+            entry_type         = $entry.Type
+            chain_length       = [long]$entry.Certificates.Count
+            integrity_verified = $IntegrityVerified
+        }
+        if ($null -ne $entry['SealAlgorithm']) { $extra['seal_algorithm'] = $entry.SealAlgorithm }
+        $class = @{ Name = 'unknown'; Status = 'unknown'; Primitive = $null }
+        $bits = $null
+        $leaf = $null
+        if ($entry.Certificates.Count -gt 0) { try { $leaf = ConvertFrom-BoabX509Der -Der $entry.Certificates[0] } catch { $null = $_ } }
+        if ($null -ne $leaf) {
+            $keyName = Get-BoabFriendlyPublicKeyName -Oid $leaf.PublicKeyOid
+            $bits = Get-BoabCertificateKeyBits -Cert $leaf
+            $curve = Get-BoabCertificateCurveName -Cert $leaf
+            $class = Get-BoabPublicKeyClass -KeyName $keyName -Bits $bits -Curve $curve
+            $extra['public_key_algorithm'] = $keyName
+            $extra['public_key_algorithm_oid'] = $leaf.PublicKeyOid
+            if ($null -ne $curve -and $curve -cnotin 'P-256', 'P-384', 'P-521') { $extra['public_key_curve'] = $curve }
+            $extra['signature_algorithm'] = Get-BoabFriendlySignatureName -Oid $leaf.SignatureOid
+            $extra['subject'] = $leaf.Subject
+            $extra['issuer'] = $leaf.Issuer
+            $extra['not_before_unix'] = $leaf.NotBeforeUnix
+            $extra['not_after_unix'] = $leaf.NotAfterUnix
+            $extra['certificate_sha256'] = $leaf.FingerprintSha256
+        }
+        $asset = New-BoabHostAssetFinding -ScanId $ScanId -SourceType 'file' -Kind 'keystore_entry' -HostLabel $HostLabel -Location $FileDisplay -AssetName "$FileDisplay|$($entry.Alias)" `
+            -Algorithm $class.Name -Status $class.Status -Primitive $class.Primitive -Bits $bits -Extra $extra
+        if ($EntriesLast) { $assets.Add($asset) } else { $Findings.Add($asset) }
+    }
+    $Findings.AddRange($assets)
+}
+
+function Read-BoabBoundedBytes {
+    param([string] $Path, [long] $MaxBytes)
+    if ([System.IO.FileInfo]::new($Path).Length -gt $MaxBytes) { throw "$Path exceeds maximum size of $MaxBytes bytes" }
+    , [System.IO.File]::ReadAllBytes($Path)
+}
+
 function Get-BoabCertFileFindings {
     <# Port of `parse_cert_file`. Throws on unreadable or unparseable files (the caller skips them). #>
     [CmdletBinding()]
@@ -953,13 +1067,15 @@ function Get-BoabCertFileFindings {
         [Parameter(Mandatory)] [string] $ScanId,
         [Parameter(Mandatory)] [string] $File,
         [Parameter(Mandatory)] [string] $Extension,
-        [AllowNull()] [string] $Password,
+        [AllowNull()] $Password,
+        [string] $HostLabel,
         # Set to a reason when the file could only be read in part.
         [ref] $Problem = ([ref]$null)
     )
     $display = Get-BoabPathDisplay -Path $File
     $out = [System.Collections.Generic.List[object]]::new()
-    $bytes = [System.IO.File]::ReadAllBytes($File)
+    $bytes = Read-BoabBoundedBytes -Path $File -MaxBytes 33554432
+    $keystore = @{ Findings = $out; ScanId = $ScanId; FileDisplay = $display; HostLabel = $HostLabel }
     switch -CaseSensitive ($Extension) {
         { $_ -in 'pem', 'crt', 'cer', 'p7b' } {
             # Port of `parse_pem_or_der`. Keys, requests and parameters are ignored.
@@ -976,7 +1092,7 @@ function Get-BoabCertFileFindings {
                     if ($null -eq $ders) { $Problem.Value = "PEM block $i ($($block.Label)): x509 parse"; continue }
                 }
                 foreach ($der in $ders) {
-                    try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $der)) }
+                    try { $out.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $display -Der $der)) }
                     catch { $Problem.Value = "PEM block $i ($($block.Label)): x509 parse" }
                 }
             }
@@ -984,24 +1100,43 @@ function Get-BoabCertFileFindings {
                 $ders = if ($bytes.Length) { Get-BoabPkcs7Certificates -Bytes $bytes }
                 if ($null -eq $ders) { $ders = @(, $bytes) }
                 foreach ($der in $ders) {
-                    try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $der)) }
+                    try { $out.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $display -Der $der)) }
                     catch { $Problem.Value = 'x509 parse' }
                 }
             }
             break
         }
         'der' {
-            $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $bytes))
+            try { $out.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $display -Der $bytes)) } catch { $Problem.Value = 'x509 parse' }
             break
         }
         { $_ -in 'p12', 'pfx' } {
-            foreach ($der in (Get-BoabPkcs12CertificateDers -Bytes $bytes -Password $Password)) {
-                try { $out.Add((New-BoabCertStoreFinding -ScanId $ScanId -FileDisplay $display -Der $der)) } catch { $null = $_ }
+            try { $store = Get-BoabPkcs12Entries -Bytes $bytes -Password $Password }
+            catch {
+                $Problem.Value = 'not a readable PKCS#12 store (wrong or missing password, or damaged file)'
+                break
             }
+            Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -EntriesLast
             break
         }
-        'jks' {
-            $out.Add((New-BoabKeystorePlaceholder -ScanId $ScanId -FileDisplay $display -Kind 'JKS (convert to PKCS12 with keytool for full parsing)'))
+        { $_ -in 'jks', 'jceks' } {
+            $java = Test-BoabJavaKeystore $bytes
+            try {
+                # Java 9+ writes PKCS#12 into .jks files.
+                $store = if ($java) { Read-BoabJavaKeystore -Bytes $bytes -Password $Password } else { Get-BoabPkcs12Entries -Bytes $bytes -Password $Password }
+            }
+            catch { $store = $null }
+            if ($null -ne $store -and $java) {
+                if ($store.IntegrityVerified -eq $false) { Write-Warning "keystore integrity check failed for $display (wrong password or tampered file); entries listed unverified" }
+                Add-BoabKeystoreFindings @keystore -StoreType $store.StoreType -IntegrityVerified $store.IntegrityVerified -Entries $store.Entries
+            }
+            elseif ($null -ne $store) {
+                Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -EntriesLast
+            }
+            else {
+                # Listed, so an unreadable store still shows up in the inventory.
+                $out.Add((New-BoabKeystorePlaceholder -ScanId $ScanId -FileDisplay $display -Kind 'JKS (could not be parsed; convert to PKCS12 with keytool)'))
+            }
             break
         }
     }
@@ -1014,12 +1149,14 @@ function Invoke-BoabCertStoreScan {
     Scan a directory (or single file) for certificates and keystores. Port of
     `boab::scanners::cert_store::scan_path`.
     .DESCRIPTION
-    Returns one Scan. Looks at *.pem, *.crt, *.cer, *.der, *.p7b, *.p12, *.pfx and *.jks
-    (case-insensitive extension), skipping hidden entries. `.gitignore` files
+    Returns one Scan. Looks at *.pem, *.crt, *.cer, *.der, *.p7b, *.p12, *.pfx, *.jks and
+    *.jceks (case-insensitive extension), skipping hidden entries. `.gitignore` files
     are not honoured; `.ignore` files, `.git/info/exclude` and the global git
     excludes file are (as with the Rust WalkBuilder settings).
     .PARAMETER PasswordFile
-    File whose trimmed contents are the PKCS#12 password (CertStoreOptions.password_file).
+    File whose trimmed contents are the keystore password (CertStoreOptions.password_file).
+    .PARAMETER HostLabel
+    Host recorded on keystore entries. Defaults to this machine's name.
     .PARAMETER Name
     Scan name. Defaults to "certs:<canonical path>".
     #>
@@ -1027,7 +1164,8 @@ function Invoke-BoabCertStoreScan {
     param(
         [Parameter(Mandatory, Position = 0)] [string] $Path,
         [string] $PasswordFile,
-        [string] $Name
+        [string] $Name,
+        [string] $HostLabel
     )
     try {
         $root = Resolve-BoabScanCanonicalPath -Path $Path
@@ -1046,12 +1184,14 @@ function Invoke-BoabCertStoreScan {
 
     $password = $null
     if ($hasPasswordFile) {
-        try {
-            $raw = [System.Text.UTF8Encoding]::new($false, $true).GetString([System.IO.File]::ReadAllBytes($PasswordFile))
+        if (-not $IsWindows -and [System.IO.File]::Exists($PasswordFile)) {
+            $mode = [int][System.IO.File]::GetUnixFileMode($PasswordFile)
+            if ($mode -band 0x3F) { Write-Warning ('password file {0} has permissive mode 0{1}; recommend `chmod 600`' -f $PasswordFile, [System.Convert]::ToString($mode -band 0x1FF, 8).PadLeft(3, '0')) }
         }
-        catch {
-            throw "read ${PasswordFile}: $($_.Exception.Message)"
-        }
+        try { $bytes = Read-BoabBoundedBytes -Path $PasswordFile -MaxBytes 65536 }
+        catch { throw "password file $PasswordFile is unreadable or too large: $(Get-BoabErrorMessage $_)" }
+        try { $raw = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes) }
+        catch { throw "password file $PasswordFile is not valid UTF-8" }
         $password = $raw.Trim()
     }
 
@@ -1064,26 +1204,35 @@ function Invoke-BoabCertStoreScan {
         Parents    = $true
         Overrides  = $null
     }
-    $supported = @('pem', 'crt', 'cer', 'der', 'p7b', 'p12', 'pfx', 'jks')
+    $supported = @('pem', 'crt', 'cer', 'der', 'p7b', 'p12', 'pfx', 'jks', 'jceks')
+    $files = [System.Collections.Generic.List[string]]::new()
     Invoke-BoabFileWalk -Root $root -Options $options -Visit {
         param($file)
         $ext = Get-BoabScanPathExtension -Path $file
         if ($null -eq $ext) { return }
-        $ext = $ext.ToLowerInvariant()
-        if ($supported -cnotcontains $ext) { return }
-        try {
-            $problem = $null
-            $found = Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension $ext -Password $password -Problem ([ref]$problem)
-            $scan.findings.AddRange($found)
-            if ($problem) { $scan.error_message = "incomplete certificate collection: $(Get-BoabPathDisplay -Path $file): $problem" }
-        }
-        catch {
-            $scan.error_message = "incomplete certificate collection: $(Get-BoabPathDisplay -Path $file): $($_.Exception.Message)"
-            Write-Debug "skip ${file}: $($_.Exception.Message)"
-        }
+        if ($supported -ccontains $ext.ToLowerInvariant()) { $files.Add($file) }
     }
+    # Sorted by path component, so the same tree always gives the same scan.
+    $keys = [string[]]@($files | ForEach-Object { $_.Replace([System.IO.Path]::DirectorySeparatorChar, [char]0) })
+    $ordered = $files.ToArray()
+    [Array]::Sort($keys, $ordered, [System.StringComparer]::Ordinal)
 
-    if ($options["walk_failed"]) { $scan.error_message="incomplete certificate collection" }
+    $label = if ([string]::IsNullOrEmpty($HostLabel)) { Get-BoabLocalHostLabel } else { $HostLabel }
+    $errors = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $ordered) {
+        $problem = $null
+        try { $scan.findings.AddRange((Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension (Get-BoabScanPathExtension -Path $file).ToLowerInvariant() -Password $password -HostLabel $label -Problem ([ref]$problem))) }
+        catch { $problem = Get-BoabErrorMessage $_ }
+        if ($problem) { $errors.Add("$(Get-BoabPathDisplay -Path $file): $problem") }
+    }
+    if ($options['walk_failed']) { $errors.Add('directory walk encountered unreadable entries') }
+    if ($errors.Count -gt 0) {
+        foreach ($e in $errors) { Write-Warning "certificate collection error: $e" }
+        $scan.error_message = if ($errors.Count -eq 1) { "incomplete certificate collection: $($errors[0])" }
+        else { "incomplete certificate collection ($($errors.Count) errors; first: $($errors[0]))" }
+        $scan.config['collection_errors'] = $errors.ToArray()
+    }
+    if (-not [string]::IsNullOrEmpty($HostLabel)) { $scan.config['host'] = $HostLabel }
     $scan.status = 'completed'
     $scan.completed_at = Get-BoabUtcNow
     return $scan

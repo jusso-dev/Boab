@@ -574,11 +574,11 @@ public static class Program
         var good = Path.Combine(tmp, "good");
         var bad = Path.Combine(tmp, "bad");
         File.WriteAllText(good, "right\n");
-        File.WriteAllText(bad, "wrong\n");
+        File.WriteAllText(bad, "hunter2\n");
         Dedup.PromoteIntoWorkspace(ws, CertStoreScanner.ScanDirectory(store, good));
         Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "keystore certificate missing");
         var failed = CertStoreScanner.ScanDirectory(store, bad);
-        Assert(failed.ErrorMessage?.Contains("incomplete") == true && !failed.ErrorMessage.Contains("wrong"), "wrong password must be reported without the password");
+        Assert(failed.ErrorMessage?.Contains("incomplete") == true && !failed.ErrorMessage.Contains("hunter2"), "wrong password must be reported without the password");
         Dedup.PromoteIntoWorkspace(ws, failed);
         Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "a wrong password emptied the inventory");
     });
@@ -608,6 +608,8 @@ public static class Program
             var entries = CertStoreScanner.ScanDirectory(Path.Combine(fixtures, "keystores", "app.jks"), wrong, "fixture").Findings
                 .Where(f => f.Evidence["kind"]!.GetValue<string>() == "keystore_entry").ToList();
             Assert(entries.Count == 3 && entries.All(e => !e.Evidence["parameter_set"]!["integrity_verified"]!.GetValue<bool>()), "a wrong password must leave entries unverified");
+            var refused = CertStoreScanner.ScanDirectory(Path.Combine(fixtures, "keystores", "truststore.p12"), wrong, "fixture");
+            Assert(refused.ErrorMessage?.EndsWith("not a readable PKCS#12 store (wrong or missing password, or damaged file)", StringComparison.Ordinal) == true, $"unexpected PKCS#12 error: {refused.ErrorMessage}");
             // Truncated stores are listed as unreadable, never a crash.
             var bytes = File.ReadAllBytes(Path.Combine(fixtures, "jceks", "secrets.jceks"));
             foreach (var length in new[] { 4, 11, 60, bytes.Length / 2, bytes.Length - 21 })

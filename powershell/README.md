@@ -117,9 +117,9 @@ Scanner parity notes:
   Mozilla roots. `CertificateVerify`/`Finished` are not verified.
 * **Certificate stores** parse X.509 with a small DER reader that formats names,
   algorithms and dates like `x509-parser`; PKCS#12 entries are chosen the way
-  `p12-keystore` chooses them. The DER reader is more lenient than
-  `x509-parser`, so a malformed certificate Rust skips may still be reported.
-
+  `p12-keystore` chooses them, and JKS and JCEKS stores are read natively. The
+  DER reader is more lenient than `x509-parser`, so a malformed certificate Rust
+  skips may still be reported.
 * **Hosts** read the same files as the Rust scanner and record identical
   evidence. `boab scan kms` reads exported key listings and makes no cloud calls.
 

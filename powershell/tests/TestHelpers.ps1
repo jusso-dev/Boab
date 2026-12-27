@@ -59,7 +59,7 @@ function Install-BoabScannerStub {
             Get-BoabTestQueuedScan -Call @{ Scanner = 'codebase'; Bound = $PSBoundParameters }
         }
         function script:Invoke-BoabCertStoreScan {
-            param([string]$Path, [string]$PasswordFile, [string]$Name)
+            param([string]$Path, [string]$PasswordFile, [string]$HostLabel, [string]$Name)
             Get-BoabTestQueuedScan -Call @{ Scanner = 'certs'; Bound = $PSBoundParameters }
         }
         function script:Invoke-BoabTlsScan {

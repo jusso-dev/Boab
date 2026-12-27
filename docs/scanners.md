@@ -159,8 +159,9 @@ decryption is not acceptable.
 
 `integrity_verified` is `true` only when an integrity check actually ran
 and passed: the JKS keyed digest, or the PKCS#12 MAC. A PKCS#12 without a
-MAC gives `null`. A keystore with a wrong password is still listed, with
-`integrity_verified = false` and a warning.
+MAC gives `null`. A JKS or JCEKS store with a wrong password is still listed,
+with `integrity_verified = false` and a warning. A PKCS#12 store cannot be read
+without its password: the scan reports the file, records the rest and exits 1.
 
 JCEKS secret key entries are Java-serialised `SealedObject`s. Boab walks
 the serialisation only to find where each entry ends (the sealed bytes

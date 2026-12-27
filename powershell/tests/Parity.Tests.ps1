@@ -507,6 +507,30 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
+    It 'keystores' {
+        $stores = '{repo}/tests/fixtures/keystores'
+        $dir = New-BoabTestDirectory
+        $password = Join-Path $dir 'password.txt'
+        [System.IO.File]::Copy((Join-Path $script:RepoRoot 'tests' 'fixtures' 'keystores' 'password.txt'), $password)
+        if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($password, 'UserRead, UserWrite') }
+        # The real certificate scanner, not the replaying stub.
+        Uninstall-BoabScannerStub
+        try {
+            Invoke-ParityStep @('scan', 'certs', $stores, '--host', 'app01', '--password-file', $password)
+            Invoke-ParityStep @('scan', 'certs', '{repo}/tests/fixtures/jceks', '--host', 'app01', '--password-file', $password)
+            Invoke-ParityStep @('scan', 'certs', '{repo}/tests/fixtures/pkcs12-nomac', '--host', 'app01')
+            Assert-ParityFile '.boab/inventory.json'
+            Invoke-ParityStep @('target', 'add', '--name', 'stores', '--kind', 'certs', '--value', $stores, '--host', 'app02', '--password-file', $password)
+            Invoke-ParityStep @('scan', 'run', '--target', 'stores')
+            Invoke-ParityStep @('target', 'remove', 'stores')
+            Assert-ParityFile '.boab/inventory.json'
+        }
+        finally {
+            Install-BoabScannerStub
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'KMS listings' {
         $files = 'aws-list-keys', 'aws-describe-key', 'azure-key-list', 'azure-key-show', 'gcp-keys-list' | ForEach-Object { "{repo}/tests/fixtures/kms/$_.json" }
         Invoke-ParityStep (@('scan', 'kms') + $files)
