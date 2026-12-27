@@ -43,7 +43,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ECDSA-P-256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "256"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -66,7 +96,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 11
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "Ed25519"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "255"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -88,7 +148,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 11
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "255"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -110,7 +200,37 @@
           ],
           "nistQuantumSecurityLevel": 5
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "AES-256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "256"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -132,7 +252,41 @@
           ],
           "nistQuantumSecurityLevel": 5
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 6
+          },
+          {
+            "location": "go/example.go",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ChaCha20-Poly1305"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "256"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -153,7 +307,33 @@
           ],
           "nistQuantumSecurityLevel": 2
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 5
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -175,7 +355,33 @@
             "decapsulate"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "Kyber"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "resistant"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -197,7 +403,33 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 12
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "RC4"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -217,7 +449,37 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 4
+          },
+          {
+            "location": "go/example.go",
+            "line": 5
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "stdlib crypto"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -237,7 +499,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go/example.go",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "x/crypto"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -258,7 +546,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 5
+          },
+          {
+            "location": "python/example.py",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -281,7 +599,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 12
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "1024"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -303,7 +651,41 @@
           ],
           "nistQuantumSecurityLevel": 1
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 7
+          },
+          {
+            "location": "python/example.py",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "AES-128"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "128"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -325,7 +707,37 @@
             "verify"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 9
+          },
+          {
+            "location": "python/example.py",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ML-DSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "resistant"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -345,7 +757,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "cryptography"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -365,7 +803,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "hashlib"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -385,7 +849,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "python/example.py",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ssl"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -407,7 +897,41 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 10
+          },
+          {
+            "location": "js/example.js",
+            "line": 11
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "3DES"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "168"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -430,7 +954,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "2048"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -453,7 +1007,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 7
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ECDSA-P-256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "256"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -474,7 +1058,33 @@
             "verify"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "HMAC-SHA256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -494,7 +1104,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "node:crypto"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -514,7 +1150,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "node-forge"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -534,7 +1196,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "js/example.js",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "jsonwebtoken"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -555,7 +1243,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 9
+          },
+          {
+            "location": "rust/example.rs",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "MD5"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -578,7 +1296,41 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 7
+          },
+          {
+            "location": "rust/example.rs",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "2048"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -599,7 +1351,41 @@
           ],
           "nistQuantumSecurityLevel": 2
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 4
+          },
+          {
+            "location": "rust/example.rs",
+            "line": 13
+          },
+          {
+            "location": "rust/example.rs",
+            "line": 14
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -621,7 +1407,37 @@
             "decapsulate"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 11
+          },
+          {
+            "location": "rust/example.rs",
+            "line": 12
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ML-KEM"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "resistant"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -641,7 +1457,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ring"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -661,7 +1503,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "rustls"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -681,7 +1549,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "rust/example.rs",
+            "line": 4
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha2"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -704,7 +1598,41 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 6
+          },
+          {
+            "location": "java/Example.java",
+            "line": 7
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "4096"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -725,7 +1653,33 @@
           ],
           "nistQuantumSecurityLevel": 5
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-512"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -747,7 +1701,37 @@
             "verify"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 6
+          },
+          {
+            "location": "java/Example.java",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SLH-DSA"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "resistant"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -767,7 +1751,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "javax.crypto"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -787,7 +1797,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "java.security"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -807,7 +1843,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "java/Example.java",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "BouncyCastle"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -830,7 +1892,41 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "dotnet/Example.cs",
+            "line": 3
+          },
+          {
+            "location": "dotnet/Example.cs",
+            "line": 7
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ECDSA-P-384"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "384"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -851,7 +1947,37 @@
           ],
           "nistQuantumSecurityLevel": 4
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "dotnet/Example.cs",
+            "line": 3
+          },
+          {
+            "location": "dotnet/Example.cs",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-384"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "symmetric_ok"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "false"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -871,7 +1997,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "dotnet/Example.cs",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "System.Security.Cryptography"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -887,7 +2039,44 @@
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/tests/fixtures/certs/rsa2048-selfsigned.pem"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/tests/fixtures/certs/rsa2048-selfsigned.pem"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha256WithRSAEncryption"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=boab-test, O=Boab, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -909,7 +2098,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "handshake.go",
+            "line": 21
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:key_size_bits",
+          "value": "255"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -929,7 +2148,49 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "handshake.go",
+            "line": 4
+          },
+          {
+            "location": "handshake.go",
+            "line": 5
+          },
+          {
+            "location": "handshake.go",
+            "line": 6
+          },
+          {
+            "location": "handshake.go",
+            "line": 7
+          },
+          {
+            "location": "handshake.go",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "stdlib crypto"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -950,7 +2211,37 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "crypto.py",
+            "line": 5
+          },
+          {
+            "location": "crypto.py",
+            "line": 7
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "MD5"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -971,7 +2262,33 @@
           ],
           "nistQuantumSecurityLevel": 0
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "crypto.py",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "algorithm"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "SHA-1"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -991,7 +2308,37 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "crypto.py",
+            "line": 2
+          },
+          {
+            "location": "crypto.py",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "pycryptodome"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1011,7 +2358,33 @@
             "unknown"
           ]
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "crypto.py",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "library_dependency"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "hashlib"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1027,7 +2400,44 @@
           "signatureAlgorithmRef": "ecdsa-with-SHA256",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/examples/demo/certs/ecdsa-p256.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/examples/demo/certs/ecdsa-p256.crt"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "ecdsa-with-SHA256"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=ecdsa-p256.example, O=Boab Demo, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1043,7 +2453,44 @@
           "signatureAlgorithmRef": "sha1WithRSAEncryption",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/examples/demo/certs/rsa1024.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/examples/demo/certs/rsa1024.crt"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha1WithRSAEncryption"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=weak-rsa1024.example, O=Boab Demo, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "51a7143127e25ec628a634364083d4beac86cda2c08e23681e7dad7880b9b0b6"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1059,7 +2506,44 @@
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/examples/demo/certs/rsa2048.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/examples/demo/certs/rsa2048.crt"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha256WithRSAEncryption"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=rsa2048.example, O=Boab Demo, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "4b9aaeda695de97bc1734caf27c53f39a5c08397692284892894cdd4705d97e2"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1075,7 +2559,44 @@
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/examples/demo/certs/expired.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/examples/demo/certs/expired.crt"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha256WithRSAEncryption"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=expired.example, O=Boab Demo, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "e6cd82b78dc009b04e7eb0f816dba0a6b5969780b910d7c7b3fac2ce924f57a9"
+        }
+      ]
     },
     {
       "type": "cryptographic-asset",
@@ -1091,7 +2612,44 @@
           "signatureAlgorithmRef": "sha256WithRSAEncryption",
           "certificateFormat": "X.509"
         }
-      }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/fixtures/boab/examples/demo/certs/rsa4096.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "boab:asset_type",
+          "value": "certificate"
+        },
+        {
+          "name": "boab:location",
+          "value": "/fixtures/boab/examples/demo/certs/rsa4096.crt"
+        },
+        {
+          "name": "boab:algorithm",
+          "value": "sha256WithRSAEncryption"
+        },
+        {
+          "name": "boab:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "boab:quantum_vulnerable",
+          "value": "true"
+        },
+        {
+          "name": "boab:subject",
+          "value": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU"
+        },
+        {
+          "name": "boab:fingerprint_sha256",
+          "value": "2315e518344eecdd494735e1bab3474daa67e7a7440a60f16db7e2091d58bee6"
+        }
+      ]
     }
   ]
 }

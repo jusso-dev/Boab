@@ -18,7 +18,33 @@
           "unknown"
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "js/example.js",
+          "line": 1
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "library_dependency"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "node:crypto"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -38,7 +64,32 @@
           "unknown"
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "go/go.mod"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "library_dependency"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "x/crypto"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -60,7 +111,37 @@
         "nistQuantumSecurityLevel": 0
       },
       "oid": "1.2.3.4"
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "crypto.py",
+          "line": 9
+        },
+        {
+          "location": "crypto.py",
+          "line": 12
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SHA-1"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -228,7 +309,25 @@
         ],
         "nistQuantumSecurityLevel": 5
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SHA-512"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -250,7 +349,25 @@
           "verify"
         ]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SLH-DSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "resistant"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -270,7 +387,25 @@
           "unknown"
         ]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "library_dependency"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "hashlib"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "unknown"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -291,7 +426,37 @@
         ],
         "nistQuantumSecurityLevel": 0
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "python/a.py",
+          "line": 7
+        },
+        {
+          "location": "python/old code/hash.py",
+          "line": 120
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SHA-1"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -474,7 +639,48 @@
         "signatureAlgorithmRef": "ecdsa-with-SHA256",
         "certificateFormat": "X.509"
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/app/tests/fixtures/keystores/app.jks"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "certificate"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/app/tests/fixtures/keystores/app.jks"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ecdsa-with-SHA256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "521"
+      },
+      {
+        "name": "boab:subject",
+        "value": "CN=p521.example, O=Boab Test, C=AU"
+      },
+      {
+        "name": "boab:fingerprint_sha256",
+        "value": "39f2a6647b502585c579b0f4334e16ef9167748ccb169cf9b7fbc9523caa9809"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -490,7 +696,48 @@
         "signatureAlgorithmRef": "ecdsa-with-SHA256",
         "certificateFormat": "X.509"
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/certs/secp256k1.crt"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "certificate"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/certs/secp256k1.crt"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ecdsa-with-SHA256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "256"
+      },
+      {
+        "name": "boab:subject",
+        "value": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X"
+      },
+      {
+        "name": "boab:fingerprint_sha256",
+        "value": "1279f226948d4ef9e6932d73eb02a61968c055362256934e9f53181140b90d8a"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -671,7 +918,37 @@
         ],
         "nistQuantumSecurityLevel": 0
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "js/win/sign.js",
+          "line": 3
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "2048"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -764,7 +1041,25 @@
           "verify"
         ]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "HMAC-SHA256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -878,7 +1173,25 @@
           "decapsulate"
         ]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ML-KEM"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "resistant"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -977,7 +1290,25 @@
         ],
         "nistQuantumSecurityLevel": 2
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SHA-256"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "symmetric_ok"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -1179,7 +1510,25 @@
           "decapsulate"
         ]
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "algorithm"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ML-KEM"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "resistant"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -1878,7 +2227,44 @@
           }
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "127.0.0.1:44392"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:location",
+        "value": "127.0.0.1:44392"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:negotiated_group",
+        "value": "secp384r1"
+      },
+      {
+        "name": "boab:pqc_probe",
+        "value": "not_supported"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -1895,7 +2281,44 @@
           }
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "127.0.0.1:44391"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:location",
+        "value": "127.0.0.1:44391"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "TLS13_AES_256_GCM_SHA384"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "hybrid"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:negotiated_group",
+        "value": "X25519MLKEM768"
+      },
+      {
+        "name": "boab:pqc_probe",
+        "value": "supported"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -2010,7 +2433,44 @@
         "signatureAlgorithmRef": "ML-DSA-65",
         "certificateFormat": "X.509"
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/certs/ML-DSA-65.crt"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "certificate"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/certs/ML-DSA-65.crt"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "ML-DSA-65"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "resistant"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:subject",
+        "value": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X"
+      },
+      {
+        "name": "boab:fingerprint_sha256",
+        "value": "9715e6c8a3635cfb696bf8dd2ca10f7886144b400b2fa38a684ec71b47bebcd5"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -2097,7 +2557,44 @@
         "signatureAlgorithmRef": "SLH-DSA-SHA2-128f",
         "certificateFormat": "X.509"
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "/srv/certs/SLH-DSA-SHA2-128f.crt"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "certificate"
+      },
+      {
+        "name": "boab:location",
+        "value": "/srv/certs/SLH-DSA-SHA2-128f.crt"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "SLH-DSA-SHA2-128f"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "resistant"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "false"
+      },
+      {
+        "name": "boab:subject",
+        "value": "DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X"
+      },
+      {
+        "name": "boab:fingerprint_sha256",
+        "value": "6b1cc099b122c03d1e9fadcd711c3fff8d3284a071b7eaf035c1ce7e10f82df4"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -2494,7 +2991,29 @@
         "format": "raw",
         "size": 2048
       }
-    }
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "key"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "RSA"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:key_size_bits",
+        "value": "2048"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -2511,7 +3030,40 @@
           }
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "not-supported.example.test:443"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:location",
+        "value": "not-supported.example.test:443"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:pqc_probe",
+        "value": "not_supported"
+      }
+    ]
   },
   {
     "type": "cryptographic-asset",
@@ -2528,6 +3080,43 @@
           }
         ]
       }
-    }
+    },
+    "evidence": {
+      "occurrences": [
+        {
+          "location": "inconclusive.example.test:443"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "boab:asset_type",
+        "value": "protocol_endpoint"
+      },
+      {
+        "name": "boab:location",
+        "value": "inconclusive.example.test:443"
+      },
+      {
+        "name": "boab:algorithm",
+        "value": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      },
+      {
+        "name": "boab:pqc_status",
+        "value": "vulnerable"
+      },
+      {
+        "name": "boab:quantum_vulnerable",
+        "value": "true"
+      },
+      {
+        "name": "boab:negotiated_group",
+        "value": "x25519"
+      },
+      {
+        "name": "boab:pqc_probe",
+        "value": "inconclusive"
+      }
+    ]
   }
 ]

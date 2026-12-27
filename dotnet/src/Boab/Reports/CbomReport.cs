@@ -16,11 +16,14 @@ internal static class CbomReport
     private static readonly string[] PropertyFields =
     [
         "provider", "key_id", "key_ref", "key_spec", "key_usage", "key_state", "protection_level", "key_manager", "alias", "store_type", "entry_type", "subject",
-        "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "server_software", "server_name", "ike_version"
+        "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "server_software", "server_name", "ike_version",
+        "negotiated_group", "pqc_probe"
     ];
     private static readonly string[] PropertyLists = ["allowed_protocols", "groups", "ciphersuites", "subpolicies", "key_exchanges"];
 
-    public static JsonObject Build(IEnumerable<CryptoAsset> inventory, string coverage) => new()
+    /// <param name="places">Where in source code each asset was found.</param>
+    /// <param name="root">The workspace. Paths under it are made relative.</param>
+    public static JsonObject Build(IEnumerable<CryptoAsset> inventory, string coverage, Dictionary<Guid, List<(string Path, long? Line)>> places, string root) => new()
     {
         ["bomFormat"] = "CycloneDX",
         ["specVersion"] = "1.6",
@@ -32,7 +35,7 @@ internal static class CbomReport
             ["tools"] = new JsonObject { ["components"] = new JsonArray(new JsonObject { ["type"] = "application", ["name"] = "boab", ["version"] = ReportWriters.Version }) },
             ["properties"] = new JsonArray(Property("coverage", coverage))
         },
-        ["components"] = new JsonArray(inventory.Select(a => (JsonNode?)Component(a)).ToArray())
+        ["components"] = new JsonArray(inventory.Select(a => (JsonNode?)Component(a, places.GetValueOrDefault(a.Id) ?? [], root)).ToArray())
     };
 
     private static JsonObject Property(string name, string value) => new() { ["name"] = $"boab:{name}", ["value"] = value };
@@ -60,17 +63,32 @@ internal static class CbomReport
             ? at.ToString(at.Offset == TimeSpan.Zero ? "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'" : "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture)
             : null;
 
-    private static JsonObject Component(CryptoAsset asset)
+    private static JsonObject Component(CryptoAsset asset, List<(string Path, long? Line)> places, string root)
     {
         var kind = Text(asset, "kind") is { } k && Dedup.IsHostCryptoKind(k) ? k : null;
         var component = new JsonObject { ["type"] = "cryptographic-asset", ["bom-ref"] = $"boab:{asset.Id}", ["name"] = asset.Name };
         // CycloneDX requires a string; omit rather than write null.
         if (asset.Description is not null) component["description"] = asset.Description;
         component["cryptoProperties"] = CryptoProperties(asset, kind);
-        if (kind is null) return component;
-        component["evidence"] = new JsonObject { ["occurrences"] = new JsonArray(new JsonObject { ["location"] = Text(asset, "location") ?? "" }) };
-        component["properties"] = HostProperties(asset, kind);
+        // Code is listed line by line. Anything else has one address.
+        var location = kind is not null ? Text(asset, "location") ?? "" : places.Count == 0 ? LocationOf(asset, root) : null;
+        var occurrences = location is null
+            ? places.Select(p => p.Line is { } line ? new JsonObject { ["location"] = p.Path, ["line"] = line } : new JsonObject { ["location"] = p.Path })
+            : [new JsonObject { ["location"] = location }];
+        if (occurrences.ToArray<JsonNode?>() is { Length: > 0 } found) component["evidence"] = new JsonObject { ["occurrences"] = new JsonArray(found) };
+        component["properties"] = Properties(asset, kind, kind is null ? null : Text(asset, "host") ?? "", location);
         return component;
+    }
+
+    /// <summary>The file or `host:port` an asset was read from, relative to the workspace.</summary>
+    private static string? LocationOf(CryptoAsset asset, string root)
+    {
+        var path = (Text(asset, "location") ?? Text(asset, "target"))?.Split('|')[0].Trim().Replace('\\', '/');
+        if (path is null) return null;
+        var prefix = root.Replace('\\', '/').TrimEnd('/') + "/";
+        if (path.StartsWith(prefix, StringComparison.Ordinal)) path = path[prefix.Length..];
+        while (path.StartsWith("./", StringComparison.Ordinal)) path = path[2..];
+        return path.Length > 0 ? path : null;
     }
 
     private static JsonObject CryptoProperties(CryptoAsset asset, string? kind)
@@ -184,18 +202,14 @@ internal static class CbomReport
         return material;
     }
 
-    private static JsonArray HostProperties(CryptoAsset asset, string kind)
+    private static JsonArray Properties(CryptoAsset asset, string? kind, string? host, string? location)
     {
-        var properties = new JsonArray
-        {
-            Property("asset_type", asset.AssetType.WireName()),
-            Property("kind", kind),
-            Property("host", Text(asset, "host") ?? ""),
-            Property("location", Text(asset, "location") ?? ""),
-            Property("algorithm", asset.AlgorithmName),
-            Property("pqc_status", asset.PqcStatus.WireName()),
-            Property("quantum_vulnerable", asset.QuantumVulnerable ? "true" : "false")
-        };
+        var properties = new JsonArray { Property("asset_type", asset.AssetType.WireName()) };
+        foreach (var (name, value) in new[] { ("kind", kind), ("host", host), ("location", location) })
+            if (value is not null) properties.Add(Property(name, value));
+        properties.Add(Property("algorithm", asset.AlgorithmName));
+        properties.Add(Property("pqc_status", asset.PqcStatus.WireName()));
+        properties.Add(Property("quantum_vulnerable", asset.QuantumVulnerable ? "true" : "false"));
         if (Number(asset, "key_size_bits") is { } bits) properties.Add(Property("key_size_bits", bits.ToString(CultureInfo.InvariantCulture)));
         foreach (var field in PropertyFields.Prepend("asset_key"))
             if (Text(asset, field) is { } value) properties.Add(Property(field, value));

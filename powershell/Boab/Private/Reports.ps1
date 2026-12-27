@@ -184,12 +184,13 @@ function Get-BoabNistQuantumSecurityLevel {
     $null
 }
 
-$script:BoabHostCryptoPropertyFields = @(
+$script:BoabCbomPropertyFields = @(
     'provider', 'key_id', 'key_ref', 'key_spec', 'key_usage', 'key_state',
     'protection_level', 'key_manager', 'alias', 'store_type', 'entry_type',
     'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
     'policy', 'min_protocol', 'max_protocol', 'cipher_string', 'protocol',
-    'connection', 'server_software', 'server_name', 'ike_version'
+    'connection', 'server_software', 'server_name', 'ike_version',
+    'negotiated_group', 'pqc_probe'
 )
 
 function Get-BoabCbomParamStr {
@@ -238,6 +239,39 @@ function Get-BoabCbomMaterialState {
         'destroyed' { return 'destroyed' }
     }
     $null
+}
+
+function Get-BoabCbomProperties {
+    # `boab:` properties, in a fixed order. Absent values are left out. For host crypto,
+    # keystores and KMS keys this is the list importers map; see docs/cbom.md.
+    param([System.Collections.IDictionary]$Asset, $Kind, $HostName, $Location)
+    $ps = $Asset.parameter_set
+    $propsList = New-BoabList
+    $pushProp = { param([string]$n, [string]$v) $propsList.Add([ordered]@{ name = ('boab:' + $n); value = $v }) }
+    & $pushProp 'asset_type' ([string]$Asset.asset_type)
+    foreach ($entry in @('kind', $Kind), @('host', $HostName), @('location', $Location)) {
+        if ($null -ne $entry[1]) { & $pushProp $entry[0] $entry[1] }
+    }
+    & $pushProp 'algorithm' ([string]$Asset.algorithm_name)
+    & $pushProp 'pqc_status' ([string]$Asset.pqc_status)
+    & $pushProp 'quantum_vulnerable' $(if ($Asset.quantum_vulnerable) { 'true' } else { 'false' })
+    $bits = Get-BoabJsonU64 (Get-BoabJsonField $ps 'key_size_bits')
+    if ($null -ne $bits) { & $pushProp 'key_size_bits' ($bits.ToString([System.Globalization.CultureInfo]::InvariantCulture)) }
+    $ak = Get-BoabCbomParamStr $Asset 'asset_key'
+    if ($null -ne $ak) { & $pushProp 'asset_key' $ak }
+    foreach ($f in $script:BoabCbomPropertyFields) {
+        $fv = Get-BoabCbomParamStr $Asset $f
+        if ($null -ne $fv) { & $pushProp $f $fv }
+    }
+    foreach ($listName in @('allowed_protocols', 'groups', 'ciphersuites', 'subpolicies', 'key_exchanges')) {
+        $arr = Get-BoabJsonField $ps $listName
+        if ($null -ne $arr -and $arr -isnot [string] -and $arr -is [System.Collections.IEnumerable]) {
+            $strs = New-BoabList
+            foreach ($x in $arr) { if ($x -is [string]) { $strs.Add($x) } }
+            if ($strs.Count -gt 0) { & $pushProp $listName ($strs -join ',') }
+        }
+    }
+    , $propsList
 }
 
 function Get-BoabHostCryptoCbomComponent {
@@ -315,32 +349,6 @@ function Get-BoabHostCryptoCbomComponent {
     $hostStr = Get-BoabCbomParamStr $Asset 'host'
     if ($null -eq $hostStr) { $hostStr = '' }
 
-    $propsList = New-BoabList
-    $pushProp = { param([string]$n, [string]$v) $propsList.Add([ordered]@{ name = ('boab:' + $n); value = $v }) }
-    & $pushProp 'asset_type' ([string]$Asset.asset_type)
-    & $pushProp 'kind' $Kind
-    & $pushProp 'host' $hostStr
-    & $pushProp 'location' $location
-    & $pushProp 'algorithm' ([string]$Asset.algorithm_name)
-    & $pushProp 'pqc_status' ([string]$Asset.pqc_status)
-    & $pushProp 'quantum_vulnerable' $(if ($Asset.quantum_vulnerable) { 'true' } else { 'false' })
-    $bits = Get-BoabJsonU64 (Get-BoabJsonField $ps 'key_size_bits')
-    if ($null -ne $bits) { & $pushProp 'key_size_bits' ($bits.ToString([System.Globalization.CultureInfo]::InvariantCulture)) }
-    $ak = Get-BoabCbomParamStr $Asset 'asset_key'
-    if ($null -ne $ak) { & $pushProp 'asset_key' $ak }
-    foreach ($f in $script:BoabHostCryptoPropertyFields) {
-        $fv = Get-BoabCbomParamStr $Asset $f
-        if ($null -ne $fv) { & $pushProp $f $fv }
-    }
-    foreach ($listName in @('allowed_protocols', 'groups', 'ciphersuites', 'subpolicies', 'key_exchanges')) {
-        $arr = Get-BoabJsonField $ps $listName
-        if ($null -ne $arr -and $arr -isnot [string] -and $arr -is [System.Collections.IEnumerable]) {
-            $strs = New-BoabList
-            foreach ($x in $arr) { if ($x -is [string]) { $strs.Add($x) } }
-            if ($strs.Count -gt 0) { & $pushProp $listName ($strs -join ',') }
-        }
-    }
-
     $c = [ordered]@{
         'type'    = 'cryptographic-asset'
         'bom-ref' = 'boab:' + $Asset.id
@@ -349,12 +357,25 @@ function Get-BoabHostCryptoCbomComponent {
     if ($null -ne $Asset.description) { $c['description'] = $Asset.description }
     $c['cryptoProperties'] = $crypto
     $c['evidence'] = [ordered]@{ occurrences = (New-BoabList @([ordered]@{ location = $location })) }
-    $c['properties'] = $propsList
+    $c['properties'] = Get-BoabCbomProperties -Asset $Asset -Kind $Kind -HostName $hostStr -Location $location
     $c
 }
 
+function Get-BoabCbomLocation {
+    # The file or `host:port` an asset was read from, relative to the workspace.
+    param([System.Collections.IDictionary]$Asset, [string]$Root)
+    $path = (Get-BoabCbomParamStr $Asset 'location') ?? (Get-BoabCbomParamStr $Asset 'target')
+    if ($null -eq $path) { return $null }
+    $path = $path.Split('|')[0].Trim().Replace('\', '/')
+    $prefix = $Root.Replace('\', '/').TrimEnd('/') + '/'
+    if ($path.StartsWith($prefix, [System.StringComparison]::Ordinal)) { $path = $path.Substring($prefix.Length) }
+    while ($path.StartsWith('./', [System.StringComparison]::Ordinal)) { $path = $path.Substring(2) }
+    if ($path.Length) { $path } else { $null }
+}
+
 function Get-BoabCbomComponent {
-    param([System.Collections.IDictionary]$Asset)
+    # $Places says where in source code the asset was found.
+    param([System.Collections.IDictionary]$Asset, $Places, [string]$Root)
     $ps = $Asset.parameter_set
     $props = [ordered]@{}
     $algorithmProperties = {
@@ -432,16 +453,31 @@ function Get-BoabCbomComponent {
     }
     if ($null -ne $Asset.description) { $comp['description'] = $Asset.description }
     $comp['cryptoProperties'] = $props
+    # Code is listed line by line. A certificate or endpoint has one address.
+    $location = if (-not $Places) { Get-BoabCbomLocation -Asset $Asset -Root $Root }
+    $occurrences = New-BoabList
+    foreach ($place in $Places) {
+        $entry = [ordered]@{ location = $place.Path }
+        if ($null -ne $place.Line) { $entry['line'] = $place.Line }
+        $occurrences.Add($entry)
+    }
+    if ($null -ne $location) { $occurrences.Add([ordered]@{ location = $location }) }
+    if ($occurrences.Count) { $comp['evidence'] = [ordered]@{ occurrences = $occurrences } }
+    $comp['properties'] = Get-BoabCbomProperties -Asset $Asset -Location $location
     $comp
 }
 
 function New-BoabCbom {
     # report::cbom::build_bom
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyCollection()]$Inventory)
+    param([Parameter(Mandatory)][AllowEmptyCollection()]$Inventory, [Parameter(Mandatory)]$Places, [string]$Root)
     $now = Format-BoabRfc3339 -Value (Get-BoabNow).ToUniversalTime()
     $components = New-BoabList
-    foreach ($a in $Inventory) { $components.Add((Get-BoabCbomComponent -Asset $a)) }
+    foreach ($a in $Inventory) {
+        $found = $null
+        [void]$Places.TryGetValue([string]$a.id, [ref]$found)
+        $components.Add((Get-BoabCbomComponent -Asset $a -Places $found -Root $Root))
+    }
     [ordered]@{
         bomFormat    = 'CycloneDX'
         specVersion  = '1.6'
@@ -465,7 +501,7 @@ function Export-BoabCbomReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace, [Parameter(Mandatory)][string]$Path)
     $inventory = Get-BoabStoredInventory -Workspace $Workspace
-    $bom = New-BoabCbom -Inventory $inventory
+    $bom = New-BoabCbom -Inventory $inventory -Places (Get-BoabCodePlace -Workspace $Workspace) -Root $Workspace.Root
     $coverage=Get-BoabCoverage $Workspace (Get-BoabScanSummaries $Workspace)
     $bom.metadata['properties']=@([ordered]@{name='boab:coverage';value=Get-BoabCoverageLabel $coverage})
     Write-BoabReportFile -Path $Path -Content (ConvertTo-BoabJson -InputObject $bom)

@@ -1333,15 +1333,17 @@ public static class Program
         ReportWriters.WriteCbom(ws, path);
         var bom = JsonNode.Parse(File.ReadAllText(path))!;
         Assert(bom["metadata"]!["properties"]![0]!["value"]!.GetValue<string>() == "unassessed", "coverage is missing");
+        // Code findings are listed line by line, so they need a scan.
+        var codeScan = Path.Combine(ws.ScansDir, "00000000-0000-4000-8000-00000000c001.json");
+        File.Copy(Path.Combine(fixtures, "code-scan.json"), codeScan);
+        ReportWriters.WriteCbom(ws, path);
+        bom = JsonNode.Parse(File.ReadAllText(path))!;
         var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "cbom.golden.json")))!.AsArray();
         var actual = bom["components"]!.AsArray();
         Assert(actual.Count == golden.Count, $"expected {golden.Count} components, got {actual.Count}");
         foreach (var (expected, component) in golden.Zip(actual))
             Assert(JsonNode.DeepEquals(expected, component), $"component differs: {expected!.ToJsonString()} vs {component!.ToJsonString()}");
 
-        // Code findings are reported line by line, so this one needs a scan.
-        var codeScan = Path.Combine(ws.ScansDir, "00000000-0000-4000-8000-00000000c001.json");
-        File.Copy(Path.Combine(fixtures, "code-scan.json"), codeScan);
         ReportWriters.WriteSarif(ws, path);
         File.Delete(codeScan);
         var run = JsonNode.Parse(File.ReadAllText(path))!["runs"]![0]!;

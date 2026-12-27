@@ -4,6 +4,7 @@
 //! `metadata`, `components[].type = "cryptographic-asset"` with the
 //! `cryptoProperties` sub-object populated for each asset type.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -12,26 +13,35 @@ use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::code_places::{self, Place};
 use crate::model::asset::{AssetType, CryptoAsset, PqcStatus};
 use crate::storage;
 use crate::workspace::Workspace;
 
 pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
     let inventory = storage::load_inventory(ws)?;
-    let mut bom = build_bom(&inventory)?;
+    let root = ws.root().display().to_string();
+    let mut bom = build_bom(&inventory, &code_places::find(ws)?, &root)?;
     let coverage = storage::coverage(ws, &storage::list_scan_summaries(ws)?)?;
     bom["metadata"]["properties"] = json!([{"name":"boab:coverage","value":coverage.label()}]);
     let s = serde_json::to_string_pretty(&bom).context("serialise CBOM")?;
     storage::write_bytes_atomic(out, s.as_bytes())
 }
 
-pub fn build_bom(inventory: &[CryptoAsset]) -> Result<Value> {
+/// `places` says where in source code each asset was found. Paths under `root`,
+/// the workspace, are made relative.
+fn build_bom(
+    inventory: &[CryptoAsset],
+    places: &HashMap<Uuid, Vec<Place>>,
+    root: &str,
+) -> Result<Value> {
     let now = OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_string());
     let mut components = Vec::with_capacity(inventory.len());
     for asset in inventory {
-        components.push(component_for(asset));
+        let found = places.get(&asset.id).map_or(&[][..], Vec::as_slice);
+        components.push(component_for(asset, found, root));
     }
     Ok(json!({
         "bomFormat": "CycloneDX",
@@ -54,7 +64,7 @@ pub fn build_bom(inventory: &[CryptoAsset]) -> Result<Value> {
     }))
 }
 
-fn component_for(asset: &CryptoAsset) -> Value {
+fn component_for(asset: &CryptoAsset, places: &[Place], root: &str) -> Value {
     if let Some(kind) = host_crypto_kind(asset) {
         return host_crypto_component(asset, kind);
     }
@@ -103,7 +113,41 @@ fn component_for(asset: &CryptoAsset) -> Value {
         component.insert("description".into(), json!(d));
     }
     component.insert("cryptoProperties".into(), Value::Object(crypto_props));
+    // Code is listed line by line. A certificate or endpoint has one address.
+    let location = if places.is_empty() {
+        location_of(asset, root)
+    } else {
+        None
+    };
+    let mut occurrences: Vec<Value> = places
+        .iter()
+        .map(|p| match p.line {
+            Some(line) => json!({ "location": p.path, "line": line }),
+            None => json!({ "location": p.path }),
+        })
+        .collect();
+    occurrences.extend(location.as_ref().map(|l| json!({ "location": l })));
+    if !occurrences.is_empty() {
+        component.insert("evidence".into(), json!({ "occurrences": occurrences }));
+    }
+    component.insert(
+        "properties".into(),
+        boab_properties(asset, None, None, location.as_deref()),
+    );
     Value::Object(component)
+}
+
+/// The file or `host:port` an asset was read from, relative to the workspace.
+fn location_of(asset: &CryptoAsset, root: &str) -> Option<String> {
+    let raw = param_str(asset, "location").or_else(|| param_str(asset, "target"))?;
+    let path = raw.split('|').next()?.trim().replace('\\', "/");
+    let root = root.replace('\\', "/");
+    let inside = path
+        .strip_prefix(root.trim_end_matches('/'))
+        .and_then(|p| p.strip_prefix('/'))
+        .unwrap_or(&path)
+        .trim_start_matches("./");
+    (!inside.is_empty()).then(|| inside.to_string())
 }
 
 fn primitive_str(p: Option<crate::model::asset::Primitive>) -> &'static str {
@@ -354,10 +398,8 @@ fn protocol_properties(asset: &CryptoAsset) -> Value {
 
 // --- Host crypto, keystore and KMS assets -----------------------------------------
 //
-// These components carry extra, standard CycloneDX fields that the older asset
-// kinds do not: a `properties` array (namespaced `boab:`) and
-// `evidence.occurrences[].location`. The field list is the GRiCk import contract
-// documented in docs/cbom.md; change both together.
+// The `boab:` properties and `evidence.occurrences[0].location` of these components
+// are the GRiCk import contract documented in docs/cbom.md; change both together.
 
 fn host_crypto_kind(asset: &CryptoAsset) -> Option<&str> {
     asset
@@ -539,13 +581,17 @@ fn host_crypto_component(asset: &CryptoAsset, kind: &str) -> Value {
         "evidence".into(),
         json!({ "occurrences": [ { "location": location } ] }),
     );
-    c.insert("properties".into(), host_crypto_properties(asset, kind));
+    let host = param_str(asset, "host").unwrap_or_default();
+    c.insert(
+        "properties".into(),
+        boab_properties(asset, Some(kind), Some(host), Some(location)),
+    );
     Value::Object(c)
 }
 
 /// `boab:` properties, in a fixed order. Absent values are omitted. This is the
 /// list GRiCk maps; see docs/cbom.md.
-pub const HOST_CRYPTO_PROPERTY_FIELDS: &[&str] = &[
+const PROPERTY_FIELDS: &[&str] = &[
     // kind-specific parameter_set fields, copied as strings when present
     "provider",
     "key_id",
@@ -572,9 +618,16 @@ pub const HOST_CRYPTO_PROPERTY_FIELDS: &[&str] = &[
     "server_software",
     "server_name",
     "ike_version",
+    "negotiated_group",
+    "pqc_probe",
 ];
 
-fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
+fn boab_properties(
+    asset: &CryptoAsset,
+    kind: Option<&str>,
+    host: Option<&str>,
+    location: Option<&str>,
+) -> Value {
     let mut props: Vec<Value> = Vec::new();
     let mut push = |name: &str, value: String| {
         props.push(json!({ "name": format!("boab:{}", name), "value": value }));
@@ -584,15 +637,11 @@ fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default();
     push("asset_type", asset_type);
-    push("kind", kind.to_string());
-    push(
-        "host",
-        param_str(asset, "host").unwrap_or_default().to_string(),
-    );
-    push(
-        "location",
-        param_str(asset, "location").unwrap_or_default().to_string(),
-    );
+    for (name, value) in [("kind", kind), ("host", host), ("location", location)] {
+        if let Some(value) = value {
+            push(name, value.to_string());
+        }
+    }
     push("algorithm", asset.algorithm_name.clone());
     push(
         "pqc_status",
@@ -609,7 +658,7 @@ fn host_crypto_properties(asset: &CryptoAsset, kind: &str) -> Value {
     if let Some(k) = param_str(asset, "asset_key") {
         push("asset_key", k.to_string());
     }
-    for field in HOST_CRYPTO_PROPERTY_FIELDS {
+    for field in PROPERTY_FIELDS {
         if let Some(v) = param_str(asset, field) {
             push(field, v.to_string());
         }
@@ -642,7 +691,13 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
         let inventory: Vec<CryptoAsset> = serde_json::from_str(&read("inventory.json")).unwrap();
-        let components = build_bom(&inventory).unwrap()["components"].take();
+        // Code findings are listed line by line, so they need a scan.
+        let root = tempfile::tempdir().unwrap();
+        let (ws, _) = Workspace::init(root.path(), false).unwrap();
+        storage::save_scan(&ws, &serde_json::from_str(&read("code-scan.json")).unwrap()).unwrap();
+        let places = code_places::find(&ws).unwrap();
+        let mut bom = build_bom(&inventory, &places, &root.path().display().to_string()).unwrap();
+        let components = bom["components"].take();
         if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
             let text = serde_json::to_string_pretty(&components).unwrap() + "\n";
             std::fs::write(dir.join("cbom.golden.json"), text).unwrap();
@@ -731,12 +786,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn paths_in_the_workspace_are_relative() {
+        let mut asset = algo_asset("x509", PqcStatus::Vulnerable);
+        for (target, want) in [
+            ("/work/repo/certs/a.pem", Some("certs/a.pem")),
+            ("/work/repo2/a.pem", Some("/work/repo2/a.pem")),
+            ("./certs/a.pem|CN=a", Some("certs/a.pem")),
+            ("example.com:443", Some("example.com:443")),
+            ("", None),
+        ] {
+            asset.parameter_set = json!({ "target": target });
+            assert_eq!(
+                location_of(&asset, "/work/repo/").as_deref(),
+                want,
+                "{target}"
+            );
+        }
+    }
+
     /// An empty date makes a whole CBOM fail schema validation.
     #[test]
     fn unparsed_certificates_have_no_empty_fields() {
         let mut asset = algo_asset("x509", PqcStatus::Unknown);
         asset.asset_type = AssetType::Certificate;
-        let c = component_for(&asset);
+        let c = component_for(&asset, &[], "");
         let certificate = &c["cryptoProperties"]["certificateProperties"];
         assert_eq!(
             *certificate,

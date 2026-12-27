@@ -357,6 +357,8 @@ with the appropriate `cryptoProperties` block (`algorithm`,
 `certificate`, `related-crypto-material`, or `protocol`). Boab sets
 `nistQuantumSecurityLevel` per asset so consumers can sort by NIST
 security categories 1 to 5. It is left out when the category is not known.
+Each entry has its post-quantum status and where it was found: the file and
+line in code, or the certificate file or endpoint.
 
 ### Markdown readiness report
 

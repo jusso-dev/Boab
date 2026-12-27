@@ -41,6 +41,23 @@ Host crypto, keystore and KMS assets (identified by
 `parameter_set.kind`) use the richer mapping in the import contract
 below. All other assets keep the mapping above unchanged.
 
+## Where each algorithm was found
+
+Every component says where Boab found it, in `evidence.occurrences[]`:
+
+- Code: one entry for each place, with `location` (the file, relative to the
+  workspace) and `line`. They come from the newest code scan that saw the asset.
+- Certificates and TLS endpoints: the file, or `host:port`.
+
+An asset with no known place, such as one added by hand, has no `evidence`.
+
+Every component also has `boab:` properties, so an importer can rank entries
+without recalculating anything: `boab:asset_type`, `boab:location` (not for
+code), `boab:algorithm`, `boab:pqc_status`, `boab:quantum_vulnerable` and, when
+known, `boab:key_size_bits`, `boab:subject`, `boab:fingerprint_sha256`,
+`boab:negotiated_group` and `boab:pqc_probe`. Only host crypto, keystore and KMS
+components have `boab:kind` and `boab:host`.
+
 ## NIST quantum security levels
 
 Boab sets `nistQuantumSecurityLevel` per asset:

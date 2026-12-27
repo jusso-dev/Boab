@@ -122,7 +122,8 @@ public static class ReportWriters
 
     public static void WriteCbom(BoabWorkspace ws, string outPath)
     {
-        var bom = CbomReport.Build(BoabWorkspace.LoadInventory(ws), ScanCoverage.Of(ws, BoabWorkspace.ListScans(ws)).Label);
+        var scans = BoabWorkspace.ListScans(ws);
+        var bom = CbomReport.Build(BoabWorkspace.LoadInventory(ws), ScanCoverage.Of(ws, scans).Label, CodePlaces.Find(ws, scans), ws.Root);
         BoabWorkspace.WriteTextAtomic(outPath, CanonicalJson.Pretty(bom) + "\n");
     }
 
