@@ -119,12 +119,14 @@ public static class TlsScanner
             Target = target
         };
 
+        var stage = "TCP connect";
         try
         {
             var (host, port) = ParseTarget(target);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(options.TimeoutSeconds));
             using var tcp = new TcpClient();
             await tcp.ConnectAsync(host, port, cts.Token);
+            stage = "TLS handshake";
 
             var chainDer = new List<byte[]>();
             SslPolicyErrors? policyErrors = null;
@@ -234,7 +236,7 @@ public static class TlsScanner
         catch (Exception ex)
         {
             scan.Status = ScanStatus.Failed;
-            scan.ErrorMessage = $"TLS handshake failed: {ex.Message}";
+            scan.ErrorMessage = $"TLS handshake failed: {(ex is OperationCanceledException ? $"{stage} timeout" : ex.Message)}";
         }
 
         scan.Config["coverage_complete"] = scan.Status == ScanStatus.Completed;

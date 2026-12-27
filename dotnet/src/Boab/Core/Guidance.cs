@@ -242,25 +242,40 @@ public static partial class Guidance
             issues.Add($"suite {suite} uses AES-128; ASD ISM prefers AES-256 post-2030");
         }
 
+        var probe = Text(asset, "pqc_probe");
+        var advice = probe switch
+        {
+            "not_supported" => " Boab's post-quantum probe found no ML-KEM group this server accepts, so the server itself needs the change.",
+            "inconclusive" => $" Boab's post-quantum probe was inconclusive, so confirm with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups {(p == Profile.Nsa ? "SecP384r1MLKEM1024" : "X25519MLKEM768")}`).",
+            _ => " Run `boab scan tls --probe-pqc` to find out whether the server accepts a post-quantum group."
+        };
         var confirm = "";
         if (Number(asset, "negotiated_group_codepoint") is { } code && TlsGroupName(code) is { } group)
         {
             var (rating, issue) = RateKeyExchange(p, group, null);
             if (rating != Severity.Ok)
             {
-                // Boab's probe offers only x25519, secp256r1 and secp384r1, so a classical result does not
+                // A plain scan offers only x25519, secp256r1 and secp384r1, so a classical result does not
                 // prove the server lacks PQC groups.
                 var postQuantum = group.Contains("mlkem", StringComparison.OrdinalIgnoreCase) || group.Contains("Kyber");
                 severity = Worse(severity, postQuantum ? rating : Milder(rating, Severity.Medium));
                 issues.Add(postQuantum ? issue : $"key exchange {group} is classical");
                 if (!postQuantum)
-                    confirm = $" Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups {(p == Profile.Nsa ? "SecP384r1MLKEM1024" : "X25519MLKEM768")}`).";
+                    confirm = advice;
             }
+        }
+        else if (probe == "not_supported")
+        {
+            // This edition cannot see the group, but the probe rules out the rest.
+            severity = Worse(severity, Milder(RateKeyExchange(p, "x25519", null).Item1, Severity.Medium));
+            issues.Add("key exchange is classical");
+            confirm = advice;
         }
         else
         {
             severity = Worse(severity, Severity.Low);
             issues.Add("key exchange group not recorded");
+            confirm = advice;
         }
         var clean = p switch
         {

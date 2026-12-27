@@ -323,13 +323,13 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 "tone-warning",
                 "Partial PQ transport adoption".to_string(),
                 format!(
-                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} with post-quantum hybrid key exchange, {} classical-only). {} Observed leaf certificates remain classical pending public CA ML-DSA rollout.",
+                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} with post-quantum hybrid key exchange, {} without). {} Observed leaf certificates remain classical pending public CA ML-DSA rollout.",
                     tls13,
                     verified,
                     pq_hybrid,
                     verified - pq_hybrid,
                     if failed > 0 {
-                        format!("{} additional target(s) failed handshake or timed out on port 443.", failed)
+                        format!("{} additional target(s) could not be verified.", failed)
                     } else {
                         String::new()
                     }
@@ -356,15 +356,20 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 tone,
                 posture.to_string(),
                 format!(
-                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} TLS 1.2-only; {} broken classical findings). {} Boab&rsquo;s built-in probe offers classical key-exchange groups only; verify ML-KEM hybrid support with a PQ-capable client such as OpenSSL 3.5+.",
+                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} TLS 1.2-only; {} broken classical findings). {} {}",
                     tls13,
                     verified,
                     verified.saturating_sub(tls13),
                     broken,
                     if failed > 0 {
-                        format!("{} target(s) did not complete a verified handshake on port 443.", failed)
+                        format!("{} target(s) did not complete a verified handshake.", failed)
                     } else {
                         String::new()
+                    },
+                    if tls_data.pq_probed_count == verified {
+                        "Boab&rsquo;s post-quantum probe found no server that accepts an ML-KEM group."
+                    } else {
+                        "This does not rule out post-quantum support: run <code>boab scan tls --probe-pqc</code> to test for it."
                     }
                 ),
                 format!("{:.1}%", (tls13 as f32) * 100.0 / (verified as f32)),
@@ -373,7 +378,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
         }
     } else {
         let (tone, posture) = if coverage.incomplete > 0 {
-            ("tone-warning", coverage.label().to_string())
+            ("tone-warning", "Assessment incomplete".to_string())
         } else if total == 0 {
             ("tone-neutral", "Not yet assessed".to_string())
         } else if t1 > 0 {
@@ -395,6 +400,12 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 group(total),
                 exposed_pct
             );
+            if coverage.incomplete > 0 {
+                s.insert_str(
+                    0,
+                    "Collection was incomplete, so these figures cover observed assets only. ",
+                );
+            }
             if t1 + t2 > 0 {
                 s.push_str(&format!(
                     " <strong>{}</strong> require migration inside the ASD 2028 implementation window.",
@@ -459,8 +470,12 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
             &group(tls_data.pq_hybrid_count),
             if tls_data.pq_hybrid_count > 0 {
                 "ML-KEM / hybrid negotiated"
+            } else if tls_data.pq_probed_count > 0
+                && tls_data.pq_probed_count == tls_data.verified_count
+            {
+                "no ML-KEM group accepted"
             } else {
-                "classical probe (verify w/ OpenSSL 3.5)"
+                "not tested (use --probe-pqc)"
             },
         );
         kpi(
@@ -683,9 +698,6 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
 
     // Detailed TLS Inventory (when TLS scans exist) ----------------------------
     if !tls_data.endpoints.is_empty() {
-        if tls_data.endpoints.len() >= 10 {
-            h.push_str("<div class=\"page-break\"></div>\n");
-        }
         h.push_str(&format!(
             "<section class=\"card\">\n  <h2>TLS endpoint inventory ({})</h2>\n  <p class=\"sub\">Every scanned TLS target with negotiated protocol, cipher suite, key exchange, and leaf certificate details</p>\n  <table>\n    <thead><tr><th class=\"num\" style=\"width:4%\">#</th><th style=\"width:29%\">Endpoint &amp; system</th><th style=\"width:17%\">TLS &amp; cipher</th><th style=\"width:16%\">Key exchange</th><th style=\"width:24%\">Leaf certificate</th><th style=\"width:10%\">Expires</th></tr></thead>\n    <tbody>\n",
             plural(tls_data.endpoints.len(), "endpoint", "endpoints")
@@ -700,6 +712,9 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                     ),
                     PqcStatus::Resistant => {
                         badge("b-good", ep.negotiated_group.as_deref().unwrap_or("PQ"))
+                    }
+                    PqcStatus::Unknown if ep.negotiated_group.is_none() => {
+                        badge("b-unknown", "Not recorded")
                     }
                     _ => badge(
                         "b-vulnerable",
@@ -795,12 +810,15 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 ""
             };
             h.push_str(&format!(
-                "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}{}</span><span class=\"aa\">{} &middot; {}</span></td><td>{}</td><td>{}</td><td class=\"num\"><strong>{:.1}</strong></td><td>{}</td><td style=\"color:var(--ink-2)\">{}</td></tr>\n",
+                "      <tr><td class=\"num\">{}</td><td><span class=\"an-host\">{}{}</span><span class=\"aa\">{} &middot; {}{}</span></td><td>{}</td><td>{}</td><td class=\"num\"><strong>{:.1}</strong></td><td>{}</td><td style=\"color:var(--ink-2)\">{}</td></tr>\n",
                 idx + 1,
                 esc(&a.name),
                 broken_tag,
                 asset_type_label(a.asset_type),
                 esc(&a.algorithm_name),
+                super::code_location(a)
+                    .map(|place| format!(" &middot; {}", esc(&place)))
+                    .unwrap_or_default(),
                 esc(sys_name),
                 status_badge(a.pqc_status),
                 s.priority,
@@ -852,7 +870,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
         )
     };
     h.push_str(&format!(
-        "    <div>\n      <h3>1. Non-intrusive collection</h3>\n      <p>Boab operates air-gapped by default. Only <code>boab scan tls</code> opens network sockets, performing standard sequential TLS 1.3/1.2 handshakes (rate-limited, zero HTTP payloads) against user-supplied endpoints. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>\n      <h3>2. Risk scoring &amp; triage</h3>\n      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).{}</p>\n    </div>\n    <div>\n      <h3>3. Vendor &amp; PQ verification notes</h3>\n      <p>This workspace bundles {} vendor PQC registry entries for transition planning. Because Boab&rsquo;s embedded <code>rustls</code>/<code>ring</code> TLS probe currently offers classical key-exchange groups only, confirm hybrid ML-KEM support (such as <code>X25519MLKEM768</code>) with a PQ-capable client like OpenSSL 3.5+ where needed.</p>\n      <h3>4. Point-in-time snapshot</h3>\n      <p>Findings reflect observations recorded in the Boab workspace as of <strong>{}</strong>. Re-run scans and save tamper-evident snapshots (<code>boab snapshot save</code>) to track migration progress over time with <code>boab diff</code>.</p>\n    </div>\n",
+        "    <div>\n      <h3>1. Non-intrusive collection</h3>\n      <p>Boab operates air-gapped by default. <code>boab scan tls</code> is the only scanner that uses the network. It performs standard sequential TLS 1.3/1.2 handshakes, rate-limited, against endpoints you supply, and sends no HTTP request unless <code>--probe-hsts</code> is given. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>\n      <h3>2. Risk scoring &amp; triage</h3>\n      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).{}</p>\n    </div>\n    <div>\n      <h3>3. Vendor &amp; PQ verification notes</h3>\n      <p>This workspace bundles {} vendor PQC registry entries for transition planning. A standard TLS scan offers classical key-exchange groups only. <code>boab scan tls --probe-pqc</code> also asks each server for hybrid ML-KEM groups such as <code>X25519MLKEM768</code>.</p>\n      <h3>4. Point-in-time snapshot</h3>\n      <p>Findings reflect observations recorded in the Boab workspace as of <strong>{}</strong>. Re-run scans and save tamper-evident snapshots (<code>boab snapshot save</code>) to track migration progress over time with <code>boab diff</code>.</p>\n    </div>\n",
         custom_weights_note,
         registry.entries.len(),
         date_str
@@ -1175,6 +1193,8 @@ struct TlsData {
     failed_count: usize,
     tls13_count: usize,
     pq_hybrid_count: usize,
+    /// Endpoints where `--probe-pqc` got a definite answer.
+    pq_probed_count: usize,
     earliest_expiry: Option<Date>,
 }
 
@@ -1231,6 +1251,7 @@ fn collect_tls_data(
     let mut failed_count = 0usize;
     let mut tls13_count = 0usize;
     let mut pq_hybrid_count = 0usize;
+    let mut pq_probed_count = 0usize;
     let mut earliest_expiry: Option<Date> = None;
 
     for (target, scan) in latest_by_target {
@@ -1257,6 +1278,12 @@ fn collect_tls_data(
                     .map(str::to_string);
                 if tls_version.as_deref() == Some("TLSv1.3") {
                     tls13_count += 1;
+                }
+                if matches!(
+                    ep.evidence.get("pqc_probe").and_then(|v| v.as_str()),
+                    Some("supported" | "not_supported")
+                ) {
+                    pq_probed_count += 1;
                 }
                 let cipher_suite = ep
                     .evidence
@@ -1395,6 +1422,7 @@ fn collect_tls_data(
         failed_count,
         tls13_count,
         pq_hybrid_count,
+        pq_probed_count,
         earliest_expiry,
     }
 }
@@ -1422,8 +1450,13 @@ fn build_actions(
         let classical_verified = tls.verified_count.saturating_sub(tls.pq_hybrid_count);
         if classical_verified > 0 {
             actions.push(format!(
-                "<strong>Verify &amp; enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {} verified HTTPS endpoint(s) negotiated classical key exchange during Boab&rsquo;s baseline probe. Confirm hybrid <code>X25519MLKEM768</code> / <code>SecP384r1MLKEM1024</code> support with OpenSSL 3.5+ and enable hybrid PQ groups on any remaining classical-only endpoints.",
-                classical_verified
+                "<strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {} verified HTTPS endpoint(s) did not negotiate post-quantum key exchange. {} Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.",
+                classical_verified,
+                if tls.pq_probed_count == tls.verified_count {
+                    "Boab&rsquo;s post-quantum probe confirmed that none of them accepts an ML-KEM group yet."
+                } else {
+                    "Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group."
+                }
             ));
         }
         if tls.failed_count > 0 {
@@ -1603,6 +1636,10 @@ fn criticality_label(c: Criticality) -> &'static str {
 }
 
 fn recommended_action_for(a: &CryptoAsset, s: &RiskScore) -> String {
+    // Nothing to migrate: these are already post-quantum, hybrid or symmetric.
+    if !matches!(a.pqc_status, PqcStatus::Vulnerable | PqcStatus::Unknown) {
+        return s.recommended_action.clone();
+    }
     if s.algorithm_vulnerability >= 10 {
         return "Replace immediately: classically broken algorithm".to_string();
     }
@@ -1637,9 +1674,9 @@ fn extract_cn(dn: &str) -> Option<&str> {
 fn shorten_tls_error(err: &str) -> String {
     let lower = err.to_ascii_lowercase();
     if lower.contains("tcp connect timeout") {
-        "Port 443 timeout".to_string()
+        "Connection timed out".to_string()
     } else if lower.contains("connection refused") {
-        "Port 443 refused".to_string()
+        "Connection refused".to_string()
     } else if lower.contains("tls handshake timeout") {
         "TLS handshake timeout".to_string()
     } else {
@@ -1719,164 +1756,66 @@ fn theme_override_css(theme: HtmlTheme) -> &'static str {
 // Authentic Boab Kimberley A4 PDF Stylesheet
 // ---------------------------------------------------------------------------
 
-const BASE_PDF_CSS: &str = r#":root{
-  color-scheme:light;
-  --page:#faf5ee;
-  --surface:#fffdf9;
-  --ink:#231812;
-  --ink-2:#544035;
-  --muted:#7e6759;
-  --line:#e7dacb;
-  --track:#f2e7d9;
-  --brand:#3d1b10;
-  --brand-2:#8c3817;
-  --accent:#e88d2a;
-  --critical:#c9332b;
-  --serious:#dd6b20;
-  --warning:#d69e2e;
-  --good:#1a7f5a;
-  --neutral:#8d7b70;
-  --hybrid:#147a74;
-  --symmetric:#1e6091;
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{
-  margin:0;
-  background:#ffffff;
-  color:var(--ink);
-  font:11px/1.46 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  -webkit-print-color-adjust:exact;
-  print-color-adjust:exact;
-}
-@page{
-  size:A4 portrait;
-  margin:13mm 12mm 14mm 12mm;
-}
-@page :first{margin-top:9mm}
-a{color:var(--brand-2);text-decoration:none;font-weight:600}
-a:hover{text-decoration:underline}
-code{font:0.87em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:break-word}
-.header-shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:11px;break-inside:avoid}
-.brand-bar{background:#ffffff;padding:10px 18px 8px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand-logo{height:56px;width:auto;display:block}
-.brand-meta{text-align:right;color:var(--muted);font-size:9.3px;line-height:1.45}
-.brand-meta strong{display:block;color:var(--brand);font-size:11px;letter-spacing:0.02em}
-.masthead{background:radial-gradient(circle at 84% 20%,rgba(232,141,42,.32),transparent 46%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);color:#ffffff;padding:14px 20px 15px;border-top:3px solid var(--accent)}
-.masthead h1{margin:0 0 4px;font-size:20px;line-height:1.18;font-weight:700;letter-spacing:-0.01em}
-.masthead .meta{margin:2px 0 0;color:#f3dfd0;font-size:10px}
-main{padding:0}
-.card,.hero,.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.card{padding:11px 15px;margin:0 0 9px}
-.card-avoid{break-inside:avoid}
-.card h2{margin:0 0 2px;font-size:13.2px;line-height:1.3;color:var(--brand);break-after:avoid}
-.sub{margin:0 0 9px;color:var(--muted);font-size:9.8px;break-after:avoid}
-.hero{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:13px 17px;margin:0 0 10px;border-left:7px solid var(--tone);break-inside:avoid}
-.tone-critical{--tone:var(--critical)}
-.tone-serious{--tone:var(--serious)}
-.tone-warning{--tone:var(--warning)}
-.tone-good{--tone:var(--good)}
-.tone-hybrid{--tone:var(--hybrid)}
-.tone-neutral{--tone:var(--neutral)}
-.eyebrow{margin:0;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:0.1em;font-weight:700}
-.posture{margin:2px 0 5px;font-size:17.5px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--ink)}
-.posture .pip{width:10px;height:10px;border-radius:50%;background:var(--tone);flex:none}
-.headline{margin:0;color:var(--ink-2);font-size:10.4px;line-height:1.46;max-width:485px}
-.hero-figure{flex:none;text-align:right;max-width:162px}
-.hero-figure .big{display:block;font-size:36px;line-height:1;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
-.hero-figure .cap{display:block;margin-top:5px;color:var(--muted);font-size:9.3px;line-height:1.3}
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:0 0 10px;break-inside:avoid}
-.kpi{padding:9px 11px;display:flex;flex-direction:column;gap:2px;border-top:3px solid var(--accent)}
-.kl{color:var(--muted);font-size:8.4px;text-transform:uppercase;letter-spacing:0.06em;font-weight:700}
-.kv{font-size:20px;font-weight:700;line-height:1.12;color:var(--ink);font-variant-numeric:tabular-nums}
-.ks{color:var(--ink-2);font-size:9px;line-height:1.28}
-.actions{margin:4px 0 0;padding-left:17px}
-.actions li{margin:0 0 5px;padding-left:3px;color:var(--ink-2);font-size:10.1px;line-height:1.4}
-.actions li:last-child{margin-bottom:0}
-.actions li::marker{color:var(--accent);font-weight:700}
-.actions strong{color:var(--ink)}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:0 0 10px;break-inside:avoid}
-.grid2 .card{margin:0}
-.stack{display:flex;gap:2px;height:15px;border-radius:5px;overflow:hidden;margin:0 0 10px;background:var(--track)}
-.seg{display:block;min-width:4px}
-.s-vulnerable{background:var(--critical)}
-.s-unknown{background:var(--warning)}
-.s-hybrid{background:var(--hybrid)}
-.s-resistant{background:var(--good)}
-.s-symmetric{background:var(--symmetric)}
-.legend,.bars,.milestones{list-style:none;margin:0;padding:0}
-.legend li{display:grid;grid-template-columns:11px 1fr auto;column-gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
-.legend li:first-child{border-top:0}
-.key{display:inline-block;width:10px;height:10px;border-radius:3px}
-.lk{font-weight:600;font-size:9.8px;color:var(--ink)}
-.lv{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;font-size:9.8px;color:var(--ink)}
-.ld{grid-column:2 / 4;color:var(--muted);font-size:8.8px}
-.bars li{display:grid;grid-template-columns:138px 1fr 26px;gap:9px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
-.bars li:first-child{border-top:0}
-.bl{display:flex;flex-direction:column;line-height:1.22;font-size:9.6px}
-.bl span{color:var(--muted);font-size:8.5px}
-.track{display:block;height:12px;background:var(--track);border-radius:4px;overflow:hidden}
-.fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
-.t-1{background:var(--critical)}
-.t-2{background:var(--serious)}
-.t-3{background:var(--warning)}
-.t-4{background:var(--neutral)}
-.t-hybrid{background:var(--hybrid)}
-.bv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:9.8px}
-.milestones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.milestones li{border:1px solid var(--line);border-top:4px solid var(--hybrid);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;break-inside:avoid}
-.year{font-size:18px;font-weight:700;line-height:1;color:var(--brand)}
-.mt{font-weight:600;font-size:10.3px;color:var(--ink)}
-.md{color:var(--ink-2);font-size:9.2px;line-height:1.38;flex:1}
-.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px 2px 6px;border:1px solid var(--line);border-radius:999px;font-size:8.6px;font-weight:600;white-space:nowrap;background:#ffffff;color:var(--ink)}
-.badge .pip{width:6.5px;height:6.5px;border-radius:50%;flex:none}
-.b-vulnerable .pip,.b-t1 .pip{background:var(--critical)}
-.b-unknown .pip,.b-warning .pip,.b-t3 .pip{background:var(--warning)}
-.b-hybrid .pip{background:var(--hybrid)}
-.b-resistant .pip,.b-good .pip{background:var(--good)}
-.b-symmetric .pip{background:var(--symmetric)}
-.b-t2 .pip{background:var(--serious)}
-.b-t4 .pip,.b-neutral .pip{background:var(--neutral)}
-.tag{display:inline-block;margin-left:4px;padding:0 5px;border-radius:4px;background:var(--brand-2);color:#ffffff;font-size:7.8px;font-weight:700;letter-spacing:0.03em;vertical-align:1px}
-.tag-broken{background:var(--critical)}
-.tag-warn{background:var(--accent);color:#231812}
-table{width:100%;border-collapse:collapse;font-size:9.4px}
-thead{display:table-header-group}
-th{text-align:left;color:var(--muted);font-size:8.2px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;padding:5px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
-td{padding:4.5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-tbody tr{break-inside:avoid}
-tbody tr:last-child td{border-bottom:0}
-.num{text-align:right;font-variant-numeric:tabular-nums}
-.nowrap{white-space:nowrap}
-.an{display:block;font-weight:600;color:var(--ink);font-size:9.4px}
-.an-host{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;font-size:8.5px;color:var(--brand);overflow-wrap:break-word}
-.aa{display:block;color:var(--muted);font-size:8.2px;margin-top:1px;overflow-wrap:anywhere}
-.method p{color:var(--ink-2);font-size:9.2px;line-height:1.38;margin:0 0 5px}
-.method h3{margin:0 0 3px;font-size:10.3px;color:var(--brand)}
-.method-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.repo-footer{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:8.8px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
-.page-break{page-break-before:always;break-before:page}
-"#;
+const BASE_PDF_CSS: &str = include_str!("../../assets/report/pdf-base.css");
 
-const THEME_OCEAN_PDF_CSS: &str = r#":root{--page:#f0f6fb;--surface:#ffffff;--ink:#0b1f33;--ink-2:#334e68;--muted:#627d98;--line:#d6e4f0;--track:#e6f0f8;--brand:#08203e;--brand-2:#144675;--accent:#0ea5e9;--critical:#dc2626;--serious:#ea580c;--warning:#d97706;--good:#059669;--neutral:#64748b;--hybrid:#0284c7;--symmetric:#1d4ed8}
-.masthead{background:radial-gradient(circle at 86% 18%,rgba(14,165,233,.28),transparent 44%),linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%)}
-.masthead .meta{color:#cfe3f7}
-"#;
+const THEME_OCEAN_PDF_CSS: &str = include_str!("../../assets/report/pdf-ocean.css");
 
-const THEME_LIGHT_PDF_CSS: &str = r#":root{--page:#f4f6f9;--surface:#ffffff;--ink:#0f172a;--ink-2:#334155;--muted:#64748b;--line:#e2e8f0;--track:#eef2f6;--brand:#10233d;--brand-2:#1d3b66;--accent:#d9622b;--critical:#d03b3b;--serious:#ec835a;--warning:#fab219;--good:#0ca30c;--neutral:#8a94a6;--hybrid:#2563eb;--symmetric:#1d4ed8}
-.masthead{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%)}
-.masthead .meta{color:#c8d3e1}
-"#;
+const THEME_LIGHT_PDF_CSS: &str = include_str!("../../assets/report/pdf-light.css");
 
-const THEME_HC_PDF_CSS: &str = r#":root{--page:#ffffff;--surface:#ffffff;--ink:#000000;--ink-2:#111111;--muted:#222222;--line:#000000;--track:#e5e5e5;--brand:#000000;--brand-2:#111111;--accent:#ffbf00;--critical:#b00020;--serious:#b84300;--warning:#8a5a00;--good:#006400;--neutral:#404040;--hybrid:#0044cc;--symmetric:#003380}
-.masthead{background:#000000}
-.masthead .meta{color:#ffffff}
-.card,.hero,.kpi,.badge,.milestones li,.header-shell{border:2px solid #000000}
-"#;
+const THEME_HC_PDF_CSS: &str = include_str!("../../assets/report/pdf-high-contrast.css");
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The .NET suite checks the same file. Set `BOAB_UPDATE_GOLDEN=1` to rewrite
+    /// it after an intended change.
+    #[test]
+    fn pdf_page_matches_the_golden_file_shared_with_dotnet() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reports");
+        let dir = tempfile::tempdir().unwrap();
+        let (ws, _) = Workspace::init(dir.path(), false).unwrap();
+        let scans = std::fs::read_to_string(fixtures.join("tls-scans.json")).unwrap();
+        for scan in serde_json::from_str::<Vec<Scan>>(&scans).unwrap() {
+            storage::save_scan(&ws, &scan).unwrap();
+        }
+        let options = PdfOptions {
+            title: Some("Example & Co".to_string()),
+            ..PdfOptions::default()
+        };
+        // A TLS-only assessment, then the same scans beside a full inventory.
+        let tls_only = render_html(&ws, &options).unwrap();
+        std::fs::copy(fixtures.join("inventory.json"), ws.inventory_path()).unwrap();
+        let mut codebase = Scan::new("code".into(), ScanType::Codebase, "/src".into());
+        codebase.status = ScanStatus::Completed;
+        storage::save_scan(&ws, &codebase).unwrap();
+        let full = render_html(&ws, &options).unwrap();
+        assert!(full.starts_with("<!DOCTYPE html>") && full.contains(BASE_PDF_CSS));
+        // Leave out the stylesheet, the logo and every line with today's date.
+        let text = format!("{tls_only}{full}")
+            .replace(BASE_PDF_CSS, "")
+            .split('\n')
+            .filter(|l| {
+                !["@page{", "Prepared ", "data:image", " as of "]
+                    .iter()
+                    .any(|skip| l.contains(skip))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let golden = fixtures.join("pdf.golden.html");
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            std::fs::write(&golden, &text).unwrap();
+        }
+        let expected = std::fs::read_to_string(golden).unwrap();
+        for (want, got) in expected
+            .replace("\r\n", "\n")
+            .split('\n')
+            .zip(text.split('\n'))
+        {
+            assert_eq!(got, want);
+        }
+        assert_eq!(text.lines().count(), expected.lines().count());
+    }
 
     #[test]
     fn path_to_file_url_encodes_spaces() {

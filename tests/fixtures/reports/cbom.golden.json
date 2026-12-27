@@ -2519,5 +2519,41 @@
       },
       "oid": ""
     }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000a01",
+    "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@not-supported.127.0.0.1",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "tls",
+        "version": "TLSv1.2",
+        "cipherSuites": [
+          {
+            "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          }
+        ]
+      },
+      "oid": ""
+    }
+  },
+  {
+    "type": "cryptographic-asset",
+    "bom-ref": "boab:00000000-0000-4000-8000-000000000a02",
+    "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@inconclusive.127.0.0.1",
+    "cryptoProperties": {
+      "assetType": "protocol",
+      "protocolProperties": {
+        "type": "tls",
+        "version": "TLSv1.2",
+        "cipherSuites": [
+          {
+            "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          }
+        ]
+      },
+      "oid": ""
+    }
   }
 ]

@@ -1686,5 +1686,62 @@
     "first_seen_at": "2026-12-28T00:00:00Z",
     "last_seen_at": "2026-12-28T00:00:00Z",
     "notes": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000a01",
+    "asset_type": "protocol_endpoint",
+    "algorithm_name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+    "algorithm_oid": null,
+    "primitive": null,
+    "parameter_set": {
+      "source_root": "127.0.0.1",
+      "target": "not-supported.example.test:443",
+      "tls_version": "TLSv1.2",
+      "negotiated_group": null,
+      "pqc_probe": "not_supported"
+    },
+    "pqc_status": "vulnerable",
+    "quantum_vulnerable": true,
+    "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@not-supported.127.0.0.1",
+    "description": null,
+    "system_id": null,
+    "data_classification": null,
+    "data_retention_horizon_year": null,
+    "migration_difficulty": "medium",
+    "migration_status": "not_started",
+    "target_milestone": null,
+    "tags": [],
+    "first_seen_at": "2026-12-28T00:00:00Z",
+    "last_seen_at": "2026-12-28T00:00:00Z",
+    "notes": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000a02",
+    "asset_type": "protocol_endpoint",
+    "algorithm_name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+    "algorithm_oid": null,
+    "primitive": null,
+    "parameter_set": {
+      "source_root": "127.0.0.1",
+      "target": "inconclusive.example.test:443",
+      "tls_version": "TLSv1.2",
+      "negotiated_group": "x25519",
+      "negotiated_group_codepoint": 29,
+      "pqc_probe": "inconclusive"
+    },
+    "pqc_status": "vulnerable",
+    "quantum_vulnerable": true,
+    "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@inconclusive.127.0.0.1",
+    "description": null,
+    "system_id": null,
+    "data_classification": null,
+    "data_retention_horizon_year": null,
+    "migration_difficulty": "medium",
+    "migration_status": "not_started",
+    "target_milestone": null,
+    "tags": [],
+    "first_seen_at": "2026-12-28T00:00:00Z",
+    "last_seen_at": "2026-12-28T00:00:00Z",
+    "notes": null
   }
 ]

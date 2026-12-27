@@ -1,0 +1,4 @@
+:root{--page:#ffffff;--surface:#ffffff;--ink:#000000;--ink-2:#111111;--muted:#222222;--line:#000000;--track:#e5e5e5;--brand:#000000;--brand-2:#111111;--accent:#ffbf00;--critical:#b00020;--serious:#b84300;--warning:#8a5a00;--good:#006400;--neutral:#404040;--hybrid:#0044cc;--symmetric:#003380}
+.masthead{background:#000000}
+.masthead .meta{color:#ffffff}
+.card,.hero,.kpi,.badge,.milestones li,.header-shell{border:2px solid #000000}

@@ -756,6 +756,82 @@
       "ruleId": "BOAB-PQC-004",
       "level": "warning",
       "message": {
+        "text": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@inconclusive.127.0.0.1 uses TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "tls/inconclusive.example.test:443"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@inconclusive.127.0.0.1",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "cdc7f58b7ddb95ec756a3743214772035203c9fd69a2df1c75d5ef3c5dd58fb1"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000a02",
+        "assetType": "protocol_endpoint",
+        "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "tls_endpoint:inconclusive.example.test:443:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
+        "text": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@not-supported.127.0.0.1 uses TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan TLS 1.3 hybrid KEM rollout for 2029-2030"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "tls/not-supported.example.test:443"
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@not-supported.127.0.0.1",
+              "kind": "protocol_endpoint"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "25dfac65b6f542eff8f3b2905d26118ef8a40f82424bfb571bb1a61602abd7ae"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000a01",
+        "assetType": "protocol_endpoint",
+        "algorithm": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "pqcStatus": "vulnerable",
+        "triageTier": 3,
+        "priority": 5.4,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Plan TLS 1.3 hybrid KEM rollout for 2029-2030",
+        "classicallyBroken": false,
+        "fingerprintKey": "tls_endpoint:not-supported.example.test:443:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-004",
+      "level": "warning",
+      "message": {
         "text": "vpn01.example.internal:/etc/swanctl/swanctl.conf:branch uses DH (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
       },
       "locations": [

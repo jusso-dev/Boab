@@ -1,0 +1,189 @@
+[
+  {
+    "id": "00000000-0000-0000-0000-000000008001",
+    "name": "tls:pay.example.test:443",
+    "scan_type": "tls_endpoint",
+    "status": "completed",
+    "target": "pay.example.test:443",
+    "config": {
+      "coverage_complete": true
+    },
+    "started_at": "2026-12-01T00:00:00Z",
+    "completed_at": "2026-12-01T00:00:01Z",
+    "error_message": null,
+    "findings": [
+      {
+        "id": "00000000-0000-0000-0000-00000000900a",
+        "scan_id": "00000000-0000-0000-0000-000000008001",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "pay.example.test:443",
+        "evidence": {
+          "kind": "tls_endpoint",
+          "target": "pay.example.test:443",
+          "tls_version": "TLSv1.3",
+          "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+          "negotiated_group": "X25519MLKEM768",
+          "negotiated_group_codepoint": null,
+          "alpn": null,
+          "certificate_trusted": true,
+          "pqc_status": "hybrid",
+          "pqc_probe": "supported"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      },
+      {
+        "id": "00000000-0000-0000-0000-00000000900b",
+        "scan_id": "00000000-0000-0000-0000-000000008001",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "pay.example.test:443",
+        "evidence": {
+          "kind": "tls_certificate",
+          "target": "pay.example.test:443",
+          "subject": "CN=pay.example.test",
+          "issuer": "C=AU, O=Example, CN=Issuing <1>",
+          "public_key_algorithm": "ECDSA-P-256",
+          "public_key_bits": null,
+          "signature_algorithm": "ecdsa-with-SHA256",
+          "not_after_unix": 2082758400,
+          "fingerprint_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      },
+      {
+        "id": "00000000-0000-0000-0000-00000000900c",
+        "scan_id": "00000000-0000-0000-0000-000000008001",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "pay.example.test:443",
+        "evidence": {
+          "kind": "tls_certificate",
+          "target": "pay.example.test:443",
+          "subject": "C=AU, O=Example, CN=Issuing <1>",
+          "issuer": "CN=Root",
+          "public_key_algorithm": "RSA",
+          "public_key_bits": 4096,
+          "signature_algorithm": "sha256WithRSAEncryption",
+          "not_after_unix": 2398377600,
+          "fingerprint_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000008002",
+    "name": "tls:old.example.test:8443",
+    "scan_type": "tls_endpoint",
+    "status": "completed",
+    "target": "old.example.test:8443",
+    "config": {
+      "coverage_complete": true
+    },
+    "started_at": "2026-12-01T00:00:00Z",
+    "completed_at": "2026-12-01T00:00:01Z",
+    "error_message": null,
+    "findings": [
+      {
+        "id": "00000000-0000-0000-0000-000000009014",
+        "scan_id": "00000000-0000-0000-0000-000000008002",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "old.example.test:8443",
+        "evidence": {
+          "kind": "tls_endpoint",
+          "target": "old.example.test:8443",
+          "tls_version": "TLSv1.2",
+          "cipher_suite": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+          "negotiated_group": null,
+          "negotiated_group_codepoint": null,
+          "alpn": null,
+          "certificate_trusted": true,
+          "pqc_status": "vulnerable",
+          "pqc_probe": "not_supported"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      },
+      {
+        "id": "00000000-0000-0000-0000-000000009015",
+        "scan_id": "00000000-0000-0000-0000-000000008002",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "old.example.test:8443",
+        "evidence": {
+          "kind": "tls_certificate",
+          "target": "old.example.test:8443",
+          "subject": "CN=old.example.test",
+          "issuer": "CN=Root",
+          "public_key_algorithm": "RSA",
+          "public_key_bits": 2048,
+          "signature_algorithm": "sha256WithRSAEncryption",
+          "not_after_unix": 2082758400,
+          "fingerprint_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000008003",
+    "name": "tls:new.example.test:443",
+    "scan_type": "tls_endpoint",
+    "status": "completed",
+    "target": "new.example.test:443",
+    "config": {
+      "coverage_complete": true
+    },
+    "started_at": "2026-12-01T00:00:00Z",
+    "completed_at": "2026-12-01T00:00:01Z",
+    "error_message": null,
+    "findings": [
+      {
+        "id": "00000000-0000-0000-0000-00000000901e",
+        "scan_id": "00000000-0000-0000-0000-000000008003",
+        "crypto_asset_id": null,
+        "source_type": "host",
+        "source_location": "new.example.test:443",
+        "evidence": {
+          "kind": "tls_endpoint",
+          "target": "new.example.test:443",
+          "tls_version": "TLSv1.3",
+          "cipher_suite": "TLS_AES_128_GCM_SHA256",
+          "negotiated_group": null,
+          "negotiated_group_codepoint": null,
+          "alpn": null,
+          "certificate_trusted": true,
+          "pqc_status": "unknown"
+        },
+        "confidence": "high",
+        "status": "new",
+        "discovered_at": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000008004",
+    "name": "tls:down.example.test:636",
+    "scan_type": "tls_endpoint",
+    "status": "failed",
+    "target": "down.example.test:636",
+    "config": {
+      "coverage_complete": false
+    },
+    "started_at": "2026-12-01T00:00:00Z",
+    "completed_at": "2026-12-01T00:00:01Z",
+    "error_message": "TLS handshake failed: TCP connect timeout",
+    "findings": []
+  }
+]

@@ -4,8 +4,8 @@
 ## Executive summary
 
 - Scan coverage: **unassessed** (0 assessed, 0 incomplete)
-- Total inventory: **46** assets
-- Quantum-vulnerable or unknown: **29 (63.0%)**
+- Total inventory: **48** assets
+- Quantum-vulnerable or unknown: **31 (64.6%)**
 - Systems in scope: **0**
 - Plans on file: **0**
 
@@ -38,21 +38,21 @@
 | 15 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 | vulnerable | 5.4 | 3 | Plan TLS 1.3 hybrid KEM rollout for 2029-2030 |
 | 16 | /srv/app/tests/fixtures/keystores/app.jks\|tomcat | RSA | vulnerable | 5.4 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
 | 17 | Unplaced key | RSA | vulnerable | 5.4 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 18 | arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d | ECDSA-P384 | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 19 | web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub | RSA | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 20 | vpn01.example.internal:/etc/wireguard/wg0.conf:wg0 | X25519 | vulnerable | 5.1 | 3 | Plan replacement during the 2029 to 2030 rollout window |
-| 21 | https://example-vault.vault.azure.net/keys/payments-signing | RSA | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 22 | https://example-vault.vault.azure.net/keys/legacy-ec | unknown | unknown | 4.8 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 23 | web01.example.internal:/etc/pki/tls/openssl.cnf | OpenSSL MinProtocol TLSv1.2 | vulnerable | 4.8 | 3 | Plan TLS 1.3 hybrid KEM rollout for 2029-2030 |
-| 24 | projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing | unknown | unknown | 4.8 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
-| 25 | /srv/app/tests/fixtures/jceks/secrets.jceks\|aes-data | unknown | unknown | 4.8 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
+| 18 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@not-supported.127.0.0.1 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 | vulnerable | 5.4 | 3 | Plan TLS 1.3 hybrid KEM rollout for 2029-2030 |
+| 19 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@inconclusive.127.0.0.1 | TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 | vulnerable | 5.4 | 3 | Plan TLS 1.3 hybrid KEM rollout for 2029-2030 |
+| 20 | arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d | ECDSA-P384 | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
+| 21 | web01.example.internal:/etc/ssh/ssh_host_rsa_key.pub | RSA | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
+| 22 | vpn01.example.internal:/etc/wireguard/wg0.conf:wg0 | X25519 | vulnerable | 5.1 | 3 | Plan replacement during the 2029 to 2030 rollout window |
+| 23 | https://example-vault.vault.azure.net/keys/payments-signing | RSA | vulnerable | 5.1 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
+| 24 | https://example-vault.vault.azure.net/keys/legacy-ec | unknown | unknown | 4.8 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
+| 25 | web01.example.internal:/etc/pki/tls/openssl.cnf | OpenSSL MinProtocol TLSv1.2 | vulnerable | 4.8 | 3 | Plan TLS 1.3 hybrid KEM rollout for 2029-2030 |
 
 ## Triage tier distribution
 
 | Tier | Count |
 |------|-------|
 | 1 | 5 |
-| 3 | 24 |
+| 3 | 26 |
 | 4 | 17 |
 
 ## PQC status distribution
@@ -63,7 +63,7 @@
 | resistant | 5 |
 | symmetric_ok | 7 |
 | unknown | 7 |
-| vulnerable | 22 |
+| vulnerable | 24 |
 
 ## Vendor PQC dependency summary
 

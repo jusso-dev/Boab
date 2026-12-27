@@ -491,16 +491,24 @@ function Invoke-BoabAssessTls {
         }
     }
 
-    $probeNote = $false
+    $probe = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'pqc_probe')
+    $adviseProbe = $true
     if ($null -ne $group) {
+        $adviseProbe = $false
         $r = Get-BoabGuidanceKexRating -Profile $Profile -Name $group -Bits $null
         if ([int]$r[0] -ne 0) {
             $pq = (ConvertTo-BoabAsciiLower $group).Contains('mlkem') -or $group.Contains('Kyber')
-            $probeNote = -not $pq
+            $adviseProbe = -not $pq
             $addSev = if ($pq) { [int]$r[0] } else { [Math]::Min([int]$r[0], 2) }
             $sev = [Math]::Max($sev, $addSev)
             $issues.Add($(if ($pq) { [string]$r[1] } else { "key exchange $group is classical" }))
         }
+    }
+    elseif ($probe -ceq 'not_supported') {
+        # The .NET edition cannot see the group, but the probe can rule out the rest.
+        $r = Get-BoabGuidanceKexRating -Profile $Profile -Name 'x25519' -Bits $null
+        $sev = [Math]::Max($sev, [Math]::Min([int]$r[0], 2))
+        $issues.Add('key exchange is classical')
     }
     else {
         $sev = [Math]::Max($sev, 1)
@@ -512,9 +520,13 @@ function Invoke-BoabAssessTls {
         'asd-pqc' { 'Move to TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) and prefer TLS_AES_256_GCM_SHA384 before end of 2030.' }
         default { 'Move to TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) ahead of 2030 deprecation.' }
     }
-    if ($probeNote) {
+    if ($adviseProbe) {
         $sample = if ($Profile -ceq 'nsa-pqc-2026') { 'SecP384r1MLKEM1024' } else { 'X25519MLKEM768' }
-        $rec = $rec + (" Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 ``s_client -groups {0}``)." -f $sample)
+        $rec = $rec + $(switch -CaseSensitive ($probe) {
+                'not_supported' { " Boab's post-quantum probe found no ML-KEM group this server accepts, so the server itself needs the change." }
+                'inconclusive' { " Boab's post-quantum probe was inconclusive, so confirm with a PQ-capable client (e.g. OpenSSL 3.5 ``s_client -groups $sample``)." }
+                default { ' Run `boab scan tls --probe-pqc` to find out whether the server accepts a post-quantum group.' }
+            })
     }
     $okIssue = switch -CaseSensitive ($Profile) {
         'nsa-pqc-2026' { 'TLS 1.3, CNSA suite and CNSA 2.0 key exchange' }

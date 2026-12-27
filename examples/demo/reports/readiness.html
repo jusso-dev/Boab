@@ -70,6 +70,7 @@ main{padding:28px 0 8px}
 .bl span{color:var(--muted);font-size:12px}
 .track{display:block;height:18px;background:var(--track);border-radius:4px}
 .fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.fill[style^="width:0.0%"]{min-width:0}
 .mf{display:block;height:100%;background:var(--good)}
 .t-1{background:var(--critical)}
 .t-2{background:var(--serious)}
@@ -132,7 +133,7 @@ footer{color:var(--muted);font-size:12.5px;padding-top:4px;padding-bottom:36px}
 <section class="hero tone-warning" aria-label="Overall posture">
 <div class="hero-text">
 <p class="eyebrow">Overall posture</p>
-<p class="posture"><span class="pip" aria-hidden="true"></span>incomplete</p>
+<p class="posture"><span class="pip" aria-hidden="true"></span>Assessment incomplete</p>
 <p class="headline">Collection was incomplete. Findings below cover observed assets only.</p>
 </div>
 <div class="hero-figure">

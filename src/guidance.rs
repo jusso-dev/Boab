@@ -1598,15 +1598,16 @@ fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
         }
     }
 
-    let mut probe_note = false;
+    let probe = asset.parameter_set.get("pqc_probe").and_then(Value::as_str);
+    let mut advise_probe = false;
     match group {
         Some(g) => {
             let (s, issue) = rate_key_exchange_for_profile(profile, g, None);
             if s != Severity::Ok {
-                // Boab's probe offers only x25519, secp256r1 and secp384r1, so a
+                // A plain scan offers only x25519, secp256r1 and secp384r1, so a
                 // classical result does not prove the server lacks PQC groups.
                 let pq = g.to_ascii_lowercase().contains("mlkem") || g.contains("Kyber");
-                probe_note = !pq;
+                advise_probe = !pq;
                 severity = severity.max(if pq { s } else { s.min(Severity::Medium) });
                 issues.push(if pq {
                     issue
@@ -1615,7 +1616,15 @@ fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
                 });
             }
         }
+        // The .NET edition cannot see the group, but the probe can rule out the rest.
+        None if probe == Some("not_supported") => {
+            let (s, _) = rate_key_exchange_for_profile(profile, "x25519", None);
+            advise_probe = true;
+            severity = severity.max(s.min(Severity::Medium));
+            issues.push("key exchange is classical".into());
+        }
         None => {
+            advise_probe = true;
             severity = severity.max(Severity::Low);
             issues.push("key exchange group not recorded".into());
         }
@@ -1625,14 +1634,16 @@ fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
         GuidanceProfile::AsdPqc => "Move to TLS 1.3 with ML-KEM-768/1024 or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) and prefer TLS_AES_256_GCM_SHA384 before end of 2030.".to_string(),
         GuidanceProfile::NistIr8547 => "Move to TLS 1.3 with FIPS 203 ML-KEM or PQ/T hybrid key exchange (X25519MLKEM768, SecP256r1MLKEM768 or SecP384r1MLKEM1024) ahead of 2030 deprecation.".to_string(),
     };
-    if probe_note {
+    if advise_probe {
         let sample_group = match profile {
             GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024",
             GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768",
         };
-        recommendation.push_str(&format!(
-            " Boab's probe offers classical groups only, so confirm PQ group support with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups {sample_group}`)."
-        ));
+        recommendation.push_str(&match probe {
+            Some("not_supported") => " Boab's post-quantum probe found no ML-KEM group this server accepts, so the server itself needs the change.".to_string(),
+            Some("inconclusive") => format!(" Boab's post-quantum probe was inconclusive, so confirm with a PQ-capable client (e.g. OpenSSL 3.5 `s_client -groups {sample_group}`)."),
+            _ => " Run `boab scan tls --probe-pqc` to find out whether the server accepts a post-quantum group.".to_string(),
+        });
     }
     Assessment {
         action: 2,
@@ -2377,7 +2388,30 @@ mod tests {
             json!({"tls_version":"TLSv1.1","negotiated_group_codepoint":29}),
         );
         assert_eq!(assess(&old).unwrap().severity, Severity::High);
-        assert!(r.recommendation.contains("classical groups only"));
+        assert!(r.recommendation.contains("boab scan tls --probe-pqc"));
+
+        // Once probed, say what was found instead of asking for another test.
+        let probed = |params| {
+            assess(&asset(
+                AssetType::ProtocolEndpoint,
+                "TLS13_AES_256_GCM_SHA384",
+                params,
+            ))
+            .unwrap()
+        };
+        let refused = probed(
+            json!({"tls_version":"TLSv1.3","negotiated_group_codepoint":29,"pqc_probe":"not_supported"}),
+        );
+        assert_eq!(refused.severity, Severity::Medium);
+        assert!(refused.recommendation.contains("no ML-KEM group"));
+        let unseen = probed(json!({"tls_version":"TLSv1.3","pqc_probe":"not_supported"}));
+        assert_eq!(unseen.severity, Severity::Medium);
+        assert_eq!(unseen.issue, "key exchange is classical");
+        assert!(probed(
+            json!({"tls_version":"TLSv1.3","negotiated_group_codepoint":29,"pqc_probe":"inconclusive"})
+        )
+        .recommendation
+        .contains("was inconclusive"));
 
         let good = asset(
             AssetType::ProtocolEndpoint,

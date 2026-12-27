@@ -277,7 +277,7 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     // Overall posture ----------------------------------------------------------
     let coverage = storage::coverage(ws, &scans)?;
     let (tone, posture) = if coverage.incomplete > 0 {
-        ("warning", coverage.label())
+        ("warning", "Assessment incomplete")
     } else if total == 0 {
         ("neutral", "Not yet assessed")
     } else if t1 > 0 {

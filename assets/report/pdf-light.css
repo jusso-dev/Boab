@@ -1,0 +1,3 @@
+:root{--page:#f4f6f9;--surface:#ffffff;--ink:#0f172a;--ink-2:#334155;--muted:#64748b;--line:#e2e8f0;--track:#eef2f6;--brand:#10233d;--brand-2:#1d3b66;--accent:#d9622b;--critical:#d03b3b;--serious:#ec835a;--warning:#fab219;--good:#0ca30c;--neutral:#8a94a6;--hybrid:#2563eb;--symmetric:#1d4ed8}
+.masthead{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%)}
+.masthead .meta{color:#c8d3e1}

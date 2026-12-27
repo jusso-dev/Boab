@@ -82,6 +82,7 @@ main{padding:28px 0 8px}
 .bl span{color:var(--muted);font-size:12px}
 .track{display:block;height:18px;background:var(--track);border-radius:4px}
 .fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.fill[style^="width:0.0%"]{min-width:0}
 .mf{display:block;height:100%;background:var(--good)}
 .t-1{background:var(--critical)}
 .t-2{background:var(--serious)}
@@ -555,7 +556,7 @@ function New-BoabHtmlReport {
 
     # Overall posture
     $coverage=Get-BoabCoverage $Workspace $scans
-    if ($coverage.incomplete) { $tone='warning'; $posture=Get-BoabCoverageLabel $coverage }
+    if ($coverage.incomplete) { $tone='warning'; $posture='Assessment incomplete' }
     elseif ($total -eq 0) { $tone = 'neutral'; $posture = 'Not yet assessed' }
     elseif ($t1 -gt 0) { $tone = 'critical'; $posture = 'Critical exposure' }
     elseif ($t2 -gt 0 -or $exposed * 2 -ge $total) { $tone = 'serious'; $posture = 'High exposure' }

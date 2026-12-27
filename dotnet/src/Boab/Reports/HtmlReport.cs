@@ -153,7 +153,7 @@ public static class HtmlReport
         var share = CanonicalJson.Fixed(total == 0 ? 0f : exposed * 100f / total);
 
         var (tone, posture) =
-            coverage.Incomplete > 0 ? ("warning", coverage.Label)
+            coverage.Incomplete > 0 ? ("warning", "Assessment incomplete")
             : total == 0 ? ("neutral", "Not yet assessed")
             : t1 > 0 ? ("critical", "Critical exposure")
             : t2 > 0 || exposed * 2 >= total ? ("serious", "High exposure")
@@ -278,8 +278,7 @@ public static class HtmlReport
         h.Append("<div class=\"tw\"><table>\n<thead><tr><th>System</th><th>Classification</th><th>Criticality</th><th class=\"num\">Assets</th><th class=\"num\">Vulnerable</th><th class=\"num\">Tier 1&ndash;2</th><th class=\"num\">Peak priority</th></tr></thead>\n<tbody>\n");
         foreach (var sys in systems)
         {
-            var criticality = sys.Criticality switch { Criticality.Low => "Low", Criticality.Standard => "Standard", Criticality.Essential => "Essential", _ => "Mission critical" };
-            System(Esc(sys.Name) + (sys.IsSoci ? " <span class=\"tag\">SOCI</span>" : ""), sys.Classification.ProtectiveLabel(), criticality, scored.Where(r => r.Asset.SystemId == sys.Id).ToList());
+            System(Esc(sys.Name) + (sys.IsSoci ? " <span class=\"tag\">SOCI</span>" : ""), sys.Classification.ProtectiveLabel(), CriticalityLabel(sys.Criticality), scored.Where(r => r.Asset.SystemId == sys.Id).ToList());
         }
         if (unassigned.Count > 0) System("<em>Not linked to a system</em>", "&ndash;", "&ndash;", unassigned);
         h.Append("</tbody>\n</table></div>\n</section>\n");
@@ -365,9 +364,9 @@ public static class HtmlReport
     private static string Badge(string tone, string label) => $"<span class=\"badge b-{tone}\"><span class=\"pip\" aria-hidden=\"true\"></span>{label}</span>";
     private static string Badge(PqcStatus status) => Badge(Key(status), Label(status));
 
-    private static string Key(PqcStatus status) => status == PqcStatus.SymmetricOk ? "symmetric" : status.WireName();
+    internal static string Key(PqcStatus status) => status == PqcStatus.SymmetricOk ? "symmetric" : status.WireName();
 
-    private static string Label(PqcStatus status) => status switch
+    internal static string Label(PqcStatus status) => status switch
     {
         PqcStatus.Vulnerable => "Vulnerable",
         PqcStatus.Hybrid => "Hybrid PQ/T",
@@ -385,7 +384,15 @@ public static class HtmlReport
         _ => "Not yet classified"
     };
 
-    private static string TypeLabel(AssetType type) => type switch
+    internal static string CriticalityLabel(Criticality criticality) => criticality switch
+    {
+        Criticality.Low => "Low",
+        Criticality.Standard => "Standard",
+        Criticality.Essential => "Essential",
+        _ => "Mission critical"
+    };
+
+    internal static string TypeLabel(AssetType type) => type switch
     {
         AssetType.Certificate => "Certificate",
         AssetType.Key => "Key",
@@ -398,15 +405,15 @@ public static class HtmlReport
     internal static string HumanDate(DateTimeOffset at) => at.LocalDateTime.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>`1234567` as `1,234,567`.</summary>
-    private static string Group(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
-    private static string Plural(int n, string one, string many) => $"{Group(n)} {(n == 1 ? one : many)}";
+    internal static string Group(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string Plural(int n, string one, string many) => $"{Group(n)} {(n == 1 ? one : many)}";
 
     /// <summary>For element content and quoted attributes. Unlike WebUtility, leaves accented letters alone.</summary>
     internal static string Esc(string text) =>
         text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
 
     /// <summary>A stylesheet from `assets/report`, shared with the Rust edition.</summary>
-    private static string Css(string name)
+    internal static string Css(string name)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"Boab.Assets.report.{name}.css")
             ?? throw new InvalidOperationException($"embedded stylesheet {name}.css not found");

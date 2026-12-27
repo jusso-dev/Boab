@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="Boab 0.1.0">
+<title>Example &amp; Co - Post-Quantum Cryptography Readiness Report</title>
+<style>
+</style>
+</head>
+<body>
+<div class="header-shell">
+  <div class="brand-bar">
+    <div class="brand-meta">
+      <strong>External TLS &amp; PQC Assessment</strong>
+      Generated with Boab 0.1.0 &middot; <a href="https://github.com/jusso-dev/Boab">github.com/jusso-dev/Boab</a>
+    </div>
+  </div>
+  <header class="masthead">
+    <h1>Example &amp; Co - Post-Quantum Cryptography Readiness Report</h1>
+    <p class="meta">Assessment scope: 4 TLS endpoint scans &middot; 0 canonical cryptographic assets</p>
+  </header>
+</div>
+
+<main>
+<section class="hero tone-warning">
+  <div>
+    <p class="eyebrow">Overall posture &middot; Example &amp; Co</p>
+    <p class="posture"><span class="pip"></span>Partial PQ transport adoption</p>
+    <p class="headline"><strong>2 of 3 verified HTTPS endpoints</strong> negotiate TLS 1.3 (1 with post-quantum hybrid key exchange, 2 without). 1 additional target(s) could not be verified. Observed leaf certificates remain classical pending public CA ML-DSA rollout.</p>
+  </div>
+  <div class="hero-figure">
+    <span class="big">33.3%</span>
+    <span class="cap">of verified HTTPS endpoints negotiate PQ hybrid KEX (1/3)</span>
+  </div>
+</section>
+<section class="kpis">
+  <div class="kpi"><span class="kl">Endpoints scanned</span><span class="kv">4</span><span class="ks">3 verified &middot; 1 failed/closed</span></div>
+  <div class="kpi"><span class="kl">TLS 1.3 endpoints</span><span class="kv">2</span><span class="ks">of 3 verified (1 TLS 1.2)</span></div>
+  <div class="kpi"><span class="kl">PQ hybrid KEX</span><span class="kv">1</span><span class="ks">ML-KEM / hybrid negotiated</span></div>
+  <div class="kpi"><span class="kl">Canonical assets</span><span class="kv">0</span><span class="ks">0 exposed across 0 systems</span></div>
+  <div class="kpi"><span class="kl">Unique leaf CAs</span><span class="kv">2</span><span class="ks">next exp 01 Jan 2036</span></div>
+</section>
+<section class="card card-avoid">
+  <h2>Recommended actions</h2>
+  <p class="sub">Prioritised next steps aligned to ASD post-quantum transition milestones</p>
+  <ol class="actions">
+    <li><strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> 2 verified HTTPS endpoint(s) did not negotiate post-quantum key exchange. Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group. Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.</li>
+    <li><strong>Review 1 failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-HTTPS services, or misconfigured custom domains.</li>
+    <li><strong>Extend inventory beyond external TLS.</strong> Complement this external baseline with internal <code>boab scan codebase</code>, <code>boab scan host</code>, <code>boab scan certs</code>, and <code>boab scan kms</code> runs to satisfy the full ASD 2026 inventory milestone.</li>
+  </ol>
+</section>
+<section class="card card-avoid">
+  <h2>ASD transition milestones</h2>
+  <p class="sub">Australian Signals Directorate (ASD) guidance for post-quantum migration</p>
+  <ul class="milestones">
+    <li><span class="year">2026</span><span class="mt">Refined transition plan</span><span class="md">Complete cryptographic inventory across external and internal estates and agree a prioritised, funded transition plan.</span><span class="badge b-neutral"><span class="pip"></span>Not started</span></li>
+    <li><span class="year">2028</span><span class="mt">Implementation begins</span><span class="md">Migrate Tier 1 and Tier 2 systems, enforce hybrid PQ key exchange on internet-facing TLS, and build certificate agility.</span><span class="badge b-warning"><span class="pip"></span>0 assets in scope</span></li>
+    <li><span class="year">2030</span><span class="mt">Implementation complete</span><span class="md">Retire legacy classical asymmetric cryptography across in-scope systems as NIST FIPS 203/204/205 adoption completes.</span><span class="badge b-neutral"><span class="pip"></span>Pending WebPKI &amp; roadmap</span></li>
+  </ul>
+</section>
+<div class="grid2">
+  <section class="card">
+    <h2>Quantum exposure</h2>
+    <p class="sub">Inventoried assets by post-quantum cryptographic status</p>
+    <div class="stack">
+    </div>
+    <ul class="legend">
+      <li><span class="key s-vulnerable"></span><span class="lk">Vulnerable</span><span class="lv">0</span><span class="ld">Breakable by a future quantum computer</span></li>
+      <li><span class="key s-unknown"></span><span class="lk">Unknown</span><span class="lv">0</span><span class="ld">Not yet classified; scored conservatively</span></li>
+      <li><span class="key s-hybrid"></span><span class="lk">Hybrid PQ/T</span><span class="lv">0</span><span class="ld">Classical plus post-quantum hybrid</span></li>
+      <li><span class="key s-resistant"></span><span class="lk">Quantum-resistant</span><span class="lv">0</span><span class="ld">NIST FIPS 203 / 204 / 205 standard</span></li>
+      <li><span class="key s-symmetric"></span><span class="lk">Symmetric OK</span><span class="lv">0</span><span class="ld">Strong symmetric cipher or hash</span></li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Certificate authorities &amp; TLS tiers</h2>
+    <p class="sub">Leaf issuers observed across verified HTTPS endpoints</p>
+    <ul class="bars">
+      <li><div class="bl"><strong>Issuing &lt;1&gt;</strong><span>Verified leaf issuer</span></div><span class="track"><span class="fill t-hybrid" style="width:100.0%"></span></span><span class="bv">1</span></li>
+      <li><div class="bl"><strong>Root</strong><span>Verified leaf issuer</span></div><span class="track"><span class="fill t-hybrid" style="width:100.0%"></span></span><span class="bv">1</span></li>
+    </ul>
+    <h2 style="margin-top:10px;font-size:12px">Migration priority tiers</h2>
+    <ul class="bars" style="margin-top:4px">
+      <li><div class="bl"><strong>Tier 1</strong><span>Migrate before 2028</span></div><span class="track"><span class="fill t-1" style="width:0.0%"></span></span><span class="bv">0</span></li>
+      <li><div class="bl"><strong>Tier 2</strong><span>Inside the 2028 window</span></div><span class="track"><span class="fill t-2" style="width:0.0%"></span></span><span class="bv">0</span></li>
+      <li><div class="bl"><strong>Tier 3</strong><span>Replace 2029–2030</span></div><span class="track"><span class="fill t-3" style="width:0.0%"></span></span><span class="bv">0</span></li>
+      <li><div class="bl"><strong>Tier 4</strong><span>Monitor</span></div><span class="track"><span class="fill t-4" style="width:0.0%"></span></span><span class="bv">0</span></li>
+    </ul>
+  </section>
+</div>
+<section class="card">
+  <h2>TLS endpoint inventory (4 endpoints)</h2>
+  <p class="sub">Every scanned TLS target with negotiated protocol, cipher suite, key exchange, and leaf certificate details</p>
+  <table>
+    <thead><tr><th class="num" style="width:4%">#</th><th style="width:29%">Endpoint &amp; system</th><th style="width:17%">TLS &amp; cipher</th><th style="width:16%">Key exchange</th><th style="width:24%">Leaf certificate</th><th style="width:10%">Expires</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td><span class="an-host">down.example.test:636</span><span class="aa">Unassigned</span></td><td><span class="aa">Failed</span></td><td><span class="badge b-neutral"><span class="pip"></span>Connection timed out</span></td><td><span class="aa">TLS handshake failed: TCP connect timeout</span></td><td class="nowrap">-</td></tr>
+      <tr><td class="num">2</td><td><span class="an-host">new.example.test:443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.3</span><span class="aa">AES_128_GCM_SHA256</span></td><td><span class="badge b-unknown"><span class="pip"></span>Not recorded</span></td><td><span class="aa">-</span></td><td class="nowrap">-</td></tr>
+      <tr><td class="num">3</td><td><span class="an-host">old.example.test:8443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.2</span><span class="aa">ECDHE_RSA_WITH_AES_128_GCM_SHA256</span></td><td><span class="badge b-vulnerable"><span class="pip"></span>Classical (unknown)</span></td><td><span class="an">RSA-2048</span><span class="aa">Root (1 certs)</span></td><td class="nowrap">01 Jan 2036</td></tr>
+      <tr><td class="num">4</td><td><span class="an-host">pay.example.test:443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.3</span><span class="aa">AES_256_GCM_SHA384</span></td><td><span class="badge b-hybrid"><span class="pip"></span>X25519MLKEM768</span></td><td><span class="an">ECDSA-P-256</span><span class="aa">Issuing &lt;1&gt; (2 certs)</span></td><td class="nowrap">01 Jan 2036</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card card-avoid">
+  <h2>Observed intermediate &amp; root certificates</h2>
+  <p class="sub">Unique non-leaf certificates presented during TLS handshakes, deduplicated by SHA-256 fingerprint</p>
+  <table>
+    <thead><tr><th style="width:44%">Certificate subject</th><th style="width:12%">Public key</th><th style="width:20%">Signature algorithm</th><th style="width:11%">Expires</th><th style="width:13%">SHA-256</th></tr></thead>
+    <tbody>
+      <tr><td><span class="an">Issuing &lt;1&gt;</span><span class="aa">C=AU, O=Example, CN=Issuing &lt;1&gt;</span></td><td class="nowrap">RSA-4096</td><td class="nowrap">sha256WithRSAEncryption</td><td class="nowrap">01 Jan 2046</td><td><code>bbbbbbbbbbbbbbbb</code></td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card card-avoid method" style="margin-bottom:0">
+  <h2>Methodology &amp; scope notes</h2>
+  <p class="sub">Offline-first assessment controls and Boab risk scoring model</p>
+  <div class="method-grid">
+    <div>
+      <h3>1. Non-intrusive collection</h3>
+      <p>Boab operates air-gapped by default. <code>boab scan tls</code> is the only scanner that uses the network. It performs standard sequential TLS 1.3/1.2 handshakes, rate-limited, against endpoints you supply, and sends no HTTP request unless <code>--probe-hsts</code> is given. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>
+      <h3>2. Risk scoring &amp; triage</h3>
+      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).</p>
+    </div>
+    <div>
+      <h3>3. Vendor &amp; PQ verification notes</h3>
+      <p>This workspace bundles 26 vendor PQC registry entries for transition planning. A standard TLS scan offers classical key-exchange groups only. <code>boab scan tls --probe-pqc</code> also asks each server for hybrid ML-KEM groups such as <code>X25519MLKEM768</code>.</p>
+      <h3>4. Point-in-time snapshot</h3>
+    </div>
+  </div>
+  <div class="repo-footer">
+    <span>Generated with <strong>Boab 0.1.0</strong> &middot; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span>
+    <a href="https://github.com/jusso-dev/Boab">https://github.com/jusso-dev/Boab</a>
+  </div>
+</section>
+</main>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="Boab 0.1.0">
+<title>Example &amp; Co - Post-Quantum Cryptography Readiness Report</title>
+<style>
+</style>
+</head>
+<body>
+<div class="header-shell">
+  <div class="brand-bar">
+    <div class="brand-meta">
+      <strong>Post-Quantum Readiness Assessment</strong>
+      Generated with Boab 0.1.0 &middot; <a href="https://github.com/jusso-dev/Boab">github.com/jusso-dev/Boab</a>
+    </div>
+  </div>
+  <header class="masthead">
+    <h1>Example &amp; Co - Post-Quantum Cryptography Readiness Report</h1>
+    <p class="meta">Assessment scope: 4 TLS endpoint scans &middot; 1 codebase scan &middot; 48 canonical cryptographic assets</p>
+  </header>
+</div>
+
+<main>
+<section class="hero tone-warning">
+  <div>
+    <p class="eyebrow">Overall posture &middot; Example &amp; Co</p>
+    <p class="posture"><span class="pip"></span>Assessment incomplete</p>
+    <p class="headline">Collection was incomplete, so these figures cover observed assets only. <strong>31 of 48 (64.6%)</strong> inventoried cryptographic assets rely on quantum-vulnerable or unclassified cryptography. <strong>5 assets</strong> require migration inside the ASD 2028 implementation window. <strong>5 assets</strong> use classically broken algorithms and should be replaced immediately.</p>
+  </div>
+  <div class="hero-figure">
+    <span class="big">64.6%</span>
+    <span class="cap">of inventoried assets are quantum-vulnerable or unclassified</span>
+  </div>
+</section>
+<section class="kpis">
+  <div class="kpi"><span class="kl">Assets inventoried</span><span class="kv">48</span><span class="ks">across 0 systems</span></div>
+  <div class="kpi"><span class="kl">Quantum-vulnerable</span><span class="kv">31</span><span class="ks">64.6% of inventory</span></div>
+  <div class="kpi"><span class="kl">Migrate by 2028</span><span class="kv">5</span><span class="ks">Tier 1: 5 &middot; Tier 2: 0</span></div>
+  <div class="kpi"><span class="kl">Classically broken</span><span class="kv">5</span><span class="ks">weak even without a quantum computer</span></div>
+  <div class="kpi"><span class="kl">Plans on file</span><span class="kv">0</span><span class="ks">covering 0 of 3 ASD milestones</span></div>
+</section>
+<section class="card card-avoid">
+  <h2>Recommended actions</h2>
+  <p class="sub">Prioritised next steps aligned to ASD post-quantum transition milestones</p>
+  <ol class="actions">
+    <li><strong>Migrate 5 Tier 1 asset(s) first.</strong> These combine high quantum or classical exposure with an actionable path ahead of the 2028 ASD milestone.</li>
+    <li><strong>Replace 5 classically broken asset(s) immediately</strong> (such as MD5, SHA-1, RSA-1024, 3DES, or RC4), which are weak even without a quantum computer.</li>
+    <li><strong>Classify 7 asset(s) with unknown quantum status.</strong> Unknowns are scored conservatively until reviewed.</li>
+    <li><strong>Generate ASD transition plans</strong> with <code>boab plan generate --milestone 2028</code> and <code>--milestone 2030</code> to formalise ownership and track migration progress.</li>
+  </ol>
+</section>
+<section class="card card-avoid">
+  <h2>ASD transition milestones</h2>
+  <p class="sub">Australian Signals Directorate (ASD) guidance for post-quantum migration</p>
+  <ul class="milestones">
+    <li><span class="year">2026</span><span class="mt">Refined transition plan</span><span class="md">Complete cryptographic inventory across external and internal estates and agree a prioritised, funded transition plan.</span><span class="badge b-warning"><span class="pip"></span>Inventory baseline established</span></li>
+    <li><span class="year">2028</span><span class="mt">Implementation begins</span><span class="md">Migrate Tier 1 and Tier 2 systems, enforce hybrid PQ key exchange on internet-facing TLS, and build certificate agility.</span><span class="badge b-warning"><span class="pip"></span>5 assets in scope</span></li>
+    <li><span class="year">2030</span><span class="mt">Implementation complete</span><span class="md">Retire legacy classical asymmetric cryptography across in-scope systems as NIST FIPS 203/204/205 adoption completes.</span><span class="badge b-neutral"><span class="pip"></span>Pending WebPKI &amp; roadmap</span></li>
+  </ul>
+</section>
+<div class="grid2">
+  <section class="card">
+    <h2>Quantum exposure</h2>
+    <p class="sub">Inventoried assets by post-quantum cryptographic status</p>
+    <div class="stack">
+      <span class="seg s-vulnerable" style="width:50.0%"></span>
+      <span class="seg s-unknown" style="width:14.6%"></span>
+      <span class="seg s-hybrid" style="width:10.4%"></span>
+      <span class="seg s-resistant" style="width:10.4%"></span>
+      <span class="seg s-symmetric" style="width:14.6%"></span>
+    </div>
+    <ul class="legend">
+      <li><span class="key s-vulnerable"></span><span class="lk">Vulnerable</span><span class="lv">24</span><span class="ld">Breakable by a future quantum computer</span></li>
+      <li><span class="key s-unknown"></span><span class="lk">Unknown</span><span class="lv">7</span><span class="ld">Not yet classified; scored conservatively</span></li>
+      <li><span class="key s-hybrid"></span><span class="lk">Hybrid PQ/T</span><span class="lv">5</span><span class="ld">Classical plus post-quantum hybrid</span></li>
+      <li><span class="key s-resistant"></span><span class="lk">Quantum-resistant</span><span class="lv">5</span><span class="ld">NIST FIPS 203 / 204 / 205 standard</span></li>
+      <li><span class="key s-symmetric"></span><span class="lk">Symmetric OK</span><span class="lv">7</span><span class="ld">Strong symmetric cipher or hash</span></li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Migration priority</h2>
+    <p class="sub">Inventoried assets by ASD triage tier</p>
+    <ul class="bars">
+      <li><div class="bl"><strong>Tier 1</strong><span>Migrate before 2028</span></div><span class="track"><span class="fill t-1" style="width:19.2%"></span></span><span class="bv">5</span></li>
+      <li><div class="bl"><strong>Tier 2</strong><span>Inside the 2028 window</span></div><span class="track"><span class="fill t-2" style="width:0.0%"></span></span><span class="bv">0</span></li>
+      <li><div class="bl"><strong>Tier 3</strong><span>Replace 2029–2030</span></div><span class="track"><span class="fill t-3" style="width:100.0%"></span></span><span class="bv">26</span></li>
+      <li><div class="bl"><strong>Tier 4</strong><span>Monitor</span></div><span class="track"><span class="fill t-4" style="width:65.4%"></span></span><span class="bv">17</span></li>
+    </ul>
+  </section>
+</div>
+<section class="card">
+  <h2>TLS endpoint inventory (4 endpoints)</h2>
+  <p class="sub">Every scanned TLS target with negotiated protocol, cipher suite, key exchange, and leaf certificate details</p>
+  <table>
+    <thead><tr><th class="num" style="width:4%">#</th><th style="width:29%">Endpoint &amp; system</th><th style="width:17%">TLS &amp; cipher</th><th style="width:16%">Key exchange</th><th style="width:24%">Leaf certificate</th><th style="width:10%">Expires</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td><span class="an-host">down.example.test:636</span><span class="aa">Unassigned</span></td><td><span class="aa">Failed</span></td><td><span class="badge b-neutral"><span class="pip"></span>Connection timed out</span></td><td><span class="aa">TLS handshake failed: TCP connect timeout</span></td><td class="nowrap">-</td></tr>
+      <tr><td class="num">2</td><td><span class="an-host">new.example.test:443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.3</span><span class="aa">AES_128_GCM_SHA256</span></td><td><span class="badge b-unknown"><span class="pip"></span>Not recorded</span></td><td><span class="aa">-</span></td><td class="nowrap">-</td></tr>
+      <tr><td class="num">3</td><td><span class="an-host">old.example.test:8443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.2</span><span class="aa">ECDHE_RSA_WITH_AES_128_GCM_SHA256</span></td><td><span class="badge b-vulnerable"><span class="pip"></span>Classical (unknown)</span></td><td><span class="an">RSA-2048</span><span class="aa">Root (1 certs)</span></td><td class="nowrap">01 Jan 2036</td></tr>
+      <tr><td class="num">4</td><td><span class="an-host">pay.example.test:443</span><span class="aa">Unassigned</span></td><td><span class="an">TLSv1.3</span><span class="aa">AES_256_GCM_SHA384</span></td><td><span class="badge b-hybrid"><span class="pip"></span>X25519MLKEM768</span></td><td><span class="an">ECDSA-P-256</span><span class="aa">Issuing &lt;1&gt; (2 certs)</span></td><td class="nowrap">01 Jan 2036</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card card-avoid">
+  <h2>Observed intermediate &amp; root certificates</h2>
+  <p class="sub">Unique non-leaf certificates presented during TLS handshakes, deduplicated by SHA-256 fingerprint</p>
+  <table>
+    <thead><tr><th style="width:44%">Certificate subject</th><th style="width:12%">Public key</th><th style="width:20%">Signature algorithm</th><th style="width:11%">Expires</th><th style="width:13%">SHA-256</th></tr></thead>
+    <tbody>
+      <tr><td><span class="an">Issuing &lt;1&gt;</span><span class="aa">C=AU, O=Example, CN=Issuing &lt;1&gt;</span></td><td class="nowrap">RSA-4096</td><td class="nowrap">sha256WithRSAEncryption</td><td class="nowrap">01 Jan 2046</td><td><code>bbbbbbbbbbbbbbbb</code></td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>Highest-priority cryptographic assets</h2>
+  <p class="sub">Top 15 assets ranked by Boab priority score (0–10)</p>
+  <table>
+    <thead><tr><th class="num" style="width:4%">#</th><th style="width:29%">Asset</th><th style="width:14%">System</th><th style="width:13%">Status</th><th class="num" style="width:8%">Score</th><th style="width:9%">Tier</th><th style="width:23%">Recommended action</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td><span class="an-host">SHA-1<span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; SHA-1 &middot; app/crypto.py</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.7</strong></td><td><span class="badge b-t1"><span class="pip"></span>Tier 1</span></td><td style="color:var(--ink-2)">Replace immediately: classically broken algorithm</td></tr>
+      <tr><td class="num">2</td><td><span class="an-host">SHA-1<span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; SHA-1 &middot; codebase/python</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.7</strong></td><td><span class="badge b-t1"><span class="pip"></span>Tier 1</span></td><td style="color:var(--ink-2)">Replace immediately: classically broken algorithm</td></tr>
+      <tr><td class="num">3</td><td><span class="an-host">web01.example.internal sshd HostKeyAlgorithms: ssh-rsa<span class="tag tag-broken">Broken today</span></span><span class="aa">Algorithm &middot; RSA-SHA-1</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.7</strong></td><td><span class="badge b-t1"><span class="pip"></span>Tier 1</span></td><td style="color:var(--ink-2)">Replace immediately: classically broken algorithm</td></tr>
+      <tr><td class="num">4</td><td><span class="an-host">web01.example.internal:/etc/ssh/ssh_host_dsa_key<span class="tag tag-broken">Broken today</span></span><span class="aa">Key &middot; DSA</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.7</strong></td><td><span class="badge b-t1"><span class="pip"></span>Tier 1</span></td><td style="color:var(--ink-2)">Replace immediately: classically broken algorithm</td></tr>
+      <tr><td class="num">5</td><td><span class="an-host">web01.example.internal crypto-policies DEFAULT:SHA1<span class="tag tag-broken">Broken today</span></span><span class="aa">TLS / Protocol &middot; crypto-policies:DEFAULT:SHA1</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.7</strong></td><td><span class="badge b-t1"><span class="pip"></span>Tier 1</span></td><td style="color:var(--ink-2)">Replace immediately: classically broken algorithm</td></tr>
+      <tr><td class="num">6</td><td><span class="an-host">web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256</span><span class="aa">Algorithm &middot; ECDSA-P256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Migrate to ML-KEM / ML-DSA for asymmetric or AES-256 / SHA-384+</td></tr>
+      <tr><td class="num">7</td><td><span class="an-host">arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab</span><span class="aa">Key &middot; RSA</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Rotate key material to NIST FIPS 203/204 or AES-256</td></tr>
+      <tr><td class="num">8</td><td><span class="an-host">/srv/app/tests/fixtures/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU</span><span class="aa">Certificate &middot; ecdsa-with-SHA256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Plan CA-supported migration to ML-DSA / hybrid certificate chains</td></tr>
+      <tr><td class="num">9</td><td><span class="an-host">/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, &quot;Quoted&quot; Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X</span><span class="aa">Certificate &middot; ecdsa-with-SHA256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Plan CA-supported migration to ML-DSA / hybrid certificate chains</td></tr>
+      <tr><td class="num">10</td><td><span class="an-host">/srv/app/tests/fixtures/keystores/app.jks|partner-ca</span><span class="aa">Key &middot; ECDSA-P256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Rotate key material to NIST FIPS 203/204 or AES-256</td></tr>
+      <tr><td class="num">11</td><td><span class="an-host">RSA</span><span class="aa">Algorithm &middot; RSA &middot; codebase/js</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Migrate to ML-KEM / ML-DSA for asymmetric or AES-256 / SHA-384+</td></tr>
+      <tr><td class="num">12</td><td><span class="an-host">/srv/app/tests/fixtures/jceks/secrets.jceks|zz-partner</span><span class="aa">Key &middot; ECDSA-P256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Rotate key material to NIST FIPS 203/204 or AES-256</td></tr>
+      <tr><td class="num">13</td><td><span class="an-host">projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing</span><span class="aa">Key &middot; ECDSA-P256</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Rotate key material to NIST FIPS 203/204 or AES-256</td></tr>
+      <tr><td class="num">14</td><td><span class="an-host">vpn01.example.internal:/etc/swanctl/swanctl.conf:branch</span><span class="aa">Algorithm &middot; DH</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Migrate to ML-KEM / ML-DSA for asymmetric or AES-256 / SHA-384+</td></tr>
+      <tr><td class="num">15</td><td><span class="an-host">TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384@127.0.0.1</span><span class="aa">TLS / Protocol &middot; TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384</span></td><td>Unassigned</td><td><span class="badge b-vulnerable"><span class="pip"></span>Vulnerable</span></td><td class="num"><strong>5.4</strong></td><td><span class="badge b-t3"><span class="pip"></span>Tier 3</span></td><td style="color:var(--ink-2)">Enable TLS 1.3 with hybrid ML-KEM key exchange (X25519MLKEM768)</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card card-avoid method" style="margin-bottom:0">
+  <h2>Methodology &amp; scope notes</h2>
+  <p class="sub">Offline-first assessment controls and Boab risk scoring model</p>
+  <div class="method-grid">
+    <div>
+      <h3>1. Non-intrusive collection</h3>
+      <p>Boab operates air-gapped by default. <code>boab scan tls</code> is the only scanner that uses the network. It performs standard sequential TLS 1.3/1.2 handshakes, rate-limited, against endpoints you supply, and sends no HTTP request unless <code>--probe-hsts</code> is given. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>
+      <h3>2. Risk scoring &amp; triage</h3>
+      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).</p>
+    </div>
+    <div>
+      <h3>3. Vendor &amp; PQ verification notes</h3>
+      <p>This workspace bundles 26 vendor PQC registry entries for transition planning. A standard TLS scan offers classical key-exchange groups only. <code>boab scan tls --probe-pqc</code> also asks each server for hybrid ML-KEM groups such as <code>X25519MLKEM768</code>.</p>
+      <h3>4. Point-in-time snapshot</h3>
+    </div>
+  </div>
+  <div class="repo-footer">
+    <span>Generated with <strong>Boab 0.1.0</strong> &middot; Open-source PQC readiness &amp; CBOM CLI for ASD-aligned transition planning</span>
+    <a href="https://github.com/jusso-dev/Boab">https://github.com/jusso-dev/Boab</a>
+  </div>
+</section>
+</main>
+</body>
+</html>

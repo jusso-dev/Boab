@@ -1318,6 +1318,21 @@ public static class Program
         foreach (var (expected, line) in wantedHtml.Zip(html)) Assert(expected == line, $"HTML differs: '{expected}' vs '{line}'");
         Assert(wantedHtml.Length == html.Count, "HTML has a different number of lines");
 
+        // The page behind the PDF: a TLS-only assessment, then the same scans beside a full inventory.
+        var pdf = BoabWorkspace.Init(Path.Combine(tmp, "pdf"));
+        foreach (var scan in JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "tls-scans.json")))!.AsArray())
+            File.WriteAllText(Path.Combine(pdf.ScansDir, $"{scan!["id"]}.json"), scan.ToJsonString());
+        var printed = PdfReport.RenderHtml(pdf, new PdfOptions { Title = "Example & Co" });
+        File.Copy(Path.Combine(fixtures, "inventory.json"), pdf.InventoryPath, overwrite: true);
+        var code = new Scan { Name = "code", ScanType = ScanType.Codebase, Target = "/src", Status = ScanStatus.Completed };
+        File.WriteAllText(Path.Combine(pdf.ScansDir, $"{code.Id}.json"), CanonicalJson.Of(code));
+        printed += PdfReport.RenderHtml(pdf, new PdfOptions { Title = "Example & Co" });
+        var pdfCss = File.ReadAllText(Path.Combine(repoRoot, "assets", "report", "pdf-base.css")).ReplaceLineEndings("\n");
+        var pdfLines = printed.Replace(pdfCss, "").Split('\n').Where(l => !new[] { "@page{", "Prepared ", "data:image", " as of " }.Any(l.Contains)).ToList();
+        var wantedPdf = File.ReadAllText(Path.Combine(fixtures, "pdf.golden.html")).ReplaceLineEndings("\n").Split('\n');
+        foreach (var (expected, line) in wantedPdf.Zip(pdfLines)) Assert(expected == line, $"PDF page differs: '{expected}' vs '{line}'");
+        Assert(wantedPdf.Length == pdfLines.Count, "PDF page has a different number of lines");
+
         // Compared as text because 32-bit priorities print differently as numbers.
         var checks = string.Concat(new[] { "nsa", "asd", "nist" }.Select(p => Guidance.RenderJson(Guidance.Check(ws, p))));
         var wanted = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "check.golden.json")))!.AsArray();

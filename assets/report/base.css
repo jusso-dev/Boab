@@ -60,6 +60,7 @@ main{padding:28px 0 8px}
 .bl span{color:var(--muted);font-size:12px}
 .track{display:block;height:18px;background:var(--track);border-radius:4px}
 .fill{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.fill[style^="width:0.0%"]{min-width:0}
 .mf{display:block;height:100%;background:var(--good)}
 .t-1{background:var(--critical)}
 .t-2{background:var(--serious)}
