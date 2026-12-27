@@ -446,6 +446,37 @@ fn kms_listings_record_metadata_only() {
     );
 }
 
+/// The .NET test suite checks the same file, so both editions stay in step.
+/// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+#[test]
+fn kms_findings_match_the_golden_file_shared_with_dotnet() {
+    let mut files: Vec<PathBuf> = fs::read_dir(fixture("kms"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    let scan = boab::scanners::kms::scan_files(&files, &Default::default()).unwrap();
+    let findings: Vec<Value> = scan
+        .findings
+        .iter()
+        .map(|f| {
+            serde_json::json!({
+                "confidence": f.confidence,
+                "evidence": f.evidence,
+                "source_location": f.source_location,
+                "source_type": f.source_type,
+            })
+        })
+        .collect();
+    let golden = fixture("kms.golden.json");
+    if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&findings).unwrap() + "\n";
+        fs::write(&golden, text).unwrap();
+    }
+    let expected: Vec<Value> = serde_json::from_str(&fs::read_to_string(golden).unwrap()).unwrap();
+    assert_eq!(findings, expected);
+}
+
 #[test]
 fn kms_rejects_unknown_provider_and_unrecognised_files() {
     let tmp = init();

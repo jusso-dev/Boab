@@ -521,7 +521,7 @@ public static class Dedup
                 ? (JsonObject)pObj.DeepClone()
                 : (JsonObject)f.Evidence.DeepClone();
             ps["kind"] = kind;
-            ps["source_root"] ??= sourceRoot;
+            ps["source_root"] ??= GetStr(ps, "host") ?? sourceRoot;
             if (GetStr(f.Evidence, "target") is { } location) ps["target"] = location;
             var algo = GetStr(f.Evidence, "algorithm_name") ?? "unknown";
             var status = EnumParsing.ParsePqcStatus(GetStr(f.Evidence, "pqc_status") ?? "unknown") ?? PqcStatus.Unknown;

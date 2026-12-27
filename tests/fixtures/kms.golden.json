@@ -1,0 +1,274 @@
+[
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+      "algorithm_name": "AES-256-GCM",
+      "pqc_status": "symmetric_ok",
+      "target": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "aws:111122223333:ap-southeast-2",
+        "location": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+        "primitive": "block_cipher",
+        "key_size_bits": 256,
+        "provider": "aws",
+        "key_id": "0987dcba-09fe-87dc-65ba-ab0987654321",
+        "key_ref": "arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+        "key_spec": "SYMMETRIC_DEFAULT",
+        "key_usage": "ENCRYPT_DECRYPT",
+        "key_state": "Enabled",
+        "protection_level": "HSM (AWS KMS)",
+        "key_manager": "AWS",
+        "origin": "AWS_KMS",
+        "created": "2024-06-01T00:00:00Z",
+        "enabled": true,
+        "symmetric": true,
+        "listing_sources": [
+          "describe-key",
+          "list-keys"
+        ],
+        "asset_key": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321"
+      }
+    },
+    "source_location": "aws:111122223333:ap-southeast-2:arn:aws:kms:ap-southeast-2:111122223333:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+    "source_type": "url"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "target": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "aws:111122223333:ap-southeast-2",
+        "location": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+        "primitive": "signature",
+        "key_size_bits": 2048,
+        "provider": "aws",
+        "key_id": "1234abcd-12ab-34cd-56ef-1234567890ab",
+        "key_ref": "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+        "key_spec": "RSA_2048",
+        "key_usage": "SIGN_VERIFY",
+        "key_state": "Enabled",
+        "protection_level": "HSM (AWS KMS)",
+        "key_manager": "CUSTOMER",
+        "origin": "AWS_KMS",
+        "created": "2024-03-01T02:15:00.000000+00:00",
+        "enabled": true,
+        "symmetric": false,
+        "listing_sources": [
+          "describe-key",
+          "list-keys"
+        ],
+        "asset_key": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      }
+    },
+    "source_location": "aws:111122223333:ap-southeast-2:arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+    "source_type": "url"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+      "algorithm_name": "ECDSA-P384",
+      "pqc_status": "vulnerable",
+      "target": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "aws:111122223333:ap-southeast-2",
+        "location": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        "primitive": "signature",
+        "key_size_bits": 384,
+        "provider": "aws",
+        "key_id": "mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        "key_ref": "arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        "key_spec": "ECC_NIST_P384",
+        "key_usage": "SIGN_VERIFY",
+        "key_state": "PendingDeletion",
+        "protection_level": "HSM (AWS KMS)",
+        "key_manager": "CUSTOMER",
+        "origin": "AWS_KMS",
+        "created": "2025-07-01T00:00:00+00:00",
+        "enabled": false,
+        "symmetric": false,
+        "listing_sources": [
+          "describe-key",
+          "list-keys"
+        ],
+        "asset_key": "kms:aws:arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      }
+    },
+    "source_location": "aws:111122223333:ap-southeast-2:arn:aws:kms:ap-southeast-2:111122223333:key/mrk-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+    "source_type": "url"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "https://example-vault.vault.azure.net/keys/legacy-ec",
+      "algorithm_name": "unknown",
+      "pqc_status": "unknown",
+      "target": "https://example-vault.vault.azure.net/keys/legacy-ec",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "azure:example-vault",
+        "location": "https://example-vault.vault.azure.net/keys/legacy-ec",
+        "primitive": "signature",
+        "provider": "azure",
+        "key_id": "https://example-vault.vault.azure.net/keys/legacy-ec",
+        "key_ref": "https://example-vault.vault.azure.net/keys/legacy-ec",
+        "key_state": "Disabled",
+        "created": "2024-06-01T01:00:00+00:00",
+        "expires": "2027-06-01T00:00:00+00:00",
+        "enabled": false,
+        "symmetric": false,
+        "listing_sources": [
+          "key list"
+        ],
+        "asset_key": "kms:azure:https://example-vault.vault.azure.net/keys/legacy-ec"
+      }
+    },
+    "source_location": "azure:example-vault:https://example-vault.vault.azure.net/keys/legacy-ec",
+    "source_type": "url"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "https://example-vault.vault.azure.net/keys/payments-signing",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "target": "https://example-vault.vault.azure.net/keys/payments-signing",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "azure:example-vault",
+        "location": "https://example-vault.vault.azure.net/keys/payments-signing",
+        "primitive": "signature",
+        "key_size_bits": 3072,
+        "provider": "azure",
+        "key_id": "https://example-vault.vault.azure.net/keys/payments-signing",
+        "key_ref": "https://example-vault.vault.azure.net/keys/payments-signing",
+        "key_spec": "RSA-HSM",
+        "key_usage": "sign,verify",
+        "key_state": "Enabled",
+        "protection_level": "HSM",
+        "created": "2024-05-10T01:00:00+00:00",
+        "key_version": "0123456789abcdef0123456789abcdef",
+        "enabled": true,
+        "symmetric": false,
+        "listing_sources": [
+          "key list",
+          "key show"
+        ],
+        "asset_key": "kms:azure:https://example-vault.vault.azure.net/keys/payments-signing"
+      }
+    },
+    "source_location": "azure:example-vault:https://example-vault.vault.azure.net/keys/payments-signing",
+    "source_type": "url"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+      "algorithm_name": "AES-256-GCM",
+      "pqc_status": "symmetric_ok",
+      "target": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "gcp:example-project/australia-southeast1/app-ring",
+        "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+        "primitive": "block_cipher",
+        "key_size_bits": 256,
+        "provider": "gcp",
+        "key_id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+        "key_ref": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+        "key_spec": "GOOGLE_SYMMETRIC_ENCRYPTION",
+        "key_usage": "ENCRYPT_DECRYPT",
+        "key_state": "ENABLED",
+        "protection_level": "SOFTWARE",
+        "created": "2024-02-01T00:00:00.000000Z",
+        "key_version": "3",
+        "enabled": true,
+        "symmetric": true,
+        "listing_sources": [
+          "keys list"
+        ],
+        "asset_key": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest"
+      }
+    },
+    "source_location": "gcp:example-project/australia-southeast1/app-ring:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/data-at-rest",
+    "source_type": "url"
+  },
+  {
+    "confidence": "medium",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+      "algorithm_name": "unknown",
+      "pqc_status": "unknown",
+      "target": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "gcp:example-project/australia-southeast1/app-ring",
+        "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+        "primitive": "signature",
+        "provider": "gcp",
+        "key_id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+        "key_ref": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+        "key_usage": "ASYMMETRIC_SIGN",
+        "protection_level": "SOFTWARE",
+        "created": "2025-10-01T00:00:00.000000Z",
+        "template_algorithm": "PQ_SIGN_ML_DSA_65",
+        "symmetric": false,
+        "listing_sources": [
+          "keys list"
+        ],
+        "asset_key": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing"
+      }
+    },
+    "source_location": "gcp:example-project/australia-southeast1/app-ring:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/pq-signing",
+    "source_type": "url"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "kms_key",
+      "asset_name": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+      "parameter_set": {
+        "kind": "kms_key",
+        "host": "gcp:example-project/australia-southeast1/app-ring",
+        "location": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "provider": "gcp",
+        "key_id": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+        "key_ref": "projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+        "key_spec": "EC_SIGN_P256_SHA256",
+        "key_usage": "ASYMMETRIC_SIGN",
+        "key_state": "ENABLED",
+        "protection_level": "HSM",
+        "created": "2024-02-01T00:00:00.000000Z",
+        "key_version": "1",
+        "template_algorithm": "EC_SIGN_P256_SHA256",
+        "enabled": true,
+        "symmetric": false,
+        "listing_sources": [
+          "keys list"
+        ],
+        "asset_key": "kms:gcp:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing"
+      }
+    },
+    "source_location": "gcp:example-project/australia-southeast1/app-ring:projects/example-project/locations/australia-southeast1/keyRings/app-ring/cryptoKeys/token-signing",
+    "source_type": "url"
+  }
+]

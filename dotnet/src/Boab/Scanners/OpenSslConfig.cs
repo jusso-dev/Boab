@@ -45,7 +45,7 @@ internal sealed class OpenSslSettings
         if (min < 0) return null;
         var max = Index(_maxProtocol);
         if (max < 0) max = TlsVersions.Length - 1;
-        return Strings(TlsVersions[min..(Math.Max(min, max) + 1)]);
+        return HostAsset.Strings(TlsVersions[min..(Math.Max(min, max) + 1)]);
     }
 
     public void WriteInto(JsonObject o)
@@ -54,12 +54,10 @@ internal sealed class OpenSslSettings
         o["max_protocol"] = _maxProtocol;
         o["allowed_protocols"] = AllowedProtocols();
         o["cipher_string"] = _cipherString;
-        o["ciphersuites"] = Strings(_cipherSuites);
-        o["groups"] = Strings(_groups);
-        o["signature_algorithms"] = Strings(_signatureAlgorithms);
+        o["ciphersuites"] = HostAsset.Strings(_cipherSuites);
+        o["groups"] = HostAsset.Strings(_groups);
+        o["signature_algorithms"] = HostAsset.Strings(_signatureAlgorithms);
     }
-
-    public static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
 }
 
 /// <summary>An OpenSSL config file split into sections.</summary>

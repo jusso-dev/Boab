@@ -54,7 +54,7 @@ public static class HostScanner
         {
             foreach (var error in files.Errors) Console.Error.WriteLine($"warning: host scan could not read {error}");
             scan.ErrorMessage = $"{files.Errors.Count} path(s) under {files.Root} could not be read; inventory for this host may be incomplete";
-            scan.Config["collection_errors"] = OpenSslSettings.Strings(files.Errors);
+            scan.Config["collection_errors"] = HostAsset.Strings(files.Errors);
         }
         scan.Config["coverage_complete"] = scan.ErrorMessage is null;
         scan.Status = ScanStatus.Completed;
@@ -148,30 +148,8 @@ public static class HostScanner
 
     private sealed class Collector(HostRoot files, string host, Scan scan)
     {
-        private void Add(string kind, string location, string assetName, string algorithm, string status, string? primitive, int? bits, JsonObject extra)
-        {
-            var parameters = new JsonObject { ["kind"] = kind, ["host"] = host, ["location"] = location };
-            if (primitive is not null) parameters["primitive"] = primitive;
-            if (bits is not null) parameters["key_size_bits"] = bits;
-            foreach (var (key, value) in extra) parameters[key] = value?.DeepClone();
-            parameters["asset_key"] = Dedup.HostCryptoDedupKey(kind, algorithm, parameters);
-            scan.Findings.Add(new Finding
-            {
-                ScanId = scan.Id,
-                SourceType = SourceType.Host,
-                SourceLocation = $"{host}:{location}",
-                Evidence = new JsonObject
-                {
-                    ["kind"] = kind,
-                    ["asset_name"] = assetName,
-                    ["algorithm_name"] = algorithm,
-                    ["pqc_status"] = status,
-                    ["target"] = location,
-                    ["parameter_set"] = parameters
-                },
-                Confidence = Confidence.High
-            });
-        }
+        private void Add(string kind, string location, string assetName, string algorithm, string status, string? primitive, int? bits, JsonObject extra) =>
+            scan.Findings.Add(new HostAsset(kind, host, location, assetName, algorithm, status, primitive, bits, extra).ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
         // --- SSH host keys ---------------------------------------------------
 
@@ -380,8 +358,8 @@ public static class HostScanner
             {
                 ["policy"] = policy,
                 ["base_policy"] = parts[0],
-                ["subpolicies"] = OpenSslSettings.Strings(parts.Skip(1)),
-                ["backends"] = OpenSslSettings.Strings(files.List(Base + "back-ends").Where(n => n.EndsWith(".config", StringComparison.Ordinal)))
+                ["subpolicies"] = HostAsset.Strings(parts.Skip(1)),
+                ["backends"] = HostAsset.Strings(files.List(Base + "back-ends").Where(n => n.EndsWith(".config", StringComparison.Ordinal)))
             };
             // The back-end is the body of the policy's SSL section, a flat list.
             var tls = new OpenSslSettings();
@@ -411,7 +389,7 @@ public static class HostScanner
                 var (settings, section) = config.SystemDefault();
                 var extra = new JsonObject();
                 settings.WriteInto(extra);
-                extra["config_files"] = OpenSslSettings.Strings(read);
+                extra["config_files"] = HostAsset.Strings(read);
                 extra["ssl_section"] = section;
                 extra["pqc_reason"] = settings.HasHybridGroup
                     ? "Groups include a post-quantum hybrid group"

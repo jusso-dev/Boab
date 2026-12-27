@@ -385,6 +385,16 @@ public static class Program
         foreach (var file in Directory.GetFiles(fixture, "*.json"))
             Assert(KmsScanner.ScanFiles([file]).Findings.Count >= 1, $"expected KMS findings in {Path.GetFileName(file)}");
 
+        // The Rust test suite checks the same golden file, so both editions stay in step.
+        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "kms.golden.json")))!.AsArray();
+        var all = KmsScanner.ScanFiles(Directory.GetFiles(fixture, "*.json").Order(StringComparer.Ordinal)).Findings;
+        Assert(all.Count == golden.Count, $"expected {golden.Count} KMS keys, got {all.Count}");
+        foreach (var (expected, actual) in golden.Zip(all))
+        {
+            Assert(JsonNode.DeepEquals(expected!["evidence"], actual.Evidence), $"KMS evidence differs: {expected["evidence"]!.ToJsonString()} vs {actual.Evidence.ToJsonString()}");
+            Assert(expected["source_location"]!.GetValue<string>() == actual.SourceLocation, "KMS source location differs");
+        }
+
         // Appending one export per key gives a file with several JSON documents.
         var described = KmsScanner.ScanFiles([Path.Combine(fixture, "aws-describe-key.json")]);
         Assert(described.Findings.Count == 3, $"expected every concatenated document, got {described.Findings.Count}");

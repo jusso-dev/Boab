@@ -61,9 +61,9 @@ public static class CodebaseScanner
             Status = ScanStatus.Running,
             Target = root
         };
-        scan.Config["include"] = Strings(include);
-        scan.Config["exclude"] = Strings(exclude);
-        scan.Config["default_excludes"] = Strings(SourceTree.DefaultExcludes);
+        scan.Config["include"] = HostAsset.Strings(include);
+        scan.Config["exclude"] = HostAsset.Strings(exclude);
+        scan.Config["default_excludes"] = HostAsset.Strings(SourceTree.DefaultExcludes);
 
         var tree = new SourceTree(root, include, exclude);
         int unreadable = 0, clipped = 0;
@@ -85,8 +85,6 @@ public static class CodebaseScanner
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
     }
-
-    private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
 
     private static void ScanFile(Scan scan, string file, string relative, ref int clipped)
     {
