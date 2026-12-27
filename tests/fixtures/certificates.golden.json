@@ -1,0 +1,282 @@
+[
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/keystores/app.jks",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/keystores/app.jks|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/keystores/app.jks|partner-ca",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/keystores/app.jks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/keystores/app.jks",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "JKS",
+        "alias": "partner-ca",
+        "entry_type": "trusted_certificate",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+        "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+        "not_before_unix": 1779154843,
+        "not_after_unix": 1810690843,
+        "certificate_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+        "asset_key": "keystore:fixture:<ROOT>/keystores/app.jks:partner-ca"
+      }
+    },
+    "source_location": "fixture:<ROOT>/keystores/app.jks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/keystores/app.jks",
+      "subject": "CN=boab-test, O=Boab, C=AU",
+      "issuer": "CN=boab-test, O=Boab, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1779144968,
+      "not_after_unix": 2094504968,
+      "fingerprint_sha256": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/keystores/app.jks|CN=boab-test, O=Boab, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/keystores/app.jks|tomcat",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/keystores/app.jks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/keystores/app.jks",
+        "primitive": "signature",
+        "key_size_bits": 2048,
+        "store_type": "JKS",
+        "alias": "tomcat",
+        "entry_type": "private_key",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "RSA",
+        "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+        "signature_algorithm": "sha256WithRSAEncryption",
+        "subject": "CN=boab-test, O=Boab, C=AU",
+        "issuer": "CN=boab-test, O=Boab, C=AU",
+        "not_before_unix": 1779144968,
+        "not_after_unix": 2094504968,
+        "certificate_sha256": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e",
+        "asset_key": "keystore:fixture:<ROOT>/keystores/app.jks:tomcat"
+      }
+    },
+    "source_location": "fixture:<ROOT>/keystores/app.jks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/keystores/app.jks",
+      "subject": "CN=p521.example, O=Boab Test, C=AU",
+      "issuer": "CN=p521.example, O=Boab Test, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 521,
+      "not_before_unix": 1794881139,
+      "not_after_unix": 2110241139,
+      "fingerprint_sha256": "39f2a6647b502585c579b0f4334e16ef9167748ccb169cf9b7fbc9523caa9809",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/keystores/app.jks|CN=p521.example, O=Boab Test, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/keystores/app.jks|p521-ca",
+      "algorithm_name": "ECDSA-P521",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/keystores/app.jks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/keystores/app.jks",
+        "primitive": "signature",
+        "key_size_bits": 521,
+        "store_type": "JKS",
+        "alias": "p521-ca",
+        "entry_type": "trusted_certificate",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=p521.example, O=Boab Test, C=AU",
+        "issuer": "CN=p521.example, O=Boab Test, C=AU",
+        "not_before_unix": 1794881139,
+        "not_after_unix": 2110241139,
+        "certificate_sha256": "39f2a6647b502585c579b0f4334e16ef9167748ccb169cf9b7fbc9523caa9809",
+        "asset_key": "keystore:fixture:<ROOT>/keystores/app.jks:p521-ca"
+      }
+    },
+    "source_location": "fixture:<ROOT>/keystores/app.jks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/jceks/secrets.jceks|hmac-sig",
+      "algorithm_name": "unknown",
+      "pqc_status": "unknown",
+      "target": "<ROOT>/jceks/secrets.jceks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/jceks/secrets.jceks",
+        "store_type": "JCEKS",
+        "alias": "hmac-sig",
+        "entry_type": "secret_key",
+        "chain_length": 0,
+        "integrity_verified": true,
+        "seal_algorithm": "PBEWithMD5AndTripleDES",
+        "asset_key": "keystore:fixture:<ROOT>/jceks/secrets.jceks:hmac-sig"
+      }
+    },
+    "source_location": "fixture:<ROOT>/jceks/secrets.jceks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/jceks/secrets.jceks",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/jceks/secrets.jceks|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/jceks/secrets.jceks|zz-partner",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/jceks/secrets.jceks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/jceks/secrets.jceks",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "JCEKS",
+        "alias": "zz-partner",
+        "entry_type": "trusted_certificate",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+        "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+        "not_before_unix": 1779154843,
+        "not_after_unix": 1810690843,
+        "certificate_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+        "asset_key": "keystore:fixture:<ROOT>/jceks/secrets.jceks:zz-partner"
+      }
+    },
+    "source_location": "fixture:<ROOT>/jceks/secrets.jceks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/jceks/secrets.jceks|aes-data",
+      "algorithm_name": "unknown",
+      "pqc_status": "unknown",
+      "target": "<ROOT>/jceks/secrets.jceks",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/jceks/secrets.jceks",
+        "store_type": "JCEKS",
+        "alias": "aes-data",
+        "entry_type": "secret_key",
+        "chain_length": 0,
+        "integrity_verified": true,
+        "seal_algorithm": "PBEWithMD5AndTripleDES",
+        "asset_key": "keystore:fixture:<ROOT>/jceks/secrets.jceks:aes-data"
+      }
+    },
+    "source_location": "fixture:<ROOT>/jceks/secrets.jceks",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs/rsa2048-selfsigned.pem",
+      "subject": "CN=boab-test, O=Boab, C=AU",
+      "issuer": "CN=boab-test, O=Boab, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1779144968,
+      "not_after_unix": 2094504968,
+      "fingerprint_sha256": "a1d6a45c575e4b17b11f371e570e92316037041c755c4eff1d46e0e4eb29325e",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs/rsa2048-selfsigned.pem|CN=boab-test, O=Boab, C=AU",
+    "source_type": "cert_subject"
+  }
+]

@@ -53,3 +53,8 @@ dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
 ./dotnet/publish/osx-arm64/boab report --format sarif -o boab.sarif.json
 ./dotnet/publish/osx-arm64/boab report --format pdf --title "Public Portal" -o readiness.pdf
 ```
+
+The scanners record the same evidence as the Rust edition, with one exception:
+.NET cannot read PKCS#12 aliases on every platform, so `.p12` and `.pfx` files
+produce their certificates but no `keystore_entry` assets. JKS and JCEKS stores
+produce both.

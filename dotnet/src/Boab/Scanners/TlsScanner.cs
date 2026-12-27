@@ -206,7 +206,7 @@ public static class TlsScanner
                 try
                 {
                     using var x509 = X509CertificateLoader.LoadCertificate(der);
-                    scan.Findings.Add(BuildCertFinding(scan.Id, target, x509, der));
+                    scan.Findings.Add(CertificateFinding.Create(scan.Id, target, x509, der));
                 }
                 catch { /* skip malformed chain element */ }
             }
@@ -324,59 +324,5 @@ public static class TlsScanner
             offset += length;
         }
         return null;
-    }
-
-    public static Finding BuildCertFinding(Guid scanId, string locationPrefix, X509Certificate2 cert, byte[] der)
-    {
-        var sigAlg = CertificateAlgorithms.SignatureName(cert.SignatureAlgorithm.Value ?? "unknown");
-        var pkOid = cert.PublicKey.Oid.Value ?? "";
-        var pkName = CertificateAlgorithms.KeyName(pkOid);
-        int? keyBits = null;
-        string? nonNistCurve = null;
-        try
-        {
-            if (cert.GetRSAPublicKey() is { } rsa) keyBits = rsa.KeySize;
-            else if (cert.GetECDsaPublicKey() is { } ec)
-            {
-                keyBits = ec.KeySize;
-                try
-                {
-                    var curveOid = ec.ExportParameters(false).Curve.Oid?.Value;
-                    nonNistCurve = CertificateAlgorithms.NonNistCurveName(curveOid);
-                }
-                catch { /* unsupported curve export */ }
-            }
-            else if (cert.GetDSAPublicKey() is { } dsa) keyBits = dsa.KeySize;
-        }
-        catch { /* non-standard key */ }
-
-        var fp = BoabWorkspace.Sha256Hex(der);
-        var pqc = CertificateAlgorithms.Status(sigAlg, pkName);
-        var ev = new JsonObject
-        {
-            ["kind"] = "tls_certificate",
-            ["target"] = locationPrefix,
-            ["subject"] = cert.Subject,
-            ["issuer"] = cert.Issuer,
-            ["signature_algorithm"] = sigAlg,
-            ["signature_algorithm_oid"] = cert.SignatureAlgorithm.Value ?? "",
-            ["public_key_algorithm"] = pkName,
-            ["public_key_algorithm_oid"] = pkOid,
-            ["public_key_bits"] = keyBits,
-            ["not_before_unix"] = new DateTimeOffset(cert.NotBefore.ToUniversalTime()).ToUnixTimeSeconds(),
-            ["not_after_unix"] = new DateTimeOffset(cert.NotAfter.ToUniversalTime()).ToUnixTimeSeconds(),
-            ["fingerprint_sha256"] = fp,
-            ["pqc_status"] = pqc.WireName()
-        };
-        if (nonNistCurve != null) ev["public_key_curve"] = nonNistCurve;
-
-        return new Finding
-        {
-            ScanId = scanId,
-            SourceType = SourceType.CertSubject,
-            SourceLocation = $"{locationPrefix}|{cert.Subject}",
-            Evidence = ev,
-            Confidence = Confidence.High
-        };
     }
 }

@@ -83,6 +83,27 @@ public static class CertificateAlgorithms
         return IsPqc(signature) && IsPqc(key) ? PqcStatus.Resistant : PqcStatus.Unknown;
     }
 
+    /// <summary>Canonical name, status and primitive for a certificate's public key.</summary>
+    public static (string Name, PqcStatus Status, string Primitive) ClassifyKey(string key, int? bits, string? curve)
+    {
+        var lower = key.ToLowerInvariant();
+        if (lower == "ec")
+        {
+            var name = curve switch
+            {
+                "SM2" => "SM2",
+                "P-256" or "P-384" or "P-521" or "P-224" or "P-192" => "ECDSA-" + curve.Replace("-", ""),
+                not null => $"ECDSA-{curve}",
+                null => bits is 256 or 384 or 521 ? $"ECDSA-P{bits}" : "ECDSA"
+            };
+            return (name, PqcStatus.Vulnerable, "signature");
+        }
+        if (lower is "x25519" or "x448") return (key, PqcStatus.Vulnerable, "key_agreement");
+        if (lower is "rsa" or "dsa" or "sm2" or "ed25519" or "ed448") return (key, PqcStatus.Vulnerable, "signature");
+        if (IsPqc(key)) return (key, PqcStatus.Resistant, lower.Contains("kem") ? "kem" : "signature");
+        return (key, PqcStatus.Unknown, "signature");
+    }
+
     public static string KeyAlgorithm(string key, long? bits, string? curve = null) => key.ToLowerInvariant() switch
     {
         "ec" => !string.IsNullOrWhiteSpace(curve)

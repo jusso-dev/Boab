@@ -477,7 +477,8 @@ public static class Dedup
         var pathOnly = idx >= 0 ? sourceLocation[..idx] : sourceLocation;
         var norm = pathOnly.Replace('\\', '/');
         var slash = norm.IndexOf('/');
-        return slash >= 0 ? norm[..slash] : norm;
+        // The first component of an absolute path is the root itself.
+        return slash == 0 ? "/" : slash > 0 ? norm[..slash] : norm;
     }
 
     private static PqcStatus ClassifyTlsEndpointGroup(JsonObject evidence)
@@ -637,7 +638,9 @@ public static class Dedup
                 };
                 if (f.Evidence["public_key_bits"] != null) ps["key_size_bits"] = f.Evidence["public_key_bits"]!.DeepClone();
                 if (f.Evidence["public_key_curve"] != null) ps["public_key_curve"] = f.Evidence["public_key_curve"]!.DeepClone();
-                if (f.Evidence["not_after_unix"] != null) ps["not_after_unix"] = f.Evidence["not_after_unix"]!.DeepClone();
+                foreach (var field in new[] { "not_before_unix", "not_after_unix" })
+                    if (f.Evidence[field] != null) ps[field] = f.Evidence[field]!.DeepClone();
+                ps["primitive"] = "signature";
                 if (f.Evidence["target"] != null) ps["target"] = f.Evidence["target"]!.DeepClone();
                 var key = $"cert:{fp}";
                 return (key, new CryptoAsset

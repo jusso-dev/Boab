@@ -29,6 +29,7 @@ public static class Program
         Run("Workspace init, config, systems, and vendor registry", TestWorkspaceAndVendors);
         Run("Codebase scan and idempotent dedup", () => TestCodebaseScan(repoRoot));
         Run("Certificate store scan", () => TestCertScan(repoRoot));
+        Run("Certificates and Java keystores match the Rust edition", () => TestCertificateGolden(repoRoot));
         Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
         Run("Host scan inventories authorized_keys without comments or options", TestAuthorizedKeys);
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
@@ -580,6 +581,43 @@ public static class Program
         Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "a wrong password emptied the inventory");
     });
 
+    private static void TestCertificateGolden(string repoRoot)
+    {
+        // The Rust test suite checks the same golden file, so both editions stay in step.
+        var fixtures = BoabWorkspace.CanonicalPath(Path.Combine(repoRoot, "tests", "fixtures"));
+        var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "certificates.golden.json")))!.AsArray();
+        var password = Path.Combine(fixtures, "keystores", "password.txt");
+        var found = new[] { Path.Combine("keystores", "app.jks"), "jceks", "certs" }
+            .SelectMany(p => CertStoreScanner.ScanDirectory(Path.Combine(fixtures, p), password, "fixture").Findings).ToList();
+        Assert(found.Count == golden.Count, $"expected {golden.Count} certificate findings, got {found.Count}");
+        var escaped = JsonSerializer.Serialize(fixtures).Trim('"');
+        foreach (var (expected, actual) in golden.Zip(found))
+        {
+            var evidence = JsonNode.Parse(actual.Evidence.ToJsonString().Replace(escaped, "<ROOT>"));
+            if (!OperatingSystem.IsWindows())
+                Assert(JsonNode.DeepEquals(expected!["evidence"], evidence), $"certificate evidence differs: {expected["evidence"]!.ToJsonString()} vs {evidence!.ToJsonString()}");
+        }
+
+        // A wrong password is reported, but the entries are still listed.
+        WithTempDir(tmp =>
+        {
+            var wrong = Path.Combine(tmp, "wrong");
+            File.WriteAllText(wrong, "not-the-password");
+            var entries = CertStoreScanner.ScanDirectory(Path.Combine(fixtures, "keystores", "app.jks"), wrong, "fixture").Findings
+                .Where(f => f.Evidence["kind"]!.GetValue<string>() == "keystore_entry").ToList();
+            Assert(entries.Count == 3 && entries.All(e => !e.Evidence["parameter_set"]!["integrity_verified"]!.GetValue<bool>()), "a wrong password must leave entries unverified");
+            // Truncated stores are listed as unreadable, never a crash.
+            var bytes = File.ReadAllBytes(Path.Combine(fixtures, "jceks", "secrets.jceks"));
+            foreach (var length in new[] { 4, 11, 60, bytes.Length / 2, bytes.Length - 21 })
+            {
+                var cut = Path.Combine(tmp, "cut.jceks");
+                File.WriteAllBytes(cut, bytes[..length]);
+                var finding = CertStoreScanner.ScanDirectory(cut).Findings.Single();
+                Assert(finding.Evidence["kind"]!.GetValue<string>() == "cert_or_keystore_file", $"a store cut to {length} bytes must be listed as unreadable");
+            }
+        });
+    }
+
     private static void TestCertificateClassification()
     {
         const string mlDsa = "2.16.840.1.101.3.4.3.18", rsaKey = "1.2.840.113549.1.1.1";
@@ -612,8 +650,9 @@ public static class Program
             File.WriteAllText(Path.Combine(badDir, "a.pem"), "not a cert");
             File.WriteAllText(Path.Combine(badDir, "b.pem"), "also not a cert");
             var badScan = CertStoreScanner.ScanDirectory(badDir);
-            Assert(badScan.ErrorMessage != null && badScan.ErrorMessage.Contains("a.pem") && badScan.ErrorMessage.Contains("b.pem"),
-                $"expected both broken cert files in ErrorMessage, got: {badScan.ErrorMessage}");
+            var reported = badScan.Config["collection_errors"]?.ToJsonString() ?? "";
+            Assert(badScan.ErrorMessage?.Contains("2 errors") == true && reported.Contains("a.pem") && reported.Contains("b.pem"),
+                $"expected both broken cert files to be reported, got: {reported}");
         });
     }
 

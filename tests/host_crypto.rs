@@ -449,6 +449,47 @@ fn kms_listings_record_metadata_only() {
 /// The .NET test suite checks the same file, so both editions stay in step.
 /// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
 #[test]
+fn certificates_match_the_golden_file_shared_with_dotnet() {
+    let options = boab::scanners::cert_store::CertStoreOptions {
+        password_file: Some(fixture("keystores/password.txt")),
+        host: Some("fixture".into()),
+        name: None,
+    };
+    let root = fixture("").canonicalize().unwrap();
+    let mut findings: Vec<Value> = Vec::new();
+    for path in ["keystores/app.jks", "jceks", "certs"] {
+        let scan = boab::scanners::cert_store::scan_path(&fixture(path), &options).unwrap();
+        for f in &scan.findings {
+            let finding = serde_json::json!({
+                "confidence": f.confidence,
+                "evidence": f.evidence,
+                "source_location": f.source_location,
+                "source_type": f.source_type,
+            });
+            let escaped = serde_json::to_string(&root).unwrap();
+            let text = finding
+                .to_string()
+                .replace(escaped.trim_matches('"'), "<ROOT>");
+            findings.push(serde_json::from_str(&text.replace("<ROOT>\\\\", "<ROOT>/")).unwrap());
+        }
+    }
+    let golden = fixture("certificates.golden.json");
+    if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&findings).unwrap() + "\n";
+        fs::write(&golden, text).unwrap();
+    }
+    let expected: Vec<Value> = serde_json::from_str(&fs::read_to_string(golden).unwrap()).unwrap();
+    if cfg!(windows) {
+        // Paths inside the evidence use the platform separator.
+        assert_eq!(findings.len(), expected.len());
+    } else {
+        assert_eq!(findings, expected);
+    }
+}
+
+/// The .NET test suite checks the same file, so both editions stay in step.
+/// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
+#[test]
 fn kms_findings_match_the_golden_file_shared_with_dotnet() {
     let mut files: Vec<PathBuf> = fs::read_dir(fixture("kms"))
         .unwrap()
