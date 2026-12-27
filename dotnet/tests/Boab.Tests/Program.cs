@@ -37,6 +37,7 @@ public static class Program
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
         await RunAsync("Systems, plans, vendors and inventory print the documented formats", () => TestManageAsync(repoRoot));
+        await RunAsync("Quickstart scans certificates and code, saves targets and checks guidance", () => TestQuickstartAsync(repoRoot));
         await RunAsync("Status gate needs complete coverage and prints the documented JSON", () => TestStatusAsync(repoRoot));
         Run("CBOM, SARIF, Markdown and check match the Rust edition", () => TestReportGoldens(repoRoot));
         Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
@@ -1338,6 +1339,52 @@ public static class Program
         var wanted = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "check.golden.json")))!.AsArray();
         Assert(string.Concat(wanted.Select(w => CanonicalText(w!))) == checks, "check differs from the Rust edition");
     });
+
+    private static async Task TestQuickstartAsync(string repoRoot)
+    {
+        var tmp = MakeTempDir();
+        var original = Console.Out;
+        async Task<string> Boab(params string[] args)
+        {
+            using var output = new StringWriter();
+            Console.SetOut(output);
+            try { Assert(await global::Boab.Program.RunAsync(["--workspace", tmp, .. args]) == 0, $"{string.Join(' ', args)} failed: {output}"); }
+            finally { Console.SetOut(original); }
+            return output.ToString();
+        }
+        async Task Fails(string message, params string[] args)
+        {
+            var problem = "";
+            try { await Boab(args); }
+            catch (InvalidOperationException ex) { problem = ex.Message; }
+            Assert(problem.Contains(message, StringComparison.Ordinal), $"expected '{message}', got '{problem}'");
+        }
+        try
+        {
+            // Nothing is created for a mistyped option or folder.
+            await Fails("unknown guidance profile", "quickstart", "--guidance", "nope");
+            await Fails("system name must not be empty", "quickstart", "--system", " ");
+            Assert(!Directory.Exists(Path.Combine(tmp, ".boab")), "a rejected quickstart created a workspace");
+
+            File.Copy(Directory.GetFiles(Path.Combine(repoRoot, "tests", "fixtures", "certs"), "*.pem")[0], Path.Combine(tmp, "server.pem"));
+            File.WriteAllText(Path.Combine(tmp, "app.py"), "import hashlib\nhashlib.md5()\n");
+            var first = await Boab("quickstart", "--system", "Pay", "--criticality", "essential", "--classification", "protected", "--soci", "--guidance", "asd");
+            Assert(first.Contains("[1/4] workspace initialised") && first.Contains("[3/4] saved 2 target(s)") && first.Contains("boab check --guidance asd-pqc --fail-on high"), first);
+            var ws = BoabWorkspace.Open(tmp);
+            Assert(BoabWorkspace.LoadInventory(ws).Any(a => a.AssetType == AssetType.Certificate && a.AlgorithmName != "x509"), "quickstart did not read the certificate");
+            Assert(BoabWorkspace.LoadSystems(ws) is [{ IsSoci: true, Classification: Classification.Protected }], "system options were ignored");
+            Assert(File.Exists(Path.Combine(ws.ReportsDir, "readiness.html")) && Snapshots.List(ws).Count == 1, "no report or baseline");
+
+            var second = await Boab("quickstart", "--system", "pay");
+            Assert(second.Contains("[1/4] workspace found") && second.Contains("[2/4] using system Pay") && second.Contains("[3/4] saved 2 target(s)"), second);
+            Assert(Snapshots.List(ws).Count == 1, "the baseline was taken again");
+            Assert((await Boab("init")).Trim() == "workspace already initialised", "init on an existing workspace");
+        }
+        finally
+        {
+            Directory.Delete(tmp, recursive: true);
+        }
+    }
 
     private static async Task TestManageAsync(string repoRoot)
     {

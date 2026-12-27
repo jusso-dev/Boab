@@ -96,68 +96,83 @@ public static partial class Program
         bool force = HasFlag(args, "--force");
         bool yes = HasFlag(args, "--yes");
         if (force && !yes) throw new InvalidOperationException("--force requires --yes");
-        var ws = BoabWorkspace.Init(workspace, force);
-        Console.WriteLine($"workspace initialised at {ws.BoabDir}");
+        if (force) BoabWorkspace.Init(workspace, force: true);
+        else if (BoabWorkspace.InitOrOpen(workspace).Existed)
+        {
+            Console.WriteLine("workspace already initialised");
+            return 0;
+        }
+        Console.WriteLine($"workspace initialised at {workspace}/.boab");
         return 0;
     }
 
     private static async Task<int> CmdQuickstartAsync(string workspace, List<string> args)
     {
-        var path = Positionals(args).FirstOrDefault() ?? workspace;
-        var endpoints = GetMultiOption(args, "--endpoint");
-        var sysName = GetOption(args, "--system");
-        var critStr = GetOption(args, "--criticality") ?? "standard";
+        var profile = Guidance.ParseProfile(GetOption(args, "--guidance") ?? GetOption(args, "--profile") ?? "nsa-pqc-2026");
+        var check = $"boab check --guidance {Guidance.Name(profile)}";
+        var name = GetOption(args, "--system");
+        // Checked before anything is created.
+        if (name is not null && string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("system name must not be empty");
+        var system = new BoabSystem { Name = name ?? "", IsSoci = HasFlag(args, "--soci") };
+        Apply(system, args);
 
-        var ws = BoabWorkspace.Init(workspace, force: false);
-        Guid? sysId = null;
-        var criticality = EnumParsing.ParseCriticality(critStr)
-            ?? throw new InvalidOperationException($"unknown criticality: {critStr}");
-        if (!string.IsNullOrWhiteSpace(sysName))
+        var (ws, existed) = BoabWorkspace.InitOrOpen(workspace);
+        Console.WriteLine($"[1/4] workspace {(existed ? "found" : "initialised")} at {ws.BoabDir}");
+        if (name is null) Console.WriteLine("[2/4] no --system given; findings stay unassigned (high-value ranking uses system criticality)");
+        else
         {
             using var guard = BoabWorkspace.Lock(ws);
             var systems = BoabWorkspace.LoadSystems(ws);
-            var sys = BoabWorkspace.ResolveSystem(systems, sysName);
-            if (sys == null)
+            if (BoabWorkspace.ResolveSystem(systems, name) is { } known) Console.WriteLine($"[2/4] using system {known.Name} ({known.Id})");
+            else
             {
-                sys = new BoabSystem
-                {
-                    Name = sysName,
-                    Criticality = criticality
-                };
-                systems.Add(sys);
+                systems.Add(system);
                 BoabWorkspace.SaveSystems(ws, systems);
+                Console.WriteLine($"[2/4] added system {system.Name} ({system.Criticality.WireName()}, {system.Id})");
             }
-            sysId = sys.Id;
         }
 
-        var cs = CodebaseScanner.ScanDirectory(path);
-        Dedup.PromoteIntoWorkspace(ws, cs, sysId);
-        Console.WriteLine($"codebase scan complete: {cs.Findings.Count} finding(s)");
-        var exit = ScanExit(cs);
-        if (endpoints.Count > 0)
+        // Relative to the workspace where possible, so a committed manifest works on other machines.
+        string Portable(string path)
         {
-            var cfg = BoabWorkspace.LoadConfig(ws);
-            var scans = await TlsScanner.ScanTargetsAsync(endpoints, new TlsScanOptions
-            {
-                RateLimit = cfg.DefaultRateLimit,
-                TimeoutSeconds = cfg.TlsTimeoutSeconds,
-                ProbePqc = cfg.ProbePqc,
-                AirGapped = cfg.AirGapped
-            });
-            foreach (var s in scans)
-            {
-                Dedup.PromoteIntoWorkspace(ws, s, sysId);
-                exit |= ScanExit(s);
-            }
+            if (!Path.Exists(path)) throw new InvalidOperationException($"could not resolve {path}: not found");
+            var full = BoabWorkspace.CanonicalPath(path);
+            var relative = Path.GetRelativePath(ws.Root, full);
+            return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) || Path.IsPathRooted(relative) ? full : relative;
         }
+        var endpoints = GetMultiOption(args, "--endpoint");
+        var hostRoot = GetOption(args, "--host-root");
+        var path = Portable(Positionals(args).FirstOrDefault() ?? ws.Root);
+        // Certificates before code: the code scan then reuses parsed certificates instead of recording
+        // unparsed placeholders for the same files.
+        var wanted = new List<ScanTarget> { new() { Name = "quickstart-certs", Kind = "certs", System = name, Path = path } };
+        if (hostRoot is not null) wanted.Add(new ScanTarget { Name = "quickstart-host", Kind = "host", System = name, Root = Portable(hostRoot) });
+        if (endpoints.Count > 0) wanted.Add(new ScanTarget { Name = "quickstart-tls", Kind = "tls", System = name, Endpoints = endpoints });
+        wanted.Add(new ScanTarget { Name = "quickstart-code", Kind = "codebase", System = name, Path = path });
+        foreach (var target in wanted) target.Validate();
 
+        string manifest;
         using (BoabWorkspace.Lock(ws))
         {
-            var htmlOut = Path.Combine(ws.ReportsDir, "readiness.html");
-            HtmlReport.Write(ws, htmlOut, HtmlTheme.Kimberley);
-            Console.WriteLine($"wrote html report to {htmlOut}");
-            CmdStatus(workspace, new List<string>());
+            manifest = Targets.ManifestToEdit(ws, null);
+            var others = (File.Exists(manifest) ? Targets.Load(manifest) : []).Where(t => !wanted.Any(w => w.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase)));
+            List<ScanTarget> all = [.. wanted, .. others];
+            Targets.Save(manifest, all);
+            Console.WriteLine($"[3/4] saved {all.Count} target(s) to {manifest}; re-run any time with `boab scan run`");
         }
+
+        var run = new List<string> { "--file", manifest, "--report" };
+        if (Snapshots.List(ws).Count == 0) run.AddRange(["--snapshot", "baseline"]);
+        var exit = await CmdScanRunAsync(ws, BoabWorkspace.LoadConfig(ws), run);
+
+        Console.WriteLine($"\n[4/4] {Guidance.Heading(profile)} (top items per action; full list: {check} --limit 0)\n");
+        using (BoabWorkspace.Lock(ws)) Console.Write(Guidance.RenderText(Guidance.Check(ws, Guidance.Name(profile)), 3));
+        Console.WriteLine("\nNext steps:");
+        if (name is null) Console.WriteLine("  - Register your crown-jewel system and re-run: boab quickstart --system \"Payments\" --criticality mission_critical");
+        if (endpoints.Count == 0) Console.WriteLine("  - Add internet-facing TLS endpoints: boab quickstart --endpoint api.example.com:443");
+        if (hostRoot is null) Console.WriteLine("  - Check SSH and OpenSSL config on a server: boab quickstart --host-root /");
+        Console.WriteLine($"  - Open the executive report: {Path.Combine(ws.ReportsDir, "readiness.html")}");
+        Console.WriteLine($"  - Gate CI on guidance gaps: {check} --fail-on high");
         return exit;
     }
 
@@ -436,7 +451,7 @@ public static partial class Program
     private static readonly Dictionary<string, string[]> KnownOptions = new(StringComparer.Ordinal)
     {
         ["init"] = ["--force!", "--yes!"],
-        ["quickstart"] = ["--endpoint", "--system", "--criticality"],
+        ["quickstart"] = ["--endpoint", "--host-root", "--system", "--classification", "--criticality", "--soci!", "--guidance", "--profile"],
         ["status"] = ["--system", "--format", "--fail-on"],
         ["check"] = ["--guidance", "--profile", "--system", "--format", "--limit", "--output", "-o", "--fail-on"],
         ["system add"] = ["--name", "--description", "--classification", "--criticality", "--lifetime-years", "--soci!"],

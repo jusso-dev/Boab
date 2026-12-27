@@ -63,9 +63,9 @@ public static partial class Guidance
         var other => throw new InvalidOperationException($"unknown severity: {other} (expected high, medium, or low)")
     };
 
-    private static string Name(Profile p) => p switch { Profile.Nsa => "nsa-pqc-2026", Profile.Asd => "asd-pqc", _ => "nist-ir-8547" };
+    public static string Name(Profile p) => p switch { Profile.Nsa => "nsa-pqc-2026", Profile.Asd => "asd-pqc", _ => "nist-ir-8547" };
 
-    private static string Heading(Profile p) => p switch
+    public static string Heading(Profile p) => p switch
     {
         Profile.Nsa => "NSA post-quantum immediate actions check",
         Profile.Asd => "ASD post-quantum cryptography readiness check",

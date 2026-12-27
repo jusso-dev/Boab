@@ -57,17 +57,16 @@ public static partial class Program
             }
             case "list":
             {
-                var format = (GetOption(rest, "--format") ?? "table").ToLowerInvariant();
-                if (format is not ("table" or "json" or "csv")) throw new InvalidOperationException($"unknown list format: {format} (expected table, json, or csv)");
+                var format = ListFormat(rest);
                 var targets = Targets.FindManifest(ws, file) is { } manifest ? Targets.Load(manifest) : [];
-                if (format == "json") Console.WriteLine(Targets.ToJson(targets).ToJsonString(BoabJson.Options));
+                if (format == "json") Console.WriteLine(CanonicalJson.Pretty(Targets.ToJson(targets)));
                 else if (format == "csv")
                 {
                     Console.WriteLine("name,kind,target,system");
                     foreach (var t in targets) Console.WriteLine($"{CsvCell(t.Name)},{t.Kind},{CsvCell(t.Summary())},{CsvCell(t.System ?? "")}");
                 }
                 else if (targets.Count == 0) Console.WriteLine("(no scan targets configured)");
-                else foreach (var t in targets) Console.WriteLine($"{t.Name}  ({t.Kind})  {t.Summary()}{(t.System is null ? "" : $"  [{t.System}]")}");
+                else PrintTable(["NAME", "KIND", "TARGET", "SYSTEM"], targets.Select(t => new[] { t.Name, t.Kind, t.Summary(), t.System ?? "-" }));
                 return 0;
             }
             case "remove":

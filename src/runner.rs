@@ -3083,6 +3083,9 @@ fn cmd_quickstart(
         .with_context(|| format!("unknown classification: {}", args.classification))?;
     let criticality = Criticality::parse(&args.criticality)
         .with_context(|| format!("unknown criticality: {}", args.criticality))?;
+    if let Some(name) = args.system.as_deref() {
+        require_name(name)?;
+    }
 
     let (ws, existed) = Workspace::init(workspace_root, false)?;
     println!(

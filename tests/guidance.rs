@@ -320,3 +320,14 @@ fn check_rejects_unknown_profile_and_needs_a_workspace() {
         .success()
         .stdout(predicate::str::contains("not scanned: boab scan tls"));
 }
+
+#[test]
+fn quickstart_checks_its_options_before_creating_anything() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    boab(tmp.path())
+        .args(["quickstart", "--system", " "])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("system name must not be empty"));
+    assert!(!tmp.path().join(".boab").exists());
+}

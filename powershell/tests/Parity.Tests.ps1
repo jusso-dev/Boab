@@ -459,6 +459,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         (Invoke-BoabCli -ArgumentList @('--workspace', $script:PsWs, 'snapshot', 'verify', (Join-Path $script:RustWs '.boab' 'snapshots' 'quick-base.json')) -PassThru).ExitCode | Should -Be 0
         (Invoke-RustBoab -Argv @('--workspace', $script:RustWs, 'snapshot', 'verify', (Join-Path $script:PsWs '.boab' 'snapshots' 'quick-base.json'))).ExitCode | Should -Be 0
         # Quickstart end-to-end parity (workspace already has snapshots, so no non-deterministic baseline sha256 line)
+        Invoke-ParityStep @('quickstart', '--system', ' ')
         Invoke-ParityStep @('quickstart', '{repo}/examples/quickstart', '--system', 'Quickstart API', '--guidance', 'asd-pqc') -Scan
         Assert-ParityFile '.boab/targets.toml'
     }

@@ -72,6 +72,18 @@ public sealed class BoabWorkspace
         return trimmed.Length > 0 ? trimmed : root;
     }
 
+    /// <summary>Create a workspace, or open the one that is there.</summary>
+    public static (BoabWorkspace Workspace, bool Existed) InitOrOpen(string root)
+    {
+        // A mistyped path must not create a folder.
+        if (!Directory.Exists(root)) throw new InvalidOperationException($"could not resolve workspace path {root}: not found");
+        var ws = new BoabWorkspace(Path.GetFullPath(root));
+        var existed = Directory.Exists(ws.BoabDir);
+        if (existed && !File.Exists(ws.ConfigPath))
+            throw new InvalidOperationException($"{ws.BoabDir} exists but is malformed (no config.toml). Use `boab init --force --yes` to recreate.");
+        return (Init(root), existed);
+    }
+
     public static BoabWorkspace Init(string root, bool force = false)
     {
         var full = Path.GetFullPath(root);
@@ -93,7 +105,7 @@ public sealed class BoabWorkspace
         SaveConfig(ws, new BoabConfig());
         SaveSystems(ws, new List<BoabSystem>());
         SaveInventory(ws, new List<CryptoAsset>());
-        WriteBytesAtomic(ws.VendorOverridesPath, Encoding.UTF8.GetBytes("{\n  \"schema_version\": 1,\n  \"entries\": []\n}\n"));
+        WriteBytesAtomic(ws.VendorOverridesPath, "{\"entries\":[]}\n"u8.ToArray());
         return ws;
     }
 

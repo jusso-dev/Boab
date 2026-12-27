@@ -2175,6 +2175,7 @@ function Invoke-BoabRunQuickstart {
     if ($null -eq $criticality) {
         throw (New-BoabException ("unknown criticality: {0}" -f $v.criticality))
     }
+    if ($null -ne $v.system) { Assert-BoabSystemName ([string]$v.system) }
 
     $initRes = Initialize-BoabWorkspaceLayout -Root ([string]$Parsed.Globals.workspace)
     $ws = $initRes.Workspace
