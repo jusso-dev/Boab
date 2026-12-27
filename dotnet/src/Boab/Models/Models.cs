@@ -492,6 +492,85 @@ public sealed class SnapshotRecord
     public List<CryptoAsset> Inventory { get; set; } = new();
 }
 
+public sealed class ScoringWeights
+{
+    public double AlgoVulnWeight { get; set; } = 0.30;
+    public double HndlWeight { get; set; } = 0.30;
+    public double DataSensWeight { get; set; } = 0.15;
+    public double SysCritWeight { get; set; } = 0.15;
+    public double MigDiffWeight { get; set; } = 0.10;
+
+    public bool IsDefault =>
+        AlgoVulnWeight == 0.30 &&
+        HndlWeight == 0.30 &&
+        DataSensWeight == 0.15 &&
+        SysCritWeight == 0.15 &&
+        MigDiffWeight == 0.10;
+
+    public ScoringWeights Clone() => new()
+    {
+        AlgoVulnWeight = AlgoVulnWeight,
+        HndlWeight = HndlWeight,
+        DataSensWeight = DataSensWeight,
+        SysCritWeight = SysCritWeight,
+        MigDiffWeight = MigDiffWeight
+    };
+
+    public void Validate()
+    {
+        foreach (var (name, w) in new[]
+        {
+            ("scoring.algo_vuln_weight", AlgoVulnWeight),
+            ("scoring.hndl_weight", HndlWeight),
+            ("scoring.data_sens_weight", DataSensWeight),
+            ("scoring.sys_crit_weight", SysCritWeight),
+            ("scoring.mig_diff_weight", MigDiffWeight)
+        })
+        {
+            if (double.IsNaN(w) || double.IsInfinity(w) || w < 0.0 || w > 1.0)
+                throw new InvalidOperationException($"{name} must be a finite number between 0.0 and 1.0 (got {w.ToString("G", System.Globalization.CultureInfo.InvariantCulture)})");
+        }
+        double sum = AlgoVulnWeight + HndlWeight + DataSensWeight + SysCritWeight + MigDiffWeight;
+        if (Math.Abs(sum - 1.0) > 0.001)
+            throw new InvalidOperationException(
+                $"scoring weights must sum to 1.0 (got {sum.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)}); set all five atomically with `boab config set scoring.weights algo,hndl,data,sys,mig`");
+    }
+
+    public static ScoringWeights ParseCsv(string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Equals("default", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("reset", StringComparison.OrdinalIgnoreCase))
+            return new ScoringWeights();
+        var parts = trimmed.Split(',');
+        if (parts.Length != 5)
+            throw new InvalidOperationException($"scoring.weights expects 5 comma-separated numbers (algo,hndl,data,sys,mig) or 'default' (got {parts.Length} value(s))");
+        string[] labels = ["scoring.algo_vuln_weight", "scoring.hndl_weight", "scoring.data_sens_weight", "scoring.sys_crit_weight", "scoring.mig_diff_weight"];
+        double[] vals = new double[5];
+        for (int i = 0; i < 5; i++)
+        {
+            if (!double.TryParse(parts[i].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out vals[i]))
+                throw new InvalidOperationException($"{labels[i]} must be a number between 0.0 and 1.0");
+        }
+        var cfg = new ScoringWeights
+        {
+            AlgoVulnWeight = vals[0],
+            HndlWeight = vals[1],
+            DataSensWeight = vals[2],
+            SysCritWeight = vals[3],
+            MigDiffWeight = vals[4]
+        };
+        cfg.Validate();
+        return cfg;
+    }
+
+    public string FormatCsv() => string.Join(",",
+        AlgoVulnWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        HndlWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        DataSensWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        SysCritWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        MigDiffWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture));
+}
+
 public sealed class BoabConfig
 {
     public int SchemaVersion { get; set; } = 1;
@@ -499,4 +578,5 @@ public sealed class BoabConfig
     public int TlsTimeoutSeconds { get; set; } = 10;
     public bool AirGapped { get; set; } = true;
     public string DefaultFormat { get; set; } = "md";
+    public ScoringWeights Scoring { get; set; } = new();
 }

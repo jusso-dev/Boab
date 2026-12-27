@@ -30,6 +30,7 @@ public static class HtmlReport
 
     public static string Render(BoabWorkspace ws, HtmlTheme theme = HtmlTheme.Auto)
     {
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
         var plans = BoabWorkspace.ListPlans(ws);
@@ -37,7 +38,7 @@ public static class HtmlReport
         var today = DateTimeOffset.UtcNow;
 
         var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
+            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights)))
             .OrderByDescending(x => x.Score.Priority)
             .ToList();
 

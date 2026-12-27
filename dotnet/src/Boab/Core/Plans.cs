@@ -9,6 +9,7 @@ public static class Plans
 
     private static TransitionPlan Build(BoabWorkspace ws, TargetMilestone milestone, string? name = null)
     {
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
         var today = DateTimeOffset.UtcNow;
@@ -23,7 +24,7 @@ public static class Plans
         var scored = inventory
             .Select(a =>
             {
-                var sc = Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today);
+                var sc = Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights);
                 var ms = a.TargetMilestone ?? MilestoneForTier(sc.TriageTier);
                 return (Asset: a, Score: sc, Milestone: ms);
             })

@@ -251,13 +251,36 @@ public sealed class BoabWorkspace
                 case "reporting.default_format":
                     cfg.DefaultFormat = val;
                     break;
+                case "scoring.algo_vuln_weight":
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var aw)) cfg.Scoring.AlgoVulnWeight = aw;
+                    break;
+                case "scoring.hndl_weight":
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hw)) cfg.Scoring.HndlWeight = hw;
+                    break;
+                case "scoring.data_sens_weight":
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dw)) cfg.Scoring.DataSensWeight = dw;
+                    break;
+                case "scoring.sys_crit_weight":
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sw)) cfg.Scoring.SysCritWeight = sw;
+                    break;
+                case "scoring.mig_diff_weight":
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mw)) cfg.Scoring.MigDiffWeight = mw;
+                    break;
             }
         }
+        cfg.Scoring.Validate();
         return cfg;
+    }
+
+    private static string FormatTomlFloat(double value)
+    {
+        var s = value.ToString("G", System.Globalization.CultureInfo.InvariantCulture);
+        return s.Contains('.') || s.Contains('e') || s.Contains('E') ? s : s + ".0";
     }
 
     public static void SaveConfig(BoabWorkspace ws, BoabConfig cfg)
     {
+        cfg.Scoring.Validate();
         var sb = new StringBuilder();
         sb.AppendLine($"schema_version = {cfg.SchemaVersion}");
         sb.AppendLine();
@@ -268,6 +291,16 @@ public sealed class BoabWorkspace
         sb.AppendLine();
         sb.AppendLine("[reporting]");
         sb.AppendLine($"default_format = \"{cfg.DefaultFormat}\"");
+        if (!cfg.Scoring.IsDefault)
+        {
+            sb.AppendLine();
+            sb.AppendLine("[scoring]");
+            sb.AppendLine($"algo_vuln_weight = {FormatTomlFloat(cfg.Scoring.AlgoVulnWeight)}");
+            sb.AppendLine($"hndl_weight = {FormatTomlFloat(cfg.Scoring.HndlWeight)}");
+            sb.AppendLine($"data_sens_weight = {FormatTomlFloat(cfg.Scoring.DataSensWeight)}");
+            sb.AppendLine($"sys_crit_weight = {FormatTomlFloat(cfg.Scoring.SysCritWeight)}");
+            sb.AppendLine($"mig_diff_weight = {FormatTomlFloat(cfg.Scoring.MigDiffWeight)}");
+        }
         WriteTextAtomic(ws.ConfigPath, sb.ToString());
     }
 
@@ -278,6 +311,12 @@ public sealed class BoabWorkspace
         "scanner.tls_timeout_seconds" => cfg.TlsTimeoutSeconds.ToString(),
         "scanner.air_gapped" => cfg.AirGapped ? "true" : "false",
         "reporting.default_format" => cfg.DefaultFormat,
+        "scoring.weights" => cfg.Scoring.FormatCsv(),
+        "scoring.algo_vuln_weight" => cfg.Scoring.AlgoVulnWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        "scoring.hndl_weight" => cfg.Scoring.HndlWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        "scoring.data_sens_weight" => cfg.Scoring.DataSensWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        "scoring.sys_crit_weight" => cfg.Scoring.SysCritWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
+        "scoring.mig_diff_weight" => cfg.Scoring.MigDiffWeight.ToString("G", System.Globalization.CultureInfo.InvariantCulture),
         _ => null
     };
 
@@ -301,10 +340,34 @@ public sealed class BoabWorkspace
                 cfg.AirGapped = ag;
                 break;
             case "reporting.default_format":
-                if (value is not ("json" or "md" or "cbom" or "html" or "pdf"))
-                    throw new InvalidOperationException("default_format must be one of: json, md, cbom, html, pdf");
+                if (value is not ("json" or "md" or "cbom" or "html" or "pdf" or "sarif"))
+                    throw new InvalidOperationException("default_format must be one of: json, md, cbom, html, pdf, sarif");
                 cfg.DefaultFormat = value;
                 break;
+            case "scoring.weights":
+                cfg.Scoring = ScoringWeights.ParseCsv(value);
+                break;
+            case "scoring.algo_vuln_weight":
+            case "scoring.hndl_weight":
+            case "scoring.data_sens_weight":
+            case "scoring.sys_crit_weight":
+            case "scoring.mig_diff_weight":
+            {
+                if (!double.TryParse(value.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                    throw new InvalidOperationException($"{key} must be a number between 0.0 and 1.0");
+                var next = cfg.Scoring.Clone();
+                switch (key)
+                {
+                    case "scoring.algo_vuln_weight": next.AlgoVulnWeight = parsed; break;
+                    case "scoring.hndl_weight": next.HndlWeight = parsed; break;
+                    case "scoring.data_sens_weight": next.DataSensWeight = parsed; break;
+                    case "scoring.sys_crit_weight": next.SysCritWeight = parsed; break;
+                    case "scoring.mig_diff_weight": next.MigDiffWeight = parsed; break;
+                }
+                next.Validate();
+                cfg.Scoring = next;
+                break;
+            }
             default:
                 throw new InvalidOperationException($"unknown config key: {key}");
         }

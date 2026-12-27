@@ -176,7 +176,7 @@ public static class Program
         var snaps = Snapshots.List(ws);
         var today = DateTimeOffset.UtcNow;
 
-        var scored = inv.Select(a => (a, Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today))).ToList();
+        var scored = inv.Select(a => (a, Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, cfg.Scoring))).ToList();
         int vuln = scored.Count(x => x.a.PqcStatus == PqcStatus.Vulnerable);
         int unk = scored.Count(x => x.a.PqcStatus == PqcStatus.Unknown);
         int hyb = scored.Count(x => x.a.PqcStatus == PqcStatus.Hybrid);
@@ -390,11 +390,12 @@ public static class Program
                     throw new InvalidOperationException($"unknown system show format: {fmt} (expected text or json)");
                 var idStr = Positionals(rest).FirstOrDefault() ?? throw new InvalidOperationException("system id or name required");
                 var sys = BoabWorkspace.ResolveSystem(systems, idStr) ?? throw new InvalidOperationException($"system not found: {idStr}");
+                var weights = BoabWorkspace.LoadConfig(ws).Scoring;
                 var inv = BoabWorkspace.LoadInventory(ws);
                 var today = DateTimeOffset.UtcNow;
                 var linked = inv
                     .Where(a => a.SystemId == sys.Id)
-                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, sys, today)))
+                    .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, sys, today, weights)))
                     .OrderByDescending(x => x.Score.Priority)
                     .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)
                     .ToList();
@@ -472,6 +473,7 @@ public static class Program
     {
         if (args.Count == 0) throw new InvalidOperationException("usage: boab inventory <list|show|edit>");
         var ws = BoabWorkspace.Open(workspace);
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inv = BoabWorkspace.LoadInventory(ws);
         var sub = args[0].ToLowerInvariant();
@@ -530,7 +532,7 @@ public static class Program
                     .Select(a =>
                     {
                         var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-                        return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today));
+                        return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today, weights));
                     })
                     .Where(row => tier == null || row.Score.TriageTier == tier)
                     .Where(row => !brokenOnly || (!Scoring.IsTlsEndpoint(row.Asset) && row.Score.AlgorithmVulnerability >= Scoring.ClassicallyBroken))

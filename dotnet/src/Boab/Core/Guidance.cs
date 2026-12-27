@@ -127,13 +127,14 @@ public static class Guidance
             }
         };
 
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         foreach (var a in inventory)
         {
             if (a.MigrationStatus is MigrationStatus.Migrated or MigrationStatus.NotApplicable)
                 continue;
 
             var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-            var score = Scoring.ScoreAsset(a, sys, today);
+            var score = Scoring.ScoreAsset(a, sys, today, weights);
             bool highValue = sys != null &&
                 (sys.IsSoci || sys.Criticality is Criticality.MissionCritical or Criticality.Essential ||
                  sys.Classification is Classification.Protected or Classification.Secret or Classification.TopSecret);

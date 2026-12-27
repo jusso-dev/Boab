@@ -566,6 +566,22 @@ public static class Program
             var edited = BoabWorkspace.LoadInventory(ws).First(a => a.Id.ToString() == firstId);
             Assert(edited.Tags.Count == 0 && edited.Notes == null, "remove-tag and empty notes must clear fields");
 
+            // Scoring weight overrides in .boab/config.toml
+            Assert(!File.ReadAllText(ws.ConfigPath).Contains("[scoring]"), "default config must omit [scoring]");
+            bool rejectedWeights = false;
+            try { await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "0.5,0.5,0.5,0.0,0.0"]); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("must sum to 1.0")) { rejectedWeights = true; }
+            Assert(rejectedWeights, "weights summing above 1.0 must be rejected");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "1.0,0.0,0.0,0.0,0.0"]) == 0, "custom scoring weights failed");
+            Assert(File.ReadAllText(ws.ConfigPath).Contains("[scoring]"), "custom weights should write [scoring]");
+            var customCfg = BoabWorkspace.LoadConfig(ws);
+            Assert(customCfg.Scoring.AlgoVulnWeight == 1.0 && customCfg.Scoring.HndlWeight == 0.0, "reloaded custom weights mismatch");
+            var rsaAsset = BoabWorkspace.LoadInventory(ws).First(a => a.AlgorithmName.Contains("RSA", StringComparison.OrdinalIgnoreCase));
+            var customScore = Scoring.ScoreAsset(rsaAsset, null, DateTimeOffset.UtcNow, customCfg.Scoring);
+            Assert(customScore.Priority == customScore.AlgorithmVulnerability, $"expected priority {customScore.AlgorithmVulnerability}, got {customScore.Priority}");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "default"]) == 0, "reset scoring weights failed");
+            Assert(!File.ReadAllText(ws.ConfigPath).Contains("[scoring]"), "reset to default must omit [scoring]");
+
             // Verify --probe-hsts is blocked in air-gapped mode
             bool blocked = false;
             try

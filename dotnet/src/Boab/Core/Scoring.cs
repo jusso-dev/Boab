@@ -173,10 +173,15 @@ public static class Scoring
         _ => 6
     };
 
-    public static double Priority(int algoVuln, int hndl, int dataSens, int sysCrit, int migDiff)
+    public static double Priority(int algoVuln, int hndl, int dataSens, int sysCrit, int migDiff, ScoringWeights? weights = null)
     {
         // 32-bit arithmetic, as in the Rust edition: doubles round ties differently and can change the tier.
-        float raw = algoVuln * 0.30f + hndl * 0.30f + dataSens * 0.15f + sysCrit * 0.15f + migDiff * 0.10f;
+        float w1 = weights == null ? 0.30f : (float)weights.AlgoVulnWeight;
+        float w2 = weights == null ? 0.30f : (float)weights.HndlWeight;
+        float w3 = weights == null ? 0.15f : (float)weights.DataSensWeight;
+        float w4 = weights == null ? 0.15f : (float)weights.SysCritWeight;
+        float w5 = weights == null ? 0.10f : (float)weights.MigDiffWeight;
+        float raw = algoVuln * w1 + hndl * w2 + dataSens * w3 + sysCrit * w4 + migDiff * w5;
         return Math.Round((double)MathF.Round(raw * 10f, MidpointRounding.AwayFromZero)) / 10.0;
     }
 
@@ -224,7 +229,7 @@ public static class Scoring
         };
     }
 
-    public static RiskScore ScoreAsset(CryptoAsset asset, BoabSystem? system, DateTimeOffset today)
+    public static RiskScore ScoreAsset(CryptoAsset asset, BoabSystem? system, DateTimeOffset today, ScoringWeights? weights = null)
     {
         var effectiveAsset = asset;
         if (asset.DataClassification == null && system != null)
@@ -245,7 +250,7 @@ public static class Scoring
         int ds = DataSensScore(effectiveAsset);
         int sc = SystemCritScore(system);
         int md = MigDiffScore(effectiveAsset);
-        double p = Priority(av, hndl, ds, sc, md);
+        double p = Priority(av, hndl, ds, sc, md, weights);
         int tier = TriageTier(p, md, av);
         return new RiskScore
         {

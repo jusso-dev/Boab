@@ -14,6 +14,7 @@ public static class ReportWriters
 
     public static void WriteJson(BoabWorkspace ws, string outPath)
     {
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
         var scans = BoabWorkspace.ListScans(ws);
@@ -25,7 +26,7 @@ public static class ReportWriters
             .Select(a =>
             {
                 var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-                return new { asset = a, score = Scoring.ScoreAsset(a, sys, today) };
+                return new { asset = a, score = Scoring.ScoreAsset(a, sys, today, weights) };
             })
             .OrderByDescending(x => x.score.Priority)
             .ToList();
@@ -154,13 +155,14 @@ public static class ReportWriters
 
     public static void WriteMarkdown(BoabWorkspace ws, string outPath)
     {
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
         var plans = BoabWorkspace.ListPlans(ws);
         var today = DateTimeOffset.UtcNow;
 
         var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
+            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights)))
             .OrderByDescending(x => x.Score.Priority)
             .ToList();
 
@@ -263,11 +265,12 @@ public static class ReportWriters
             }
         };
 
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var scored = inventory
             .Select(a =>
             {
                 var sys = systems.FirstOrDefault(s => s.Id == a.SystemId);
-                return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today));
+                return (Asset: a, System: sys, Score: Scoring.ScoreAsset(a, sys, today, weights));
             })
             .OrderByDescending(x => x.Score.Priority)
             .ThenBy(x => x.Asset.Name, StringComparer.Ordinal)

@@ -42,6 +42,7 @@ public static class PdfReport
 
     public static string RenderHtml(BoabWorkspace ws, PdfOptions options)
     {
+        var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
         var inventory = BoabWorkspace.LoadInventory(ws);
         var plans = BoabWorkspace.ListPlans(ws);
@@ -51,7 +52,7 @@ public static class PdfReport
         var theme = EffectiveTheme(options.Theme);
 
         var scored = inventory
-            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today)))
+            .Select(a => (Asset: a, Score: Scoring.ScoreAsset(a, systems.FirstOrDefault(s => s.Id == a.SystemId), today, weights)))
             .OrderByDescending(x => x.Score.Priority)
             .ToList();
 
