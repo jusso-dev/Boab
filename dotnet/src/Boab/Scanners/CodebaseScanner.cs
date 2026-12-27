@@ -19,7 +19,13 @@ public static class CodebaseScanner
     private sealed record LibraryPattern(Regex Regex, string Name, string Language, Confidence Confidence);
     private sealed record PatternPack(List<AlgorithmPattern> Algorithms, List<LibraryPattern> Libraries, Dictionary<string, string> Extensions);
 
-    private const int MaxFindings = 16_384;
+    /// <summary>
+    /// Places listed for each scan. Past this, only the first use of each algorithm in each top-level folder
+    /// is, so the inventory stays complete however large the repository is.
+    /// </summary>
+    private const int ListedFindings = 16_384;
+    /// <summary>Where a scan stops, to bound memory.</summary>
+    private const int MaxFindings = 262_144;
     private const long MaxSourceBytes = 4 * 1024 * 1024;
     private const long MaxHashedBytes = 32 * 1024 * 1024;
 
@@ -67,18 +73,19 @@ public static class CodebaseScanner
 
         var tree = new SourceTree(root, include, exclude);
         int unreadable = 0, clipped = 0;
+        var recorder = new Recorder(scan);
         foreach (var file in singleFile ? [root] : tree.Files())
         {
-            if (scan.Findings.Count >= MaxFindings) break;
+            if (recorder.Full) break;
             var relative = singleFile ? "" : Path.GetRelativePath(root, file);
-            try { ScanFile(scan, file, relative, ref clipped); }
+            try { ScanFile(scan, recorder, file, relative, ref clipped); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable++; }
         }
         unreadable += tree.Unreadable;
 
-        var limited = scan.Findings.Count >= MaxFindings;
-        if (limited || unreadable > 0)
-            scan.ErrorMessage = $"incomplete collection: {unreadable} unreadable entries, finding limit reached: {(limited ? "true" : "false")}";
+        if (recorder.Full) scan.ErrorMessage = $"incomplete collection: more than {MaxFindings} findings";
+        else if (unreadable > 0) scan.ErrorMessage = $"incomplete collection: {unreadable} file(s) or folder(s) could not be read";
+        if (recorder.Omitted > 0) scan.Config["omitted_findings"] = recorder.Omitted;
         if (clipped > 0) scan.Config["clipped_snippets"] = clipped;
         scan.Config["coverage_complete"] = scan.ErrorMessage is null;
         scan.Status = ScanStatus.Completed;
@@ -86,7 +93,23 @@ public static class CodebaseScanner
         return scan;
     }
 
-    private static void ScanFile(Scan scan, string file, string relative, ref int clipped)
+    private sealed class Recorder(Scan scan)
+    {
+        /// <summary>Name, key size and top-level folder of what has been recorded, which is what makes an asset distinct.</summary>
+        private readonly HashSet<(string Name, int? Bits, string Folder)> _seen = [];
+        public int Omitted { get; private set; }
+        public bool Full => scan.Findings.Count >= MaxFindings;
+
+        /// <summary>Whether to record another use, given whether it is the first of its kind in this file.</summary>
+        public bool Wants(bool first, string name, int? bits, string folder)
+        {
+            if ((first && _seen.Add((name, bits, folder))) || scan.Findings.Count < ListedFindings) return true;
+            Omitted++;
+            return false;
+        }
+    }
+
+    private static void ScanFile(Scan scan, Recorder recorder, string file, string relative, ref int clipped)
     {
         void Add(string location, JsonObject evidence, Confidence confidence) => scan.Findings.Add(new Finding
         {
@@ -116,12 +139,14 @@ public static class CodebaseScanner
         if (Decode(File.ReadAllBytes(file)) is not { } content) return;
         var language = Patterns.Value.Extensions.GetValueOrDefault(extension, "Generic");
         var source = new SourceText(content);
+        var folder = relative.Split('/', '\\')[0];
 
         foreach (var pattern in Patterns.Value.Algorithms)
         {
-            foreach (Match match in pattern.Regex.Matches(content))
+            foreach (var (n, match) in pattern.Regex.Matches(content).Index())
             {
-                if (scan.Findings.Count >= MaxFindings) return;
+                if (recorder.Full) return;
+                if (!recorder.Wants(n == 0, pattern.Name, pattern.KeyBits, folder)) continue;
                 var (line, snippet) = source.LineAndSnippet(match.Index, ref clipped);
                 var parameters = new JsonObject();
                 if (pattern.KeyBits is { } bits) parameters["key_size_bits"] = bits;
@@ -141,9 +166,10 @@ public static class CodebaseScanner
         }
         foreach (var pattern in Patterns.Value.Libraries.Where(p => p.Language == language))
         {
-            foreach (Match match in pattern.Regex.Matches(content))
+            foreach (var (n, match) in pattern.Regex.Matches(content).Index())
             {
-                if (scan.Findings.Count >= MaxFindings) return;
+                if (recorder.Full) return;
+                if (!recorder.Wants(n == 0, pattern.Name, null, folder)) continue;
                 var (line, snippet) = source.LineAndSnippet(match.Index, ref clipped);
                 Add($"{relative}:{line}", new JsonObject
                 {

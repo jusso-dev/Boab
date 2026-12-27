@@ -982,7 +982,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(i32::from(scan.error_message.is_some()))
+            Ok(scan_exit(&scan))
         }
         ScanCommand::Tls(args) => {
             use crate::scanners::tls::{self, TlsOptions};
@@ -1051,7 +1051,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(i32::from(scan.error_message.is_some()))
+            Ok(scan_exit(&scan))
         }
         ScanCommand::Host(args) => {
             use crate::scanners::host::{self, HostScanOptions};
@@ -1071,7 +1071,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(i32::from(scan.error_message.is_some()))
+            Ok(scan_exit(&scan))
         }
         ScanCommand::Kms(args) => {
             use crate::scanners::kms::{self, KmsOptions, Provider};
@@ -1096,10 +1096,29 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                 scan.findings.len(),
                 inventory_count
             );
-            Ok(i32::from(scan.error_message.is_some()))
+            Ok(scan_exit(&scan))
         }
         ScanCommand::Run(args) => cmd_scan_run(workspace_root, args),
         ScanCommand::Import(args) => cmd_scan_import(workspace_root, args),
+    }
+}
+
+/// 1 for a scan that could not read everything, after saying why.
+fn scan_exit(scan: &crate::model::scan::Scan) -> i32 {
+    note_omitted(scan);
+    match &scan.error_message {
+        Some(problem) => {
+            eprintln!("warning: {}: {problem}", scan.target);
+            1
+        }
+        None => 0,
+    }
+}
+
+/// Every algorithm is in the inventory, but not every use of it is listed.
+fn note_omitted(scan: &crate::model::scan::Scan) {
+    if let Some(n) = scan.config["omitted_findings"].as_u64() {
+        eprintln!("note: {}: {n} more use(s) of the algorithms found are not listed one by one; the inventory is complete", scan.target);
     }
 }
 
@@ -1221,6 +1240,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                 crate::scanners::codebase::scan_path(&path, &opts).and_then(|mut scan| {
                     let findings = scan.findings.len();
                     crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                    note_omitted(&scan);
                     if let Some(error) = scan.error_message {
                         recorded_failure = true;
                         anyhow::bail!(error);

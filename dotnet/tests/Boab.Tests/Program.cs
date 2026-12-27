@@ -709,6 +709,16 @@ public static class Program
 
     private static void TestCodebaseHygiene() => WithTempDir(tmp =>
     {
+        // Tens of thousands of matches used to end the scan and leave later folders out of the inventory.
+        var large = Path.Combine(tmp, "large");
+        foreach (var folder in new[] { "aa", "zz" }) Directory.CreateDirectory(Path.Combine(large, folder));
+        File.WriteAllText(Path.Combine(large, "aa", "big.py"), string.Concat(Enumerable.Repeat("md5\n", 17_000)));
+        File.WriteAllText(Path.Combine(large, "zz", "last.py"), "'RC4'\n'RC4'\nmd5\n");
+        var huge = CodebaseScanner.ScanDirectory(large);
+        Assert(huge.Findings.Count == 16_384 + 2 && huge.Findings.Count(f => f.SourceLocation.Contains("last.py")) == 2, $"{huge.Findings.Count} findings in a large scan");
+        Assert(huge.ErrorMessage is null && huge.Config["omitted_findings"]!.GetValue<int>() == 617, "a large scan is complete, with some uses not listed");
+        Directory.Delete(large, recursive: true);
+
         Directory.CreateDirectory(Path.Combine(tmp, "tests"));
         File.WriteAllText(Path.Combine(tmp, "a.py"), "MD5\n");
         File.WriteAllText(Path.Combine(tmp, "gen.py"), "MD5\n");

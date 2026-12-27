@@ -176,9 +176,17 @@ public static partial class Program
         return exit;
     }
 
+    /// <summary>Every algorithm is in the inventory, but not every use of it is listed.</summary>
+    private static void NoteOmitted(Scan scan)
+    {
+        if (scan.Config["omitted_findings"] is { } n)
+            Console.Error.WriteLine($"note: {scan.Target}: {n} more use(s) of the algorithms found are not listed one by one; the inventory is complete");
+    }
+
     /// <summary>1 for a scan that failed or could not read everything, after saying why.</summary>
     private static int ScanExit(Scan scan)
     {
+        NoteOmitted(scan);
         if (scan.ErrorMessage == null && scan.Status == ScanStatus.Completed) return 0;
         Console.Error.WriteLine($"warning: {scan.Target}: {scan.ErrorMessage ?? "scan did not complete"}");
         return 1;

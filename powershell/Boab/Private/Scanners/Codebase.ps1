@@ -633,7 +633,10 @@ function Invoke-BoabFileWalk {
     $walkDir = {
         param([string] $Dir, [System.Collections.Generic.List[object]] $Chain)
         try {
-            foreach ($info in [IO.DirectoryInfo]::new($Dir).EnumerateFileSystemInfos()) {
+            # The same order on every machine, so the same places are listed.
+            $infos = [Collections.Generic.SortedDictionary[string, IO.FileSystemInfo]]::new([StringComparer]::Ordinal)
+            foreach ($info in [IO.DirectoryInfo]::new($Dir).EnumerateFileSystemInfos()) { $infos[$info.Name] = $info }
+            foreach ($info in $infos.Values) {
                 if ($Options['stop']) { break }
                 $kind = Get-BoabEntryKind -Info $info
                 $isDir = $kind -eq 'dir'
@@ -651,8 +654,8 @@ function Invoke-BoabFileWalk {
                 }
             }
         }
-        catch [IO.IOException] { $Options['walk_failed']=$true }
-        catch [UnauthorizedAccessException] { $Options['walk_failed']=$true }
+        catch [IO.IOException] { $Options['walk_failed']=[int]$Options['walk_failed']+1 }
+        catch [UnauthorizedAccessException] { $Options['walk_failed']=[int]$Options['walk_failed']+1 }
     }
     & $walkDir $Root $rootChain
     return
@@ -790,8 +793,7 @@ function Get-BoabCodebaseFileFindings {
         [Parameter(Mandatory)] [string] $ScanId,
         [Parameter(Mandatory)] [string] $File,
         [Parameter(Mandatory)] [string] $Root,
-        [int] $Remaining=16384,
-        [hashtable] $Budget=@{clipped=0}
+        [hashtable] $Budget=(New-BoabFindingBudget)
     )
     $out = [System.Collections.Generic.List[object]]::new()
     $rel = Get-BoabRelativePath -Root $Root -File $File
@@ -824,6 +826,7 @@ function Get-BoabCodebaseFileFindings {
                     }
                 } finally { $hash.Dispose();$stream.Dispose() }
             }
+            $Budget.recorded++
             $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'file' -SourceLocation $rel -Evidence $evidence -Confidence 'low'))
             return , $out
         }
@@ -847,9 +850,14 @@ function Get-BoabCodebaseFileFindings {
     $nlArr = $nl.ToArray()
     $lines = Split-BoabRustLines -Content $content
 
+    $folder = $rel.Split([char[]]'/\')[0]
     foreach ($pat in (Get-BoabGenericPatterns)) {
+        $first = $true
         foreach ($m in $pat.Regex.Matches($content)) {
-            if ($out.Count -ge $Remaining) { return ,$out }
+            if ($Budget.recorded -ge $script:BoabMaxFindings) { return ,$out }
+            $wanted = Test-BoabFindingWanted -Budget $Budget -First $first -Key "$($pat.AlgorithmName)`0$($pat.KeySizeBits)`0$folder"
+            $first = $false
+            if (-not $wanted) { continue }
             $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index -Content $content -Budget $Budget
             $params = [ordered]@{}
             if ($null -ne $pat.KeySizeBits) { $params['key_size_bits'] = [int]$pat.KeySizeBits }
@@ -870,8 +878,12 @@ function Get-BoabCodebaseFileFindings {
 
     foreach ($pat in (Get-BoabLibraryPatterns)) {
         if ($pat.Language -cne $language) { continue }
+        $first = $true
         foreach ($m in $pat.Regex.Matches($content)) {
-            if ($out.Count -ge $Remaining) { return ,$out }
+            if ($Budget.recorded -ge $script:BoabMaxFindings) { return ,$out }
+            $wanted = Test-BoabFindingWanted -Budget $Budget -First $first -Key "$($pat.LibraryName)`0`0$folder"
+            $first = $false
+            if (-not $wanted) { continue }
             $ls = Get-BoabLineAndSnippet -NewlineOffsets $nlArr -Lines $lines -Start $m.Index -Content $content -Budget $Budget
             $evidence = [ordered]@{
                 kind         = 'library_import'
@@ -885,6 +897,30 @@ function Get-BoabCodebaseFileFindings {
         }
     }
     return , $out
+}
+
+# Places listed for each scan. Past this, only the first use of each algorithm in
+# each top-level folder is, so the inventory stays complete however large the
+# repository is.
+$script:BoabListedFindings = 16384
+# Where a scan stops, to bound memory.
+$script:BoabMaxFindings = 262144
+
+function New-BoabFindingBudget {
+    # `seen` holds the name, key size and top-level folder of what has been
+    # recorded, which is what makes an asset distinct.
+    @{ clipped = 0; recorded = 0; omitted = 0; seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
+}
+
+function Test-BoabFindingWanted {
+    # Whether to record another use, given whether it is the first in this file.
+    param([hashtable]$Budget, [bool]$First, [string]$Key)
+    if (($First -and $Budget.seen.Add($Key)) -or $Budget.recorded -lt $script:BoabListedFindings) {
+        $Budget.recorded++
+        return $true
+    }
+    $Budget.omitted++
+    $false
 }
 
 function New-BoabCodebaseOverrides {
@@ -974,22 +1010,24 @@ function Invoke-BoabCodebaseScan {
         Parents    = $true
         Overrides  = (New-BoabCodebaseOverrides -Root $root -Include $Include -Exclude $Exclude)
     }
-    $budget=@{clipped=0}
+    $budget=New-BoabFindingBudget
+    $unreadable=@{count=0}
     Invoke-BoabFileWalk -Root $root -Options $options -Visit {
         param($file)
         try {
-            $found = Get-BoabCodebaseFileFindings -ScanId $scan.id -File $file -Root $root -Remaining (16384-$scan.findings.Count) -Budget $budget
+            $found = Get-BoabCodebaseFileFindings -ScanId $scan.id -File $file -Root $root -Budget $budget
             $scan.findings.AddRange($found)
-            $options['stop']=($scan.findings.Count -ge 16384)
+            $options['stop']=($budget.recorded -ge $script:BoabMaxFindings)
         }
         catch {
-            $scan.error_message="incomplete collection: unreadable entry"
+            $unreadable.count++
             Write-Debug "skip ${file}: $($_.Exception.Message)"
         }
     }
 
-    if ($scan.findings.Count -ge 16384) { $scan.error_message='incomplete collection: finding limit reached' }
-    if ($options["walk_failed"]) { $scan.error_message="incomplete collection: unreadable directory" }
+    if ($budget.recorded -ge $script:BoabMaxFindings) { $scan.error_message="incomplete collection: more than $script:BoabMaxFindings findings" }
+    elseif ($unreadable.count -or $options['walk_failed']) { $scan.error_message="incomplete collection: $($unreadable.count + [int]$options['walk_failed']) file(s) or folder(s) could not be read" }
+    if ($budget.omitted) { $scan.config['omitted_findings']=[long]$budget.omitted }
     if ($budget.clipped) { $scan.config['clipped_snippets']=$budget.clipped }
     $scan.config['coverage_complete']=($null -eq $scan.error_message)
     $scan.status = 'completed'

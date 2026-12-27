@@ -242,13 +242,16 @@ fn reviewed_baseline_and_native_reports_gate_across_fresh_checkouts() {
 }
 
 #[test]
-fn finding_cap_and_utf8_snippets_are_bounded_and_partial() {
+fn listed_findings_and_utf8_snippets_are_bounded() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("app.py"), "é MD5 ".repeat(16_400)).unwrap();
     let scan = boab::scanners::codebase::scan_path(dir.path(), &Default::default()).unwrap();
     assert_eq!(scan.findings.len(), 16_384);
-    assert_eq!(scan.config["coverage_complete"], false);
-    assert!(scan.error_message.is_some());
+    // Every file was read and the algorithm is recorded, so nothing is missing
+    // from the inventory, but the uses left out are counted.
+    assert_eq!(scan.config["omitted_findings"], 16);
+    assert_eq!(scan.config["coverage_complete"], true);
+    assert_eq!(scan.error_message, None);
     assert!(scan
         .findings
         .iter()

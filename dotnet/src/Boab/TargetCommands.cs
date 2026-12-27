@@ -124,6 +124,7 @@ public static partial class Program
                 {
                     findings += scan.Findings.Count;
                     Dedup.PromoteIntoWorkspace(ws, scan, system?.Id);
+                    NoteOmitted(scan);
                 }
                 stored = true;
                 var unreachable = scans.Count(s => s.Status != ScanStatus.Completed);

@@ -4,6 +4,7 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,9 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
         .git_exclude(true)
         .git_global(true)
         .hidden(true)
-        .require_git(false);
+        .require_git(false)
+        // The same order on every machine, so the same places are listed.
+        .sort_by_file_name(|a, b| a.cmp(b));
 
     let mut overrides = ignore::overrides::OverrideBuilder::new(&root);
     // The last matching glob wins: --include can bring back a default exclude,
@@ -110,7 +113,7 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
     let walker = builder.build();
     let scan_id = scan.id;
     let mut skipped = 0;
-    let mut remaining = 16_384usize;
+    let mut recorder = Recorder::default();
     let mut clipped = 0usize;
     for entry in walker {
         let dent = match entry {
@@ -120,14 +123,14 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
                 continue;
             }
         };
-        if remaining == 0 {
+        if recorder.full() {
             break;
         }
         let path = dent.path();
         if !dent.file_type().map(|t| t.is_file()).unwrap_or(false) {
             continue;
         }
-        match scan_file(scan_id, path, &root, &mut remaining, &mut clipped) {
+        match scan_file(scan_id, path, &root, &mut recorder, &mut clipped) {
             Ok(mut new_findings) => scan.findings.append(&mut new_findings),
             Err(e) => {
                 skipped += 1;
@@ -136,11 +139,17 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
         }
     }
 
-    if remaining == 0 || skipped > 0 {
+    if recorder.full() {
         scan.error_message = Some(format!(
-            "incomplete collection: {skipped} unreadable entries, finding limit reached: {}",
-            remaining == 0
+            "incomplete collection: more than {MAX_FINDINGS} findings"
         ));
+    } else if skipped > 0 {
+        scan.error_message = Some(format!(
+            "incomplete collection: {skipped} file(s) or folder(s) could not be read"
+        ));
+    }
+    if recorder.omitted > 0 {
+        scan.config["omitted_findings"] = json!(recorder.omitted);
     }
     if clipped > 0 {
         scan.config["clipped_snippets"] = json!(clipped);
@@ -149,6 +158,43 @@ pub fn scan_path(path: &Path, options: &CodebaseOptions) -> Result<Scan> {
     scan.status = ScanStatus::Completed;
     scan.completed_at = Some(OffsetDateTime::now_utc());
     Ok(scan)
+}
+
+/// Places listed for each scan. Past this, only the first use of each algorithm
+/// in each top-level folder is, so the inventory stays complete however large
+/// the repository is.
+const LISTED_FINDINGS: usize = 16_384;
+/// Where a scan stops, to bound memory.
+const MAX_FINDINGS: usize = 262_144;
+
+#[derive(Default)]
+struct Recorder {
+    recorded: usize,
+    omitted: usize,
+    /// Name, key size and top-level folder of what has been recorded, which is
+    /// what makes an asset distinct.
+    seen: HashSet<(String, Option<u32>, String)>,
+}
+
+impl Recorder {
+    fn full(&self) -> bool {
+        self.recorded >= MAX_FINDINGS
+    }
+
+    /// Whether to record another use, given whether it is the first of its kind
+    /// in this file.
+    fn wants(&mut self, first: bool, name: &str, bits: Option<u32>, folder: &str) -> bool {
+        let new = first
+            && self
+                .seen
+                .insert((name.to_string(), bits, folder.to_string()));
+        if new || self.recorded < LISTED_FINDINGS {
+            self.recorded += 1;
+            return true;
+        }
+        self.omitted += 1;
+        false
+    }
 }
 
 fn relative(root: &Path, file: &Path) -> PathBuf {
@@ -161,7 +207,7 @@ fn scan_file(
     scan_id: Uuid,
     file: &Path,
     root: &Path,
-    remaining: &mut usize,
+    recorder: &mut Recorder,
     clipped: &mut usize,
 ) -> Result<Vec<Finding>> {
     let rel = relative(root, file).display().to_string();
@@ -198,7 +244,7 @@ fn scan_file(
                     evidence["fingerprint_sha256"] = json!(hex::encode(hash.finalize()));
                 }
             }
-            *remaining -= 1;
+            recorder.recorded += 1;
             out.push(Finding::new(
                 scan_id,
                 SourceType::File,
@@ -231,13 +277,16 @@ fn scan_file(
     let starts: Vec<usize> = std::iter::once(0)
         .chain(content.match_indices('\n').map(|(i, _)| i + 1))
         .collect();
+    let folder = rel.split(['/', '\\']).next().unwrap_or_default();
     // Algorithm-name patterns (generic, language-agnostic).
     for pat in GENERIC.iter() {
-        for m in pat.regex.find_iter(&content) {
-            if *remaining == 0 {
+        for (n, m) in pat.regex.find_iter(&content).enumerate() {
+            if recorder.full() {
                 return Ok(out);
             }
-            *remaining -= 1;
+            if !recorder.wants(n == 0, pat.algorithm_name, pat.key_size_bits, folder) {
+                continue;
+            }
             let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
             let mut params = serde_json::Map::new();
             if let Some(bits) = pat.key_size_bits {
@@ -271,11 +320,13 @@ fn scan_file(
         if pat.language != language {
             continue;
         }
-        for m in pat.regex.find_iter(&content) {
-            if *remaining == 0 {
+        for (n, m) in pat.regex.find_iter(&content).enumerate() {
+            if recorder.full() {
                 return Ok(out);
             }
-            *remaining -= 1;
+            if !recorder.wants(n == 0, pat.library_name, None, folder) {
+                continue;
+            }
             let (line, snippet) = line_and_snippet(&content, &starts, m.start(), clipped);
             let evidence = json!({
                 "kind": "library_import",

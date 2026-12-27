@@ -866,6 +866,7 @@ function Invoke-BoabRunScanRun {
                     $scan = & $scanner @splat
                     $findings = @($scan.findings).Count
                     [void](Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId)
+                    Write-BoabOmittedNote -Context $Context -Scan $scan
                     if ($null -ne $scan.error_message) {
                         $recordedFailure = $true
                         throw (New-BoabException ([string]$scan.error_message))
@@ -1015,7 +1016,7 @@ function Invoke-BoabRunScan {
             $scan = & $scanner @splat
             $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
             Write-BoabStdout $Context ("scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
-            return [int]($null -ne $scan.error_message)
+            return (Get-BoabScanExitCode -Context $Context -Scan $scan)
         }
         'tls' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
@@ -1060,7 +1061,7 @@ function Invoke-BoabRunScan {
             $scan = & $scanner @splat
             $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
             Write-BoabStdout $Context ("cert scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
-            return [int]($null -ne $scan.error_message)
+            return (Get-BoabScanExitCode -Context $Context -Scan $scan)
         }
         'run' {
             return (Invoke-BoabRunScanRun -Context $Context -Parsed $Parsed)
@@ -1092,7 +1093,7 @@ function Invoke-BoabRunScan {
             $scan = & $scanner @splat
             $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
             Write-BoabStdout $Context ("host scan {0} complete: {1} findings, inventory {2} entries" -f $scan.id, @($scan.findings).Count, $count)
-            return [int]($null -ne $scan.error_message)
+            return (Get-BoabScanExitCode -Context $Context -Scan $scan)
         }
         'kms' {
             $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
@@ -2180,6 +2181,22 @@ function Invoke-BoabRunTarget {
         }
     }
     finally { $guard.Dispose() }
+}
+
+function Get-BoabScanExitCode {
+    # 1 for a scan that could not read everything, after saying why.
+    param([hashtable]$Context, $Scan)
+    Write-BoabOmittedNote -Context $Context -Scan $Scan
+    if ($null -eq $Scan.error_message) { return 0 }
+    Write-BoabStderr $Context ("warning: {0}: {1}" -f $Scan.target, $Scan.error_message)
+    1
+}
+
+function Write-BoabOmittedNote {
+    # Every algorithm is in the inventory, but not every use of it is listed.
+    param([hashtable]$Context, $Scan)
+    $n = Get-BoabJsonU64 (Get-BoabJsonField $Scan.config 'omitted_findings')
+    if ($null -ne $n) { Write-BoabStderr $Context "note: $($Scan.target): $n more use(s) of the algorithms found are not listed one by one; the inventory is complete" }
 }
 
 function Invoke-BoabRunQuickstart {

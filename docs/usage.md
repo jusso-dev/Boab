@@ -66,7 +66,9 @@ boab scan codebase ./services/payments
 Boab walks the path with `.gitignore` semantics, applies per-language
 pattern packs (Rust, Go, Python, JavaScript/TypeScript, Java/Kotlin,
 .NET) plus generic algorithm-name patterns, and records every match as a
-Finding. Cert and keystore files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,
+Finding. In a very large repository, past 16,384 matches Boab lists only the
+first use of each algorithm in each top-level folder, and says how many it left
+out. The inventory still has every algorithm. Cert and keystore files (`.pem`, `.crt`, `.cer`, `.der`, `.p12`,
 `.pfx`, `.jks`, `.jceks`, `.key`) are also picked up.
 
 Use `--exclude` to skip more files or directories, and `--include` to scan

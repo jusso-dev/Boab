@@ -244,3 +244,35 @@ fn findings_match_the_golden_file_shared_with_dotnet() {
         serde_json::from_slice(&std::fs::read(golden).unwrap()).unwrap();
     assert_eq!(findings, expected);
 }
+
+/// A repository with tens of thousands of matches used to stop part way and
+/// leave everything after that out of the inventory.
+#[test]
+fn a_very_large_scan_lists_fewer_uses_but_misses_no_algorithm() {
+    let dir = tempfile::tempdir().unwrap();
+    for folder in ["aa", "zz"] {
+        std::fs::create_dir(dir.path().join(folder)).unwrap();
+    }
+    std::fs::write(dir.path().join("aa/big.py"), "md5\n".repeat(17_000)).unwrap();
+    std::fs::write(dir.path().join("zz/last.py"), "'RC4'\n'RC4'\nmd5\n").unwrap();
+    let scan = boab::scanners::codebase::scan_path(
+        dir.path(),
+        &boab::scanners::codebase::CodebaseOptions::default(),
+    )
+    .unwrap();
+    let last: Vec<&str> = scan
+        .findings
+        .iter()
+        .map(|f| f.source_location.as_str())
+        .filter(|l| l.contains("last.py"))
+        .collect();
+    assert_eq!(
+        last.len(),
+        2,
+        "one MD5 and one RC4 from the last folder: {last:?}"
+    );
+    assert_eq!(scan.findings.len(), 16_384 + 2);
+    assert_eq!(scan.config["omitted_findings"], 17_000 - 16_384 + 1);
+    assert_eq!(scan.config["coverage_complete"], true);
+    assert_eq!(scan.error_message, None);
+}
