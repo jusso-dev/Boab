@@ -637,7 +637,7 @@ function New-BoabSarifReport {
         if (-not $broken -and ($a.pqc_status -ceq 'symmetric_ok' -or $a.pqc_status -ceq 'resistant')) { continue }
 
         $notAfter = Get-BoabJsonI64 (Get-BoabJsonField $a.parameter_set 'not_after_unix')
-        $certDeadline = ($a.asset_type -ceq 'certificate') -and ($null -ne $notAfter) -and ($notAfter -lt $nowUnix -or $notAfter -ge $endOf2030)
+        $certDeadline = ($a.asset_type -ceq 'certificate') -and ($null -ne $notAfter) -and ($notAfter -lt $nowUnix -or ($notAfter -ge $endOf2030 -and $a.pqc_status -cin @('vulnerable', 'unknown')))
 
         if ($broken) { $ruleId = 'BOAB-PQC-001'; $level = 'error' }
         elseif ($certDeadline) { $ruleId = 'BOAB-PQC-002'; $level = 'error' }

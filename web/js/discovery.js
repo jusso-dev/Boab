@@ -3,7 +3,7 @@
 // Zero active subdomain brute-forcing, zero zone transfers.
 
 import { base64ToBytes, parseX509Der } from "./x509.js";
-import { scoreCertificate, PQC_STATUS } from "./scoring.js";
+import { isValidPast2030, scoreCertificate, PQC_STATUS } from "./scoring.js";
 
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -467,11 +467,13 @@ export function buildAssessment({
     const expired = cert.notAfterUnix !== null && cert.notAfterUnix < nowUnix;
     const daysToExpiry =
       cert.notAfterUnix !== null ? Math.floor((cert.notAfterUnix - nowUnix) / 86400) : null;
+    const validPast2030 = isValidPast2030({ ...cert, ...evaluation });
 
     return {
       ...cert,
       ...evaluation,
       expired,
+      validPast2030,
       daysToExpiry,
     };
   });
@@ -561,6 +563,7 @@ export function buildAssessment({
   let brokenCount = 0;
   let expiredCount = 0;
   let expiringSoonCount = 0;
+  let past2030Count = 0;
   let earliestActiveExpiry = null;
 
   for (const c of scoredCerts) {
@@ -568,6 +571,7 @@ export function buildAssessment({
     const tIdx = Math.min(Math.max((c.scores.triageTier || 4) - 1, 0), 3);
     tierCounts[tIdx]++;
     if (c.classicallyBroken) brokenCount++;
+    if (c.validPast2030) past2030Count++;
     if (c.expired) expiredCount++;
     else {
       if (c.daysToExpiry !== null && c.daysToExpiry <= 30) expiringSoonCount++;
@@ -607,6 +611,7 @@ export function buildAssessment({
       brokenCount,
       expiredCount,
       expiringSoonCount,
+      past2030Count,
       earliestActiveExpiry,
       totalHosts: hosts.length,
       liveHostCount,

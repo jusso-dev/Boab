@@ -169,7 +169,11 @@ fn classify_rule(
             .parameter_set
             .get("not_after_unix")
             .and_then(Value::as_i64)
-            .is_some_and(|t| t < today.unix_timestamp() || t >= END_OF_2030_UNIX);
+            .is_some_and(|t| {
+                t < today.unix_timestamp()
+                    || (t >= END_OF_2030_UNIX
+                        && matches!(asset.pqc_status, PqcStatus::Vulnerable | PqcStatus::Unknown))
+            });
 
     let (rule_id, level) = if broken {
         (RULE_BROKEN, "error")
@@ -401,6 +405,45 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_vulnerable_or_unknown_certificates_breach_the_2030_deadline() {
+        let today = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
+        let rule_for = |status: PqcStatus, not_after: i64| {
+            let mut cert = CryptoAsset::new(
+                AssetType::Certificate,
+                "RSA-3072".into(),
+                "CN=fixture.example.gov.au".into(),
+                status,
+                true,
+                crate::model::asset::MigrationDifficulty::Medium,
+            );
+            cert.parameter_set = json!({ "not_after_unix": not_after });
+            let score = scoring::score_asset_with_weights(
+                &cert,
+                None,
+                today,
+                &crate::config::ScoringConfig::default(),
+            );
+            classify_rule(&cert, &score, today).map(|(rule, _, _)| rule)
+        };
+        for status in [PqcStatus::Vulnerable, PqcStatus::Unknown] {
+            assert_eq!(rule_for(status, END_OF_2030_UNIX), Some(RULE_CERT_DEADLINE));
+            assert_ne!(
+                rule_for(status, END_OF_2030_UNIX - 1),
+                Some(RULE_CERT_DEADLINE)
+            );
+        }
+        // A PQ/T hybrid certificate may outlive 2030, but an expired one is still an error.
+        assert_eq!(
+            rule_for(PqcStatus::Hybrid, END_OF_2030_UNIX),
+            Some(RULE_TRANSITIONAL_OR_UNKNOWN)
+        );
+        assert_eq!(
+            rule_for(PqcStatus::Hybrid, today.unix_timestamp() - 1),
+            Some(RULE_CERT_DEADLINE)
+        );
+    }
 
     #[test]
     fn endpoint_uri_avoids_scheme_confusion() {

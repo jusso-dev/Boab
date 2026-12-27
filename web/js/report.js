@@ -2,6 +2,8 @@
 // Matches the exact Kimberley / Ocean / Light / High-Contrast stylesheets and
 // ASD 2026 / 2028 / 2030 narrative structure from src/report/pdf.rs.
 
+import { isValidPast2030 } from "./scoring.js";
+
 export const REPO_URL = "https://github.com/jusso-dev/Boab";
 const REPO_LABEL = "github.com/jusso-dev/Boab";
 const BOAB_VERSION = "0.1.0 (Web)";
@@ -261,6 +263,11 @@ function buildRecommendedActions(assessment) {
       `<strong>Renew ${plural(summary.expiringSoonCount, "certificate", "certificates")} expiring within 30 days</strong> and verify automated ACME/CA renewal workflows are ready for future FIPS 204 (ML-DSA) chains.`
     );
   }
+  if ((summary.past2030Count || 0) > 0) {
+    actions.push(
+      `<strong>Plan rotation for ${plural(summary.past2030Count, "quantum-vulnerable certificate", "quantum-vulnerable certificates")} valid past ASD's 2030 deadline</strong> (ASD ISM controls <code>ISM-1917</code> and <code>ISM-1991</code>): shorten validity lifetimes and prepare FIPS 204 (ML-DSA) reissuance before 2031.`
+    );
+  }
   if (t1 + t2 > 0) {
     actions.push(
       `<strong>Prioritise ${plural(t1 + t2, "certificate", "certificates")} inside the ASD 2028 transition window</strong> (Tier 1: ${groupNum(t1)}, Tier 2: ${groupNum(t2)}). Confirm CA roadmaps for NIST FIPS 204 (ML-DSA) WebPKI leaf and intermediate issuance.`
@@ -438,7 +445,7 @@ export function renderReportHtml(assessment, { theme = "kimberley", logoDataUri 
   <td><span class="an-host">${esc(h.host)}${h.hasWildcardCert ? ' <span class="tag">wildcard</span>' : ""}</span></td>
   <td>${dnsCell}</td>
   <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="aa">${esc(c.signatureAlgorithm)}</span>` : "-"}</td>
-  <td>${c ? `${esc(c.issuerCn)}<span class="aa">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "-"}</td>
+  <td>${c ? `${esc(c.issuerCn)}<span class="aa">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}${isValidPast2030(c) ? ' <span class="tag tag-warn">POST-2030</span>' : ""}</span>` : "-"}</td>
   <td>${c ? statusBadge(c.pqcStatus) : "-"}</td>
   <td>${c ? tierBadge(c.scores.triageTier) : "-"}</td>
 </tr>`;
@@ -481,6 +488,7 @@ export function renderReportHtml(assessment, { theme = "kimberley", logoDataUri 
       if (c.classicallyBroken) flags.push('<span class="tag tag-broken">BROKEN</span>');
       if (c.revoked) flags.push('<span class="tag tag-broken">REVOKED</span>');
       if (c.expired) flags.push('<span class="tag tag-warn">EXPIRED</span>');
+      if (isValidPast2030(c)) flags.push('<span class="tag tag-warn">POST-2030</span>');
       return `<tr>
   <td><span class="an-host">${esc(c.subjectCn)} ${flags.join(" ")}</span><span class="aa">${esc(sanPreview)}</span></td>
   <td><code>${esc(c.keyLabel)}</code><span class="aa">${esc(c.signatureAlgorithm)}</span></td>
@@ -723,6 +731,12 @@ function securityLevels({ publicKeyAlgorithm = "", publicKeyBits: bits, pqcStatu
       quantum: pqcStatus === "resistant" ? category : 0,
     };
   }
+  if (/^x-?wing$/i.test(publicKeyAlgorithm)) {
+    return {
+      classical: 192,
+      quantum: pqcStatus === "hybrid" || pqcStatus === "resistant" ? 3 : 0,
+    };
+  }
   if (/^(?:XMSS|LMS|HSS)\b/i.test(publicKeyAlgorithm)) {
     return { classical: 128, quantum: pqcStatus === "resistant" ? 1 : 0 };
   }
@@ -810,7 +824,6 @@ export function buildSarifReport(assessment) {
   const NIST_IR_8547_URL = "https://csrc.nist.gov/pubs/ir/8547/ipd";
   const ASD_VENDOR_URL =
     "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors";
-  const END_OF_2030_MS = Date.UTC(2031, 0, 1);
   const nowMs = Date.now();
 
   const rules = [
@@ -869,7 +882,7 @@ export function buildSarifReport(assessment) {
     const notAfterMs = c.notAfter ? Date.parse(c.notAfter) : NaN;
     const certDeadline =
       !Number.isNaN(notAfterMs) &&
-      (notAfterMs < nowMs || (c.pqcStatus === "vulnerable" && notAfterMs >= END_OF_2030_MS));
+      (notAfterMs < nowMs || isValidPast2030(c));
 
     let ruleId = "BOAB-PQC-005";
     let level = "note";
@@ -966,16 +979,10 @@ export function ismControlsForCert(cert) {
  * Build a formula-safe RFC 4180 CSV inventory of discovered X.509 certificates.
  */
 export function buildCsvInventory(assessment) {
-  const END_OF_2030_MS = Date.UTC(2031, 0, 1);
   const header =
     "subject_cn,sans,issuer_cn,public_key,key_bits,signature_algorithm,not_before,not_after,expired,valid_past_2030,pqc_status,triage_tier,priority,ism_controls,fingerprint_sha256";
   const lines = [header];
   for (const c of assessment.certs || []) {
-    const notAfterMs = c.notAfter ? Date.parse(c.notAfter) : NaN;
-    const past2030 =
-      !Number.isNaN(notAfterMs) &&
-      notAfterMs >= END_OF_2030_MS &&
-      (c.pqcStatus === "vulnerable" || c.pqcStatus === "unknown");
     const fields = [
       csvCell(c.subjectCn || ""),
       csvCell((c.sans || []).join("; ")),
@@ -986,7 +993,7 @@ export function buildCsvInventory(assessment) {
       c.notBefore || "",
       c.notAfter || "",
       c.expired ? "true" : "false",
-      past2030 ? "true" : "false",
+      isValidPast2030(c) ? "true" : "false",
       c.pqcStatus || "unknown",
       String(c.scores?.triageTier ?? 4),
       Number(c.scores?.priority ?? 0).toFixed(1),

@@ -436,3 +436,99 @@ test("CSV inventory export neutralises spreadsheet formulas and includes ISM con
   assert.ok(csv.includes(",false,false,resistant,4,1.8,ISM-0471; ISM-1917; ISM-1990; ISM-1991,cafebabe"));
   assert.deepEqual(ismControlsForCert({ pqcStatus: PQC_STATUS.VULNERABLE }), ["ISM-0471", "ISM-1917", "ISM-1991"]);
 });
+
+test("Post-2030 ASD deadline flags appear in summary and HTML report, and X-Wing maps to NIST Level 3", () => {
+  const assessment = buildAssessment({
+    subjectTitle: "post2030.example.gov.au",
+    domain: "post2030.example.gov.au",
+    certs: [
+      {
+        source: "fixture",
+        subject: "CN=long.post2030.example.gov.au",
+        subjectCn: "long.post2030.example.gov.au",
+        issuer: "CN=Example CA",
+        issuerCn: "Example CA",
+        issuerOrg: "Example CA",
+        fingerprintSha256: "11".repeat(32),
+        publicKeyAlgorithm: "RSA",
+        publicKeyBits: 2048,
+        publicKeyCurve: null,
+        signatureAlgorithm: "sha256WithRSAEncryption",
+        notBefore: "2026-01-01T00:00:00Z",
+        notAfter: "2035-06-01T00:00:00Z",
+        notBeforeUnix: 1767225600,
+        notAfterUnix: 2064268800,
+        sans: ["long.post2030.example.gov.au"],
+      },
+      {
+        source: "fixture",
+        subject: "CN=pq.post2030.example.gov.au",
+        subjectCn: "pq.post2030.example.gov.au",
+        issuer: "CN=PQ CA",
+        issuerCn: "PQ CA",
+        issuerOrg: "PQ CA",
+        fingerprintSha256: "22".repeat(32),
+        publicKeyAlgorithm: "ML-DSA-65",
+        publicKeyBits: null,
+        publicKeyCurve: null,
+        signatureAlgorithm: "ML-DSA-65",
+        notBefore: "2026-01-01T00:00:00Z",
+        notAfter: "2035-06-01T00:00:00Z",
+        notBeforeUnix: 1767225600,
+        notAfterUnix: 2064268800,
+        sans: ["pq.post2030.example.gov.au"],
+      },
+    ],
+  });
+
+  assert.equal(assessment.summary.past2030Count, 1);
+  assert.equal(assessment.certs.find((c) => c.subjectCn === "long.post2030.example.gov.au").validPast2030, true);
+  assert.equal(assessment.certs.find((c) => c.subjectCn === "pq.post2030.example.gov.au").validPast2030, false);
+
+  const html = renderReportHtml(assessment);
+  assert.ok(html.includes("POST-2030"), "HTML report should tag post-2030 vulnerable certificates");
+  assert.ok(html.includes("ISM-1917") && html.includes("ISM-1991"), "HTML report should cite ISM-1917 and ISM-1991 for post-2030 certs");
+
+  const xwingCbom = buildCycloneDxCbom({
+    generatedAt: "2026-06-01T00:00:00Z",
+    subjectTitle: "xwing.example.gov.au",
+    certs: [
+      {
+        subject: "CN=xwing.example.gov.au",
+        subjectCn: "xwing.example.gov.au",
+        issuer: "CN=PQ CA",
+        issuerCn: "PQ CA",
+        keyLabel: "X-Wing",
+        publicKeyAlgorithm: "X-Wing",
+        publicKeyBits: null,
+        signatureAlgorithm: "ML-DSA-65",
+        pqcStatus: PQC_STATUS.HYBRID,
+        fingerprintSha256: "33".repeat(32),
+        sans: ["xwing.example.gov.au"],
+        scores: { triageTier: 4, priority: 2.5 },
+      },
+    ],
+  });
+  assert.equal(xwingCbom.components[0].cryptoProperties.algorithmProperties.nistQuantumSecurityLevel, 3);
+});
+
+test("SARIF deadline rule covers unknown certificates and exempts hybrids", () => {
+  const cert = (subjectCn, pqcStatus, notAfter) => ({
+    subjectCn,
+    pqcStatus,
+    notAfter,
+    scores: { algoVuln: 5, triageTier: 3, priority: 4 },
+  });
+  const sarif = buildSarifReport({
+    certs: [
+      cert("vulnerable", PQC_STATUS.VULNERABLE, "2031-01-01T00:00:00Z"),
+      cert("unknown", PQC_STATUS.UNKNOWN, "2031-01-01T00:00:00Z"),
+      cert("hybrid", PQC_STATUS.HYBRID, "2031-01-01T00:00:00Z"),
+      cert("hybrid-expired", PQC_STATUS.HYBRID, "2024-06-01T00:00:00Z"),
+    ],
+  });
+  assert.deepEqual(
+    sarif.runs[0].results.map((r) => r.ruleId),
+    ["BOAB-PQC-002", "BOAB-PQC-002", "BOAB-PQC-005", "BOAB-PQC-002"]
+  );
+});

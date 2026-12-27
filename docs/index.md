@@ -98,9 +98,8 @@ hide:
     ```powershell
     Import-Module ./powershell/Boab
 
-    Invoke-Boab init
-    Invoke-Boab system add --name "Payments API" --classification protected --criticality mission_critical --soci --lifetime-years 20
-    Invoke-Boab scan codebase ./src
+    Invoke-Boab quickstart ./src --system "Payments API" --classification protected --criticality mission_critical --soci --guidance asd-pqc
+    Invoke-Boab status --system "Payments API" --fail-on high
     Invoke-Boab report --format pdf --title "Payments API" -o readiness.pdf
     ```
 

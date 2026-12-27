@@ -11,3 +11,6 @@ dotnet/**/obj/
 dotnet/publish/
 
 oracles/node_modules/
+
+# Pester output from Invoke-Pester -CI
+/testResults.xml

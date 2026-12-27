@@ -357,6 +357,46 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('config', 'set', 'scoring.weights', 'default')
     }
 
+    It 'sarif flags only vulnerable or unknown certificates past 2030' {
+        $cert = {
+            param($Id, $Name, $Status, $NotAfter)
+            [ordered]@{
+                id = "00000000-0000-4000-8000-00000000000$Id"; asset_type = 'certificate'; algorithm_name = 'RSA-3072'
+                algorithm_oid = $null; primitive = 'signature'; parameter_set = [ordered]@{ not_after_unix = $NotAfter }
+                pqc_status = $Status; quantum_vulnerable = $true; name = $Name; description = $null; system_id = $null
+                data_classification = $null; data_retention_horizon_year = $null; migration_difficulty = 'medium'
+                migration_status = 'not_started'; target_milestone = $null; tags = @()
+                first_seen_at = '2026-01-01T00:00:00Z'; last_seen_at = '2026-01-01T00:00:00Z'; notes = $null
+            }
+        }
+        $json = ConvertTo-Json -Depth 8 -InputObject @(
+            (& $cert 1 'CN=vulnerable.example' 'vulnerable' 1924992000)
+            (& $cert 2 'CN=unknown.example' 'unknown' 1924992000)
+            (& $cert 3 'CN=hybrid.example' 'hybrid' 1924992000)
+            (& $cert 4 'CN=hybrid-expired.example' 'hybrid' 1717200000)
+        )
+        $saved = @{}
+        foreach ($ws in $script:RustWs, $script:PsWs) {
+            $path = Join-Path $ws '.boab' 'inventory.json'
+            $saved[$path] = [System.IO.File]::ReadAllBytes($path)
+            [System.IO.File]::WriteAllText($path, $json)
+        }
+        try {
+            Invoke-ParityStep @('report', '--format', 'sarif', '-o', '{ws}/deadline.sarif.json')
+            Assert-ParityFile 'deadline.sarif.json'
+            $results = (Get-Content -Raw (Join-Path $script:PsWs 'deadline.sarif.json') | ConvertFrom-Json).runs[0].results
+            $rules = @{}
+            foreach ($r in $results) { $rules[$r.locations[0].logicalLocations[0].name] = $r.ruleId }
+            $rules['CN=vulnerable.example'] | Should -Be 'BOAB-PQC-002'
+            $rules['CN=unknown.example'] | Should -Be 'BOAB-PQC-002'
+            $rules['CN=hybrid.example'] | Should -Be 'BOAB-PQC-005'
+            $rules['CN=hybrid-expired.example'] | Should -Be 'BOAB-PQC-002'
+        }
+        finally {
+            foreach ($path in $saved.Keys) { [System.IO.File]::WriteAllBytes($path, $saved[$path]) }
+        }
+    }
+
     It 'scan run and --system linking' {
         # Dry-run catches missing system before it is registered
         Invoke-ParityStep @('scan', 'run', '--file', '{repo}/examples/quickstart/boab.toml', '--dry-run')

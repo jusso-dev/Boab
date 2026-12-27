@@ -304,7 +304,7 @@ public static class ReportWriters
                 : null;
             bool certIssue = a.AssetType == AssetType.Certificate && notAfter.HasValue &&
                 (notAfter.Value < today.ToUnixTimeSeconds() ||
-                 (a.PqcStatus == PqcStatus.Vulnerable && notAfter.Value > EndOf2030Unix));
+                 (a.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Unknown && notAfter.Value >= EndOf2030Unix));
 
             string ruleId, level;
             if (broken) { ruleId = "BOAB-PQC-001"; level = "error"; }

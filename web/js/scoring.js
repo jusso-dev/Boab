@@ -13,6 +13,18 @@ export const PQC_STATUS = {
   SYMMETRIC_OK: "symmetric_ok",
 };
 
+/** 2031-01-01T00:00:00Z, immediately after ASD's end-of-2030 deadline. */
+export const END_OF_2030_MS = Date.UTC(2031, 0, 1);
+
+/** True when a vulnerable or unclassified certificate outlives ASD's end-of-2030 deadline. */
+export function isValidPast2030(cert) {
+  if (!cert?.notAfter) return false;
+  return (
+    Date.parse(cert.notAfter) >= END_OF_2030_MS &&
+    (cert.pqcStatus === PQC_STATUS.VULNERABLE || cert.pqcStatus === PQC_STATUS.UNKNOWN)
+  );
+}
+
 export function normaliseAlgorithm(name) {
   return String(name || "")
     .toLowerCase()

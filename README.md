@@ -252,8 +252,9 @@ boab scan kms aws-describe.json        # exported KMS listings (AWS, Azure, GCP)
 boab target add --name payments-code --kind codebase --value . --system "Payments"
 boab scan run --snapshot baseline --report
 
-# 4. Inspect posture, triage assets, and diff progress as you iterate.
+# 4. Inspect posture (workspace-wide or per system), triage assets, and diff progress as you iterate.
 boab status --fail-on high
+boab status --system "Payments" --format json --fail-on high
 boab inventory list --tier 1 --sort priority --format json
 boab inventory edit <asset-id> --status in_progress --notes "Migrating to ML-DSA-65"
 boab check --guidance asd-pqc --fail-on high

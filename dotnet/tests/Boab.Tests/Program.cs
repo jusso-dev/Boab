@@ -30,6 +30,7 @@ public static class Program
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
         await RunAsync("Plans, snapshots, SHA-256 verify, diff, and NSA check", () => TestPlansSnapshotsCheckAsync(repoRoot));
         Run("All 6 report formats (JSON, CBOM, SARIF 2.1.0, MD, HTML themes, PDF)", () => TestReports(repoRoot));
+        Run("SARIF flags only vulnerable or unknown certificates past 2030", TestSarifDeadline);
         Run("A keystore that cannot be opened never retires certificates", TestUnreadableKeystore);
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
@@ -301,6 +302,44 @@ public static class Program
             Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--expiring-within", "30", "--format", "csv"]) == 0, "inventory list --expiring-within failed");
             Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--valid-past-2030", "--format", "json"]) == 0, "inventory list --valid-past-2030 failed");
             Assert(await Boab.Program.Main(["--workspace", tmp, "inventory", "list", "--expired", "--expiring-within", "30"]) == 1, "conflicting --expired and --expiring-within must fail");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void TestSarifDeadline()
+    {
+        const long endOf2030 = 1_924_992_000;
+        var tmp = MakeTempDir();
+        try
+        {
+            var ws = BoabWorkspace.Init(tmp);
+            CryptoAsset Cert(string name, PqcStatus status, long notAfter) => new()
+            {
+                AssetType = AssetType.Certificate,
+                AlgorithmName = "RSA-3072",
+                Name = name,
+                PqcStatus = status,
+                QuantumVulnerable = true,
+                ParameterSet = new System.Text.Json.Nodes.JsonObject { ["not_after_unix"] = notAfter }
+            };
+            BoabWorkspace.SaveInventory(ws,
+            [
+                Cert("vulnerable", PqcStatus.Vulnerable, endOf2030),
+                Cert("unknown", PqcStatus.Unknown, endOf2030),
+                Cert("hybrid", PqcStatus.Hybrid, endOf2030),
+                Cert("hybrid-expired", PqcStatus.Hybrid, 1_717_200_000)
+            ]);
+            var output = Path.Combine(tmp, "deadline.sarif.json");
+            ReportWriters.WriteSarif(ws, output);
+            using var doc = JsonDocument.Parse(File.ReadAllText(output));
+            var results = doc.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().ToList();
+            string RuleFor(string name) => results
+                .Single(r => r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString() == name)
+                .GetProperty("ruleId").GetString()!;
+            Assert(RuleFor("vulnerable") == "BOAB-PQC-002", "vulnerable certificate past 2030 must breach the deadline");
+            Assert(RuleFor("unknown") == "BOAB-PQC-002", "unknown certificate past 2030 must breach the deadline");
+            Assert(RuleFor("hybrid") == "BOAB-PQC-005", "hybrid certificate past 2030 must not breach the deadline");
+            Assert(RuleFor("hybrid-expired") == "BOAB-PQC-002", "expired hybrid certificate must be flagged");
         }
         finally { Directory.Delete(tmp, true); }
     }

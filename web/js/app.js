@@ -21,6 +21,7 @@ import {
   ismControlsForCert,
   buildCliCommands,
 } from "./report.js";
+import { isValidPast2030 } from "./scoring.js";
 
 const state = {
   mode: "domain",
@@ -758,19 +759,13 @@ function renderInventoryTable() {
       <th>LATICE Tier</th>
     </tr>`;
 
-    const END_OF_2030_MS = Date.UTC(2031, 0, 1);
-    const isPast2030Vuln = (cert) => {
-      if (!cert || !cert.notAfter) return false;
-      const ms = Date.parse(cert.notAfter);
-      return !Number.isNaN(ms) && ms >= END_OF_2030_MS && (cert.pqcStatus === "vulnerable" || cert.pqcStatus === "unknown");
-    };
     const rows = a.hosts.filter((h) => {
       const c = h.primaryCert;
       if (filter === "live" && !h.dns?.resolves) return false;
       if (filter === "expiring" && (!c || c.expired || c.daysToExpiry === null || c.daysToExpiry > 30)) return false;
       if (filter === "broken" && (!c || !c.classicallyBroken)) return false;
       if (filter === "expired" && (!c || !c.expired)) return false;
-      if (filter === "past2030" && !isPast2030Vuln(c)) return false;
+      if (filter === "past2030" && !isValidPast2030(c)) return false;
       if (q) {
         const hay = `${h.host} ${c?.keyLabel || ""} ${c?.issuerCn || ""} ${h.dns?.cdnEdge || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -794,7 +789,7 @@ function renderInventoryTable() {
           <td><span class="host-name">${esc(h.host)}${h.hasWildcardCert ? ' <span class="tag">wildcard</span>' : ""}</span><span class="cell-sub">${plural(h.certCount, "cert", "certs")}</span></td>
           <td>${dnsCell}</td>
           <td>${c ? `<code>${esc(c.keyLabel)}</code><span class="cell-sub">${esc(c.signatureAlgorithm)}</span>` : "-"}</td>
-          <td>${c ? `${esc(c.issuerCn)}<span class="cell-sub">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}</span>` : "-"}</td>
+          <td>${c ? `${esc(c.issuerCn)}<span class="cell-sub">${shortDate(c.notAfter)}${c.expired ? ' <span class="tag tag-broken">Expired</span>' : ""}${isValidPast2030(c) ? ' <span class="tag tag-warn">POST-2030</span>' : ""}</span>` : "-"}</td>
           <td>${c ? statusBadgeHtml(c.pqcStatus) : "-"}</td>
           <td>${c ? `${tierBadgeHtml(c.scores.triageTier)}<span class="cell-sub">Score ${c.scores.priority.toFixed(1)}</span>` : "-"}</td>
         </tr>`;
@@ -810,19 +805,13 @@ function renderInventoryTable() {
       <th>LATICE Tier</th>
     </tr>`;
 
-    const END_OF_2030_MS = Date.UTC(2031, 0, 1);
     const rows = a.certs
       .map((c, idx) => ({ c, idx }))
       .filter(({ c }) => {
         if (filter === "expiring" && (c.expired || c.daysToExpiry === null || c.daysToExpiry > 30)) return false;
         if (filter === "broken" && !c.classicallyBroken) return false;
         if (filter === "expired" && !c.expired) return false;
-        if (filter === "past2030") {
-          const ms = c.notAfter ? Date.parse(c.notAfter) : NaN;
-          if (Number.isNaN(ms) || ms < END_OF_2030_MS || (c.pqcStatus !== "vulnerable" && c.pqcStatus !== "unknown")) {
-            return false;
-          }
-        }
+        if (filter === "past2030" && !isValidPast2030(c)) return false;
         if (q) {
           const hay = `${c.subjectCn} ${c.sans.join(" ")} ${c.keyLabel} ${c.issuerCn} ${c.signatureAlgorithm}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -837,6 +826,7 @@ function renderInventoryTable() {
         if (c.classicallyBroken) flags.push('<span class="tag tag-broken">BROKEN</span>');
         if (c.revoked) flags.push('<span class="tag tag-broken">REVOKED</span>');
         if (c.expired) flags.push('<span class="tag tag-warn">EXPIRED</span>');
+        if (isValidPast2030(c)) flags.push('<span class="tag tag-warn">POST-2030</span>');
         const sanSub =
           c.sans.length > 3
             ? `${c.sans.slice(0, 3).join(", ")} (+${c.sans.length - 3} more)`
@@ -864,7 +854,7 @@ function openCertModal(cert) {
       <dt>Issuer</dt><dd><code>${esc(cert.issuer)}</code></dd>
       <dt>Public key</dt><dd><code>${esc(cert.keyLabel)}</code> ${cert.publicKeyBits ? `(${cert.publicKeyBits} bits)` : ""}</dd>
       <dt>Signature algorithm</dt><dd><code>${esc(cert.signatureAlgorithm)}</code></dd>
-      <dt>Validity</dt><dd>${shortDate(cert.notBefore)} &rarr; ${shortDate(cert.notAfter)} ${cert.expired ? '<span class="tag tag-broken">EXPIRED</span>' : cert.daysToExpiry !== null ? `(${cert.daysToExpiry} days remaining)` : ""}</dd>
+      <dt>Validity</dt><dd>${shortDate(cert.notBefore)} &rarr; ${shortDate(cert.notAfter)} ${cert.expired ? '<span class="tag tag-broken">EXPIRED</span>' : cert.daysToExpiry !== null ? `(${cert.daysToExpiry} days remaining)` : ""}${isValidPast2030(cert) ? ' <span class="tag tag-warn">POST-2030</span>' : ""}</dd>
       <dt>SHA-256 fingerprint</dt><dd><code>${esc(cert.fingerprintSha256)}</code></dd>
       <dt>Serial (hex)</dt><dd><code>${esc(cert.serialHex || "-")}</code></dd>
       <dt>PQC status</dt><dd>${statusBadgeHtml(cert.pqcStatus)} ${tierBadgeHtml(s.triageTier)}</dd>
