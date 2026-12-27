@@ -577,3 +577,66 @@ fn html_report_is_dated_where_it_is_made() {
     // 14 hours ahead and 12 behind: never the same date.
     assert_ne!(prepared("AHEAD-14"), prepared("BEHIND12"));
 }
+
+/// A pull request that adds a second use of an algorithm needs an alert on the
+/// new line, and alerts must not all reopen when unrelated lines move.
+#[test]
+fn sarif_reports_each_use_in_code_on_its_own_line() {
+    let repo = TempDir::new().unwrap();
+    let src = repo.path().join("src/pay ments");
+    std::fs::create_dir_all(&src).unwrap();
+    let file = src.join("hash.py");
+    let scan = |text: &str| -> Vec<(String, u64, String)> {
+        std::fs::write(&file, text).unwrap();
+        let run = |args: &[&str]| {
+            bin()
+                .arg("--workspace")
+                .arg(repo.path())
+                .args(args)
+                .assert()
+                .success();
+        };
+        run(&["init"]);
+        // Overlapping scans must not report a line twice.
+        run(&["scan", "codebase", repo.path().to_str().unwrap()]);
+        run(&[
+            "scan",
+            "codebase",
+            repo.path().join("src").to_str().unwrap(),
+        ]);
+        run(&["report", "--format", "sarif"]);
+        let text =
+            std::fs::read_to_string(repo.path().join(".boab/reports/boab.sarif.json")).unwrap();
+        let sarif: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut found: Vec<_> = sarif["runs"][0]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["properties"]["algorithm"] == "MD5")
+            .map(|r| {
+                let at = &r["locations"][0]["physicalLocation"];
+                (
+                    at["artifactLocation"]["uri"].as_str().unwrap().to_string(),
+                    at["region"]["startLine"].as_u64().unwrap(),
+                    r["partialFingerprints"]["boab/occurrence/v1"]
+                        .as_str()
+                        .unwrap()
+                        .to_string(),
+                )
+            })
+            .collect();
+        found.sort_by_key(|f| f.1);
+        found
+    };
+    let first = scan("import hashlib\nhashlib.md5(a)\n");
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(
+        (first[0].0.as_str(), first[0].1),
+        ("src/pay%20ments/hash.py", 2)
+    );
+
+    let second = scan("import hashlib\n# moved\n\nhashlib.md5(a)\nhashlib.md5(b)\n");
+    assert_eq!(second.iter().map(|f| f.1).collect::<Vec<_>>(), [4, 5]);
+    assert_eq!(second[0].2, first[0].2, "moved code is not a new finding");
+    assert_ne!(second[1].2, first[0].2);
+}

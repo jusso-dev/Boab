@@ -1,6 +1,7 @@
 //! OASIS SARIF 2.1.0 report writer for CI code-scanning integration
 //! (GitHub Code Scanning, Azure DevOps, GitLab, and compatible tooling).
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -8,8 +9,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::model::asset::{AssetType, CryptoAsset, MigrationStatus, PqcStatus};
+use crate::model::scan::ScanType;
 use crate::model::score::RiskScore;
 use crate::model::system::System;
 use crate::scoring;
@@ -241,6 +244,60 @@ fn uri_reference(path: &str) -> String {
     out
 }
 
+/// Where a scan found something in source code.
+struct Place {
+    path: String,
+    line: Option<u64>,
+}
+
+/// Every place each asset was found by the newest code scan that saw it, with
+/// paths relative to the workspace, which is normally the repository. Paths in a
+/// folder outside the workspace stay relative to that folder.
+fn code_places(ws: &Workspace) -> Result<HashMap<Uuid, Vec<Place>>> {
+    let mut scans = storage::list_scans(ws)?;
+    scans.retain(|s| s.scan_type == ScanType::Codebase);
+    scans.sort_by_key(|s| (s.started_at, s.id));
+    let root = ws.root().display().to_string().replace('\\', "/");
+    let mut places = HashMap::new();
+    for scan in scans {
+        let target = scan.target.replace('\\', "/");
+        let inside = target
+            .strip_prefix(root.trim_end_matches('/'))
+            .and_then(|p| {
+                if p.is_empty() {
+                    Some("")
+                } else {
+                    p.strip_prefix('/')
+                }
+            });
+        let mut seen: HashMap<Uuid, Vec<Place>> = HashMap::new();
+        for finding in &scan.findings {
+            let Some(id) = finding.crypto_asset_id else {
+                continue;
+            };
+            let line = finding.evidence.get("line").and_then(Value::as_u64);
+            let location = finding.source_location.replace('\\', "/");
+            let file = line
+                .and_then(|n| location.strip_suffix(&format!(":{n}")))
+                .unwrap_or(&location);
+            let path = match (inside, file) {
+                // The target is one file, so its findings have no path of their own.
+                (Some(folder), "") => folder.to_string(),
+                (None, "") => target.rsplit('/').next().unwrap_or_default().to_string(),
+                (Some(folder), file) if !folder.is_empty() => format!("{folder}/{file}"),
+                (_, file) => file.to_string(),
+            };
+            seen.entry(id).or_default().push(Place { path, line });
+        }
+        for found in seen.values_mut() {
+            found.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
+            found.dedup_by(|a, b| (&a.path, a.line) == (&b.path, b.line));
+        }
+        places.extend(seen);
+    }
+    Ok(places)
+}
+
 fn build_message(
     asset: &CryptoAsset,
     sys: Option<&System>,
@@ -257,9 +314,14 @@ fn build_message(
         .map(|s| format!(" on system '{}'", s.name))
         .unwrap_or_default();
     let broken_note = if broken { " [classically broken]" } else { "" };
+    // Code findings are named after their algorithm.
+    let uses = if asset.name == asset.algorithm_name {
+        "Uses".to_string()
+    } else {
+        format!("{} uses", asset.name)
+    };
     format!(
-        "{} uses {}{}{} (pqc_status={}, tier {}, priority {:.1}){}. Recommended action: {}",
-        asset.name,
+        "{uses} {}{}{} (pqc_status={}, tier {}, priority {:.1}){}. Recommended action: {}",
         asset.algorithm_name,
         bits_suffix,
         broken_note,
@@ -337,12 +399,15 @@ pub fn build(ws: &Workspace) -> Result<Value> {
             .then_with(|| a.asset.name.cmp(&b.asset.name))
     });
 
-    let results: Vec<Value> = candidates
-        .into_iter()
-        .map(|c| {
-            let fp = hex::encode(Sha256::digest(c.fingerprint_key.as_bytes()));
-            let message = build_message(c.asset, c.system, &c.score, c.broken);
-            let priority = ((f64::from(c.score.priority)) * 10.0).round() / 10.0;
+    let places = code_places(ws)?;
+    let digest = |text: &str| hex::encode(Sha256::digest(text.as_bytes()));
+    let mut results: Vec<Value> = Vec::new();
+    // Overlapping scans, such as `.` and `./src`, see the same line twice.
+    let mut reported = HashSet::new();
+    for c in candidates {
+        let message = build_message(c.asset, c.system, &c.score, c.broken);
+        let priority = ((f64::from(c.score.priority)) * 10.0).round() / 10.0;
+        let result = |uri: &str| {
             json!({
                 "ruleId": c.rule_id,
                 "level": c.level,
@@ -350,7 +415,7 @@ pub fn build(ws: &Workspace) -> Result<Value> {
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": { "uri": uri_reference(&c.uri) }
+                            "artifactLocation": { "uri": uri_reference(uri) }
                         },
                         "logicalLocations": [
                             {
@@ -361,7 +426,7 @@ pub fn build(ws: &Workspace) -> Result<Value> {
                     }
                 ],
                 "partialFingerprints": {
-                    "boab/snapshotKey/v1": fp
+                    "boab/snapshotKey/v1": digest(&c.fingerprint_key)
                 },
                 "properties": {
                     "assetId": c.asset.id,
@@ -377,8 +442,40 @@ pub fn build(ws: &Workspace) -> Result<Value> {
                     "fingerprintKey": c.fingerprint_key
                 }
             })
-        })
-        .collect();
+        };
+        // One result for each place in the code, so a pull request that adds
+        // another use of an algorithm raises an alert on that line.
+        let found = match places.get(&c.asset.id) {
+            Some(found) if c.asset.parameter_set.get("local_key").is_some() => found.as_slice(),
+            _ => {
+                results.push(result(&c.uri));
+                continue;
+            }
+        };
+        let mut nth = 0;
+        for (i, place) in found.iter().enumerate() {
+            // Counted within the file rather than by line, which moves when
+            // unrelated code is edited.
+            nth = if i > 0 && found[i - 1].path == place.path {
+                nth + 1
+            } else {
+                1
+            };
+            if !reported.insert((&c.asset.algorithm_name, &place.path, place.line)) {
+                continue;
+            }
+            let mut r = result(&place.path);
+            if let Some(line) = place.line {
+                r["locations"][0]["physicalLocation"]["region"] = json!({ "startLine": line });
+            }
+            r["partialFingerprints"]["boab/occurrence/v1"] = json!(digest(&format!(
+                "{}@{}#{nth}",
+                c.fingerprint_key, place.path
+            )));
+            r["properties"]["occurrences"] = json!(found.len());
+            results.push(r);
+        }
+    }
 
     Ok(json!({
         "$schema": SARIF_SCHEMA,
@@ -428,6 +525,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (ws, _) = Workspace::init(dir.path(), false).unwrap();
         std::fs::copy(fixtures.join("inventory.json"), ws.inventory_path()).unwrap();
+        // Code findings are reported line by line, so they need a scan.
+        let scan = std::fs::read_to_string(fixtures.join("code-scan.json")).unwrap();
+        storage::save_scan(&ws, &serde_json::from_str(&scan).unwrap()).unwrap();
         let mut run = build(&ws).unwrap()["runs"][0].take();
         run["invocations"].take();
         let golden = fixtures.join("sarif.golden.json");

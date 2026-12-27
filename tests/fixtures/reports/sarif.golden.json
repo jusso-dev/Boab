@@ -139,8 +139,8 @@
   },
   "invocations": null,
   "properties": {
-    "coverage": "unassessed",
-    "assessedTargets": 0,
+    "coverage": "assessed",
+    "assessedTargets": 1,
     "incompleteTargets": 0
   },
   "results": [
@@ -148,13 +148,16 @@
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "SHA-1 uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
       },
       "locations": [
         {
           "physicalLocation": {
             "artifactLocation": {
-              "uri": "python"
+              "uri": "python/a.py"
+            },
+            "region": {
+              "startLine": 7
             }
           },
           "logicalLocations": [
@@ -166,7 +169,8 @@
         }
       ],
       "partialFingerprints": {
-        "boab/snapshotKey/v1": "5f22522cdf1a59035cef9c95042e4cb32d15549e5e0a0a49bf40f9da41f7c125"
+        "boab/snapshotKey/v1": "5f22522cdf1a59035cef9c95042e4cb32d15549e5e0a0a49bf40f9da41f7c125",
+        "boab/occurrence/v1": "15caf2862882b1ad193c914d8da8169c77e241dfd0552dfdae2edaa1cdf79e01"
       },
       "properties": {
         "assetId": "00000000-0000-4000-8000-000000000009",
@@ -179,20 +183,24 @@
         "migrationStatus": "not_started",
         "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
         "classicallyBroken": true,
-        "fingerprintKey": "codebase:python:algo:sha-1:_:python"
+        "fingerprintKey": "codebase:python:algo:sha-1:_:python",
+        "occurrences": 2
       }
     },
     {
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "SHA-1 uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
       },
       "locations": [
         {
           "physicalLocation": {
             "artifactLocation": {
-              "uri": "src/my%20app/caf%C3%A9%20%5Bold%5D/100%25%231.py"
+              "uri": "python/old%20code/hash.py"
+            },
+            "region": {
+              "startLine": 120
             }
           },
           "logicalLocations": [
@@ -204,7 +212,51 @@
         }
       ],
       "partialFingerprints": {
-        "boab/snapshotKey/v1": "12279c1e90271b42e874594c56025765646e519be43b68727e8bba80bcca181d"
+        "boab/snapshotKey/v1": "5f22522cdf1a59035cef9c95042e4cb32d15549e5e0a0a49bf40f9da41f7c125",
+        "boab/occurrence/v1": "c298d13f5292e42f13ea23a1b415aa9b236984594954dceddd1b0407cf71cf5f"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000009",
+        "assetType": "algorithm",
+        "algorithm": "SHA-1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "classicallyBroken": true,
+        "fingerprintKey": "codebase:python:algo:sha-1:_:python",
+        "occurrences": 2
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "crypto.py"
+            },
+            "region": {
+              "startLine": 9
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "SHA-1",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "12279c1e90271b42e874594c56025765646e519be43b68727e8bba80bcca181d",
+        "boab/occurrence/v1": "04fecc646494531e21528adc94ae2c8c4827935a304c25dc369c17e5f7587b9e"
       },
       "properties": {
         "assetId": "00000000-0000-4000-8000-000000000003",
@@ -217,7 +269,51 @@
         "migrationStatus": "not_started",
         "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
         "classicallyBroken": true,
-        "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py"
+        "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py",
+        "occurrences": 2
+      }
+    },
+    {
+      "ruleId": "BOAB-PQC-001",
+      "level": "error",
+      "message": {
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+      },
+      "locations": [
+        {
+          "physicalLocation": {
+            "artifactLocation": {
+              "uri": "crypto.py"
+            },
+            "region": {
+              "startLine": 12
+            }
+          },
+          "logicalLocations": [
+            {
+              "name": "SHA-1",
+              "kind": "algorithm"
+            }
+          ]
+        }
+      ],
+      "partialFingerprints": {
+        "boab/snapshotKey/v1": "12279c1e90271b42e874594c56025765646e519be43b68727e8bba80bcca181d",
+        "boab/occurrence/v1": "49f5e2674780362e6996f3bf40a90f4ace4a14ab5b0445cdf3ff987f87df0970"
+      },
+      "properties": {
+        "assetId": "00000000-0000-4000-8000-000000000003",
+        "assetType": "algorithm",
+        "algorithm": "SHA-1",
+        "pqcStatus": "vulnerable",
+        "triageTier": 1,
+        "priority": 5.7,
+        "system": null,
+        "migrationStatus": "not_started",
+        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "classicallyBroken": true,
+        "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py",
+        "occurrences": 2
       }
     },
     {
@@ -414,13 +510,16 @@
       "ruleId": "BOAB-PQC-004",
       "level": "warning",
       "message": {
-        "text": "RSA uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
+        "text": "Uses RSA (2048-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Plan replacement during the 2029 to 2030 rollout window"
       },
       "locations": [
         {
           "physicalLocation": {
             "artifactLocation": {
-              "uri": "js"
+              "uri": "js/win/sign.js"
+            },
+            "region": {
+              "startLine": 3
             }
           },
           "logicalLocations": [
@@ -432,7 +531,8 @@
         }
       ],
       "partialFingerprints": {
-        "boab/snapshotKey/v1": "f2b0e4bf1feab285c37dfe91dbd4e89c88e475d7459537c29b544a7c169aa66f"
+        "boab/snapshotKey/v1": "f2b0e4bf1feab285c37dfe91dbd4e89c88e475d7459537c29b544a7c169aa66f",
+        "boab/occurrence/v1": "eade2373390bbd7f5bc95e77f887c98f1b17b618651e5b5a584293894d1f93ee"
       },
       "properties": {
         "assetId": "00000000-0000-4000-8000-000000000010",
@@ -445,7 +545,8 @@
         "migrationStatus": "not_started",
         "recommendedAction": "Plan replacement during the 2029 to 2030 rollout window",
         "classicallyBroken": false,
-        "fingerprintKey": "codebase:js:algo:rsa:2048:js"
+        "fingerprintKey": "codebase:js:algo:rsa:2048:js",
+        "occurrences": 1
       }
     },
     {
@@ -1174,13 +1275,13 @@
       "ruleId": "BOAB-PQC-005",
       "level": "note",
       "message": {
-        "text": "x/crypto uses x/crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+        "text": "Uses x/crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
       },
       "locations": [
         {
           "physicalLocation": {
             "artifactLocation": {
-              "uri": "go"
+              "uri": "go/go.mod"
             }
           },
           "logicalLocations": [
@@ -1192,7 +1293,8 @@
         }
       ],
       "partialFingerprints": {
-        "boab/snapshotKey/v1": "93e16ba9387bdbb321149a9a52809aafb88fc63c1bde1c8a2ad35963f19aaeba"
+        "boab/snapshotKey/v1": "93e16ba9387bdbb321149a9a52809aafb88fc63c1bde1c8a2ad35963f19aaeba",
+        "boab/occurrence/v1": "ad981588a9fdb7c5169149407124a63b658ef136375b540b3334c976df24ba60"
       },
       "properties": {
         "assetId": "00000000-0000-4000-8000-000000000002",
@@ -1205,20 +1307,24 @@
         "migrationStatus": "not_started",
         "recommendedAction": "Track vendor PQC roadmap; upgrade before 2030",
         "classicallyBroken": false,
-        "fingerprintKey": "codebase:go:lib:x/crypto:go"
+        "fingerprintKey": "codebase:go:lib:x/crypto:go",
+        "occurrences": 1
       }
     },
     {
       "ruleId": "BOAB-PQC-005",
       "level": "note",
       "message": {
-        "text": "node:crypto uses node:crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+        "text": "Uses node:crypto (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
       },
       "locations": [
         {
           "physicalLocation": {
             "artifactLocation": {
-              "uri": "js"
+              "uri": "js/example.js"
+            },
+            "region": {
+              "startLine": 1
             }
           },
           "logicalLocations": [
@@ -1230,7 +1336,8 @@
         }
       ],
       "partialFingerprints": {
-        "boab/snapshotKey/v1": "b26f57eb2654272a0e230aebbab17625532432351478da2f787155480195d629"
+        "boab/snapshotKey/v1": "b26f57eb2654272a0e230aebbab17625532432351478da2f787155480195d629",
+        "boab/occurrence/v1": "d2bbac74b5efe54dc7fcfaedb64d8de4f70420772b09cbc6cb496b237d5fbb83"
       },
       "properties": {
         "assetId": "00000000-0000-4000-8000-000000000001",
@@ -1243,14 +1350,15 @@
         "migrationStatus": "not_started",
         "recommendedAction": "Track vendor PQC roadmap; upgrade before 2030",
         "classicallyBroken": false,
-        "fingerprintKey": "codebase:js:lib:node:crypto:js"
+        "fingerprintKey": "codebase:js:lib:node:crypto:js",
+        "occurrences": 1
       }
     },
     {
       "ruleId": "BOAB-PQC-005",
       "level": "note",
       "message": {
-        "text": "hashlib uses hashlib (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
+        "text": "Uses hashlib (pqc_status=unknown, tier 3, priority 4.5). Recommended action: Track vendor PQC roadmap; upgrade before 2030"
       },
       "locations": [
         {

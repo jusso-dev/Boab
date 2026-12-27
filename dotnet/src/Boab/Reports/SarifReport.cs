@@ -98,11 +98,40 @@ internal static class SarifReport
         return uri.ToString();
     }
 
+    /// <summary>
+    /// Every place each asset was found by the newest code scan that saw it, with paths relative to the
+    /// workspace, which is normally the repository. Paths in a folder outside the workspace stay relative to
+    /// that folder.
+    /// </summary>
+    private static Dictionary<Guid, List<(string Path, long? Line)>> CodePlaces(BoabWorkspace ws, IEnumerable<Scan> scans)
+    {
+        var places = new Dictionary<Guid, List<(string Path, long? Line)>>();
+        var root = ws.Root.Replace('\\', '/').TrimEnd('/');
+        foreach (var scan in scans.Where(s => s.ScanType == ScanType.Codebase).OrderBy(s => s.StartedAt).ThenBy(s => s.Id))
+        {
+            var target = scan.Target.Replace('\\', '/');
+            var folder = target == root ? "" : target.StartsWith(root + "/", StringComparison.Ordinal) ? target[(root.Length + 1)..] : null;
+            string PathOf(string file) => file.Length == 0
+                ? folder ?? target[(target.LastIndexOf('/') + 1)..] // the target is one file
+                : string.IsNullOrEmpty(folder) ? file : $"{folder}/{file}";
+            foreach (var found in scan.Findings.Where(f => f.CryptoAssetId is not null).GroupBy(f => f.CryptoAssetId!.Value))
+                places[found.Key] = found.Select(f =>
+                {
+                    var line = f.Evidence["line"] is JsonValue v && v.TryGetValue<long>(out var n) ? n : (long?)null;
+                    var file = f.SourceLocation.Replace('\\', '/');
+                    return (Path: PathOf(line is not null && file.EndsWith($":{line}", StringComparison.Ordinal) ? file[..file.LastIndexOf(':')] : file), Line: line);
+                }).Distinct().OrderBy(p => p.Path, StringComparer.Ordinal).ThenBy(p => p.Line ?? 0).ToList();
+        }
+        return places;
+    }
+
     public static JsonObject Build(BoabWorkspace ws)
     {
         var weights = BoabWorkspace.LoadConfig(ws).Scoring;
         var systems = BoabWorkspace.LoadSystems(ws);
-        var coverage = ScanCoverage.Of(ws, BoabWorkspace.ListScans(ws));
+        var scans = BoabWorkspace.ListScans(ws);
+        var coverage = ScanCoverage.Of(ws, scans);
+        var places = CodePlaces(ws, scans);
         var today = DateTimeOffset.UtcNow;
         var rootPrefix = RootPrefix(ws);
 
@@ -120,17 +149,23 @@ internal static class SarifReport
             found.Add((asset, system, score, uri, key, rule, level, broken));
         }
 
+        // Overlapping scans, such as `.` and `./src`, see the same line twice.
+        var reported = new HashSet<(string Algorithm, string Path, long? Line)>();
         var results = found
             .OrderBy(f => f.Score.TriageTier).ThenByDescending(f => f.Score.Priority)
             .ThenBy(f => f.Key, StringComparer.Ordinal).ThenBy(f => f.Asset.Name, StringComparer.Ordinal)
-            .Select(f => (JsonNode?)new JsonObject
+            .SelectMany(f => Results(f, places));
+
+        IEnumerable<JsonNode?> Results((CryptoAsset Asset, BoabSystem? System, RiskScore Score, string Uri, string Key, string Rule, string Level, bool Broken) f, Dictionary<Guid, List<(string Path, long? Line)>> places)
+        {
+            JsonObject Result(string uri) => new()
             {
                 ["ruleId"] = f.Rule,
                 ["level"] = f.Level,
                 ["message"] = new JsonObject { ["text"] = Message(f.Asset, f.System, f.Score, f.Broken) },
                 ["locations"] = new JsonArray(new JsonObject
                 {
-                    ["physicalLocation"] = new JsonObject { ["artifactLocation"] = new JsonObject { ["uri"] = UriReference(f.Uri) } },
+                    ["physicalLocation"] = new JsonObject { ["artifactLocation"] = new JsonObject { ["uri"] = UriReference(uri) } },
                     ["logicalLocations"] = new JsonArray(new JsonObject { ["name"] = f.Asset.Name, ["kind"] = f.Asset.AssetType.WireName() })
                 }),
                 ["partialFingerprints"] = new JsonObject { ["boab/snapshotKey/v1"] = BoabWorkspace.Sha256Hex(f.Key) },
@@ -148,7 +183,26 @@ internal static class SarifReport
                     ["classicallyBroken"] = f.Broken,
                     ["fingerprintKey"] = f.Key
                 }
-            });
+            };
+            if (Text(f.Asset, "local_key") is null || !places.TryGetValue(f.Asset.Id, out var found))
+            {
+                yield return Result(f.Uri);
+                yield break;
+            }
+            // One result for each place in the code, so a pull request that adds another use of an algorithm
+            // raises an alert on that line. Counted within the file rather than by line, which moves when
+            // unrelated code is edited.
+            foreach (var file in found.GroupBy(p => p.Path))
+                foreach (var (nth, (path, line)) in file.Index())
+                {
+                    if (!reported.Add((f.Asset.AlgorithmName, path, line))) continue;
+                    var result = Result(path);
+                    if (line is not null) result["locations"]![0]!["physicalLocation"]!["region"] = new JsonObject { ["startLine"] = line };
+                    result["partialFingerprints"]!["boab/occurrence/v1"] = BoabWorkspace.Sha256Hex($"{f.Key}@{path}#{nth + 1}");
+                    result["properties"]!["occurrences"] = found.Count;
+                    yield return result;
+                }
+        }
 
         return new JsonObject
         {
@@ -169,10 +223,11 @@ internal static class SarifReport
 
     private static string Message(CryptoAsset asset, BoabSystem? system, RiskScore score, bool broken)
     {
-        var text = new StringBuilder($"{asset.Name} uses {asset.AlgorithmName}");
+        // Code findings are named after their algorithm.
+        var text = new StringBuilder(asset.Name == asset.AlgorithmName ? $"Uses {asset.AlgorithmName}" : $"{asset.Name} uses {asset.AlgorithmName}");
         if (asset.ParameterSet["key_size_bits"] is JsonValue v && v.TryGetValue<long>(out var bits)) text.Append(CultureInfo.InvariantCulture, $" ({bits}-bit)");
         if (broken) text.Append(" [classically broken]");
-        text.Append(CultureInfo.InvariantCulture, $" (pqc_status={asset.PqcStatus.WireName()}, tier {score.TriageTier}, priority {score.Priority:F1})");
+        text.Append(CultureInfo.InvariantCulture, $" (pqc_status={asset.PqcStatus.WireName()}, tier {score.TriageTier}, priority {CanonicalJson.Fixed(score.Priority)})");
         if (system is not null) text.Append($" on system '{system.Name}'");
         return text.Append($". Recommended action: {score.RecommendedAction}").ToString();
     }

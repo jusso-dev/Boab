@@ -65,7 +65,8 @@ jobs:
             .boab/reports/readiness.md
             .boab/reports/report.json
 
-      # Optional: upload SARIF findings to GitHub Code Scanning
+      # Optional: upload SARIF findings to GitHub Code Scanning, which shows them
+      # on the lines of code they are about.
       # (requires `security-events: write` under `permissions:` above).
       # - name: Upload SARIF to GitHub Code Scanning
       #   if: always()

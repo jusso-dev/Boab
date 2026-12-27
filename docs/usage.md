@@ -251,8 +251,8 @@ The six formats:
 - `cbom`: CycloneDX 1.6 cryptographic BOM, JSON-encoded.
 - `sarif`: OASIS SARIF 2.1.0 for CI code scanning platforms (such as GitHub
   Code Scanning), mapping non-compliant and unknown assets to rules
-  `BOAB-PQC-001` through `BOAB-PQC-005` with deterministic
-  `partialFingerprints`.
+  `BOAB-PQC-001` through `BOAB-PQC-005`, with a result on each line of code
+  where they are used.
 - `md`: board-ready Markdown readiness report.
 - `html`: a self-contained HTML report for executives and boards.
   It has an overall posture verdict, key figures, recommended actions,

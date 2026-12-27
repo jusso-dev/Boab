@@ -1,0 +1,128 @@
+{
+  "id": "00000000-0000-4000-8000-00000000c001",
+  "name": "code",
+  "scan_type": "codebase",
+  "status": "completed",
+  "target": "/fixtures/boab/tests/fixtures/codebase",
+  "config": {
+    "include": [],
+    "exclude": [],
+    "coverage_complete": true
+  },
+  "started_at": "2026-12-01T00:00:00Z",
+  "completed_at": "2026-12-01T00:00:01Z",
+  "error_message": null,
+  "findings": [
+    {
+      "id": "00000000-0000-4000-8000-00000000d000",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000001",
+      "source_type": "file",
+      "source_location": "js/example.js:1",
+      "evidence": {
+        "kind": "library_import",
+        "line": 1
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d001",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000003",
+      "source_type": "file",
+      "source_location": "crypto.py:12",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 12
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d002",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000003",
+      "source_type": "file",
+      "source_location": "crypto.py:9",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 9
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d003",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000003",
+      "source_type": "file",
+      "source_location": "crypto.py:9",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 9
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d004",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000009",
+      "source_type": "file",
+      "source_location": "python/old code/hash.py:120",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 120
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d005",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000009",
+      "source_type": "file",
+      "source_location": "python/a.py:7",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 7
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d006",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000010",
+      "source_type": "file",
+      "source_location": "js\\win\\sign.js:3",
+      "evidence": {
+        "kind": "algorithm_match",
+        "line": 3
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-00000000d007",
+      "scan_id": "00000000-0000-4000-8000-00000000c001",
+      "crypto_asset_id": "00000000-0000-4000-8000-000000000002",
+      "source_type": "file",
+      "source_location": "go/go.mod",
+      "evidence": {
+        "kind": "library_import"
+      },
+      "confidence": "high",
+      "status": "new",
+      "discovered_at": "2026-12-01T00:00:00Z"
+    }
+  ]
+}

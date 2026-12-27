@@ -315,7 +315,13 @@ Describe 'CBOM and SARIF reports' {
                 Test-BoabJsonEqual $actual[$i] $golden[$i] | Should -BeTrue -Because (ConvertTo-BoabJson $actual[$i] -Compress)
             }
 
+            # Code findings are reported line by line, so this one needs a scan.
+            $codeScan = Join-Path (Get-BoabWorkspacePath -Workspace $ws -Kind Scans) '00000000-0000-4000-8000-00000000c001.json'
+            [System.IO.File]::Copy((Join-Path $Fixtures 'code-scan.json'), $codeScan)
             Export-BoabSarifReport -Workspace $ws -Path $path
+            [System.IO.File]::Delete($codeScan)
+            $summary = Join-Path $Dir '.boab' 'scan-summaries' '00000000-0000-4000-8000-00000000c001.json'
+            if ([System.IO.File]::Exists($summary)) { [System.IO.File]::Delete($summary) }
             $run = (ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText($path))).runs[0]
             $run['invocations'] = $null
             $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'sarif.golden.json')))

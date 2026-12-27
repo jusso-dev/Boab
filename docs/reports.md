@@ -120,7 +120,19 @@ Machine-readable supply-chain exchange format conforming to CycloneDX 1.6 `crypt
 
 ### OASIS SARIF 2.1.0 (`--format sarif`)
 
-Static Analysis Results Interchange Format (`boab.sarif.json`) for GitHub Code Scanning and CI security dashboards. Emits structured results for classically broken (`BOAB-PQC-001`), quantum-vulnerable (`BOAB-PQC-002`), unknown-status (`BOAB-PQC-003`), transitional PQ/T hybrid (`BOAB-PQC-004`), and unassigned/remediation-gap (`BOAB-PQC-005`) assets with collector-independent SHA-256 `partialFingerprints` (`boab/snapshotKey/v1`) and byte-identical output between the Rust CLI and PowerShell 7 module.
+Static Analysis Results Interchange Format (`boab.sarif.json`) for GitHub Code Scanning and CI security dashboards. All three editions write the same results.
+
+| Rule | Reported for | Level |
+| --- | --- | --- |
+| `BOAB-PQC-001` | Classically broken cryptography, such as MD5, SHA-1, RC4, 3DES and RSA-1024 | error |
+| `BOAB-PQC-002` | Certificates that have expired, or are quantum-vulnerable and valid past 2030 | error |
+| `BOAB-PQC-003` | Quantum-vulnerable assets in Tier 1 or 2 | error |
+| `BOAB-PQC-004` | Other quantum-vulnerable assets | warning |
+| `BOAB-PQC-005` | Hybrid or unclassified assets, and cryptographic libraries | note |
+
+Findings in source code have one result for each file and line, with paths relative to the workspace, so GitHub shows them on the code and a pull request that adds another use of an algorithm raises an alert on that line. Create the workspace at the root of the repository. `properties.assetId` groups the results for one asset, and `properties.occurrences` counts them.
+
+`partialFingerprints` has two SHA-256 values. `boab/snapshotKey/v1` identifies the asset, on any machine. `boab/occurrence/v1` identifies one use of it in a file, and stays the same when other lines are added or removed.
 
 ### Board-Ready Markdown (`--format md`)
 

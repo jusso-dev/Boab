@@ -1294,7 +1294,11 @@ public static class Program
         foreach (var (expected, component) in golden.Zip(actual))
             Assert(JsonNode.DeepEquals(expected, component), $"component differs: {expected!.ToJsonString()} vs {component!.ToJsonString()}");
 
+        // Code findings are reported line by line, so this one needs a scan.
+        var codeScan = Path.Combine(ws.ScansDir, "00000000-0000-4000-8000-00000000c001.json");
+        File.Copy(Path.Combine(fixtures, "code-scan.json"), codeScan);
         ReportWriters.WriteSarif(ws, path);
+        File.Delete(codeScan);
         var run = JsonNode.Parse(File.ReadAllText(path))!["runs"]![0]!;
         run["invocations"] = null;
         golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "sarif.golden.json")))!["results"]!.AsArray();

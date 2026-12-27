@@ -679,6 +679,41 @@ function Get-BoabSarifFingerprintKey {
     $key.Replace($rootPrefix, './')
 }
 
+function Get-BoabSarifCodePlace {
+    # Every place each asset was found by the newest code scan that saw it, with
+    # paths relative to the workspace, which is normally the repository. Paths in a
+    # folder outside the workspace stay relative to that folder.
+    param([hashtable]$Workspace)
+    $places = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+    $root = $Workspace.Root.Replace('\', '/').TrimEnd('/')
+    $scans = Sort-BoabStable -Items @((Get-BoabStoredScan -Workspace $Workspace).Where({ $_.scan_type -ceq 'codebase' })) -Compare {
+        param($x, $y)
+        $c = (Get-BoabRfc3339Key $x.started_at).CompareTo((Get-BoabRfc3339Key $y.started_at))
+        if ($c -ne 0) { return $c }
+        [System.StringComparer]::Ordinal.Compare([string]$x.id, [string]$y.id)
+    }
+    foreach ($scan in $scans) {
+        $target = ([string]$scan.target).Replace('\', '/')
+        $folder = if ($target -ceq $root) { '' } elseif ($target.StartsWith("$root/", [System.StringComparison]::Ordinal)) { $target.Substring($root.Length + 1) } else { $null }
+        $seen = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        foreach ($f in $scan.findings) {
+            if (-not $f.crypto_asset_id) { continue }
+            $line = Get-BoabJsonU64 (Get-BoabJsonField $f.evidence 'line')
+            $file = ([string]$f.source_location).Replace('\', '/')
+            if ($null -ne $line -and $file.EndsWith(":$line", [System.StringComparison]::Ordinal)) { $file = $file.Substring(0, $file.LastIndexOf(':')) }
+            # An empty path means the target is one file.
+            $path = if ($file.Length -gt 0) { if ($folder) { "$folder/$file" } else { $file } }
+            elseif ($null -ne $folder) { $folder }
+            else { $target.Substring($target.LastIndexOf('/') + 1) }
+            if (-not $seen.ContainsKey($f.crypto_asset_id)) { $seen[$f.crypto_asset_id] = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal) }
+            # Lines are padded so they sort as numbers; a NUL sorts before any path character.
+            $seen[$f.crypto_asset_id]["$path`0$('{0:D20}' -f [ulong]($line ?? 0))"] = @{ Path = $path; Line = $line }
+        }
+        foreach ($entry in $seen.GetEnumerator()) { $places[$entry.Key] = @($entry.Value.Values) }
+    }
+    $places
+}
+
 function New-BoabSarifReport {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Workspace)
@@ -735,30 +770,35 @@ function New-BoabSarifReport {
         [System.StringComparer]::Ordinal.Compare([string]$x.Asset.name, [string]$y.Asset.name)
     }
 
+    $places = Get-BoabSarifCodePlace -Workspace $Workspace
+    # Overlapping scans, such as `.` and `./src`, see the same line twice.
+    $reported = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $sha = [System.Security.Cryptography.SHA256]::Create()
+    $digest = { param([string]$Text) [System.Convert]::ToHexString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
     try {
         $results = New-BoabList
         foreach ($c in $sorted) {
             $a = $c.Asset; $s = $c.Score
-            $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($c.FingerprintKey))
-            $fp = [System.Convert]::ToHexString($hashBytes).ToLowerInvariant()
-            $uri = $c.Uri
             $bits = Get-BoabJsonU64 (Get-BoabJsonField $a.parameter_set 'key_size_bits')
             $bitsSuffix = if ($null -ne $bits) { " ($bits-bit)" } else { '' }
             $sysSuffix = if ($null -ne $c.System) { " on system '$($c.System.name)'" } else { '' }
             $brokenNote = if ($c.Broken) { ' [classically broken]' } else { '' }
-            $msg = "{0} uses {1}{2}{3} (pqc_status={4}, tier {5}, priority {6}){7}. Recommended action: {8}" -f `
-                $a.name, $a.algorithm_name, $bitsSuffix, $brokenNote, $a.pqc_status, $s.triage_tier, `
+            # Code findings are named after their algorithm.
+            $uses = if ($a.name -ceq $a.algorithm_name) { 'Uses' } else { "$($a.name) uses" }
+            $msg = "{0} {1}{2}{3} (pqc_status={4}, tier {5}, priority {6}){7}. Recommended action: {8}" -f `
+                $uses, $a.algorithm_name, $bitsSuffix, $brokenNote, $a.pqc_status, $s.triage_tier, `
                 (Format-BoabFixed -Value ([double]$s.priority) -Decimals 1), $sysSuffix, $s.recommended_action
             $priority = [Math]::Round(([double]$s.priority) * 10.0, [System.MidpointRounding]::AwayFromZero) / 10.0
 
-            $results.Add([ordered]@{
+            $newResult = {
+                param([string]$Uri)
+                [ordered]@{
                     ruleId              = $c.RuleId
                     level               = $c.Level
                     message             = [ordered]@{ text = $msg }
                     locations           = (New-BoabList @([ordered]@{
                                 physicalLocation = [ordered]@{
-                                    artifactLocation = [ordered]@{ uri = (ConvertTo-BoabUriReference $uri) }
+                                    artifactLocation = [ordered]@{ uri = (ConvertTo-BoabUriReference $Uri) }
                                 }
                                 logicalLocations = (New-BoabList @([ordered]@{
                                             name = $a.name
@@ -766,7 +806,7 @@ function New-BoabSarifReport {
                                         }))
                             }))
                     partialFingerprints = [ordered]@{
-                        'boab/snapshotKey/v1' = $fp
+                        'boab/snapshotKey/v1' = (& $digest $c.FingerprintKey)
                     }
                     properties          = [ordered]@{
                         assetId           = $a.id
@@ -781,7 +821,28 @@ function New-BoabSarifReport {
                         classicallyBroken = [bool]$c.Broken
                         fingerprintKey    = $c.FingerprintKey
                     }
-                })
+                }
+            }
+            $found = $null
+            if ($null -eq (Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'local_key')) -or -not $places.TryGetValue([string]$a.id, [ref]$found)) {
+                $results.Add((& $newResult $c.Uri))
+                continue
+            }
+            # One result for each place in the code, so a pull request that adds
+            # another use of an algorithm raises an alert on that line. Counted within
+            # the file rather than by line, which moves when unrelated code is edited.
+            $nth = 0
+            $previous = $null
+            foreach ($place in $found) {
+                $nth = if ($place.Path -ceq $previous) { $nth + 1 } else { 1 }
+                $previous = $place.Path
+                if (-not $reported.Add("$($a.algorithm_name)`0$($place.Path)`0$($place.Line)")) { continue }
+                $r = & $newResult $place.Path
+                if ($null -ne $place.Line) { $r.locations[0].physicalLocation['region'] = [ordered]@{ startLine = $place.Line } }
+                $r.partialFingerprints['boab/occurrence/v1'] = & $digest ('{0}@{1}#{2}' -f $c.FingerprintKey, $place.Path, $nth)
+                $r.properties['occurrences'] = [long]$found.Count
+                $results.Add($r)
+            }
         }
     }
     finally {
