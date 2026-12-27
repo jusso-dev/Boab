@@ -735,6 +735,39 @@ Describe 'TLS scanner (offline)' {
         Test-BoabTlsPqGroup -Codepoint 0x11EC | Should -BeFalse
     }
 
+    It 'classifies post-quantum probe replies like the Rust scanner' {
+        $retry = {
+            param([int]$Group, [int]$SessionLength)
+            $random = [Convert]::FromHexString('CF21AD74E59A6111BE1D8C021E65B891C2A211167ABB8C5E079E09E2C8A8339C')
+            $tail = @(0x13, 2, 0, 0, 12, 0, 0x2B, 0, 2, 3, 4, 0, 0x33, 0, 2, ($Group -shr 8), ($Group -band 255))
+            , [byte[]](@(2, 0, 0, 0, 3, 3) + $random + @($SessionLength) + [byte[]]::new($SessionLength) + $tail)
+        }
+        foreach ($len in 0, 32) {
+            $r = Get-BoabPqcProbeOutcome -ContentType 22 -Body (& $retry 0x11EC $len)
+            $r.Outcome | Should -BeExactly 'supported'
+            $r.Group | Should -Be 0x11EC
+        }
+        (Get-BoabPqcProbeOutcome -ContentType 22 -Body (& $retry 0x001D 0)).Outcome | Should -BeExactly 'inconclusive'
+        foreach ($alert in 40, 70, 71) { (Get-BoabPqcProbeOutcome -ContentType 21 -Body ([byte[]]@(2, $alert))).Outcome | Should -BeExactly 'not_supported' }
+        (Get-BoabPqcProbeOutcome -ContentType 21 -Body ([byte[]]@(2, 80))).Outcome | Should -BeExactly 'inconclusive'
+        $full = [byte[]](& $retry 0x11EC 32)
+        foreach ($end in 1, 5, 38, 39, 70, ($full.Length - 1)) {
+            (Get-BoabPqcProbeOutcome -ContentType 22 -Body ([byte[]]$full[0..($end - 1)])).Outcome | Should -BeExactly 'inconclusive'
+        }
+    }
+
+    It 'records the group a post-quantum client gets when the probe succeeds' {
+        $result = [pscustomobject]@{ NegotiatedVersion = 'TLSv1.3'; CipherSuite = 'TLS13_AES_256_GCM_SHA384'; KeyExchangeGroup = 0x001D; Alpn = $null; CertificateTrusted = $true; CertChain = @() }
+        $ev = (Get-BoabTlsPopulatedFindings -ScanId 'sid' -Target 'host.example:443' -Result $result -PqcProbe ([pscustomobject]@{ Outcome = 'supported'; Group = 0x11EC }))[0].evidence
+        $ev.negotiated_group | Should -BeExactly 'X25519MLKEM768'
+        $ev.classical_group | Should -BeExactly 'x25519'
+        $ev.pqc_status | Should -BeExactly 'hybrid'
+        $ev = (Get-BoabTlsPopulatedFindings -ScanId 'sid' -Target 'host.example:443' -Result $result -PqcProbe ([pscustomobject]@{ Outcome = 'not_supported'; Group = $null }))[0].evidence
+        $ev.negotiated_group | Should -BeExactly 'x25519'
+        $ev.pqc_status | Should -BeExactly 'vulnerable'
+        $ev.pqc_probe | Should -BeExactly 'not_supported'
+    }
+
     It 'records failures with the Rust error text and keeps going' {
         $scans = Invoke-BoabTlsScan -Targets @('no-port', 'no-port', 'bad:port', '[::1:443', '127.0.0.1:1') -RateLimit '1000/second' -TimeoutSeconds 3
         $scans.Count | Should -Be 4

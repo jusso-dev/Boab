@@ -16,8 +16,10 @@ public static class Program
     private static int _passed;
     private static int _failed;
 
-    public static async Task<int> Main()
+    public static async Task<int> Main(string[] args)
     {
+        if (args is ["--serve-untrusted-tls"]) return await ServeUntrustedTlsAsync();
+
         var repoRoot = FindRepoRoot();
         Console.WriteLine($"Running Boab .NET 11 test suite (repo: {repoRoot})");
 
@@ -37,6 +39,7 @@ public static class Program
         Run("Workspace lock, journal recovery and re-import", TestWorkspaceIntegrity);
         await RunAsync("CLI rejects unknown options and applies filters", TestCliStrictnessAsync);
         await RunAsync("TLS scan records untrusted endpoints", TestTlsUntrustedAsync);
+        Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
 
         Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed");
@@ -259,10 +262,12 @@ public static class Program
 
         var fixture = Path.Combine(repoRoot, "tests", "fixtures", "kms");
         if (!Directory.Exists(fixture)) return;
-        var files = Directory.GetFiles(fixture, "*.json").Where(f => Path.GetFileName(f).Contains("aws")).Take(1).ToArray();
-        if (files.Length == 0) return;
-        var scan = KmsScanner.ScanFiles(files);
-        Assert(scan.Findings.Count >= 1, "expected KMS findings");
+        foreach (var file in Directory.GetFiles(fixture, "*.json"))
+            Assert(KmsScanner.ScanFiles([file]).Findings.Count >= 1, $"expected KMS findings in {Path.GetFileName(file)}");
+
+        // Appending one export per key gives a file with several JSON documents.
+        var described = KmsScanner.ScanFiles([Path.Combine(fixture, "aws-describe-key.json")]);
+        Assert(described.Findings.Count == 3, $"expected every concatenated document, got {described.Findings.Count}");
     }
 
     private static async Task TestPlansSnapshotsCheckAsync(string repoRoot)
@@ -556,25 +561,59 @@ public static class Program
         finally { Directory.Delete(tmp, true); }
     }
 
-    private static async Task TestTlsUntrustedAsync()
+    /// <summary>Child process: serve one TLS connection with a self-signed certificate.</summary>
+    private static async Task<int> ServeUntrustedTlsAsync()
     {
         using var ephemeral = SelfSigned("localhost");
         using var cert = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        var server = Task.Run(async () =>
+        Console.WriteLine(((IPEndPoint)listener.LocalEndpoint).Port);
+        using var client = await listener.AcceptTcpClientAsync();
+        using var ssl = new SslStream(client.GetStream());
+        await ssl.AuthenticateAsServerAsync(cert);
+        await ssl.ReadAsync(new byte[1]);
+        return 0;
+    }
+
+    private static async Task TestTlsUntrustedAsync()
+    {
+        // The macOS TLS 1.3 backend stalls when client and server share a process.
+        using var server = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--serve-untrusted-tls"])
         {
-            using var client = await listener.AcceptTcpClientAsync();
-            using var ssl = new SslStream(client.GetStream());
-            await ssl.AuthenticateAsServerAsync(cert);
-            await ssl.ReadAsync(new byte[1]);
-        });
-        var target = $"localhost:{((IPEndPoint)listener.LocalEndpoint).Port}";
-        var scan = (await TlsScanner.ScanTargetsAsync([target], new TlsScanOptions { TimeoutSeconds = 10 })).Single();
-        try { await server; } catch (Exception ex) when (ex is IOException or System.Security.Authentication.AuthenticationException) { }
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        })!;
+        Scan scan;
+        try
+        {
+            var port = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            scan = (await TlsScanner.ScanTargetsAsync([$"localhost:{port}"], new TlsScanOptions { TimeoutSeconds = 10 })).Single();
+        }
+        finally { server.Kill(); }
         Assert(scan.Status == ScanStatus.Completed, $"untrusted endpoint should be recorded: {scan.ErrorMessage}");
         Assert(scan.Findings[0].Evidence["certificate_trusted"]!.GetValue<bool>() == false, "self-signed certificate must be marked untrusted");
         Assert(scan.Findings.Any(f => f.Evidence["kind"]!.ToString() == "tls_certificate"), "certificate missing");
+    }
+
+    private static void TestPqcProbeReplies()
+    {
+        static byte[] HelloRetry(int group, int sessionLength) =>
+        [
+            2, 0, 0, 0, 0x03, 0x03,
+            .. Convert.FromHexString("CF21AD74E59A6111BE1D8C021E65B891C2A211167ABB8C5E079E09E2C8A8339C"),
+            (byte)sessionLength, .. new byte[sessionLength], 0x13, 0x02, 0, 0, 12,
+            0x00, 0x2B, 0, 2, 0x03, 0x04, 0x00, 0x33, 0, 2, (byte)(group >> 8), (byte)group
+        ];
+        foreach (var sessionLength in new[] { 0, 32 })
+            Assert(TlsScanner.ClassifyPqcProbeReply(22, HelloRetry(0x11EC, sessionLength)) == new TlsScanner.PqcProbe("supported", 0x11EC), "X25519MLKEM768 retry must prove support");
+        Assert(TlsScanner.ClassifyPqcProbeReply(22, HelloRetry(0x001D, 0)).Outcome == "inconclusive", "a group that was not offered proves nothing");
+        foreach (byte alert in new byte[] { 40, 70, 71 })
+            Assert(TlsScanner.ClassifyPqcProbeReply(21, [2, alert]).Outcome == "not_supported", $"alert {alert} means not supported");
+        Assert(TlsScanner.ClassifyPqcProbeReply(21, [2, 80]).Outcome == "inconclusive", "internal_error proves nothing");
+        var full = HelloRetry(0x11EC, 32);
+        for (var end = 0; end < full.Length; end++)
+            Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
     }
 
     private static async Task TestCliEndToEndAsync(string repoRoot)

@@ -187,7 +187,7 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
     It 'targets' {
         Invoke-ParityStep @('target', 'list')
         Invoke-ParityStep @('target', 'add', '--name', 'app', '--kind', 'codebase', '--value', './src', '--system', 'Demo Payments', '--exclude', 'fixtures', '--exclude', 'dist')
-        Invoke-ParityStep @('target', 'add', '--name', 'edge', '--kind', 'tls', '--value', 'api.example.com:443', '--value', 'web.example.com:443', '--timeout-seconds', '15')
+        Invoke-ParityStep @('target', 'add', '--name', 'edge', '--kind', 'tls', '--value', 'api.example.com:443', '--value', 'web.example.com:443', '--timeout-seconds', '15', '--probe-pqc')
         Invoke-ParityStep @('target', 'add', '--name', '=formula', '--kind', 'certs', '--value', './certs')
         Assert-ParityFile '.boab/targets.toml'
         Invoke-ParityStep @('target', 'list') -Table

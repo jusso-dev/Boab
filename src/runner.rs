@@ -1007,6 +1007,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                     .timeout_seconds
                     .unwrap_or(cfg.scanner.tls_timeout_seconds),
                 probe_hsts: args.probe_hsts,
+                probe_pqc: args.probe_pqc,
                 exclude: args.exclude.clone(),
                 name: args.name.clone(),
                 air_gapped: cfg.scanner.air_gapped,
@@ -1313,6 +1314,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                         .timeout_seconds
                         .unwrap_or(cfg.scanner.tls_timeout_seconds),
                     probe_hsts: target.probe_hsts,
+                    probe_pqc: target.probe_pqc,
                     exclude: target.exclude.clone(),
                     name: Some(target.name.clone()),
                     air_gapped: cfg.scanner.air_gapped,
@@ -2565,6 +2567,7 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
                 rate_limit: args.rate_limit.clone(),
                 timeout_seconds: args.timeout_seconds,
                 probe_hsts: args.probe_hsts,
+                probe_pqc: args.probe_pqc,
             };
 
             match kind {
@@ -3134,6 +3137,7 @@ fn cmd_quickstart(
         rate_limit: None,
         timeout_seconds: None,
         probe_hsts: false,
+        probe_pqc: false,
     };
     // Certificates before code: the code scan then reuses parsed certificates
     // instead of recording unparsed placeholders for the same files.

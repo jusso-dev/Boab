@@ -710,6 +710,7 @@ public static class Program
                     RateLimit = GetOption(rest, "--rate-limit") ?? cfg.DefaultRateLimit,
                     TimeoutSeconds = GetNumber(rest, "--timeout-seconds", 1, 3600) ?? cfg.TlsTimeoutSeconds,
                     ProbeHsts = HasFlag(rest, "--probe-hsts"),
+                    ProbePqc = HasFlag(rest, "--probe-pqc"),
                     Exclude = new HashSet<string>(GetMultiOption(rest, "--exclude"), StringComparer.OrdinalIgnoreCase),
                     Name = GetOption(rest, "--name"),
                     AirGapped = cfg.AirGapped
@@ -1073,7 +1074,7 @@ public static class Program
         ["inventory list"] = ["--tier", "--pqc-status", "--system", "--unassigned!", "--algorithm", "--tag", "--broken-only!", "--expired!", "--expiring-within", "--valid-past-2030!", "--format"],
         ["inventory edit"] = ["--notes", "--status", "--migration-status", "--system", "--clear-system!", "--tag", "--remove-tag"],
         ["scan codebase"] = ["--name", "--exclude", "--system"],
-        ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!"],
+        ["scan tls"] = ["--targets-file", "--rate-limit", "--timeout-seconds", "--exclude", "--name", "--system", "--probe-hsts!", "--probe-pqc!"],
         ["scan certs"] = ["--password-file", "--host", "--name", "--system"],
         ["scan host"] = ["--host", "--name", "--system"],
         ["scan kms"] = ["--provider", "--name", "--system"],
@@ -1129,7 +1130,7 @@ public static class Program
         var result = new List<string>();
         var flagsWithNoValue = new HashSet<string>
         {
-            "--force", "--yes", "--soci", "--probe-hsts", "--fail-on-regression",
+            "--force", "--yes", "--soci", "--probe-hsts", "--probe-pqc", "--fail-on-regression",
             "--unassigned", "--broken-only", "--expired", "--valid-past-2030", "--clear-system"
         };
         for (int i = 0; i < args.Count; i++)

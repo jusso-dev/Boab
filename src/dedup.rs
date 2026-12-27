@@ -622,6 +622,8 @@ fn build_asset_from_finding(finding: &Finding, key: FindingKey) -> Result<Crypto
         "tls_version",
         "negotiated_group",
         "negotiated_group_codepoint",
+        "pqc_probe",
+        "classical_group",
         "hsts_present",
         "hsts_header",
         "subject",

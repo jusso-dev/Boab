@@ -53,6 +53,7 @@ endpoints = ["api.example.com:443", "auth.example.com:443"]
 system = "Payments"
 rate_limit = "2/second"
 timeout_seconds = 10
+probe_pqc = true
 
 [[target]]
 name = "bastion-host"

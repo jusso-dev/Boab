@@ -63,7 +63,7 @@ function Install-BoabScannerStub {
             Get-BoabTestQueuedScan -Call @{ Scanner = 'certs'; Bound = $PSBoundParameters }
         }
         function script:Invoke-BoabTlsScan {
-            param([string[]]$Targets, [string]$RateLimit, $TimeoutSeconds, [switch]$ProbeHsts, [string[]]$Exclude, [string]$Name, [switch]$AirGapped)
+            param([string[]]$Targets, [string]$RateLimit, $TimeoutSeconds, [switch]$ProbeHsts, [switch]$ProbePqc, [string[]]$Exclude, [string]$Name, [switch]$AirGapped)
             $all = [System.Collections.Generic.List[object]]::new()
             foreach ($t in $Targets) {
                 $all.Add((Get-BoabTestQueuedScan -Call @{ Scanner = 'tls'; Bound = $PSBoundParameters; Target = $t }))

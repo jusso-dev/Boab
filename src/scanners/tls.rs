@@ -49,6 +49,8 @@ pub struct TlsOptions {
     pub rate_limit: Option<String>,
     pub timeout_seconds: u64,
     pub probe_hsts: bool,
+    /// Make one extra handshake offering only post-quantum groups.
+    pub probe_pqc: bool,
     pub exclude: Vec<String>,
     pub name: Option<String>,
     pub air_gapped: bool,
@@ -60,6 +62,7 @@ impl Default for TlsOptions {
             rate_limit: None,
             timeout_seconds: 10,
             probe_hsts: false,
+            probe_pqc: false,
             exclude: Vec::new(),
             name: None,
             air_gapped: true,
@@ -238,7 +241,10 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
     )
     .await
     {
-        Ok(result) => {
+        Ok(mut result) => {
+            if options.probe_pqc {
+                apply_pqc_probe(target, options.timeout_seconds, &mut result).await;
+            }
             populate_findings(&mut scan, target, &result);
             scan.status = ScanStatus::Completed;
         }
@@ -255,7 +261,10 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
             )
             .await
             {
-                Ok(result) => {
+                Ok(mut result) => {
+                    if options.probe_pqc {
+                        apply_pqc_probe(target, options.timeout_seconds, &mut result).await;
+                    }
                     populate_findings(&mut scan, target, &result);
                     scan.status = ScanStatus::Completed;
                 }
@@ -289,6 +298,166 @@ struct HandshakeResult {
     alpn: Option<String>,
     certificate_trusted: bool,
     hsts: Option<HstsProbeResult>,
+    /// Outcome of `--probe-pqc`, when it was requested.
+    pqc_probe: Option<PqcProbe>,
+    /// Group a client without post-quantum support gets, when the probe found one with it.
+    classical_group: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PqcProbe {
+    /// The server selected this post-quantum or hybrid group.
+    Supported(u16),
+    NotSupported,
+    /// No clear answer (timeout, closed connection, unexpected reply).
+    Inconclusive,
+}
+
+impl PqcProbe {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Supported(_) => "supported",
+            Self::NotSupported => "not_supported",
+            Self::Inconclusive => "inconclusive",
+        }
+    }
+}
+
+/// Finalised post-quantum groups offered by `--probe-pqc`, strongest hybrid first.
+const PQC_PROBE_GROUPS: [u16; 5] = [0x11ED, 0x11EC, 0x11EB, 0x0202, 0x0201];
+
+/// The fixed ServerHello.random that marks a HelloRetryRequest (RFC 8446, 4.1.3).
+const HELLO_RETRY_RANDOM: [u8; 32] = [
+    0xCF, 0x21, 0xAD, 0x74, 0xE5, 0x9A, 0x61, 0x11, 0xBE, 0x1D, 0x8C, 0x02, 0x1E, 0x65, 0xB8, 0x91,
+    0xC2, 0xA2, 0x11, 0x16, 0x7A, 0xBB, 0x8C, 0x5E, 0x07, 0x9E, 0x09, 0xE2, 0xC8, 0xA8, 0x33, 0x9C,
+];
+
+/// Ask whether the endpoint supports post-quantum key exchange. When it does,
+/// `group` becomes what a post-quantum capable client negotiates.
+async fn apply_pqc_probe(target: &str, timeout_seconds: u64, result: &mut HandshakeResult) {
+    // Post-quantum groups exist only in TLS 1.3, which the first handshake offered.
+    let probe = if result.negotiated_version == "TLSv1.3" {
+        probe_pqc_group(target, timeout_seconds)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::debug!("post-quantum probe of {target} inconclusive: {e:#}");
+                PqcProbe::Inconclusive
+            })
+    } else {
+        PqcProbe::NotSupported
+    };
+    if let PqcProbe::Supported(group) = probe {
+        result.classical_group = result.group.replace(group);
+    }
+    result.pqc_probe = Some(probe);
+}
+
+/// Offer only post-quantum groups with an empty key share. RFC 8446 (4.2.8)
+/// makes a server that supports one name it in a HelloRetryRequest, so support
+/// is proven without implementing ML-KEM or completing the handshake.
+async fn probe_pqc_group(target: &str, timeout_seconds: u64) -> Result<PqcProbe> {
+    let (host, port) = parse_target(target)?;
+    let hello = pqc_probe_client_hello(&host)?;
+    let deadline = Instant::now() + Duration::from_secs(timeout_seconds);
+    let mut stream = timeout_at(deadline, TcpStream::connect((host.as_str(), port))).await??;
+    timeout_at(deadline, stream.write_all(&hello)).await??;
+
+    let mut header = [0u8; 5];
+    timeout_at(deadline, stream.read_exact(&mut header)).await??;
+    let len = usize::from(u16::from_be_bytes([header[3], header[4]]));
+    if len > 16 * 1024 {
+        return Err(anyhow!("oversized TLS record"));
+    }
+    let mut body = vec![0u8; len];
+    timeout_at(deadline, stream.read_exact(&mut body)).await??;
+    Ok(classify_pqc_probe_reply(header[0], &body))
+}
+
+fn pqc_probe_client_hello(host: &str) -> Result<Vec<u8>> {
+    fn extension(out: &mut Vec<u8>, code: u16, data: &[u8]) {
+        out.extend(code.to_be_bytes());
+        out.extend((data.len() as u16).to_be_bytes());
+        out.extend(data);
+    }
+    fn u16_list(values: &[u16]) -> Vec<u8> {
+        let mut out = ((values.len() * 2) as u16).to_be_bytes().to_vec();
+        out.extend(values.iter().flat_map(|v| v.to_be_bytes()));
+        out
+    }
+
+    let mut extensions = Vec::new();
+    if let ServerName::DnsName(name) =
+        ServerName::try_from(host).with_context(|| format!("invalid server name: {host}"))?
+    {
+        let name = name.as_ref().trim_end_matches('.').as_bytes();
+        let mut sni = ((name.len() + 3) as u16).to_be_bytes().to_vec();
+        sni.push(0);
+        sni.extend((name.len() as u16).to_be_bytes());
+        sni.extend(name);
+        extension(&mut extensions, 0x0000, &sni);
+    }
+    extension(&mut extensions, 0x002B, &[2, 0x03, 0x04]); // supported_versions: TLS 1.3
+    extension(&mut extensions, 0x000A, &u16_list(&PQC_PROBE_GROUPS));
+    extension(
+        &mut extensions,
+        0x000D, // signature_algorithms: ECDSA, Ed25519, RSA-PSS, RSA PKCS#1, ML-DSA
+        &u16_list(&[
+            0x0403, 0x0503, 0x0603, 0x0807, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0904,
+            0x0905, 0x0906,
+        ]),
+    );
+    extension(&mut extensions, 0x0033, &[0, 0]); // key_share: none, please choose a group
+
+    let mut hello = vec![0x03, 0x03];
+    hello.extend(Uuid::new_v4().as_bytes());
+    hello.extend(Uuid::new_v4().as_bytes());
+    hello.push(32); // legacy_session_id, for middlebox compatibility
+    hello.extend(Uuid::new_v4().as_bytes());
+    hello.extend(Uuid::new_v4().as_bytes());
+    hello.extend(u16_list(&[0x1302, 0x1301, 0x1303]));
+    hello.extend([1, 0]); // null compression only
+    hello.extend((extensions.len() as u16).to_be_bytes());
+    hello.extend(extensions);
+
+    let mut record = vec![22, 0x03, 0x01];
+    record.extend(((hello.len() + 4) as u16).to_be_bytes());
+    record.push(1); // client_hello
+    record.extend(&(hello.len() as u32).to_be_bytes()[1..]);
+    record.extend(hello);
+    Ok(record)
+}
+
+/// Interpret the first TLS record sent in reply to the probe.
+fn classify_pqc_probe_reply(content_type: u8, body: &[u8]) -> PqcProbe {
+    match content_type {
+        // handshake_failure, protocol_version and insufficient_security all mean
+        // the server found nothing acceptable in a post-quantum-only offer.
+        21 if matches!(body, [_, 40 | 70 | 71]) => PqcProbe::NotSupported,
+        22 => hello_retry_group(body)
+            .filter(|group| PQC_PROBE_GROUPS.contains(group))
+            .map_or(PqcProbe::Inconclusive, PqcProbe::Supported),
+        _ => PqcProbe::Inconclusive,
+    }
+}
+
+/// The group named by a HelloRetryRequest handshake message, if that is what `body` holds.
+fn hello_retry_group(body: &[u8]) -> Option<u16> {
+    let be16 = |b: &[u8]| Some(u16::from_be_bytes([*b.first()?, *b.get(1)?]));
+    if *body.first()? != 2 || body.get(6..38)? != HELLO_RETRY_RANDOM {
+        return None;
+    }
+    // session id, then cipher suite (2), compression (1) and extensions length (2)
+    let after_session = 39 + usize::from(*body.get(38)?);
+    let mut rest = body.get(after_session + 5..)?;
+    while rest.len() >= 4 {
+        let (code, len) = (be16(rest)?, usize::from(be16(&rest[2..])?));
+        let data = rest.get(4..4 + len)?;
+        if code == 0x0033 {
+            return (len == 2).then(|| be16(data)).flatten();
+        }
+        rest = &rest[4 + len..];
+    }
+    None
 }
 
 /// Records whether the server certificate verifies, without aborting the
@@ -463,6 +632,8 @@ async fn handshake(
         alpn,
         certificate_trusted: !verifier.untrusted.load(Ordering::Relaxed),
         hsts,
+        pqc_probe: None,
+        classical_group: None,
     })
 }
 
@@ -594,6 +765,13 @@ fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
         obj.insert("hsts_present".to_string(), Value::from(hsts.present));
         obj.insert("hsts_header".to_string(), json!(hsts.header));
     }
+    if let (Some(probe), Some(obj)) = (result.pqc_probe, endpoint_ev.as_object_mut()) {
+        obj.insert("pqc_probe".to_string(), Value::from(probe.as_str()));
+        obj.insert(
+            "classical_group".to_string(),
+            json!(result.classical_group.map(group_name)),
+        );
+    }
     scan.findings.push(Finding::new(
         scan_id,
         SourceType::Host,
@@ -718,6 +896,64 @@ mod tests {
         assert_eq!(group_pqc_status(Some(0x001D)), PqcStatus::Vulnerable);
         assert_eq!(group_pqc_status(Some(0xFFFF)), PqcStatus::Unknown);
         assert_eq!(group_pqc_status(None), PqcStatus::Unknown);
+    }
+
+    fn hello_retry(group: u16, session_id: &[u8]) -> Vec<u8> {
+        let mut body = vec![2, 0, 0, 0, 0x03, 0x03];
+        body.extend(HELLO_RETRY_RANDOM);
+        body.push(session_id.len() as u8);
+        body.extend(session_id);
+        body.extend([0x13, 0x02, 0, 0, 12]);
+        body.extend([0x00, 0x2B, 0, 2, 0x03, 0x04]);
+        body.extend([0x00, 0x33, 0, 2]);
+        body.extend(group.to_be_bytes());
+        body
+    }
+
+    #[test]
+    fn pqc_probe_reply_classification() {
+        for session_id in [&[][..], &[7u8; 32][..]] {
+            assert_eq!(
+                classify_pqc_probe_reply(22, &hello_retry(0x11EC, session_id)),
+                PqcProbe::Supported(0x11EC)
+            );
+        }
+        // A group that was never offered is not evidence of support.
+        assert_eq!(
+            classify_pqc_probe_reply(22, &hello_retry(0x001D, &[])),
+            PqcProbe::Inconclusive
+        );
+        for alert in [40, 70, 71] {
+            assert_eq!(
+                classify_pqc_probe_reply(21, &[2, alert]),
+                PqcProbe::NotSupported
+            );
+        }
+        assert_eq!(
+            classify_pqc_probe_reply(21, &[2, 80]),
+            PqcProbe::Inconclusive
+        );
+        // Truncated replies of any length must not panic or claim support.
+        let full = hello_retry(0x11EC, &[7u8; 32]);
+        for end in 0..full.len() {
+            assert_eq!(
+                classify_pqc_probe_reply(22, &full[..end]),
+                PqcProbe::Inconclusive
+            );
+        }
+    }
+
+    #[test]
+    fn pqc_probe_hello_sends_sni_only_for_dns_names() {
+        let dns = pqc_probe_client_hello("portal.example.gov.au").unwrap();
+        assert!(dns.windows(21).any(|w| w == b"portal.example.gov.au"));
+        let ip = pqc_probe_client_hello("127.0.0.1").unwrap();
+        assert!(!ip.windows(9).any(|w| w == b"127.0.0.1"));
+        for hello in [&dns, &ip] {
+            let record_len = usize::from(u16::from_be_bytes([hello[3], hello[4]]));
+            assert_eq!(record_len + 5, hello.len());
+        }
+        assert!(pqc_probe_client_hello("bad host").is_err());
     }
 
     #[test]

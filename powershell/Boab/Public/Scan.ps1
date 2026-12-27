@@ -60,6 +60,7 @@ function Start-BoabTlsScan {
         [string]$RateLimit,
         [ValidateRange(0, [long]::MaxValue)][long]$TimeoutSeconds,
         [switch]$ProbeHsts,
+        [switch]$ProbePqc,
         [string[]]$Exclude,
         [string]$Name,
         [string]$Workspace = '.'
@@ -77,7 +78,7 @@ function Start-BoabTlsScan {
     }
     if ($targets.Count -eq 0) { throw (New-BoabException 'no TLS targets specified; pass host:port or --targets-file') }
     $scanner = Get-BoabScannerCommand -Name 'Invoke-BoabTlsScan'
-    $splat = @{ Targets = [string[]]$targets; TimeoutSeconds = $cfg.scanner.tls_timeout_seconds; RateLimit = $cfg.scanner.default_rate_limit; ProbeHsts = [bool]$ProbeHsts; AirGapped = [bool]$cfg.scanner.air_gapped }
+    $splat = @{ Targets = [string[]]$targets; TimeoutSeconds = $cfg.scanner.tls_timeout_seconds; RateLimit = $cfg.scanner.default_rate_limit; ProbeHsts = [bool]$ProbeHsts; ProbePqc = [bool]$ProbePqc; AirGapped = [bool]$cfg.scanner.air_gapped }
     if ($PSBoundParameters.ContainsKey('TimeoutSeconds')) { $splat.TimeoutSeconds = $TimeoutSeconds }
     if ($RateLimit) { $splat.RateLimit = $RateLimit }
     if ($Exclude) { $splat.Exclude = $Exclude }

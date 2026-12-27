@@ -349,3 +349,109 @@ fn cli_scan_tls_against_local_fixture_promotes_inventory() {
         .any(|a| a["asset_type"] == "protocol_endpoint"));
     assert!(assets.iter().any(|a| a["asset_type"] == "certificate"));
 }
+
+/// Serve a normal handshake first, then answer the probe connection with `reply`.
+async fn spawn_probe_server(
+    cfg: Arc<ServerConfig>,
+    reply: Vec<u8>,
+) -> (SocketAddr, tokio::task::JoinHandle<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("local_addr");
+    let handle = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.expect("handshake connection");
+        let _tls = TlsAcceptor::from(cfg).accept(tcp).await.expect("handshake");
+        let (mut tcp, _) = listener.accept().await.expect("probe connection");
+        let mut hello = vec![0u8; 2048];
+        let n = tcp.read(&mut hello).await.expect("probe hello");
+        hello.truncate(n);
+        tcp.write_all(&reply).await.expect("probe reply");
+        hello
+    });
+    (addr, handle)
+}
+
+fn probe_options() -> TlsOptions {
+    TlsOptions {
+        rate_limit: Some("1000/second".into()),
+        timeout_seconds: 5,
+        probe_pqc: true,
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn pqc_probe_records_the_group_a_post_quantum_client_gets() {
+    // HelloRetryRequest selecting X25519MLKEM768 (0x11EC).
+    let mut body = hex::decode(
+        "0303cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c00130200000c",
+    )
+    .unwrap();
+    body.extend(hex::decode("002b0002030400330002" /* key_share */).unwrap());
+    body.extend([0x11, 0xEC]);
+    let mut reply = vec![22, 3, 3];
+    reply.extend(((body.len() + 4) as u16).to_be_bytes());
+    reply.extend([2, 0, 0, body.len() as u8]);
+    reply.extend(&body);
+
+    let cfg = load_server_config("rsa2048.crt", "rsa2048.key", &[&rustls::version::TLS13]);
+    let (addr, server) = spawn_probe_server(cfg, reply).await;
+    let scans = tls::scan_targets(&[addr.to_string()], &probe_options())
+        .await
+        .expect("scan succeeds");
+    let hello = server.await.expect("probe server");
+
+    let endpoint = &scans[0].findings[0].evidence;
+    assert_eq!(endpoint["pqc_probe"], "supported");
+    assert_eq!(endpoint["negotiated_group"], "X25519MLKEM768");
+    assert_eq!(endpoint["negotiated_group_codepoint"], 0x11EC);
+    assert_eq!(endpoint["pqc_status"], "hybrid");
+    // Which classical group wins is the server's choice.
+    let classical = endpoint["classical_group"]
+        .as_str()
+        .expect("classical group");
+    assert!(["x25519", "secp256r1", "secp384r1"].contains(&classical));
+    // The probe is a bare ClientHello: a handshake record and nothing after it.
+    assert_eq!(hello[0], 22);
+    assert_eq!(
+        usize::from(u16::from_be_bytes([hello[3], hello[4]])) + 5,
+        hello.len()
+    );
+}
+
+#[tokio::test]
+async fn pqc_probe_keeps_classical_results_without_proof_of_support() {
+    // A real TLS stack with only classical groups refuses the offer.
+    let cfg = load_server_config("rsa2048.crt", "rsa2048.key", &[&rustls::version::TLS13]);
+    let (addr, handle) = spawn_tls_server(cfg.clone(), None).await;
+    let refused = tls::scan_targets(&[addr.to_string()], &probe_options())
+        .await
+        .expect("scan succeeds");
+    handle.abort();
+
+    // A reply that is not TLS proves nothing, and must not fail the scan.
+    let (addr, _server) =
+        spawn_probe_server(cfg, b"HTTP/1.1 400 Bad Request\r\n\r\n".to_vec()).await;
+    let garbage = tls::scan_targets(&[addr.to_string()], &probe_options())
+        .await
+        .expect("scan succeeds");
+
+    // TLS 1.2 has no post-quantum groups, so no probe connection is needed.
+    let cfg = load_server_config("rsa2048.crt", "rsa2048.key", &[&rustls::version::TLS12]);
+    let (addr, handle) = spawn_tls_server(cfg, None).await;
+    let tls12 = tls::scan_targets(&[addr.to_string()], &probe_options())
+        .await
+        .expect("scan succeeds");
+    handle.abort();
+
+    for (scans, outcome) in [
+        (refused, "not_supported"),
+        (garbage, "inconclusive"),
+        (tls12, "not_supported"),
+    ] {
+        assert_eq!(scans[0].status, ScanStatus::Completed);
+        let endpoint = &scans[0].findings[0].evidence;
+        assert_eq!(endpoint["pqc_probe"], outcome);
+        assert_eq!(endpoint["pqc_status"], "vulnerable");
+        assert!(endpoint["classical_group"].is_null());
+    }
+}

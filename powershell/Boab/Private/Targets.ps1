@@ -160,6 +160,13 @@ function ConvertTo-BoabTargetRecord {
         }
         $probeHsts = [bool]$Raw['probe_hsts']
     }
+    $probePqc = $false
+    if ($Raw.Contains('probe_pqc') -and $null -ne $Raw['probe_pqc']) {
+        if ($Raw['probe_pqc'] -isnot [bool]) {
+            throw (New-BoabException 'invalid probe_pqc: expected boolean')
+        }
+        $probePqc = [bool]$Raw['probe_pqc']
+    }
     $rec = [ordered]@{
         name            = [string]$Raw['name']
         kind            = $kind
@@ -177,6 +184,7 @@ function ConvertTo-BoabTargetRecord {
         rate_limit      = (& $getStr 'rate_limit')
         timeout_seconds = $timeout
         probe_hsts      = $probeHsts
+        probe_pqc       = $probePqc
     }
     Assert-BoabScanTarget $rec
     $rec
@@ -288,6 +296,9 @@ function ConvertTo-BoabTargetManifestToml {
         if ([bool]$t.probe_hsts) {
             [void]$sb.Append("probe_hsts = true`n")
         }
+        if ([bool]$t.probe_pqc) {
+            [void]$sb.Append("probe_pqc = true`n")
+        }
     }
     $sb.ToString()
 }
@@ -311,6 +322,7 @@ function ConvertTo-BoabTargetJsonObject {
     }
     if ($null -ne $Target.timeout_seconds) { $o['timeout_seconds'] = [long]$Target.timeout_seconds }
     if ([bool]$Target.probe_hsts) { $o['probe_hsts'] = $true }
+    if ([bool]$Target.probe_pqc) { $o['probe_pqc'] = $true }
     $o
 }
 

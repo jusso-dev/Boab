@@ -57,7 +57,7 @@ Only two modules in the entire codebase open a TCP socket:
 
 | Module | Triggered by | Destination | Notes |
 | --- | --- | --- | --- |
-| [`src/scanners/tls.rs`](https://github.com/jusso-dev/Boab/blob/main/src/scanners/tls.rs) | `boab scan tls` (or a `kind = "tls"` entry in `boab.toml`) | Only the exact `host:port` endpoints you supply | Standard TLS handshake using `rustls` + `webpki-roots`. `--probe-hsts` is rejected while `scanner.air_gapped = true` (default). |
+| [`src/scanners/tls.rs`](https://github.com/jusso-dev/Boab/blob/main/src/scanners/tls.rs) | `boab scan tls` (or a `kind = "tls"` entry in `boab.toml`) | Only the exact `host:port` endpoints you supply | Standard TLS handshake using `rustls` + `webpki-roots`. `--probe-pqc` adds one unfinished handshake that offers only post-quantum groups. `--probe-hsts` is rejected while `scanner.air_gapped = true` (default). |
 | [`src/push.rs`](https://github.com/jusso-dev/Boab/blob/main/src/push.rs) | `boab push` or `boab report --format cbom --push` | Only the exact URL in `--url` / `BOAB_PUSH_URL` | Requires `https://` unless `--insecure` is explicitly passed. Validates that the payload is CycloneDX JSON before connecting. |
 
 Every other command (`init`, `status`, `system`, `target`, `inventory`,

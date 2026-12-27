@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -14,6 +15,8 @@ public sealed class TlsScanOptions
     public string? RateLimit { get; set; }
     public int TimeoutSeconds { get; set; } = 10;
     public bool ProbeHsts { get; set; }
+    /// <summary>Make one extra handshake offering only post-quantum groups.</summary>
+    public bool ProbePqc { get; set; }
     public HashSet<string> Exclude { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string? Name { get; set; }
     public bool AirGapped { get; set; } = true;
@@ -21,11 +24,16 @@ public sealed class TlsScanOptions
 
 /// <summary>
 /// Non-intrusive TLS endpoint scanner using .NET SslStream. Performs a single
-/// TLS 1.3/1.2 handshake per target (zero HTTP traffic) and records negotiated
+/// TLS 1.3/1.2 handshake per target, plus one more with --probe-pqc (zero HTTP
+/// traffic), and records negotiated
 /// version, cipher suite, key exchange info, ALPN, and full X.509 cert chain.
 /// </summary>
 public static class TlsScanner
 {
+    // The default macOS backend stops at TLS 1.2, so TLS 1.3-only endpoints would fail to scan.
+    // Other platforms ignore this switch.
+    static TlsScanner() => AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", true);
+
     public static async Task<List<Scan>> ScanTargetsAsync(IEnumerable<string> targets, TlsScanOptions options)
     {
         if (options.ProbeHsts && options.AirGapped)
@@ -145,6 +153,16 @@ public static class TlsScanner
             // TLS 1.3 the group may be a PQ hybrid, so it is recorded as unknown rather than guessed.
             var pqcStatus = ssl.SslProtocol == SslProtocols.Tls12 ? "vulnerable" : "unknown";
 
+            var alpn = ssl.NegotiatedApplicationProtocol.Protocol.Length > 0
+                ? System.Text.Encoding.UTF8.GetString(ssl.NegotiatedApplicationProtocol.Protocol.Span)
+                : null;
+            // Finish with this connection first, so a target never sees two at once.
+            await ssl.DisposeAsync();
+            tcp.Dispose();
+
+            // Probe even after TLS 1.2: the platform TLS policy may not have offered TLS 1.3.
+            var probe = options.ProbePqc ? await ProbePqcAsync(host, port, options.TimeoutSeconds) : null;
+
             var epEvidence = new JsonObject
             {
                 ["kind"] = "tls_endpoint",
@@ -153,11 +171,26 @@ public static class TlsScanner
                 ["cipher_suite"] = cipher,
                 ["negotiated_group"] = null,
                 ["certificate_trusted"] = policyErrors == SslPolicyErrors.None,
-                ["alpn"] = ssl.NegotiatedApplicationProtocol.Protocol.Length > 0
-                    ? System.Text.Encoding.UTF8.GetString(ssl.NegotiatedApplicationProtocol.Protocol.Span)
-                    : null,
+                ["alpn"] = alpn,
                 ["pqc_status"] = pqcStatus
             };
+            if (probe is not null)
+            {
+                // Record what a post-quantum capable client negotiates.
+                var group = probe.Group is { } code ? PqcProbeGroups.First(g => g.Code == code) : default;
+                if (probe.Group is not null)
+                {
+                    epEvidence["negotiated_group"] = group.Name;
+                    epEvidence["negotiated_group_codepoint"] = group.Code;
+                    epEvidence["pqc_status"] = group.Status;
+                }
+                else if (probe.Outcome == "not_supported")
+                {
+                    epEvidence["pqc_status"] = "vulnerable"; // every post-quantum group was refused
+                }
+                epEvidence["pqc_probe"] = probe.Outcome;
+                epEvidence["classical_group"] = null; // SslStream does not report it
+            }
 
             scan.Findings.Add(new Finding
             {
@@ -189,6 +222,108 @@ public static class TlsScanner
         scan.Config["coverage_complete"] = scan.Status == ScanStatus.Completed;
         scan.CompletedAt = DateTimeOffset.UtcNow;
         return scan;
+    }
+
+    public sealed record PqcProbe(string Outcome, int? Group);
+
+    /// <summary>Finalised post-quantum groups offered by --probe-pqc, strongest hybrid first.</summary>
+    private static readonly (int Code, string Name, string Status)[] PqcProbeGroups =
+    [
+        (0x11ED, "SecP384r1MLKEM1024", "hybrid"),
+        (0x11EC, "X25519MLKEM768", "hybrid"),
+        (0x11EB, "SecP256r1MLKEM768", "hybrid"),
+        (0x0202, "MLKEM1024", "resistant"),
+        (0x0201, "MLKEM768", "resistant")
+    ];
+
+    /// <summary>The fixed ServerHello.random that marks a HelloRetryRequest (RFC 8446, 4.1.3).</summary>
+    private static readonly byte[] HelloRetryRandom =
+        Convert.FromHexString("CF21AD74E59A6111BE1D8C021E65B891C2A211167ABB8C5E079E09E2C8A8339C");
+
+    /// <summary>
+    /// Offer only post-quantum groups with an empty key share. RFC 8446 (4.2.8) makes a server that
+    /// supports one name it in a HelloRetryRequest, so support is proven without implementing ML-KEM.
+    /// </summary>
+    private static async Task<PqcProbe> ProbePqcAsync(string host, int port, int timeoutSeconds)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(host, port, cts.Token);
+            var stream = tcp.GetStream();
+            await stream.WriteAsync(PqcProbeClientHello(host), cts.Token);
+            var header = new byte[5];
+            await stream.ReadExactlyAsync(header, cts.Token);
+            var length = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(3));
+            if (length > 16 * 1024) return new PqcProbe("inconclusive", null);
+            var body = new byte[length];
+            await stream.ReadExactlyAsync(body, cts.Token);
+            return ClassifyPqcProbeReply(header[0], body);
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+        {
+            return new PqcProbe("inconclusive", null);
+        }
+    }
+
+    private static byte[] PqcProbeClientHello(string host)
+    {
+        static byte[] U16(int v) => [(byte)(v >> 8), (byte)v];
+        static byte[] U16List(params int[] values) => [.. U16(values.Length * 2), .. values.SelectMany(U16)];
+        static byte[] Extension(int code, byte[] data) => [.. U16(code), .. U16(data.Length), .. data];
+
+        byte[] sni = [];
+        if (!System.Net.IPAddress.TryParse(host, out _))
+        {
+            var name = System.Text.Encoding.ASCII.GetBytes(host.TrimEnd('.'));
+            sni = Extension(0x0000, [.. U16(name.Length + 3), 0, .. U16(name.Length), .. name]);
+        }
+        byte[] extensions =
+        [
+            .. sni,
+            .. Extension(0x002B, [2, 0x03, 0x04]), // supported_versions: TLS 1.3
+            .. Extension(0x000A, U16List([.. PqcProbeGroups.Select(g => g.Code)])),
+            .. Extension(0x000D, U16List(0x0403, 0x0503, 0x0603, 0x0807, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0904, 0x0905, 0x0906)),
+            .. Extension(0x0033, [0, 0]) // key_share: none, please choose a group
+        ];
+        byte[] hello =
+        [
+            0x03, 0x03, .. RandomNumberGenerator.GetBytes(32),
+            32, .. RandomNumberGenerator.GetBytes(32), // legacy_session_id, for middlebox compatibility
+            .. U16List(0x1302, 0x1301, 0x1303), 1, 0,
+            .. U16(extensions.Length), .. extensions
+        ];
+        return [22, 0x03, 0x01, .. U16(hello.Length + 4), 1, 0, .. U16(hello.Length), .. hello];
+    }
+
+    /// <summary>Interpret the first TLS record sent in reply to the probe.</summary>
+    public static PqcProbe ClassifyPqcProbeReply(byte contentType, ReadOnlySpan<byte> body)
+    {
+        // handshake_failure, protocol_version and insufficient_security all mean the server found
+        // nothing acceptable in a post-quantum-only offer.
+        if (contentType == 21 && body.Length == 2 && body[1] is 40 or 70 or 71)
+            return new PqcProbe("not_supported", null);
+        if (contentType == 22 && HelloRetryGroup(body) is { } group && PqcProbeGroups.Any(g => g.Code == group))
+            return new PqcProbe("supported", group);
+        return new PqcProbe("inconclusive", null);
+    }
+
+    private static int? HelloRetryGroup(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < 39 || body[0] != 2 || !body.Slice(6, 32).SequenceEqual(HelloRetryRandom)) return null;
+        // session id, then cipher suite (2), compression (1) and extensions length (2)
+        var offset = 39 + body[38] + 5;
+        while (offset + 4 <= body.Length)
+        {
+            var code = BinaryPrimitives.ReadUInt16BigEndian(body[offset..]);
+            var length = BinaryPrimitives.ReadUInt16BigEndian(body[(offset + 2)..]);
+            offset += 4;
+            if (offset + length > body.Length) return null;
+            if (code == 0x0033) return length == 2 ? BinaryPrimitives.ReadUInt16BigEndian(body[offset..]) : null;
+            offset += length;
+        }
+        return null;
     }
 
     public static Finding BuildCertFinding(Guid scanId, string locationPrefix, X509Certificate2 cert, byte[] der)

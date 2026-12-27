@@ -12,12 +12,9 @@ Items explicitly deferred from v1, captured here so they are not lost.
 
 ## PQC guidance checks (`boab check`)
 
-- Offer ML-KEM groups in the TLS probe (rustls `aws-lc-rs` provider) so
-  a classical result means the server really lacks PQ support.
 - IPsec/IKE and Wi-Fi configuration scanners.
 - Product make/model/patch level and owner fields on inventory entries
   (asked for by the advisory's inventory step; notes and tags for now).
-- Port `boab quickstart` to the PowerShell module (`boab check` now ships in PowerShell with Rust parity).
 
 ## Vendor registry
 

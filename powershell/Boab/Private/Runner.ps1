@@ -911,6 +911,7 @@ function Invoke-BoabRunScanRun {
                         RateLimit      = if (-not [string]::IsNullOrEmpty([string]$target.rate_limit)) { [string]$target.rate_limit } else { [string]$cfg.scanner.default_rate_limit }
                         TimeoutSeconds = if ($null -ne $target.timeout_seconds) { [UInt64]$target.timeout_seconds } else { [UInt64]$cfg.scanner.tls_timeout_seconds }
                         ProbeHsts      = [bool]$target.probe_hsts
+                        ProbePqc       = [bool]$target.probe_pqc
                         Name           = [string]$target.name
                         AirGapped      = [bool]$cfg.scanner.air_gapped
                     }
@@ -1020,6 +1021,7 @@ function Invoke-BoabRunScan {
                 TimeoutSeconds = $v.timeout_seconds ?? $cfg.scanner.tls_timeout_seconds
                 RateLimit      = $v.rate_limit ?? $cfg.scanner.default_rate_limit
                 ProbeHsts      = [bool]$v.probe_hsts
+                ProbePqc       = [bool]$v.probe_pqc
                 AirGapped      = [bool]$cfg.scanner.air_gapped
             }
             if ($v.exclude.Count -gt 0) { $splat.Exclude = [string[]]$v.exclude }
@@ -2031,6 +2033,7 @@ function Invoke-BoabRunTarget {
                     rate_limit      = $v.rate_limit
                     timeout_seconds = $v.timeout_seconds
                     probe_hsts      = [bool]$v.probe_hsts
+                    probe_pqc       = [bool]$v.probe_pqc
                 }
                 switch -CaseSensitive ($kind) {
                     { $_ -in @('codebase', 'certs') } {
@@ -2198,6 +2201,7 @@ function Invoke-BoabRunQuickstart {
             rate_limit      = $null
             timeout_seconds = $null
             probe_hsts      = $false
+            probe_pqc       = $false
         }
     }
 

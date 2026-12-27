@@ -1091,11 +1091,100 @@ function Invoke-BoabTlsHandshake {
 # Scanner
 # ----------------------------------------------------------------------------
 
+# Finalised post-quantum groups offered by --probe-pqc, strongest hybrid first.
+function Get-BoabPqcProbeGroups { return , [int[]]@(0x11ED, 0x11EC, 0x11EB, 0x0202, 0x0201) }
+
+function New-BoabPqcProbeClientHello {
+    <# ClientHello message (with header) offering TLS 1.3 with only post-quantum groups and no key share. #>
+    param([AllowNull()] [string] $ServerName)
+    $ext = [System.IO.MemoryStream]::new()
+    if (-not [string]::IsNullOrEmpty($ServerName)) {
+        $name = [System.Text.Encoding]::ASCII.GetBytes($ServerName.TrimEnd('.'))
+        Add-BoabU16 $ext 0x0000; Add-BoabU16 $ext ($name.Length + 5); Add-BoabU16 $ext ($name.Length + 3)
+        Add-BoabU8 $ext 0; Add-BoabU16 $ext $name.Length; Add-BoabBytes $ext $name
+    }
+    Add-BoabU16 $ext 0x002B; Add-BoabU16 $ext 3; Add-BoabU8 $ext 2; Add-BoabU16 $ext 0x0304
+    $groups = Get-BoabPqcProbeGroups
+    $schemes = [int[]]@(0x0403, 0x0503, 0x0603, 0x0807, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0904, 0x0905, 0x0906)
+    foreach ($list in @(@(0x000A, $groups), @(0x000D, $schemes))) {
+        $values = [int[]]$list[1]
+        Add-BoabU16 $ext $list[0]; Add-BoabU16 $ext (2 + 2 * $values.Count); Add-BoabU16 $ext (2 * $values.Count)
+        foreach ($v in $values) { Add-BoabU16 $ext $v }
+    }
+    Add-BoabU16 $ext 0x0033; Add-BoabU16 $ext 2; Add-BoabU16 $ext 0 # key_share: none, please choose a group
+    $extBytes = $ext.ToArray()
+
+    $body = [System.IO.MemoryStream]::new()
+    Add-BoabU16 $body 0x0303
+    Add-BoabBytes $body (Get-BoabRandomBytes 32)
+    Add-BoabU8 $body 32; Add-BoabBytes $body (Get-BoabRandomBytes 32)
+    $suites = Get-BoabTls13Suites
+    Add-BoabU16 $body (2 * $suites.Count)
+    foreach ($s in $suites) { Add-BoabU16 $body $s }
+    Add-BoabU8 $body 1; Add-BoabU8 $body 0
+    Add-BoabU16 $body $extBytes.Length; Add-BoabBytes $body $extBytes
+    $b = $body.ToArray()
+    $msg = [System.IO.MemoryStream]::new()
+    Add-BoabU8 $msg 1; Add-BoabU24 $msg $b.Length; Add-BoabBytes $msg $b
+    return , $msg.ToArray()
+}
+
+function Get-BoabPqcProbeOutcome {
+    <# Port of `classify_pqc_probe_reply`: Outcome plus the selected Group, if any. #>
+    param([int] $ContentType, [byte[]] $Body)
+    $outcome = 'inconclusive'; $group = $null
+    # handshake_failure, protocol_version and insufficient_security all mean the
+    # server found nothing acceptable in a post-quantum-only offer.
+    if ($ContentType -eq 21 -and $Body.Length -eq 2 -and $Body[1] -in 40, 70, 71) { $outcome = 'not_supported' }
+    elseif ($ContentType -eq 22) {
+        try {
+            $hello = ConvertFrom-BoabTlsServerHello -Message $Body
+            if ($hello.IsHelloRetry -and $hello.KeyShareGroup -in (Get-BoabPqcProbeGroups)) {
+                $outcome = 'supported'; $group = [int]$hello.KeyShareGroup
+            }
+        }
+        catch { Write-Debug "post-quantum probe reply not understood: $($_.Exception.Message)" }
+    }
+    [pscustomobject]@{ Outcome = $outcome; Group = $group }
+}
+
+function Invoke-BoabPqcProbe {
+    <#
+    Port of tls.rs `probe_pqc_group`. RFC 8446 (4.2.8) makes a server that
+    supports an offered group name it in a HelloRetryRequest when the client
+    sends no key share, so support is proven without implementing ML-KEM.
+    #>
+    param([string] $Target, [UInt64] $TimeoutSeconds)
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        $hp = Split-BoabTlsTarget -Target $Target
+        $hostName = [string]$hp[0]
+        $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
+        if (-not $client.ConnectAsync($hostName, [int]$hp[1]).Wait([int]($TimeoutSeconds * 1000))) { throw 'TCP connect timeout' }
+        $stream = $client.GetStream()
+        $sni = if (Test-BoabDnsName -Name $hostName) { $hostName } else { $null }
+        Send-BoabTlsHandshakeRecord -Stream $stream -Message (New-BoabPqcProbeClientHello -ServerName $sni)
+        $record = Read-BoabTlsRecord -Stream $stream -Deadline $deadline
+        return (Get-BoabPqcProbeOutcome -ContentType $record.Type -Body $record.Data)
+    }
+    catch {
+        Write-Debug "post-quantum probe of $Target inconclusive: $($_.Exception.Message)"
+        return [pscustomobject]@{ Outcome = 'inconclusive'; Group = $null }
+    }
+    finally { $client.Dispose() }
+}
+
 function Get-BoabTlsPopulatedFindings {
     <# Port of `populate_findings` + `cert_finding_from_der`. #>
-    param([string] $ScanId, [string] $Target, $Result)
+    param([string] $ScanId, [string] $Target, $Result, $PqcProbe)
     $out = [System.Collections.Generic.List[object]]::new()
     $group = $Result.KeyExchangeGroup
+    $classicalGroup = $null
+    if ($null -ne $PqcProbe -and $null -ne $PqcProbe.Group) {
+        # Record what a post-quantum capable client negotiates.
+        if ($null -ne $group) { $classicalGroup = Get-BoabTlsGroupName $group }
+        $group = $PqcProbe.Group
+    }
     $groupName = if ($null -ne $group) { Get-BoabTlsGroupName $group }
     $endpointPqc = if ($null -eq $group -or $groupName -eq 'unknown') { 'unknown' }
         elseif (Test-BoabTlsPqGroup $group) { 'resistant' }
@@ -1110,6 +1199,10 @@ function Get-BoabTlsPopulatedFindings {
         alpn         = $Result.Alpn
         certificate_trusted = [bool]$Result.CertificateTrusted
         pqc_status   = $endpointPqc
+    }
+    if ($null -ne $PqcProbe) {
+        $endpoint['pqc_probe'] = $PqcProbe.Outcome
+        $endpoint['classical_group'] = $classicalGroup
     }
     $out.Add((New-BoabFinding -ScanId $ScanId -SourceType 'host' -SourceLocation $Target -Evidence $endpoint -Confidence 'high'))
     foreach ($der in $Result.CertChain) {
@@ -1175,6 +1268,7 @@ function Invoke-BoabTlsScan {
         [string] $RateLimit,
         [UInt64] $TimeoutSeconds = 10,
         [switch] $ProbeHsts,
+        [switch] $ProbePqc,
         [string[]] $Exclude = @(),
         [string] $Name,
         [bool] $AirGapped = $true
@@ -1232,7 +1326,13 @@ function Invoke-BoabTlsScan {
             }
         }
         if ($null -ne $result) {
-            $scan.findings.AddRange((Get-BoabTlsPopulatedFindings -ScanId $scan.id -Target $target -Result $result))
+            $probe = $null
+            if ($ProbePqc) {
+                # Post-quantum groups exist only in TLS 1.3, which the first handshake offered.
+                $probe = if ($result.NegotiatedVersion -ceq 'TLSv1.3') { Invoke-BoabPqcProbe -Target $target -TimeoutSeconds $TimeoutSeconds }
+                else { [pscustomobject]@{ Outcome = 'not_supported'; Group = $null } }
+            }
+            $scan.findings.AddRange((Get-BoabTlsPopulatedFindings -ScanId $scan.id -Target $target -Result $result -PqcProbe $probe))
             $scan.status = 'completed'
         }
         $scan.config=[ordered]@{coverage_complete=($scan.status -ceq "completed")}

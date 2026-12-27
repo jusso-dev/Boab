@@ -134,8 +134,9 @@ For `--guidance nist-ir-8547`, findings map to `NIST IR 8547`, `FIPS 203`, `FIPS
 
 - **TLS probe.** Boab's TLS client offers x25519, secp256r1 and secp384r1
   only, so a classical result does not prove the server lacks post-quantum
-  groups. Confirm with a PQ-capable client, for example
-  `openssl s_client -groups SecP384r1MLKEM1024 -connect host:443` (OpenSSL 3.5+).
+  groups. Add `--probe-pqc` to check: it reports the ML-KEM group the server
+  picks when offered nothing else. It does not list every group the server
+  supports.
 - **Certificate key sizes and expiry.** Both `boab scan certs` and `boab scan tls`
   record RSA, EC, DSA, Ed25519 and Ed448 key sizes plus certificate validity
   timestamps, so expired certificates and undersized keys are flagged directly.
@@ -151,9 +152,8 @@ For `--guidance nist-ir-8547`, findings map to `NIST IR 8547`, `FIPS 203`, `FIPS
 - **Live traffic detection** (action 6) is outside Boab. Feed what your network
   monitoring finds back into the inventory and use `boab diff` to confirm that
   remediation is taking effect.
-- `boab check` runs natively in the Rust, PowerShell 7, and .NET 11 editions with
-  byte-for-byte parity. `boab quickstart` is not yet in the PowerShell port and
-  exits 64 there.
+- `boab check` and `boab quickstart` run natively in the Rust and PowerShell 7
+  editions with matching output. The .NET 11 edition ships `boab check`.
 
 ## References
 

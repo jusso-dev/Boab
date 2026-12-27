@@ -491,7 +491,8 @@ falls back to TLS 1.2 if needed. Per target it records:
   `X25519MLKEM768` (`0x11EC`) and `X25519Kyber768Draft00` (`0x6399`).
 
 Defaults: 10 second connection timeout, 1 host per second rate limit
-(overridable with `--rate-limit`). HSTS probing requires `--probe-hsts`
+(overridable with `--rate-limit`). `--probe-pqc` makes one extra handshake
+per target to check for post-quantum key exchange. HSTS probing requires `--probe-hsts`
 and is refused in air-gapped mode.
 
 ### Certificate store scanner: file types and fields

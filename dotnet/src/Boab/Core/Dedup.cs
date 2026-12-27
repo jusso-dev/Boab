@@ -478,6 +478,7 @@ public static class Dedup
         if (codepoint is >= 0 and <= 65535)
         {
             int cp = (int)codepoint.Value;
+            if (cp is >= 0x0200 and <= 0x0202) return PqcStatus.Resistant; // pure ML-KEM
             if (HybridTlsGroups.Contains(cp)) return PqcStatus.Hybrid;
             if (ClassicalTlsGroups.Contains(cp)) return PqcStatus.Vulnerable;
             return PqcStatus.Unknown;
@@ -495,6 +496,8 @@ public static class Dedup
             if (g.Contains("x25519") || g.Contains("secp") || g.Contains("p256") || g.Contains("p384") || g.Contains("p521") || g.Contains("ffdhe") || g.Contains("x448"))
                 return PqcStatus.Vulnerable;
         }
+        // The server refused every post-quantum group, so whatever it negotiated is classical.
+        if (GetStr(evidence, "pqc_probe") == "not_supported") return PqcStatus.Vulnerable;
         return PqcStatus.Unknown;
     }
 
@@ -555,6 +558,8 @@ public static class Dedup
                 if (group != null) ps["negotiated_group"] = group;
                 if (f.Evidence["negotiated_group_codepoint"] != null)
                     ps["negotiated_group_codepoint"] = f.Evidence["negotiated_group_codepoint"]!.DeepClone();
+                foreach (var field in new[] { "pqc_probe", "classical_group" })
+                    if (f.Evidence[field] != null) ps[field] = f.Evidence[field]!.DeepClone();
                 if (f.Evidence["alpn"] != null) ps["alpn"] = f.Evidence["alpn"]!.DeepClone();
                 var key = $"tls_endpoint:{f.SourceLocation}:{suite}";
                 return (key, new CryptoAsset

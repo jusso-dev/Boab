@@ -86,6 +86,10 @@ hybrid and pure PQ key exchange groups by IANA codepoint (`0x11EC`
 `SecP384r1MLKEM1024`, `0x0200..=0x0202` `MLKEM512/768/1024`, and `0x6399`
 `X25519Kyber768Draft00`).
 
+Add `--probe-pqc` to check whether each server supports post-quantum key
+exchange. This makes one extra handshake per target and sends no application
+data. See [TLS endpoint scanner](scanners.md#tls-endpoint-scanner).
+
 Rate limit is 1 host/second by default. Override with `--rate-limit`.
 HSTS probing (`--probe-hsts`) is forbidden when the workspace is in
 air-gapped mode (the default).

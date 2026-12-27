@@ -74,6 +74,25 @@ Hybrid and pure PQ groups are recognised by IANA codepoint:
 - `0x6399` -> `X25519Kyber768Draft00` (`hybrid`)
 - `0x0200` / `0x0201` / `0x0202` -> `MLKEM512` / `MLKEM768` / `MLKEM1024` (`resistant`)
 
+Boab's own client offers only classical groups, so a plain scan cannot show
+that a server supports post-quantum key exchange. Add `--probe-pqc` (or
+`probe_pqc = true` on a saved target) to find out. Boab opens one more
+connection to the same endpoint, sends a TLS 1.3 ClientHello that offers only
+ML-KEM groups with no key share, reads the first reply and disconnects. RFC
+8446 section 4.2.8 requires a server that supports one of the groups to name it
+in a HelloRetryRequest. The handshake never completes, no application data is
+sent, and the probe is allowed in air-gapped mode. It adds to the endpoint:
+
+- `pqc_probe`: `supported`, `not_supported`, or `inconclusive` (timeout, closed
+  connection or an unexpected reply; the scan still completes).
+- When supported, `negotiated_group` is the group a post-quantum capable client
+  gets, and `classical_group` is what older clients still get. The endpoint
+  counts as `hybrid` or `resistant`.
+  The .NET edition cannot see the classical group and records `null`.
+
+Use the option on every scan of an endpoint, or on none: a later scan without
+it records the classical group again, which `boab diff` reports as a regression.
+
 HSTS probing requires `--probe-hsts` and is forbidden when
 `scanner.air_gapped = true` in `.boab/config.toml` (when enabled, Boab sends
 a single `HEAD /` request over the verified TLS connection and records a

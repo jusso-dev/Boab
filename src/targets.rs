@@ -105,6 +105,8 @@ pub struct ScanTarget {
     pub timeout_seconds: Option<u64>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub probe_hsts: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub probe_pqc: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -337,6 +339,7 @@ mod tests {
             rate_limit: None,
             timeout_seconds: None,
             probe_hsts: false,
+            probe_pqc: false,
         };
         assert!(!upsert(&mut manifest, target.clone()).unwrap());
         assert!(upsert(&mut manifest, target).unwrap());
@@ -369,6 +372,7 @@ mod tests {
             rate_limit: None,
             timeout_seconds: None,
             probe_hsts: false,
+            probe_pqc: false,
         };
         assert!(bad.validate().is_err());
     }
