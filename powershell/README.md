@@ -3,10 +3,10 @@
 A PowerShell 7 port of the [Boab](../README.md) PQC-readiness CLI. It reads and
 writes the same `.boab/` workspace, produces the same JSON, CycloneDX 1.6 CBOM,
 OASIS SARIF 2.1.0, Markdown and self-contained HTML reports, prints the same
-console output (including `status`, `check`, `target`, `scan run`, `scan import`,
-`snapshot`, and `diff`) and returns the same exit codes as the Rust `boab`
-binary, so the two can be used interchangeably on one workspace. It is a
-standalone tool: the Rust binary is not needed to use it.
+console output (including `quickstart`, `status`, `check`, `target`, `scan run`,
+`scan import`, `snapshot`, and `diff`) and returns the same exit codes as the
+Rust `boab` binary, so the two can be used interchangeably on one workspace. It
+is a standalone tool: the Rust binary is not needed to use it.
 
 Requirements: PowerShell 7.2 or later (`pwsh`) on Windows, macOS or Linux. No
 other dependencies.

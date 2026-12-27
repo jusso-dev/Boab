@@ -2115,6 +2115,186 @@ function Invoke-BoabRunTarget {
     finally { $guard.Dispose() }
 }
 
+function Invoke-BoabRunQuickstart {
+    param([hashtable]$Context, [hashtable]$Parsed)
+    $v = $Parsed.Values
+    $profile = ConvertFrom-BoabGuidanceProfile -Name ([string]($v.guidance ?? 'nsa-pqc-2026'))
+    $classification = ConvertFrom-BoabClassification -Value ([string]($v.classification ?? 'official'))
+    if ($null -eq $classification) {
+        throw (New-BoabException ("unknown classification: {0}" -f $v.classification))
+    }
+    $criticality = ConvertFrom-BoabCriticality -Value ([string]($v.criticality ?? 'standard'))
+    if ($null -eq $criticality) {
+        throw (New-BoabException ("unknown criticality: {0}" -f $v.criticality))
+    }
+
+    $initRes = Initialize-BoabWorkspaceLayout -Root ([string]$Parsed.Globals.workspace)
+    $ws = $initRes.Workspace
+    $existed = [bool]$initRes.Existed
+    $wsDir = Get-BoabWorkspacePath -Workspace $ws -Kind Dir
+    Write-BoabStdout $Context ("[1/4] workspace {0} at {1}" -f $(if ($existed) { 'found' } else { 'initialised' }), $wsDir)
+
+    if (-not [string]::IsNullOrEmpty([string]$v.system)) {
+        $guard = Enter-BoabWorkspaceLock $ws
+        try {
+            $systems = Get-BoabStoredSystem -Workspace $ws
+            $existing = $null
+            foreach ($s in $systems) {
+                if (Test-BoabAsciiEqualIgnoreCase ([string]$s.name) ([string]$v.system)) { $existing = $s; break }
+            }
+            if ($null -ne $existing) {
+                Write-BoabStdout $Context ("[2/4] using system {0} ({1})" -f $existing.name, $existing.id)
+            }
+            else {
+                $sys = New-BoabSystemRecord -Name ([string]$v.system) -Description $null -Classification $classification -Criticality $criticality -IsSoci ([bool]$v.soci) -ExpectedDataLifetimeYears $null
+                Write-BoabStdout $Context ("[2/4] added system {0} ({1}, {2})" -f $sys.name, $criticality, $sys.id)
+                $systems.Add($sys)
+                Save-BoabStoredSystem -Workspace $ws -Systems $systems
+            }
+        }
+        finally { $guard.Dispose() }
+    }
+    else {
+        Write-BoabStdout $Context '[2/4] no --system given; findings stay unassigned (high-value ranking uses system criticality)'
+    }
+
+    $relPath = {
+        param([string]$RawPath)
+        try {
+            $abs = Resolve-BoabCanonicalPath -Path $RawPath
+        }
+        catch {
+            throw (New-BoabException ("could not resolve {0}: {1}" -f $RawPath, (Get-BoabErrorMessage $_)))
+        }
+        $rootClean = $ws.Root.TrimEnd('\', '/')
+        $absClean = $abs.TrimEnd('\', '/')
+        if ($absClean -ceq $rootClean) { return '.' }
+        $prefix = $rootClean + [System.IO.Path]::DirectorySeparatorChar
+        if ($abs.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
+            return $abs.Substring($prefix.Length)
+        }
+        return $abs
+    }
+
+    $rawTargetPath = if (-not [string]::IsNullOrEmpty([string]$v.path)) { [string]$v.path } else { $ws.Root }
+    $scanPath = & $relPath $rawTargetPath
+
+    $newTarget = {
+        param([string]$TName, [string]$TKind)
+        [ordered]@{
+            name            = $TName
+            kind            = $TKind
+            system          = if ([string]::IsNullOrEmpty([string]$v.system)) { $null } else { [string]$v.system }
+            path            = $null
+            root            = $null
+            endpoints       = (New-BoabList)
+            targets_file    = $null
+            files           = (New-BoabList)
+            include         = (New-BoabList)
+            exclude         = (New-BoabList)
+            host            = $null
+            password_file   = $null
+            provider        = $null
+            rate_limit      = $null
+            timeout_seconds = $null
+            probe_hsts      = $false
+        }
+    }
+
+    $wanted = New-BoabList
+    $certsTarget = & $newTarget 'quickstart-certs' 'certs'
+    $certsTarget.path = $scanPath
+    $wanted.Add($certsTarget)
+
+    if (-not [string]::IsNullOrEmpty([string]$v.host_root)) {
+        $hostTarget = & $newTarget 'quickstart-host' 'host'
+        $hostTarget.root = & $relPath ([string]$v.host_root)
+        $wanted.Add($hostTarget)
+    }
+    $eps = New-BoabList
+    if ($null -ne $v.endpoints) { foreach ($ep in @($v.endpoints)) { $eps.Add([string]$ep) } }
+    if ($eps.Count -gt 0) {
+        $tlsTarget = & $newTarget 'quickstart-tls' 'tls'
+        $tlsTarget.endpoints = $eps
+        $wanted.Add($tlsTarget)
+    }
+    $codeTarget = & $newTarget 'quickstart-code' 'codebase'
+    $codeTarget.path = $scanPath
+    $wanted.Add($codeTarget)
+
+    $manifestPath = $null
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $manifestPath = Resolve-BoabTargetWritePath -Workspace $ws -Explicit $null
+        $manifest = Read-BoabTargetManifestOrEmpty -Path $manifestPath
+        $kept = New-BoabList
+        foreach ($existingT in @($manifest.targets)) {
+            $dup = $false
+            foreach ($w in $wanted) {
+                if (Test-BoabAsciiEqualIgnoreCase ([string]$existingT.name) ([string]$w.name)) { $dup = $true; break }
+            }
+            if (-not $dup) { $kept.Add($existingT) }
+        }
+        $merged = New-BoabList
+        foreach ($w in $wanted) {
+            Assert-BoabScanTarget $w
+            $merged.Add($w)
+        }
+        foreach ($k in $kept) { $merged.Add($k) }
+        $manifest.targets = $merged
+        Save-BoabTargetManifest -Path $manifestPath -Manifest $manifest
+    }
+    finally { $guard.Dispose() }
+
+    $savedCount = (Read-BoabTargetManifest -Path $manifestPath).targets.Count
+    Write-BoabStdout $Context ("[3/4] saved {0} target(s) to {1}; re-run any time with ``boab scan run``" -f $savedCount, $manifestPath)
+
+    $snapDir = Join-BoabPath $wsDir 'snapshots'
+    $firstSnapshot = (-not [System.IO.Directory]::Exists($snapDir)) -or ([System.IO.Directory]::GetFiles($snapDir, '*.json').Length -eq 0)
+    $scanRunParsed = @{
+        Globals = $Parsed.Globals
+        Values  = @{
+            file     = $manifestPath
+            target   = $null
+            report   = $true
+            theme    = 'auto'
+            snapshot = if ($firstSnapshot) { 'baseline' } else { $null }
+            dry_run  = $false
+        }
+    }
+    $scanCode = Invoke-BoabRunScanRun -Context $Context -Parsed $scanRunParsed
+
+    $meta = Get-BoabGuidanceProfileMeta $profile
+    Write-BoabStdout $Context ("`n[4/4] {0} (top items per action; full list: boab check --guidance {1} --limit 0)`n" -f $meta.Heading, $profile)
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $weights = (Read-BoabConfig -Workspace $ws).scoring
+        $inventory = Get-BoabStoredInventory -Workspace $ws
+        $systems = Get-BoabStoredSystem -Workspace $ws
+        $scans = Get-BoabScanSummaries $ws
+        $res = Invoke-BoabGuidanceCheck -Profile $profile -Inventory $inventory -Systems $systems -Scans $scans -Today (Get-BoabNow) -ScopedSystemName $null -Weights $weights
+        $rendered = Format-BoabGuidanceText -Report $res.Report -Meta $res.Meta -Limit 3
+        [void]$Context.Out.Append($rendered)
+        if ($Context.Stream) { [Console]::Out.Write($rendered); [Console]::Out.Flush() }
+    }
+    finally { $guard.Dispose() }
+
+    Write-BoabStdout $Context "`nNext steps:"
+    if ([string]::IsNullOrEmpty([string]$v.system)) {
+        Write-BoabStdout $Context '  - Register your crown-jewel system and re-run: boab quickstart --system "Payments" --criticality mission_critical'
+    }
+    if ($eps.Count -eq 0) {
+        Write-BoabStdout $Context '  - Add internet-facing TLS endpoints: boab quickstart --endpoint api.example.com:443'
+    }
+    if ([string]::IsNullOrEmpty([string]$v.host_root)) {
+        Write-BoabStdout $Context '  - Check SSH and OpenSSL config on a server: boab quickstart --host-root /'
+    }
+    $htmlReport = Join-BoabPath (Get-BoabWorkspacePath -Workspace $ws -Kind Reports) 'readiness.html'
+    Write-BoabStdout $Context ("  - Open the executive report: {0}" -f $htmlReport)
+    Write-BoabStdout $Context ("  - Gate CI on guidance gaps: boab check --guidance {0} --fail-on high" -f $profile)
+    $scanCode
+}
+
 function Invoke-BoabRunner {
     # runner::run for an already-parsed command line.
     param([hashtable]$Context, [hashtable]$Parsed)
@@ -2141,10 +2321,7 @@ function Invoke-BoabRunner {
             'diff' { return (Invoke-BoabRunDiff -Context $Context -Parsed $Parsed) }
             'check' { return (Invoke-BoabRunCheck -Context $Context -Parsed $Parsed) }
             'target' { return (Invoke-BoabRunTarget -Context $Context -Parsed $Parsed -Sub $sub) }
-            'quickstart' {
-                Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
-                return $script:BoabExitNotImplemented
-            }
+            'quickstart' { return (Invoke-BoabRunQuickstart -Context $Context -Parsed $Parsed) }
             'config' { return (Invoke-BoabRunConfig -Context $Context -Parsed $Parsed -Sub $sub) }
         }
         throw (New-BoabException ("unknown command: {0}" -f $Parsed.Path))

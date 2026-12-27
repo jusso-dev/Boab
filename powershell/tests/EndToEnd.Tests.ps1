@@ -389,9 +389,24 @@ Describe 'status and unported commands' {
             $gate.ExitCode | Should -Be 1
             $gate.StdErr | Should -Match "meets or exceeds --fail-on 'critical'"
 
-            $res = Invoke-BoabTest --workspace $ws quickstart
-            $res.ExitCode | Should -Be 64 -Because 'quickstart'
-            $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
+            # End-to-end quickstart on a fresh workspace creates workspace, system, targets, baseline snapshot, reports, and check output
+            $qsWs = New-BoabTestDirectory
+            try {
+                Add-BoabQueuedScan -Path (Join-Path $script:RepoRoot 'powershell' 'tests' 'fixtures' 'scans' '04-certs-demo.json')
+                Add-BoabQueuedScan -Path (Join-Path $script:RepoRoot 'powershell' 'tests' 'fixtures' 'scans' '03-codebase-demo.json')
+                $qs = Invoke-BoabTest --workspace $qsWs quickstart (Join-Path $script:RepoRoot 'examples' 'quickstart') --system 'Payments' --classification protected --criticality mission_critical --soci --guidance asd-pqc
+                $qs.ExitCode | Should -Be 0
+                $qs.StdOut | Should -Match '\[1/4\] workspace initialised'
+                $qs.StdOut | Should -Match '\[2/4\] added system Payments \(mission_critical,'
+                $qs.StdOut | Should -Match '\[3/4\] saved 2 target\(s\)'
+                $qs.StdOut | Should -Match "saved snapshot 'baseline'"
+                $qs.StdOut | Should -Match '\[4/4\] ASD post-quantum cryptography readiness check'
+                Test-Path -LiteralPath (Join-Path $qsWs '.boab' 'reports' 'readiness.html') | Should -BeTrue
+                Test-Path -LiteralPath (Join-Path $qsWs '.boab' 'snapshots' 'baseline.json') | Should -BeTrue
+            }
+            finally {
+                Remove-Item -LiteralPath $qsWs -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
         finally {
             Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
