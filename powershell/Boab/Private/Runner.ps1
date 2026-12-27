@@ -906,6 +906,287 @@ function Invoke-BoabRunConfig {
     0
 }
 
+function Get-BoabPostureRank {
+    param([string]$Posture)
+    switch -CaseSensitive ((ConvertTo-BoabAsciiLower $Posture.Trim())) {
+        'low' { return 0 }
+        'moderate' { return 1 }
+        'high' { return 2 }
+        'critical' { return 3 }
+        default { return $null }
+    }
+}
+
+function Invoke-BoabRunStatus {
+    param([hashtable]$Context, [hashtable]$Parsed)
+    $v = $Parsed.Values
+    $failOnLabel = $null
+    $failOnRank = $null
+    if ($null -ne $v.fail_on) {
+        $norm = ConvertTo-BoabAsciiLower ([string]$v.fail_on).Trim()
+        $rank = Get-BoabPostureRank -Posture $norm
+        if ($null -eq $rank) {
+            throw (New-BoabException ("unknown posture threshold: {0} (expected critical, high, moderate, or low)" -f $norm))
+        }
+        $failOnLabel = $norm
+        $failOnRank = [int]$rank
+    }
+
+    $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+    $guard = Enter-BoabWorkspaceLock $ws
+    try {
+        $cfg = Read-BoabConfig -Workspace $ws
+        $systems = Get-BoabStoredSystem -Workspace $ws
+        $inventory = Get-BoabStoredInventory -Workspace $ws
+        $scans = Get-BoabScanSummaries $ws
+        $plans = Get-BoabStoredPlan -Workspace $ws
+
+        $snapDir = Join-BoabPath (Get-BoabWorkspacePath -Workspace $ws -Kind Dir) 'snapshots'
+        $snapshots = if ([System.IO.Directory]::Exists($snapDir)) {
+            [System.IO.Directory]::GetFiles($snapDir, '*.json').Length
+        } else { 0 }
+
+        $targetCount = 0
+        $manifestPath = Join-BoabPath $ws.Root 'boab.toml'
+        if (-not [System.IO.File]::Exists($manifestPath)) {
+            $manifestPath = Join-BoabPath (Get-BoabWorkspacePath -Workspace $ws -Kind Dir) 'targets.toml'
+        }
+        if ([System.IO.File]::Exists($manifestPath)) {
+            foreach ($line in [System.IO.File]::ReadLines($manifestPath)) {
+                if ($line -match '^\s*\[\[target\]\]\s*$') { $targetCount++ }
+            }
+        }
+
+        $now = Get-BoabNow
+        $year = $now.UtcDateTime.Year
+        $nowTs = $now.ToUnixTimeSeconds()
+        $soonTs = $nowTs + (30L * 86400L)
+        $asd2030Ts = 1924992000L
+
+        $vulnerable = 0; $unknown = 0; $hybrid = 0; $resistant = 0; $symmetricOk = 0
+        $tier1 = 0; $tier2 = 0; $tier3 = 0; $tier4 = 0
+        $classicallyBroken = 0; $unassigned = 0
+        $migrated = 0; $inProgress = 0; $planned = 0; $notStarted = 0
+
+        $certTotal = 0; $certExpired = 0; $certExpiring30d = 0; $certPast2030 = 0; $certMissingExpiry = 0
+
+        foreach ($a in $inventory) {
+            $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
+            $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year
+            switch -CaseSensitive ([string]$a.pqc_status) {
+                'vulnerable' { $vulnerable++ }
+                'unknown' { $unknown++ }
+                'hybrid' { $hybrid++ }
+                'resistant' { $resistant++ }
+                'symmetric_ok' { $symmetricOk++ }
+            }
+            switch ([int]$score.triage_tier) {
+                1 { $tier1++ }
+                2 { $tier2++ }
+                3 { $tier3++ }
+                default { $tier4++ }
+            }
+            if ([int]$score.algorithm_vulnerability -ge 10) { $classicallyBroken++ }
+            if ($null -eq $sys) { $unassigned++ }
+            switch -CaseSensitive ([string]$a.migration_status) {
+                'migrated' { $migrated++ }
+                'in_progress' { $inProgress++ }
+                'planned' { $planned++ }
+                'not_started' { $notStarted++ }
+            }
+            if ($a.asset_type -ceq 'certificate') {
+                $certTotal++
+                $notAfterNode = Get-BoabJsonField $a.parameter_set 'not_after_unix'
+                if ($null -eq $notAfterNode -or ($notAfterNode -isnot [long] -and $notAfterNode -isnot [int] -and $notAfterNode -isnot [ulong])) {
+                    $certMissingExpiry++
+                }
+                else {
+                    $notAfter = [long]$notAfterNode
+                    if ($notAfter -lt $nowTs) { $certExpired++ }
+                    elseif ($notAfter -le $soonTs) { $certExpiring30d++ }
+                    if ($notAfter -ge $asd2030Ts -and $a.pqc_status -cin @('vulnerable', 'unknown')) {
+                        $certPast2030++
+                    }
+                }
+            }
+        }
+
+        $totalAssets = $inventory.Count
+        $exposed = $vulnerable + $unknown
+        $exposedPct = if ($totalAssets -eq 0) { [single]0.0 } else { ([single]$exposed) * [single]100.0 / ([single]$totalAssets) }
+        $posture = if ($tier1 -gt 0) { 'critical' }
+            elseif ($tier2 -gt 0 -or ($totalAssets -gt 0 -and $exposedPct -ge [single]50.0)) { 'high' }
+            elseif ($exposed -gt 0) { 'moderate' }
+            else { 'low' }
+
+        $coverage = Get-BoabCoverage $ws $scans
+        $covLabel = Get-BoabCoverageLabel $coverage
+        if ($covLabel -cne 'assessed') { $posture = $covLabel }
+
+        $summary = [ordered]@{
+            total_assets       = [long]$totalAssets
+            vulnerable         = [long]$vulnerable
+            unknown            = [long]$unknown
+            hybrid             = [long]$hybrid
+            resistant          = [long]$resistant
+            symmetric_ok       = [long]$symmetricOk
+            tier_1             = [long]$tier1
+            tier_2             = [long]$tier2
+            tier_3             = [long]$tier3
+            tier_4             = [long]$tier4
+            classically_broken = [long]$classicallyBroken
+            unassigned_assets  = [long]$unassigned
+            migrated           = [long]$migrated
+            in_progress        = [long]$inProgress
+            planned            = [long]$planned
+            not_started        = [long]$notStarted
+            posture            = $posture
+            coverage           = [ordered]@{
+                assessed   = [long]$coverage.assessed
+                incomplete = [long]$coverage.incomplete
+            }
+        }
+
+        $certs = [ordered]@{
+            total           = [long]$certTotal
+            expired         = [long]$certExpired
+            expiring_30d    = [long]$certExpiring30d
+            valid_past_2030 = [long]$certPast2030
+            missing_expiry  = [long]$certMissingExpiry
+        }
+
+        $sociCount = @($systems | Where-Object { $_.is_soci }).Count
+        $nextSteps = New-BoabList
+        if ($systems.Count -eq 0) {
+            $nextSteps.Add('Register a business system: boab system add --name "Payments" --classification protected --criticality mission_critical')
+        }
+        if ($totalAssets -eq 0) {
+            if ($targetCount -gt 0) {
+                $nextSteps.Add('Run saved scan targets: boab scan run')
+            }
+            else {
+                $nextSteps.Add('Run a scan (e.g. `boab scan codebase .`) or define targets with `boab target add`')
+            }
+        }
+        else {
+            if ($certExpired -gt 0) {
+                $nextSteps.Add(("Replace or retire {0} expired certificate(s) recorded in this inventory" -f $certExpired))
+            }
+            if ($certPast2030 -gt 0) {
+                $nextSteps.Add(("Plan rotation for {0} quantum-vulnerable certificate(s) valid past ASD's 2030 deadline" -f $certPast2030))
+            }
+            if ($unassigned -gt 0 -and $systems.Count -gt 0) {
+                $nextSteps.Add(("Inspect {0} unassigned asset(s) with ``boab inventory list --unassigned`` and link them via ``boab inventory edit <id> --system <name>``" -f $unassigned))
+            }
+            $has2028 = @($plans | Where-Object { (Get-BoabMilestoneYear $_.milestone) -eq 2028 }).Count -gt 0
+            if (-not $has2028 -and ($tier1 + $tier2) -gt 0) {
+                $nextSteps.Add('Generate a 2028 transition plan: boab plan generate --milestone 2028')
+            }
+            if ($snapshots -eq 0) {
+                $nextSteps.Add('Save a baseline snapshot for tracking progress: boab snapshot save baseline')
+            }
+            $nextSteps.Add('Check high-value assets against published PQC guidance: boab check --guidance asd-pqc (or nsa-pqc-2026 / nist-ir-8547)')
+            $nextSteps.Add('Generate executive report: boab report --format html')
+        }
+
+        $fmt = ConvertTo-BoabAsciiLower ([string]($v.format ?? 'text'))
+        $airGap = [bool]$cfg.scanner.air_gapped
+        $airGapStr = if ($airGap) { 'true (offline default)' } else { 'false' }
+
+        switch -CaseSensitive ($fmt) {
+            'json' {
+                $payload = [ordered]@{
+                    workspace     = $ws.Root
+                    air_gapped    = $airGap
+                    systems       = [long]$systems.Count
+                    soci_systems  = [long]$sociCount
+                    saved_targets = [long]$targetCount
+                    scans         = [long]$scans.Count
+                    plans         = [long]$plans.Count
+                    snapshots     = [long]$snapshots
+                    summary       = $summary
+                    certificates  = $certs
+                    next_steps    = $nextSteps
+                }
+                Write-BoabStdout $Context (ConvertTo-BoabJson -InputObject $payload)
+            }
+            'text' {
+                Write-BoabStdout $Context ("Workspace:  {0}" -f $ws.Root)
+                Write-BoabStdout $Context ("Security:   air_gapped = {0}" -f $airGapStr)
+                Write-BoabStdout $Context ("Posture:    {0}" -f $posture.ToUpperInvariant())
+                Write-BoabStdout $Context ("Systems:    {0} ({1} SOCI)" -f $systems.Count, $sociCount)
+                Write-BoabStdout $Context ("Assets:     {0} total | {1} vulnerable | {2} unknown | {3} hybrid | {4} resistant | {5} symmetric_ok" -f $totalAssets, $vulnerable, $unknown, $hybrid, $resistant, $symmetricOk)
+                Write-BoabStdout $Context ("Triage:     Tier 1: {0} | Tier 2: {1} | Tier 3: {2} | Tier 4: {3} | Broken today: {4}" -f $tier1, $tier2, $tier3, $tier4, $classicallyBroken)
+                if ($certTotal -gt 0) {
+                    Write-BoabStdout $Context ("Certs:      {0} total | {1} expired | {2} expiring <=30d | {3} quantum-vulnerable valid past 2030" -f $certTotal, $certExpired, $certExpiring30d, $certPast2030)
+                }
+                Write-BoabStdout $Context ("Progress:   {0} migrated | {1} in_progress | {2} planned | {3} not_started ({4} unassigned)" -f $migrated, $inProgress, $planned, $notStarted, $unassigned)
+                Write-BoabStdout $Context ("Artefacts:  {0} target(s) | {1} scan(s) | {2} plan(s) | {3} snapshot(s)" -f $targetCount, $scans.Count, $plans.Count, $snapshots)
+                if ($nextSteps.Count -gt 0) {
+                    Write-BoabStdout $Context "`nNext steps:"
+                    foreach ($step in $nextSteps) {
+                        Write-BoabStdout $Context ("  - {0}" -f $step)
+                    }
+                }
+            }
+            { $_ -in @('md', 'markdown') } {
+                Write-BoabStdout $Context "## Boab PQC Readiness Status`n"
+                Write-BoabStdout $Context ("- **Posture:** ``{0}``" -f $posture.ToUpperInvariant())
+                Write-BoabStdout $Context ("- **Security:** ``air_gapped = {0}``" -f $airGapStr)
+                Write-BoabStdout $Context ("- **Systems:** {0} ({1} SOCI)" -f $systems.Count, $sociCount)
+                Write-BoabStdout $Context ("- **Artefacts:** {0} target(s), {1} scan(s), {2} plan(s), {3} snapshot(s)`n" -f $targetCount, $scans.Count, $plans.Count, $snapshots)
+                Write-BoabStdout $Context '| Metric | Count |'
+                Write-BoabStdout $Context '| --- | ---: |'
+                Write-BoabStdout $Context ("| Total assets | {0} |" -f $totalAssets)
+                Write-BoabStdout $Context ("| Quantum-vulnerable | {0} |" -f $vulnerable)
+                Write-BoabStdout $Context ("| Unknown | {0} |" -f $unknown)
+                Write-BoabStdout $Context ("| Hybrid PQ/T | {0} |" -f $hybrid)
+                Write-BoabStdout $Context ("| Quantum-resistant | {0} |" -f $resistant)
+                Write-BoabStdout $Context ("| Symmetric OK | {0} |" -f $symmetricOk)
+                Write-BoabStdout $Context ("| Tier 1 (before 2028) | {0} |" -f $tier1)
+                Write-BoabStdout $Context ("| Tier 2 (within 2028) | {0} |" -f $tier2)
+                Write-BoabStdout $Context ("| Tier 3 (2029-2030) | {0} |" -f $tier3)
+                Write-BoabStdout $Context ("| Tier 4 (monitor) | {0} |" -f $tier4)
+                Write-BoabStdout $Context ("| Classically broken today | {0} |" -f $classicallyBroken)
+                Write-BoabStdout $Context ("| Unassigned assets | {0} |" -f $unassigned)
+                if ($certTotal -gt 0) {
+                    Write-BoabStdout $Context "`n### Certificate lifecycle`n"
+                    Write-BoabStdout $Context '| Metric | Count |'
+                    Write-BoabStdout $Context '| --- | ---: |'
+                    Write-BoabStdout $Context ("| Total certificates | {0} |" -f $certTotal)
+                    Write-BoabStdout $Context ("| Expired | {0} |" -f $certExpired)
+                    Write-BoabStdout $Context ("| Expiring within 30 days | {0} |" -f $certExpiring30d)
+                    Write-BoabStdout $Context ("| Quantum-vulnerable valid past 2030 | {0} |" -f $certPast2030)
+                }
+                Write-BoabStdout $Context ("`n**Migration progress:** {0} migrated, {1} in progress, {2} planned, {3} not started" -f $migrated, $inProgress, $planned, $notStarted)
+                if ($nextSteps.Count -gt 0) {
+                    Write-BoabStdout $Context "`n### Next steps`n"
+                    foreach ($step in $nextSteps) {
+                        Write-BoabStdout $Context ("- {0}" -f $step)
+                    }
+                }
+            }
+            default {
+                throw (New-BoabException ("unknown status format: {0} (expected text, json, or md)" -f $fmt))
+            }
+        }
+
+        if ($null -ne $failOnRank) {
+            if ($covLabel -cne 'assessed') {
+                Write-BoabStderr $Context ("error: status gate requires complete scan coverage (posture: {0})" -f $posture)
+                return 1
+            }
+            $pRank = Get-BoabPostureRank -Posture $posture
+            if ($null -eq $pRank -or [int]$pRank -ge [int]$failOnRank) {
+                Write-BoabStderr $Context ("error: workspace posture '{0}' meets or exceeds --fail-on '{1}'" -f $posture, $failOnLabel)
+                return 1
+            }
+        }
+        return 0
+    }
+    finally { $guard.Dispose() }
+}
+
 function Invoke-BoabRunner {
     # runner::run for an already-parsed command line.
     param([hashtable]$Context, [hashtable]$Parsed)
@@ -913,13 +1194,14 @@ function Invoke-BoabRunner {
     $top = $parts[0]
     $sub = if ($parts.Count -gt 1) { $parts[1] } else { '' }
     $guard=$null
-    if ($top -notin @('scan','init','push','quickstart','check')) {
+    if ($top -notin @('scan','init','push','status','quickstart','check','target','snapshot','diff')) {
         $ws=Open-BoabWorkspace -Root $Parsed.Globals.workspace
         $guard=Enter-BoabWorkspaceLock $ws
     }
     try {
         switch ($top) {
             'init' { return (Invoke-BoabRunInit -Context $Context -Parsed $Parsed) }
+            'status' { return (Invoke-BoabRunStatus -Context $Context -Parsed $Parsed) }
             'system' { return (Invoke-BoabRunSystem -Context $Context -Parsed $Parsed -Sub $sub) }
             'inventory' { return (Invoke-BoabRunInventory -Context $Context -Parsed $Parsed -Sub $sub) }
             'scan' { return (Invoke-BoabRunScan -Context $Context -Parsed $Parsed -Sub $sub) }
@@ -927,7 +1209,7 @@ function Invoke-BoabRunner {
             'vendor' { return (Invoke-BoabRunVendor -Context $Context -Parsed $Parsed -Sub $sub) }
             'report' { return (Invoke-BoabRunReport -Context $Context -Parsed $Parsed) }
             'push' { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
-            { $_ -in @('quickstart', 'check') } {
+            { $_ -in @('quickstart', 'check', 'target', 'snapshot', 'diff') } {
                 Write-BoabStderr $Context ("boab {0} is not yet implemented in the PowerShell port; use the Rust boab binary" -f $top)
                 return $script:BoabExitNotImplemented
             }

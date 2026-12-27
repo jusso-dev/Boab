@@ -365,3 +365,38 @@ Describe 'Public cmdlets' {
         Remove-Item -LiteralPath $tmp -Recurse -Force
     }
 }
+
+Describe 'status and unported commands' {
+    It 'renders status in text, json, and md and enforces --fail-on' {
+        $ws = Initialize-ScannedWorkspace -Milestone 2030
+        try {
+            $txt = Invoke-BoabTest --workspace $ws status
+            $txt.ExitCode | Should -Be 0
+            $txt.StdOut | Should -Match 'Posture:\s+CRITICAL'
+            $txt.StdOut | Should -Match 'Next steps:'
+
+            $js = Invoke-BoabTest --workspace $ws status --format json
+            $js.ExitCode | Should -Be 0
+            $obj = $js.StdOut | ConvertFrom-Json
+            $obj.summary.posture | Should -BeExactly 'critical'
+            $obj.summary.total_assets | Should -BeGreaterThan 0
+
+            $md = Invoke-BoabTest --workspace $ws status --format md
+            $md.ExitCode | Should -Be 0
+            $md.StdOut | Should -Match '## Boab PQC Readiness Status'
+
+            $gate = Invoke-BoabTest --workspace $ws status --fail-on critical
+            $gate.ExitCode | Should -Be 1
+            $gate.StdErr | Should -Match "meets or exceeds --fail-on 'critical'"
+
+            foreach ($cmd in @(@('target', 'list'), @('snapshot', 'list'), @('diff', 'baseline'))) {
+                $res = Invoke-BoabTest --workspace $ws @cmd
+                $res.ExitCode | Should -Be 64 -Because ($cmd -join ' ')
+                $res.StdErr | Should -Match 'not yet implemented in the PowerShell port'
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $ws -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

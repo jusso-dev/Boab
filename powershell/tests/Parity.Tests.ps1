@@ -135,6 +135,12 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
     It 'init / system management' {
         Invoke-ParityStep @('init')
         Invoke-ParityStep @('init')
+        Invoke-ParityStep @('status')
+        Invoke-ParityStep @('status', '--format', 'json')
+        Invoke-ParityStep @('status', '--format', 'md')
+        Invoke-ParityStep @('status', '--fail-on', 'low')
+        Invoke-ParityStep @('status', '--fail-on', 'bogus')
+        Invoke-ParityStep @('status', '--format', 'yaml')
         Invoke-ParityStep @('init', '--force')
         Invoke-ParityStep @('report', '--format', 'html', '-o', '{ws}/empty.html')
         Assert-ParityFile 'empty.html'
@@ -190,6 +196,10 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Invoke-ParityStep @('system', 'show', 'demo payments') -Table
         Invoke-ParityStep @('system', 'show', '{system0}', '--format', 'json')
         Invoke-ParityStep @('inventory', 'edit', '{asset0}', '--clear-system')
+        Invoke-ParityStep @('status')
+        Invoke-ParityStep @('status', '--format', 'json')
+        Invoke-ParityStep @('status', '--format', 'md')
+        Invoke-ParityStep @('status', '--fail-on', 'critical')
     }
 
     It 'plans' {
