@@ -36,3 +36,4 @@ pub const EXIT_SCANNER: i32 = 4;
 pub const EXIT_REPORT: i32 = 5;
 
 mod observations;
+mod toml_keys;

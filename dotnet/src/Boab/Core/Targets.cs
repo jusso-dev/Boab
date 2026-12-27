@@ -38,6 +38,16 @@ public sealed class ScanTarget
         var other => throw new InvalidOperationException($"unknown target kind: {other} (expected codebase, tls, certs, host, or kms)")
     };
 
+    /// <summary>Settings a target of this kind uses.</summary>
+    internal string[] Keys => ["name", "kind", "system", .. Kind switch
+    {
+        "codebase" => new[] { "path", "include", "exclude" },
+        "tls" => ["endpoints", "targets_file", "exclude", "rate_limit", "timeout_seconds", "probe_hsts", "probe_pqc"],
+        "certs" => ["path", "password_file", "host"],
+        "host" => ["root", "path", "host", "skip_user_keys"],
+        _ => ["files", "provider"]
+    }];
+
     /// <summary>Check the target has what its kind needs.</summary>
     public void Validate()
     {
@@ -123,7 +133,16 @@ public static class Targets
                 List<object> list => list,
                 _ => throw new InvalidOperationException("`target` must be an array of tables: use [[target]]")
             };
-            return tables.Select(t => FromTable(t as Dictionary<string, object> ?? throw new InvalidOperationException("`target` must be an array of tables: use [[target]]"))).ToList();
+            var targets = new List<ScanTarget>();
+            Toml.WarnIgnored(manifest, document, "", ["schema_version", "target"]);
+            foreach (var item in tables)
+            {
+                var table = item as Dictionary<string, object> ?? throw new InvalidOperationException("`target` must be an array of tables: use [[target]]");
+                var target = FromTable(table);
+                Toml.WarnIgnored(manifest, table, $" in {target.Kind} target '{target.Name}'", target.Keys);
+                targets.Add(target);
+            }
+            return targets;
         }
         catch (DecoderFallbackException) { throw new InvalidOperationException($"{manifest} is not valid UTF-8"); }
         catch (InvalidOperationException ex) { throw new InvalidOperationException($"read targets from {manifest}: {ex.Message}"); }

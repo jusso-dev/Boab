@@ -17,6 +17,22 @@ internal sealed class Toml
 
     public static Dictionary<string, object> Parse(string text) => new Toml(text).Document();
 
+    private static readonly HashSet<string> Shown = [];
+
+    /// <summary>
+    /// Warn about keys Boab does not use. A misspelt setting is otherwise dropped without a word, and the
+    /// scan covers less than its author thinks. Each warning is shown once.
+    /// </summary>
+    /// <param name="place">Where the table is, e.g. ` in [scanner]`.</param>
+    public static void WarnIgnored(string path, Dictionary<string, object> table, string place, IReadOnlyCollection<string> known)
+    {
+        foreach (var key in table.Keys.Where(k => !known.Contains(k)).Order(StringComparer.Ordinal))
+        {
+            var message = $"warning: {path}: ignored key `{Quote(key)[1..^1]}`{place} (expected {string.Join(", ", known)})";
+            if (Shown.Add(message)) Console.Error.WriteLine(message);
+        }
+    }
+
     /// <summary>A basic string literal.</summary>
     public static string Quote(string value)
     {

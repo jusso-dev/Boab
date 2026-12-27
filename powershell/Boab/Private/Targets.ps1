@@ -17,6 +17,19 @@ function ConvertFrom-BoabTargetKind {
     }
 }
 
+function Get-BoabTargetKeys {
+    # Settings a target of this kind uses.
+    param([string]$Kind)
+    'name', 'kind', 'system'
+    switch ($Kind) {
+        'codebase' { 'path', 'include', 'exclude' }
+        'tls' { 'endpoints', 'targets_file', 'exclude', 'rate_limit', 'timeout_seconds', 'probe_hsts', 'probe_pqc' }
+        'certs' { 'path', 'password_file', 'host' }
+        'host' { 'root', 'path', 'host', 'skip_user_keys' }
+        'kms' { 'files', 'provider' }
+    }
+}
+
 function Assert-BoabScanTarget {
     param([System.Collections.IDictionary]$Target)
     $name = ([string]$Target.name).Trim()
@@ -226,6 +239,7 @@ function Read-BoabTargetManifest {
         throw (New-BoabException ("unsupported target manifest schema_version {0} in {1} (expected 1)" -f $schemaVersion, $Path))
     }
     $targets = New-BoabList
+    Write-BoabIgnoredKey -Path $Path -Table $tbl -Known 'schema_version', 'target'
     if ($tbl.Contains('target') -and $null -ne $tbl['target']) {
         if ($tbl['target'] -isnot [System.Collections.IEnumerable] -or $tbl['target'] -is [string] -or $tbl['target'] -is [System.Collections.IDictionary]) {
             throw (New-BoabException ("parse TOML from {0}: expected [[target]] array of tables" -f $Path))
@@ -234,7 +248,9 @@ function Read-BoabTargetManifest {
             if ($entry -isnot [System.Collections.IDictionary]) {
                 throw (New-BoabException ("parse TOML from {0}: expected table in [[target]]" -f $Path))
             }
-            $targets.Add((ConvertTo-BoabTargetRecord -Raw $entry))
+            $record = ConvertTo-BoabTargetRecord -Raw $entry
+            Write-BoabIgnoredKey -Path $Path -Table $entry -Place " in $($record.kind) target '$($record.name)'" -Known (Get-BoabTargetKeys $record.kind)
+            $targets.Add($record)
         }
     }
     [ordered]@{

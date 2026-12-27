@@ -46,6 +46,7 @@ public static class Program
         Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
+        Run("Config is read as TOML and settings that do nothing are reported", TestConfigSettings);
         await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
         await RunAsync("CLI end-to-end workflow and TLS rate-limit/air-gapped guards", () => TestCliEndToEndAsync(repoRoot));
 
@@ -814,6 +815,69 @@ public static class Program
         for (var end = 0; end < full.Length; end++)
             Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
     }
+
+    private static void TestConfigSettings() => WithTempDir(tmp =>
+    {
+        var ws = BoabWorkspace.Init(tmp);
+        string Warnings(string config, string? manifest = null)
+        {
+            File.WriteAllText(ws.ConfigPath, config);
+            var original = Console.Error;
+            using var captured = new StringWriter();
+            Console.SetError(captured);
+            try
+            {
+                BoabWorkspace.LoadConfig(ws);
+                if (manifest is not null)
+                {
+                    var path = Path.Combine(tmp, "boab.toml");
+                    File.WriteAllText(path, manifest);
+                    Targets.Load(path);
+                }
+            }
+            finally { Console.SetError(original); }
+            return captured.ToString();
+        }
+
+        // Comments, literal strings, dotted keys and whole-number weights are all valid TOML.
+        Assert(Warnings("""
+            scanner.air_gapped = false # the office network
+            scanner.tls_timeout_seconds = 3_0
+            scanner.default_rate_limit = '5/second' # quick
+            [reporting]
+            default_format = "json"
+            [scoring]
+            algo_vuln_weight = 1
+            hndl_weight = 0.0
+            data_sens_weight = 0
+            sys_crit_weight = 0
+            mig_diff_weight = 0
+            """) == "", "a valid config must not warn");
+        var cfg = BoabWorkspace.LoadConfig(ws);
+        Assert(!cfg.AirGapped && cfg.TlsTimeoutSeconds == 30 && cfg.DefaultRateLimit == "5/second" && cfg.DefaultFormat == "json" && cfg.Scoring.AlgoVulnWeight == 1.0,
+            "config values were misread");
+
+        foreach (var bad in new[] { "[scanner]\nair_gapped = \"false\"\n", "[scanner]\ntls_timeout_seconds = -1\n", "[scanner]\nair_gapped = maybe\n", "scanner = 1\n" })
+        {
+            var rejected = false;
+            try { Warnings(bad); }
+            catch (InvalidOperationException ex) { rejected = ex.Message.Contains("config.toml", StringComparison.Ordinal); }
+            Assert(rejected, $"invalid config accepted: {bad}");
+        }
+
+        var text = Warnings("[scanner]\nprobe_pcq = true\n",
+            "[[target]]\nname = \"app\"\nkind = \"codebase\"\npath = \"src\"\nexlude = [\"gen\"]\nprobe_pqc = true\n\n[[targets]]\nname = \"lost\"\n");
+        foreach (var expected in new[]
+        {
+            "boab.toml: ignored key `targets` (expected schema_version, target)",
+            "boab.toml: ignored key `exlude` in codebase target 'app' (expected name, kind, system, path, include, exclude)",
+            "boab.toml: ignored key `probe_pqc` in codebase target 'app' (expected ",
+            "config.toml: ignored key `probe_pcq` in [scanner] (expected default_rate_limit, tls_timeout_seconds, air_gapped, probe_pqc)"
+        })
+            Assert(text.Contains(expected, StringComparison.Ordinal), $"missing warning: {expected}\n{text}");
+        Assert(text.Split("ignored key").Length == 5, $"expected four warnings:\n{text}");
+        Assert(Warnings("[scanner]\nprobe_pcq = true\n") == "", "a warning was repeated");
+    });
 
     private static void TestToml() => WithTempDir(tmp =>
     {

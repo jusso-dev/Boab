@@ -169,10 +169,51 @@ pub fn load(ws: &Workspace) -> Result<Config> {
         .with_context(|| format!("{} is not valid UTF-8", path.display()))?;
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("parse TOML from {}", path.display()))?;
+    crate::toml_keys::warn(&path, ignored_keys(&text));
     cfg.scoring
         .validate()
         .with_context(|| format!("invalid [scoring] weights in {}", path.display()))?;
     Ok(cfg)
+}
+
+/// Settings in `config.toml` that Boab does not use, such as a misspelt one.
+fn ignored_keys(text: &str) -> Vec<String> {
+    use crate::toml_keys::ignored;
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    let mut messages = ignored(
+        &table,
+        "",
+        &["schema_version", "scanner", "reporting", "scoring"],
+    );
+    for (section, known) in [
+        (
+            "scanner",
+            &[
+                "default_rate_limit",
+                "tls_timeout_seconds",
+                "air_gapped",
+                "probe_pqc",
+            ][..],
+        ),
+        ("reporting", &["default_format"]),
+        (
+            "scoring",
+            &[
+                "algo_vuln_weight",
+                "hndl_weight",
+                "data_sens_weight",
+                "sys_crit_weight",
+                "mig_diff_weight",
+            ],
+        ),
+    ] {
+        if let Some(settings) = table.get(section).and_then(toml::Value::as_table) {
+            messages.extend(ignored(settings, &format!(" in [{section}]"), known));
+        }
+    }
+    messages
 }
 
 /// Load just the validated scoring weights from `.boab/config.toml`.

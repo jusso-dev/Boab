@@ -46,6 +46,7 @@ function Open-BoabWorkspace {
     $canonical = Resolve-BoabWorkspaceRoot -Root $Root
     $ws = @{ Root = $canonical }
     $dir = Get-BoabWorkspacePath -Workspace $ws -Kind Dir
+    $script:BoabShownWarnings.Clear()
     if (-not (Test-BoabPathExists $dir)) {
         throw (New-BoabException ("workspace not initialised: {0} is missing. Run ``boab init`` first." -f $dir))
     }

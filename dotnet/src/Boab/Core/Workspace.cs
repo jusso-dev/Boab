@@ -219,58 +219,51 @@ public sealed class BoabWorkspace
     {
         var cfg = new BoabConfig();
         if (!File.Exists(ws.ConfigPath)) return cfg;
-        string section = "";
-        foreach (var raw in File.ReadAllLines(ws.ConfigPath))
+        Dictionary<string, object> document;
+        try { document = Toml.Parse(File.ReadAllText(ws.ConfigPath)); }
+        catch (InvalidOperationException ex) { throw new InvalidOperationException($"parse TOML from {ws.ConfigPath}: {ex.Message}"); }
+
+        T Read<T>(string section, string key, T fallback)
         {
-            var line = raw.Trim();
-            if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
-            if (line.StartsWith('[') && line.EndsWith(']'))
+            var table = section.Length == 0 ? document : document.GetValueOrDefault(section) switch
             {
-                section = line[1..^1].Trim().ToLowerInvariant();
-                continue;
-            }
-            var eq = line.IndexOf('=');
-            if (eq < 0) continue;
-            var key = line[..eq].Trim().ToLowerInvariant();
-            var val = line[(eq + 1)..].Trim().Trim('"');
-            var dotted = string.IsNullOrEmpty(section) ? key : $"{section}.{key}";
-            switch (dotted)
+                null => [],
+                Dictionary<string, object> settings => settings,
+                _ => throw new InvalidOperationException($"parse TOML from {ws.ConfigPath}: `{section}` must be a table")
+            };
+            return table.GetValueOrDefault(key) switch
             {
-                case "schema_version":
-                    if (int.TryParse(val, out var sv)) cfg.SchemaVersion = sv;
-                    break;
-                case "scanner.default_rate_limit":
-                    cfg.DefaultRateLimit = val;
-                    break;
-                case "scanner.tls_timeout_seconds":
-                    if (int.TryParse(val, out var to)) cfg.TlsTimeoutSeconds = to;
-                    break;
-                case "scanner.air_gapped":
-                    if (bool.TryParse(val, out var ag)) cfg.AirGapped = ag;
-                    break;
-                case "scanner.probe_pqc":
-                    if (bool.TryParse(val, out var pq)) cfg.ProbePqc = pq;
-                    break;
-                case "reporting.default_format":
-                    cfg.DefaultFormat = val;
-                    break;
-                case "scoring.algo_vuln_weight":
-                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var aw)) cfg.Scoring.AlgoVulnWeight = aw;
-                    break;
-                case "scoring.hndl_weight":
-                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hw)) cfg.Scoring.HndlWeight = hw;
-                    break;
-                case "scoring.data_sens_weight":
-                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dw)) cfg.Scoring.DataSensWeight = dw;
-                    break;
-                case "scoring.sys_crit_weight":
-                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sw)) cfg.Scoring.SysCritWeight = sw;
-                    break;
-                case "scoring.mig_diff_weight":
-                    if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mw)) cfg.Scoring.MigDiffWeight = mw;
-                    break;
-            }
+                null => fallback,
+                T value => value,
+                long whole when fallback is double => (T)(object)(double)whole,
+                _ => throw new InvalidOperationException($"parse TOML from {ws.ConfigPath}: invalid value for `{key}`")
+            };
         }
+        int Whole(string section, string key, int fallback) => Read(section, key, (long)fallback) is >= 0 and <= int.MaxValue and var n
+            ? (int)n
+            : throw new InvalidOperationException($"parse TOML from {ws.ConfigPath}: invalid value for `{key}`");
+
+        cfg.SchemaVersion = Whole("", "schema_version", cfg.SchemaVersion);
+        cfg.DefaultRateLimit = Read("scanner", "default_rate_limit", cfg.DefaultRateLimit);
+        cfg.TlsTimeoutSeconds = Whole("scanner", "tls_timeout_seconds", cfg.TlsTimeoutSeconds);
+        cfg.AirGapped = Read("scanner", "air_gapped", cfg.AirGapped);
+        cfg.ProbePqc = Read("scanner", "probe_pqc", cfg.ProbePqc);
+        cfg.DefaultFormat = Read("reporting", "default_format", cfg.DefaultFormat);
+        cfg.Scoring.AlgoVulnWeight = Read("scoring", "algo_vuln_weight", cfg.Scoring.AlgoVulnWeight);
+        cfg.Scoring.HndlWeight = Read("scoring", "hndl_weight", cfg.Scoring.HndlWeight);
+        cfg.Scoring.DataSensWeight = Read("scoring", "data_sens_weight", cfg.Scoring.DataSensWeight);
+        cfg.Scoring.SysCritWeight = Read("scoring", "sys_crit_weight", cfg.Scoring.SysCritWeight);
+        cfg.Scoring.MigDiffWeight = Read("scoring", "mig_diff_weight", cfg.Scoring.MigDiffWeight);
+
+        Toml.WarnIgnored(ws.ConfigPath, document, "", ["schema_version", "scanner", "reporting", "scoring"]);
+        foreach (var (section, known) in new (string, string[])[]
+        {
+            ("scanner", ["default_rate_limit", "tls_timeout_seconds", "air_gapped", "probe_pqc"]),
+            ("reporting", ["default_format"]),
+            ("scoring", ["algo_vuln_weight", "hndl_weight", "data_sens_weight", "sys_crit_weight", "mig_diff_weight"])
+        })
+            if (document.GetValueOrDefault(section) is Dictionary<string, object> settings)
+                Toml.WarnIgnored(ws.ConfigPath, settings, $" in [{section}]", known);
         cfg.Scoring.Validate();
         return cfg;
     }

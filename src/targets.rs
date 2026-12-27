@@ -27,6 +27,36 @@ pub enum TargetKind {
 }
 
 impl TargetKind {
+    /// Settings a target of this kind uses.
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            TargetKind::Codebase => &["name", "kind", "system", "path", "include", "exclude"],
+            TargetKind::Tls => &[
+                "name",
+                "kind",
+                "system",
+                "endpoints",
+                "targets_file",
+                "exclude",
+                "rate_limit",
+                "timeout_seconds",
+                "probe_hsts",
+                "probe_pqc",
+            ],
+            TargetKind::Certs => &["name", "kind", "system", "path", "password_file", "host"],
+            TargetKind::Host => &[
+                "name",
+                "kind",
+                "system",
+                "root",
+                "path",
+                "host",
+                "skip_user_keys",
+            ],
+            TargetKind::Kms => &["name", "kind", "system", "files", "provider"],
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             TargetKind::Codebase => "codebase",
@@ -265,7 +295,26 @@ pub fn load(path: &Path) -> Result<TargetManifest> {
     for t in &manifest.targets {
         t.validate()?;
     }
+    crate::toml_keys::warn(path, ignored_keys(&text, &manifest));
     Ok(manifest)
+}
+
+/// Keys in a manifest that change nothing: misspelt ones, and settings that
+/// belong to another kind of target.
+fn ignored_keys(text: &str, manifest: &TargetManifest) -> Vec<String> {
+    use crate::toml_keys::ignored;
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    let mut messages = ignored(&table, "", &["schema_version", "target"]);
+    let tables = table.get("target").and_then(toml::Value::as_array);
+    for (raw, target) in tables.into_iter().flatten().zip(&manifest.targets) {
+        let place = format!(" in {} target '{}'", target.kind.as_str(), target.name);
+        if let Some(raw) = raw.as_table() {
+            messages.extend(ignored(raw, &place, target.kind.keys()));
+        }
+    }
+    messages
 }
 
 pub fn load_or_empty(path: &Path) -> Result<TargetManifest> {

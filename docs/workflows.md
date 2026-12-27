@@ -44,6 +44,9 @@ boab scan run --target payments-api             # run one target
 boab scan run --file ./infra/boab.toml --report # use a custom manifest and emit all reports
 ```
 
+A setting that does nothing, such as a misspelt one or `probe_pqc` on a
+codebase target, is reported as `ignored key` on stderr. The scan still runs.
+
 Relative paths inside `boab.toml` resolve relative to the directory containing
 `boab.toml`. Relative paths inside `.boab/targets.toml` resolve relative to the
 workspace root.

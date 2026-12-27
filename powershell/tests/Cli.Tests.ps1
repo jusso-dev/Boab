@@ -242,3 +242,31 @@ Describe 'Invoke-Boab' {
         $LASTEXITCODE | Should -Be 2
     }
 }
+
+Describe 'Settings that do nothing' {
+    It 'are reported once per command' {
+        InModuleScope Boab -Parameters @{ Dir = $TestDrive } {
+            param($Dir)
+            $ws = (Initialize-BoabWorkspaceLayout -Root $Dir).Workspace
+            $config = Get-BoabWorkspacePath -Workspace $ws -Kind Config
+            $manifest = Join-Path $Dir 'boab.toml'
+            $starter = [System.IO.File]::ReadAllText($config)
+            $load = {
+                [void](Open-BoabWorkspace -Root $Dir)
+                1..2 | ForEach-Object { [void](Read-BoabConfig -Workspace $ws); [void](Read-BoabTargetManifest -Path $manifest) }
+            }
+            [System.IO.File]::WriteAllText($manifest, "[[target]]`nname = `"app`"`nkind = `"codebase`"`npath = `"src`"`n")
+            @(& $load 3>&1).Count | Should -Be 0
+
+            [System.IO.File]::WriteAllText($config, $starter.Replace('[scanner]', "[scanner]`nprobe_pcq = true"))
+            [System.IO.File]::WriteAllText($manifest, "[[target]]`nname = `"app`"`nkind = `"codebase`"`npath = `"src`"`nexlude = [`"gen`"]`nprobe_pqc = true`n`n[[targets]]`nname = `"lost`"`n")
+            foreach ($round in 1, 2) {
+                $text = @(& $load 3>&1 | ForEach-Object { "$_" })
+                $text.Count | Should -Be 4
+                $text | Should -Contain "${config}: ignored key ``probe_pcq`` in [scanner] (expected default_rate_limit, tls_timeout_seconds, air_gapped, probe_pqc)"
+                $text | Should -Contain "${manifest}: ignored key ``targets`` (expected schema_version, target)"
+                $text | Should -Contain "${manifest}: ignored key ``exlude`` in codebase target 'app' (expected name, kind, system, path, include, exclude)"
+            }
+        }
+    }
+}

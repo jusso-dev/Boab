@@ -2,6 +2,8 @@
 # Includes a TOML reader for the subset of TOML a config file can contain and a
 # writer that reproduces `toml::to_string_pretty(&Config)` byte for byte.
 
+$script:BoabShownWarnings = [System.Collections.Generic.HashSet[string]]::new()
+
 function New-BoabDefaultScoringConfig {
     [ordered]@{
         algo_vuln_weight = [double]0.30
@@ -535,6 +537,19 @@ function ConvertTo-BoabConfigRecord {
     $cfg
 }
 
+function Write-BoabIgnoredKey {
+    # Warn about keys Boab does not use. A misspelt setting is otherwise dropped
+    # without a word, and the scan covers less than its author thinks. Each warning
+    # is shown once per command; opening a workspace starts a new list.
+    param([string]$Path, [System.Collections.IDictionary]$Table, [string]$Place, [string[]]$Known)
+    $keys = [string[]]@($Table.get_Keys() | Where-Object { $Known -cnotcontains $_ })
+    [Array]::Sort($keys, [System.StringComparer]::Ordinal)
+    foreach ($key in $keys) {
+        $message = "${Path}: ignored key ``$($key -replace '\p{Cc}', '?')``$Place (expected $($Known -join ', '))"
+        if ($script:BoabShownWarnings.Add($message)) { Write-Warning $message }
+    }
+}
+
 function Get-BoabTomlTypeName {
     param($Value)
     if ($Value -is [string]) { return 'string' }
@@ -560,6 +575,11 @@ function Read-BoabConfig {
     try {
         $table = ConvertFrom-BoabToml -Text $text
         $cfg = ConvertTo-BoabConfigRecord -Table $table
+        Write-BoabIgnoredKey -Path $path -Table $table -Known 'schema_version', 'scanner', 'reporting', 'scoring'
+        foreach ($section in @('scanner', @('default_rate_limit', 'tls_timeout_seconds', 'air_gapped', 'probe_pqc')), @('reporting', @('default_format')),
+            @('scoring', @('algo_vuln_weight', 'hndl_weight', 'data_sens_weight', 'sys_crit_weight', 'mig_diff_weight'))) {
+            if ($table.Contains($section[0])) { Write-BoabIgnoredKey -Path $path -Table $table[$section[0]] -Place " in [$($section[0])]" -Known $section[1] }
+        }
     }
     catch {
         throw (New-BoabException ("parse TOML from {0}: {1}" -f $path, (Get-BoabErrorMessage $_)))

@@ -1909,3 +1909,53 @@ fn status_system_scoping_and_fail_on_gate_work() {
         .code(1)
         .stderr(predicate::str::contains("no system named 'Ghost'"));
 }
+
+/// A misspelt or misplaced setting must not silently weaken a scan.
+#[test]
+fn settings_that_do_nothing_are_reported_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    let run = |args: &[&str]| {
+        let out = assert_cmd::Command::cargo_bin("boab")
+            .unwrap()
+            .arg("--workspace")
+            .arg(ws)
+            .args(args)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stderr).unwrap()
+    };
+    run(&["init"]);
+    std::fs::create_dir(ws.join("src")).unwrap();
+    std::fs::write(
+        ws.join("boab.toml"),
+        "[[target]]\nname = \"app\"\nkind = \"codebase\"\npath = \"src\"\nexlude = [\"gen\"]\nprobe_pqc = true\n\n[[targets]]\nname = \"lost\"\n",
+    )
+    .unwrap();
+    let config = ws.join(".boab/config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        text.replace("[scanner]", "[scanner]\nprobe_pcq = true"),
+    )
+    .unwrap();
+    let stderr = run(&["scan", "run"]);
+    for expected in [
+        "boab.toml: ignored key `targets` (expected schema_version, target)",
+        "boab.toml: ignored key `exlude` in codebase target 'app' (expected name, kind, system, path, include, exclude)",
+        "boab.toml: ignored key `probe_pqc` in codebase target 'app' (expected ",
+        "config.toml: ignored key `probe_pcq` in [scanner] (expected default_rate_limit, tls_timeout_seconds, air_gapped, probe_pqc)",
+    ] {
+        assert_eq!(stderr.matches(expected).count(), 1, "{expected}\n{stderr}");
+    }
+    assert_eq!(stderr.matches("ignored key").count(), 4, "{stderr}");
+
+    // The starter manifests and a new workspace are clean.
+    std::fs::write(&config, text).unwrap();
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/examples/targets/boab.toml"),
+        ws.join("boab.toml"),
+    )
+    .unwrap();
+    assert_eq!(run(&["target", "list"]), "");
+}
