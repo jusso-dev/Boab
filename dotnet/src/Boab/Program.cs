@@ -66,8 +66,9 @@ public static partial class Program
         }
         ValidateOptions(cmd, sub);
 
-        // Scans lock only while committing, so slow collection does not block other commands.
-        using var guard = cmd is "init" or "quickstart" or "scan" ? null : BoabWorkspace.Lock(BoabWorkspace.Open(workspace));
+        // Scans lock only while committing, and reports only while writing, so slow collection and
+        // uploads do not block other commands.
+        using var guard = cmd is "init" or "quickstart" or "scan" or "report" or "push" ? null : BoabWorkspace.Lock(BoabWorkspace.Open(workspace));
 
         return cmd switch
         {
@@ -85,6 +86,7 @@ public static partial class Program
             "plan" => CmdPlan(workspace, sub),
             "vendor" => CmdVendor(workspace, sub),
             "report" => CmdReport(workspace, sub),
+            "push" => CmdPush(workspace, sub),
             _ => throw new InvalidOperationException($"unrecognized subcommand '{rest[0]}' (run `boab --help`)")
         };
     }
@@ -998,6 +1000,13 @@ public static partial class Program
         var title = GetOption(args, "--title");
         var browser = GetOption(args, "--browser");
         var output = GetOption(args, "--output", "-o");
+        // Check push settings before writing anything, so a bad option fails fast.
+        CbomPush? push = null;
+        if (HasFlag(args, "--push"))
+        {
+            if (format != "cbom") throw new InvalidOperationException("--push requires --format cbom");
+            push = PushRequest(args);
+        }
 
         HtmlTheme theme;
         if (format is "html" or "pdf")
@@ -1024,17 +1033,46 @@ public static partial class Program
         };
         var outPath = string.IsNullOrWhiteSpace(output) ? Path.Combine(ws.ReportsDir, defaultName) : Path.GetFullPath(output);
 
-        switch (format)
+        using (BoabWorkspace.Lock(ws))
         {
-            case "json": ReportWriters.WriteJson(ws, outPath); break;
-            case "cbom": ReportWriters.WriteCbom(ws, outPath); break;
-            case "md": ReportWriters.WriteMarkdown(ws, outPath); break;
-            case "html": HtmlReport.Write(ws, outPath, theme); break;
-            case "pdf": PdfReport.Write(ws, outPath, new PdfOptions { Theme = theme, Title = title, Browser = browser }); break;
-            case "sarif": ReportWriters.WriteSarif(ws, outPath); break;
+            switch (format)
+            {
+                case "json": ReportWriters.WriteJson(ws, outPath); break;
+                case "cbom": ReportWriters.WriteCbom(ws, outPath); break;
+                case "md": ReportWriters.WriteMarkdown(ws, outPath); break;
+                case "html": HtmlReport.Write(ws, outPath, theme); break;
+                case "pdf": PdfReport.Write(ws, outPath, new PdfOptions { Theme = theme, Title = title, Browser = browser }); break;
+                case "sarif": ReportWriters.WriteSarif(ws, outPath); break;
+            }
         }
         Console.WriteLine($"wrote {format} report to {outPath}");
+        if (push is not null) SendCbom(push, outPath);
         return 0;
+    }
+
+    private static int CmdPush(string workspace, List<string> args)
+    {
+        var push = PushRequest(args);
+        SendCbom(push, GetOption(args, "--file", "-f") ?? Path.Combine(BoabWorkspace.Open(workspace).ReportsDir, "bom.cdx.json"));
+        return 0;
+    }
+
+    private static void SendCbom(CbomPush push, string path)
+    {
+        var (bytes, specVersion) = CbomPush.LoadCbom(path);
+        Console.WriteLine(push.Send(bytes, specVersion));
+    }
+
+    private static CbomPush PushRequest(List<string> args)
+    {
+        string? Setting(string option, string variable) => GetOption(args, option) ?? Environment.GetEnvironmentVariable(variable);
+        return new CbomPush(Setting("--url", "BOAB_PUSH_URL"), Setting("--token", "BOAB_PUSH_TOKEN"), GetMultiOption(args, "--header"), Setting("--run-id", "BOAB_PUSH_RUN_ID"), HasFlag(args, "--insecure"))
+        {
+            ConnectTimeoutSeconds = GetNumber(args, "--connect-timeout-seconds", 1, 3600) ?? 10,
+            TimeoutSeconds = GetNumber(args, "--push-timeout-seconds", 1, 86400) ?? 60,
+            Retries = GetNumber(args, "--retries", 0, 100) ?? 3,
+            RetryDelayMs = GetNumber(args, "--retry-delay-ms", 0, 3_600_000) ?? 1000
+        };
     }
 
     // Argument helpers
@@ -1064,6 +1102,8 @@ public static partial class Program
         return list;
     }
 
+    private static readonly string[] PushOptions = ["--url", "--token", "--header", "--run-id", "--insecure!", "--connect-timeout-seconds", "--push-timeout-seconds", "--retries", "--retry-delay-ms"];
+
     /// <summary>Options each command accepts. "!" marks a flag that takes no value.</summary>
     private static readonly Dictionary<string, string[]> KnownOptions = new(StringComparer.Ordinal)
     {
@@ -1092,7 +1132,8 @@ public static partial class Program
         ["vendor list"] = ["--format"],
         ["vendor search"] = ["--format"],
         ["vendor add"] = ["--vendor", "--product", "--pqc-status", "--target-date", "--source-url", "--source-note"],
-        ["report"] = ["--format", "--theme", "--title", "--browser", "--output", "-o"]
+        ["report"] = ["--format", "--theme", "--title", "--browser", "--output", "-o", "--push!", .. PushOptions],
+        ["push"] = ["--file", "-f", .. PushOptions]
     };
 
     /// <summary>Reject anything the command does not understand: a mistyped or unsupported option must not be silently ignored.</summary>
@@ -1173,6 +1214,7 @@ Commands:
   plan        Generate, list, show, or regenerate ASD 2026/2028/2030 plans
   vendor      List, search, or add vendor PQC registry entries
   report      Export json, cbom, sarif, md, html, or styled pdf (--theme, --title, --browser)
+  push        Send the CBOM to an HTTPS endpoint (--url, --token, --header)
   config      Get or set workspace configuration values
 
 Options:

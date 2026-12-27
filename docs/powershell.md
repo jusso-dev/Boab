@@ -53,6 +53,7 @@ Every cmdlet accepts `-Workspace <path>` (default `.`) and supports `-WhatIf` / 
 | `New-BoabPlan` / `Get-BoabPlan` / `Update-BoabPlan` | `boab plan generate/list,show/regenerate` |
 | `Get-BoabVendor [-Search]` / `Add-BoabVendor` | `boab vendor list,search/add` |
 | `Export-BoabReport -Format json\|cbom\|sarif\|md\|html\|pdf [-Theme auto\|light\|dark\|kimberley\|ocean\|high-contrast] [-OutputPath]` | `boab report` |
+| `Send-BoabCbom -Url <https url> [-Token] [-Path] [-Header] [-RunId]` | `boab push` |
 
 ## Running the Pester Test Suite
 
@@ -61,5 +62,5 @@ Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser -Force
 Invoke-Pester ./powershell/tests -Output Detailed
 ```
 
-!!! note "Rust binary features"
-    Everything runs natively in the PowerShell module except `boab push`, which exits 64. Both editions share `.boab/`, so you can scan, triage and report with PowerShell on locked-down Windows hosts, then push CBOMs with the Rust binary.
+!!! note "Every command runs natively"
+    The PowerShell module needs no other binary. Both editions share `.boab/`, so you can scan on locked-down Windows hosts and report anywhere. `boab push` checks the server certificate against this machine's trust store, so an internal certificate authority works; the Rust binary uses Mozilla's root list.

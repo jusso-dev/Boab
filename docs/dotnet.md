@@ -54,6 +54,7 @@ dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
 ./dotnet/publish/osx-arm64/boab check --guidance asd-pqc --system "Public Portal"
 ./dotnet/publish/osx-arm64/boab report --format sarif -o boab.sarif.json
 ./dotnet/publish/osx-arm64/boab report --format pdf --title "Public Portal" -o readiness.pdf
+./dotnet/publish/osx-arm64/boab report --format cbom --push --url https://grc.example.com/cbom
 ```
 
 The scanners record the same evidence as the Rust edition, with one exception:

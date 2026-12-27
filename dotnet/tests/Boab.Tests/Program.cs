@@ -47,6 +47,7 @@ public static class Program
         Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
+        await RunAsync("Push sends the CBOM once, retries only what can recover and hides the token", TestPushAsync);
         Run("Text files written by Windows tools are read", () => TestWindowsText(repoRoot));
         Run("Config is read as TOML and settings that do nothing are reported", TestConfigSettings);
         await RunAsync("Saved scan targets and scan run", () => TestScanTargetsAsync(repoRoot));
@@ -820,6 +821,116 @@ public static class Program
         var full = HelloRetry(0x11EC, 32);
         for (var end = 0; end < full.Length; end++)
             Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
+    }
+
+    /// <summary>Answers one connection per reply, in order. A null reply reads the request and never answers.</summary>
+    private static (string Url, List<string> Requests) MockServer(params string?[] replies)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var requests = new List<string>();
+        _ = Task.Run(async () =>
+        {
+            var open = new List<TcpClient>();
+            foreach (var reply in replies)
+            {
+                var client = await listener.AcceptTcpClientAsync();
+                var stream = client.GetStream();
+                var seen = "";
+                var chunk = new byte[65536];
+                for (int read; (read = await stream.ReadAsync(chunk)) > 0;)
+                {
+                    seen += Encoding.UTF8.GetString(chunk, 0, read);
+                    var head = seen.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    if (head < 0) continue;
+                    var length = seen[..head].Split("\r\n").Where(l => l.StartsWith("Content-Length: ", StringComparison.OrdinalIgnoreCase)).Select(l => int.Parse(l[16..])).FirstOrDefault();
+                    if (seen.Length >= head + 4 + length) break;
+                }
+                lock (requests) requests.Add(seen);
+                if (reply is null) { open.Add(client); continue; }
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(reply));
+                client.Dispose();
+            }
+        });
+        return ($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/ingest/cbom", requests);
+    }
+
+    private static async Task TestPushAsync()
+    {
+        const string Token = "tok-secret-0d6f1c2a9b", Cbom = "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"version\":1,\"components\":[]}";
+        static string Reply(string status, string body = "", string header = "") => $"HTTP/1.1 {status}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n{header}\r\n{body}";
+        var tmp = MakeTempDir();
+        var (stdout, stderr) = (Console.Out, Console.Error);
+        try
+        {
+            var file = Path.Combine(tmp, "bom.cdx.json");
+            File.WriteAllText(file, Cbom);
+            async Task<(string Out, string Error)> Push(string url, params string[] extra)
+            {
+                using var output = new StringWriter();
+                using var errors = new StringWriter();
+                Console.SetOut(output);
+                Console.SetError(errors);
+                var error = "";
+                try { await Boab.Program.RunAsync(["push", "--file", file, "--url", url, "--token", Token, "--insecure", "--retry-delay-ms", "10", .. extra]); }
+                catch (InvalidOperationException ex) { error = ex.Message; }
+                finally { Console.SetOut(stdout); Console.SetError(stderr); }
+                Assert(!(output.ToString() + errors + error).Contains(Token), "the token was printed");
+                return (output.ToString().Trim(), error);
+            }
+
+            var (url, requests) = MockServer(Reply("201 Created", "", "X-Request-Id: req-7f3a\r\n"));
+            var sent = await Push(url + "?key=a%2Fb", "--run-id", "pipeline-42", "--header", "X-Query: a=1&b=2");
+            Assert(sent == ("pushed CBOM: HTTP 201 Created, request id req-7f3a", ""), $"unexpected result: {sent}");
+            Assert(requests[0].StartsWith("POST /ingest/cbom?key=a%2Fb HTTP/1.1\r\n", StringComparison.Ordinal) && requests[0].EndsWith("\r\n\r\n" + Cbom, StringComparison.Ordinal), "the request line or body is wrong");
+            foreach (var line in new[] { $"Authorization: Bearer {Token}", "Content-Type: application/vnd.cyclonedx+json; version=1.6", "Accept: application/json", "X-Boab-Run-Id: pipeline-42", "X-Query: a=1&b=2" })
+                Assert(requests[0].Contains($"\r\n{line}\r\n", StringComparison.Ordinal), $"missing header: {line}");
+
+            // Redirects and client errors are final, and an echoed token is hidden.
+            foreach (var status in new[] { "302 Found", "401 Unauthorized" })
+            {
+                (url, requests) = MockServer(Reply(status, $"bad token {Token}", "Location: http://127.0.0.1:1/\r\n"), Reply("201 Created"));
+                sent = await Push(url);
+                Assert(sent.Error == $"push to {url} rejected: HTTP {status}: bad token [REDACTED]", $"unexpected error: {sent.Error}");
+                Assert(requests.Count == 1, "a final status was retried");
+            }
+
+            (url, requests) = MockServer(Reply("503 Service Unavailable"), Reply("200 OK", "{\"requestId\":\"req-2\"}"));
+            sent = await Push(url);
+            Assert(sent.Out == "pushed CBOM: HTTP 200 OK, request id req-2 (after 2 attempts)", $"unexpected output: {sent.Out}");
+            var keys = requests.Select(r => r.Split("\r\n").Single(l => l.StartsWith("Idempotency-Key: ", StringComparison.Ordinal))).Distinct().ToList();
+            Assert(requests.Count == 2 && keys.Count == 1, "a retry must reuse the idempotency key");
+
+            (url, _) = MockServer(null, null);
+            sent = await Push(url, "--retries", "1", "--push-timeout-seconds", "1");
+            Assert(sent.Error == $"push to {url} failed after 2 attempt(s): request timed out after 1s", $"unexpected error: {sent.Error}");
+
+            foreach (var (args, expected) in new (string[], string)[]
+            {
+                (["--url", "http://127.0.0.1:9/x?key=s3cret"], "refusing to push over plain HTTP to http://127.0.0.1:9/x; use https:// or pass --insecure"),
+                ([], "no push URL configured; pass --url or set BOAB_PUSH_URL"),
+                (["--url", "https://user:pw@example.com"], "push URL must not contain credentials; use --token or BOAB_PUSH_TOKEN"),
+                (["--url", "https://example.com:0"], "invalid host or port in push URL"),
+                (["--url", "https://example.com", "--header", "Authorization=x"], "header Authorization is set by boab and cannot be overridden with --header"),
+                (["--url", "https://example.com", "--header", "X-A=1\r\nX-B: 2"], "header X-A has a value with invalid control characters"),
+                (["--url", "https://example.com", "--token", "a\nb"], "push token contains control characters; check BOAB_PUSH_TOKEN or --token")
+            })
+            {
+                var error = "";
+                try { await Boab.Program.RunAsync(["push", "--file", file, .. args]); }
+                catch (InvalidOperationException ex) { error = ex.Message; }
+                Assert(error == expected, $"expected '{expected}', got '{error}'");
+            }
+
+            File.WriteAllText(file, "{}");
+            Assert((await Push("http://127.0.0.1:9/")).Error == "CBOM must have \"bomFormat\": \"CycloneDX\"", "a file that is not a CBOM must be refused");
+        }
+        finally
+        {
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            Directory.Delete(tmp, true);
+        }
     }
 
     /// <summary>Windows PowerShell's `>` writes UTF-16, and some editors add a byte order mark to UTF-8.</summary>

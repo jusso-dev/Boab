@@ -45,6 +45,7 @@ $exported = @(
     'Get-BoabVendor'
     'Add-BoabVendor'
     'Export-BoabReport'
+    'Send-BoabCbom'
     'ConvertTo-BoabJson'
 )
 Export-ModuleMember -Function $exported

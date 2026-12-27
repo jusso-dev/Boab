@@ -37,3 +37,39 @@ function Export-BoabReport {
         }
     } finally { $guard.Dispose() }
 }
+
+function Send-BoabCbom {
+    <#
+    .SYNOPSIS
+    Send the CycloneDX CBOM to an HTTPS endpoint - equivalent of `boab push`.
+    .DESCRIPTION
+    One authenticated POST to -Url and nowhere else. Redirects are not followed.
+    Network errors, timeouts and 5xx responses are retried. Server certificates
+    are checked against this machine's trust store.
+    .PARAMETER Path
+    CBOM file. Defaults to .boab/reports/bom.cdx.json in the workspace.
+    .PARAMETER Header
+    Extra request headers.
+
+    .EXAMPLE
+    Send-BoabCbom -Url https://grc.example.com/cbom -Token (Read-Host -AsSecureString)
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory, Position = 0)][string]$Url,
+        [string]$Path,
+        [securestring]$Token,
+        [hashtable]$Header = @{},
+        [string]$RunId,
+        [ValidateRange(1, 3600)][int]$ConnectTimeoutSeconds = 10,
+        [ValidateRange(1, 86400)][int]$TimeoutSeconds = 60,
+        [ValidateRange(0, 100)][int]$Retries = 3,
+        [string]$Workspace = '.'
+    )
+    $request = New-BoabPushRequest -Url $Url -Token $(if ($Token) { ConvertFrom-SecureString -SecureString $Token -AsPlainText }) -RunId $(if ($RunId) { $RunId } else { $null }) `
+        -Header ([string[]]@(foreach ($name in $Header.get_Keys()) { "$name=$($Header[$name])" })) -ConnectTimeoutSeconds $ConnectTimeoutSeconds -TimeoutSeconds $TimeoutSeconds -Retries $Retries
+    if (-not $Path) { $Path = [System.IO.Path]::Combine((Get-BoabWorkspacePath -Workspace (Open-BoabWorkspace -Root $Workspace) -Kind Reports), 'bom.cdx.json') }
+    $payload = Read-BoabCbomPayload $Path
+    if ($PSCmdlet.ShouldProcess($request.Endpoint.Display, 'Send CBOM')) { Send-BoabPush -Request $request -Payload $payload }
+}

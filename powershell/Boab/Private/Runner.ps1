@@ -1386,20 +1386,39 @@ function Export-BoabReportFile {
 
 function Invoke-BoabRunReport {
     param([hashtable]$Context, [hashtable]$Parsed)
-    if ($Parsed.Values.push) { return (Invoke-BoabRunPush -Context $Context -Parsed $Parsed) }
     $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
     $format = $Parsed.Values.format ?? (Read-BoabConfig -Workspace $ws).reporting.default_format
+    # Check push settings before writing anything, so a bad flag fails fast.
+    $request = $null
+    if ($Parsed.Values.push) {
+        if ($format -ine 'cbom') { throw (New-BoabException '--push requires --format cbom') }
+        $request = Get-BoabCliPushRequest $Parsed.Values
+    }
     $theme = if ($Parsed.Values.theme) { $Parsed.Values.theme } else { 'auto' }
     $r = Export-BoabReportFile -Workspace $ws -Format $format -OutputPath $Parsed.Values.output -Theme $theme -Title $Parsed.Values.title -Browser $Parsed.Values.browser
     Write-BoabStdout $Context ("wrote {0} report to {1}" -f $r.Format, $r.Display)
+    if ($null -ne $request) { Write-BoabStdout $Context (Send-BoabPush -Request $request -Payload (Read-BoabCbomPayload $r.FullPath)) }
     0
 }
 
+function Get-BoabCliPushRequest {
+    param([hashtable]$Values)
+    $env = { param($Value, [string]$Name) if ($null -ne $Value) { $Value } else { [Environment]::GetEnvironmentVariable($Name) } }
+    New-BoabPushRequest -Url (& $env $Values.url 'BOAB_PUSH_URL') -Token (& $env $Values.token 'BOAB_PUSH_TOKEN') -RunId (& $env $Values.run_id 'BOAB_PUSH_RUN_ID') `
+        -Header ([string[]]@($Values.header | Where-Object { $null -ne $_ })) -Insecure ([bool]$Values.insecure) -ConnectTimeoutSeconds $Values.connect_timeout_seconds `
+        -TimeoutSeconds $Values.push_timeout_seconds -Retries $Values.retries -RetryDelayMs $Values.retry_delay_ms
+}
+
 function Invoke-BoabRunPush {
-    # `boab push` (and `report --push`) need the Rust binary's HTTPS client; the port does not send anything.
     param([hashtable]$Context, [hashtable]$Parsed)
-    Write-BoabStderr $Context 'boab push is not yet implemented in the PowerShell port; use the boab binary to push a CBOM'
-    $script:BoabExitNotImplemented
+    $request = Get-BoabCliPushRequest $Parsed.Values
+    $source = $Parsed.Values.file
+    if ($null -eq $source) {
+        $ws = Open-BoabWorkspace -Root $Parsed.Globals.workspace
+        $source = [System.IO.Path]::Combine((Get-BoabWorkspacePath -Workspace $ws -Kind Reports), 'bom.cdx.json')
+    }
+    Write-BoabStdout $Context (Send-BoabPush -Request $request -Payload (Read-BoabCbomPayload $source))
+    0
 }
 
 function Invoke-BoabRunConfig {

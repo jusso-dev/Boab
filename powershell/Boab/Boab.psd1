@@ -31,6 +31,7 @@
         'Get-BoabVendor'
         'Add-BoabVendor'
         'Export-BoabReport'
+        'Send-BoabCbom'
         'ConvertTo-BoabJson'
     )
     CmdletsToExport      = @()
