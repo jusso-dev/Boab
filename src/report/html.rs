@@ -732,7 +732,17 @@ pub fn render_with_theme(ws: &Workspace, theme: HtmlTheme) -> Result<String> {
     // Appendix: methodology ----------------------------------------------------
     h.push_str("<section class=\"card method\">\n<h2>Appendix B &middot; Methodology</h2>\n");
     h.push_str("<p>Each asset is scored with Boab&rsquo;s LATICE risk rubric, aligned to ASD guidance, on five axes, each from 0 to 10, and combined into a priority score:</p>\n");
-    h.push_str("<p class=\"formula\"><code>priority = algo_vuln &times; 0.30 + hndl &times; 0.30 + data_sens &times; 0.15 + sys_crit &times; 0.15 + mig_diff &times; 0.10</code></p>\n");
+    h.push_str(&format!(
+        "<p class=\"formula\"><code>priority = algo_vuln &times; {:.2} + hndl &times; {:.2} + data_sens &times; {:.2} + sys_crit &times; {:.2} + mig_diff &times; {:.2}</code></p>\n",
+        weights.algo_vuln_weight,
+        weights.hndl_weight,
+        weights.data_sens_weight,
+        weights.sys_crit_weight,
+        weights.mig_diff_weight
+    ));
+    if !weights.is_default() {
+        h.push_str("<p><em>Custom workspace scoring weights are active (ASD LATICE defaults: 0.30 / 0.30 / 0.15 / 0.15 / 0.10).</em></p>\n");
+    }
     h.push_str("<dl>\n");
     h.push_str("<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>\n");
     h.push_str("<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>\n");

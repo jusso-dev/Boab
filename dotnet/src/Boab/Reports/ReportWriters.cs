@@ -31,34 +31,45 @@ public static class ReportWriters
             .OrderByDescending(x => x.score.Priority)
             .ToList();
 
-        var doc = new
+        var doc = new Dictionary<string, object?>
         {
-            metadata = new
+            ["metadata"] = new
             {
                 tool = "boab",
                 runtime = "dotnet",
                 version = Version,
                 generated_at = today,
                 repository = RepoUrl
-            },
-            systems,
-            inventory,
-            scored_inventory = scored,
-            scans = scans.Select(s => new
-            {
-                s.Id,
-                s.Name,
-                s.ScanType,
-                s.Status,
-                s.Target,
-                s.StartedAt,
-                s.CompletedAt,
-                finding_count = s.Findings.Count,
-                s.ErrorMessage
-            }).ToList(),
-            plans,
-            vendor_registry = registry
+            }
         };
+        if (!weights.IsDefault)
+        {
+            doc["scoring_weights"] = new
+            {
+                algo_vuln_weight = weights.AlgoVulnWeight,
+                hndl_weight = weights.HndlWeight,
+                data_sens_weight = weights.DataSensWeight,
+                sys_crit_weight = weights.SysCritWeight,
+                mig_diff_weight = weights.MigDiffWeight
+            };
+        }
+        doc["systems"] = systems;
+        doc["inventory"] = inventory;
+        doc["scored_inventory"] = scored;
+        doc["scans"] = scans.Select(s => new
+        {
+            s.Id,
+            s.Name,
+            s.ScanType,
+            s.Status,
+            s.Target,
+            s.StartedAt,
+            s.CompletedAt,
+            finding_count = s.Findings.Count,
+            s.ErrorMessage
+        }).ToList();
+        doc["plans"] = plans;
+        doc["vendor_registry"] = registry;
 
         BoabWorkspace.WriteTextAtomic(outPath, JsonSerializer.Serialize(doc, BoabJson.Options) + "\n");
     }
@@ -205,7 +216,9 @@ public static class ReportWriters
         sb.AppendLine();
         sb.AppendLine("## Methodology");
         sb.AppendLine();
-        sb.AppendLine("Assets are scored 0–10 against the ASD LATICE rubric (30% algorithm vulnerability, 30% HNDL retention exposure, 15% data sensitivity, 15% system criticality, 10% migration difficulty).");
+        sb.AppendLine($"Assets are scored 0–10 against the ASD LATICE rubric ({weights.AlgoVulnWeight * 100:F0}% algorithm vulnerability, {weights.HndlWeight * 100:F0}% HNDL retention exposure, {weights.DataSensWeight * 100:F0}% data sensitivity, {weights.SysCritWeight * 100:F0}% system criticality, {weights.MigDiffWeight * 100:F0}% migration difficulty).");
+        if (!weights.IsDefault)
+            sb.AppendLine("\nCustom workspace scoring weights are active (ASD LATICE defaults: 30% / 30% / 15% / 15% / 10%).");
         BoabWorkspace.WriteTextAtomic(outPath, sb.ToString());
     }
 

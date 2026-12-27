@@ -41,6 +41,8 @@ struct VendorCoverageSummary {
 #[derive(Debug, Serialize)]
 struct Report<'a> {
     metadata: GenerationMetadata,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scoring_weights: Option<crate::config::ScoringConfig>,
     systems: &'a [System],
     inventory: Vec<AssetWithScore<'a>>,
     scans: Vec<ScanSummary>,
@@ -95,6 +97,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
             version: env!("CARGO_PKG_VERSION"),
             generated_at: today,
         },
+        scoring_weights: (!weights.is_default()).then_some(weights),
         systems: &systems,
         inventory: scored,
         coverage: storage::coverage(ws, &scans)?,

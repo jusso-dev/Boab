@@ -839,8 +839,21 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
 
     // Methodology & Attribution ------------------------------------------------
     h.push_str("<section class=\"card card-avoid method\" style=\"margin-bottom:0\">\n  <h2>Methodology &amp; scope notes</h2>\n  <p class=\"sub\">Offline-first assessment controls and Boab risk scoring model</p>\n  <div class=\"method-grid\">\n");
+    let custom_weights_note = if weights.is_default() {
+        String::new()
+    } else {
+        format!(
+            " Custom workspace weights active: {:.0}% algorithm vulnerability, {:.0}% HNDL, {:.0}% data sensitivity, {:.0}% system criticality, {:.0}% migration difficulty.",
+            weights.algo_vuln_weight * 100.0,
+            weights.hndl_weight * 100.0,
+            weights.data_sens_weight * 100.0,
+            weights.sys_crit_weight * 100.0,
+            weights.mig_diff_weight * 100.0
+        )
+    };
     h.push_str(&format!(
-        "    <div>\n      <h3>1. Non-intrusive collection</h3>\n      <p>Boab operates air-gapped by default. Only <code>boab scan tls</code> opens network sockets, performing standard sequential TLS 1.3/1.2 handshakes (rate-limited, zero HTTP payloads) against user-supplied endpoints. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>\n      <h3>2. Risk scoring &amp; triage</h3>\n      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).</p>\n    </div>\n    <div>\n      <h3>3. Vendor &amp; PQ verification notes</h3>\n      <p>This workspace bundles {} vendor PQC registry entries for transition planning. Because Boab&rsquo;s embedded <code>rustls</code>/<code>ring</code> TLS probe currently offers classical key-exchange groups only, confirm hybrid ML-KEM support (such as <code>X25519MLKEM768</code>) with a PQ-capable client like OpenSSL 3.5+ where needed.</p>\n      <h3>4. Point-in-time snapshot</h3>\n      <p>Findings reflect observations recorded in the Boab workspace as of <strong>{}</strong>. Re-run scans and save tamper-evident snapshots (<code>boab snapshot save</code>) to track migration progress over time with <code>boab diff</code>.</p>\n    </div>\n",
+        "    <div>\n      <h3>1. Non-intrusive collection</h3>\n      <p>Boab operates air-gapped by default. Only <code>boab scan tls</code> opens network sockets, performing standard sequential TLS 1.3/1.2 handshakes (rate-limited, zero HTTP payloads) against user-supplied endpoints. Codebase, certificate store, host, and KMS scanners read local files only and never record private key bytes.</p>\n      <h3>2. Risk scoring &amp; triage</h3>\n      <p>Assets are scored on a 0&ndash;10 priority scale combining algorithm vulnerability, harvest-now-decrypt-later (HNDL) retention exposure, system criticality, and migration difficulty, then triaged into ASD Tiers 1&ndash;4 (<code>Tier 1</code> before 2028; <code>Tier 2</code> within 2028; <code>Tier 3</code> 2029&ndash;2030; <code>Tier 4</code> monitor).{}</p>\n    </div>\n    <div>\n      <h3>3. Vendor &amp; PQ verification notes</h3>\n      <p>This workspace bundles {} vendor PQC registry entries for transition planning. Because Boab&rsquo;s embedded <code>rustls</code>/<code>ring</code> TLS probe currently offers classical key-exchange groups only, confirm hybrid ML-KEM support (such as <code>X25519MLKEM768</code>) with a PQ-capable client like OpenSSL 3.5+ where needed.</p>\n      <h3>4. Point-in-time snapshot</h3>\n      <p>Findings reflect observations recorded in the Boab workspace as of <strong>{}</strong>. Re-run scans and save tamper-evident snapshots (<code>boab snapshot save</code>) to track migration progress over time with <code>boab diff</code>.</p>\n    </div>\n",
+        custom_weights_note,
         registry.entries.len(),
         date_str
     ));

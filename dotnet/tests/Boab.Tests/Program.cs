@@ -579,6 +579,12 @@ public static class Program
             var rsaAsset = BoabWorkspace.LoadInventory(ws).First(a => a.AlgorithmName.Contains("RSA", StringComparison.OrdinalIgnoreCase));
             var customScore = Scoring.ScoreAsset(rsaAsset, null, DateTimeOffset.UtcNow, customCfg.Scoring);
             Assert(customScore.Priority == customScore.AlgorithmVulnerability, $"expected priority {customScore.AlgorithmVulnerability}, got {customScore.Priority}");
+            var customJsonOut = Path.Combine(tmp, "custom.json");
+            var customMdOut = Path.Combine(tmp, "custom.md");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "json", "-o", customJsonOut]) == 0, "custom weight json report failed");
+            Assert(File.ReadAllText(customJsonOut).Contains("\"scoring_weights\""), "custom weight json report missing scoring_weights");
+            Assert(await Boab.Program.RunAsync(["--workspace", tmp, "report", "--format", "md", "-o", customMdOut]) == 0, "custom weight md report failed");
+            Assert(File.ReadAllText(customMdOut).Contains("100% algorithm vulnerability"), "custom weight md report missing active weight percentages");
             Assert(await Boab.Program.RunAsync(["--workspace", tmp, "config", "set", "scoring.weights", "default"]) == 0, "reset scoring weights failed");
             Assert(!File.ReadAllText(ws.ConfigPath).Contains("[scoring]"), "reset to default must omit [scoring]");
 

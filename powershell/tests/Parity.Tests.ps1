@@ -339,6 +339,14 @@ Describe 'Rust binary vs PowerShell module' -Skip:(-not $script:RustBin) {
         Assert-ParityFile '.boab/reports/readiness.md'
         Assert-ParityFile '.boab/reports/boab.sarif.json'
         Assert-ParityFile 'out.json'
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', '0.5,0.2,0.1,0.1,0.1')
+        Invoke-ParityStep @('report', '--format', 'json', '-o', '{ws}/custom.json')
+        Invoke-ParityStep @('report', '--format', 'md', '-o', '{ws}/custom.md')
+        Invoke-ParityStep @('report', '--format', 'html', '-o', '{ws}/custom.html')
+        Assert-ParityFile 'custom.json'
+        Assert-ParityFile 'custom.md'
+        Assert-ParityFile 'custom.html'
+        Invoke-ParityStep @('config', 'set', 'scoring.weights', 'default')
     }
 
     It 'help, version and usage errors' {

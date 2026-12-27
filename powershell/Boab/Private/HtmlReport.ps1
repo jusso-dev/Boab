@@ -791,7 +791,15 @@ function New-BoabHtmlReport {
     # Appendix: methodology
     & $add "<section class=`"card method`">`n<h2>Appendix B &middot; Methodology</h2>`n"
     & $add "<p>Each asset is scored with Boab&rsquo;s LATICE risk rubric, aligned to ASD guidance, on five axes, each from 0 to 10, and combined into a priority score:</p>`n"
-    & $add "<p class=`"formula`"><code>priority = algo_vuln &times; 0.30 + hndl &times; 0.30 + data_sens &times; 0.15 + sys_crit &times; 0.15 + mig_diff &times; 0.10</code></p>`n"
+    & $add ("<p class=`"formula`"><code>priority = algo_vuln &times; {0} + hndl &times; {1} + data_sens &times; {2} + sys_crit &times; {3} + mig_diff &times; {4}</code></p>`n" -f `
+        (Format-BoabFixed ([double]$weights.algo_vuln_weight) 2),
+        (Format-BoabFixed ([double]$weights.hndl_weight) 2),
+        (Format-BoabFixed ([double]$weights.data_sens_weight) 2),
+        (Format-BoabFixed ([double]$weights.sys_crit_weight) 2),
+        (Format-BoabFixed ([double]$weights.mig_diff_weight) 2))
+    if (-not (Test-BoabDefaultScoringConfig $weights)) {
+        & $add "<p><em>Custom workspace scoring weights are active (ASD LATICE defaults: 0.30 / 0.30 / 0.15 / 0.15 / 0.10).</em></p>`n"
+    }
     & $add "<dl>`n"
     & $add "<dt>Algorithm vulnerability</dt><dd>How exposed the algorithm is: 10 for classically broken primitives, 8&ndash;9 for RSA and elliptic-curve cryptography, 5 for PQ/T hybrids, 1 for ML-KEM, ML-DSA and SLH-DSA, 0 for strong symmetric cryptography. Unrecognised algorithms score 7 until they are classified.</dd>`n"
     & $add "<dt>Harvest now, decrypt later</dt><dd>How far the data&rsquo;s confidentiality horizon extends past the expected arrival of a cryptographically relevant quantum computer.</dd>`n"

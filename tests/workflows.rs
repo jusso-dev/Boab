@@ -1670,6 +1670,58 @@ fn scoring_weight_overrides_validate_and_change_priorities() {
     assert_eq!(custom_prio, 9.0);
     assert_eq!(custom_inv[0]["score"]["triage_tier"], 1);
 
+    // JSON, Markdown, and HTML reports reflect the active custom scoring weights.
+    let custom_json_path = ws.path().join("custom.json");
+    let custom_md_path = ws.path().join("custom.md");
+    let custom_html_path = ws.path().join("custom.html");
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "report",
+            "--format",
+            "json",
+            "-o",
+            custom_json_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let rjson: Value =
+        serde_json::from_str(&std::fs::read_to_string(&custom_json_path).unwrap()).unwrap();
+    assert_eq!(rjson["scoring_weights"]["algo_vuln_weight"], 1.0);
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "report",
+            "--format",
+            "md",
+            "-o",
+            custom_md_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let rmd = std::fs::read_to_string(&custom_md_path).unwrap();
+    assert!(rmd.contains("algo_vuln * 1.00 + hndl * 0.00"));
+    assert!(rmd.contains("Custom workspace scoring weights are active"));
+
+    boab()
+        .args([
+            "--workspace",
+            ws_str,
+            "report",
+            "--format",
+            "html",
+            "-o",
+            custom_html_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let rhtml = std::fs::read_to_string(&custom_html_path).unwrap();
+    assert!(rhtml.contains("algo_vuln &times; 1.00 + hndl &times; 0.00"));
+    assert!(rhtml.contains("Custom workspace scoring weights are active"));
+
     // Resetting restores defaults and omits [scoring] again.
     boab()
         .args([

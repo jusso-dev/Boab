@@ -180,9 +180,19 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
 
     md.push_str("## Methodology\n\n");
     md.push_str("Boab uses the ASD LATICE rubric. The priority score is computed as:\n\n");
-    md.push_str(
-        "priority = round(algo_vuln * 0.30 + hndl * 0.30 + data_sens * 0.15 + sys_crit * 0.15 + mig_diff * 0.10, 1)\n\n",
-    );
+    md.push_str(&format!(
+        "priority = round(algo_vuln * {:.2} + hndl * {:.2} + data_sens * {:.2} + sys_crit * {:.2} + mig_diff * {:.2}, 1)\n\n",
+        weights.algo_vuln_weight,
+        weights.hndl_weight,
+        weights.data_sens_weight,
+        weights.sys_crit_weight,
+        weights.mig_diff_weight
+    ));
+    if !weights.is_default() {
+        md.push_str(
+            "Custom workspace scoring weights are active (ASD LATICE defaults: 0.30 / 0.30 / 0.15 / 0.15 / 0.10).\n\n",
+        );
+    }
     md.push_str(
         "Triage tier 1 indicates an asset that must be migrated within the 2028 milestone window. Tier 2 fits comfortably inside the 2028 milestone, tier 3 within the 2029 to 2030 window, and tier 4 requires monitoring only.\n\n",
     );
