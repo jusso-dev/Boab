@@ -1,6 +1,7 @@
 //! Host crypto scanner: SSH host keys, the user keys sshd accepts
 //! (`authorized_keys`), sshd_config algorithm lists, the RHEL/Fedora
-//! system-wide crypto policy, OpenSSL configuration and VPN connections.
+//! system-wide crypto policy, OpenSSL configuration, VPN connections and the TLS
+//! settings of web servers.
 //!
 //! Reads files under a root directory (`/` for the running host, or a mounted
 //! image or exported copy of a host's `/etc`). Every recorded path is the path
@@ -42,6 +43,7 @@ use crate::model::finding::{Confidence, Finding, SourceType};
 use crate::model::scan::{Scan, ScanStatus, ScanType};
 
 mod vpn;
+mod web;
 
 #[derive(Debug, Clone, Default)]
 pub struct HostScanOptions {
@@ -104,6 +106,7 @@ pub fn scan_root(root: &Path, options: &HostScanOptions) -> Result<Scan> {
     ctx.crypto_policy(&mut scan.findings);
     ctx.openssl_configs(&mut scan.findings);
     ctx.vpn_connections(&mut scan.findings);
+    ctx.web_servers(&mut scan.findings);
 
     let errors = rootfs.errors.into_inner();
     if !errors.is_empty() {

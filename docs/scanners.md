@@ -218,6 +218,7 @@ What it reads:
 | RHEL/Fedora crypto policy | `/etc/crypto-policies/state/current`, else `/etc/crypto-policies/config`; the back-end file list; TLS settings from `back-ends/opensslcnf.config` | `os_crypto_policy` (`protocol_endpoint`) |
 | OpenSSL config | `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf`, `/usr/lib/ssl/openssl.cnf`, `/usr/local/ssl/openssl.cnf`, `/etc/openssl/openssl.cnf`, following `.include`. Settings come only from the section OpenSSL applies system-wide (`openssl_conf` -> `ssl_conf` -> `system_default`, recorded as `ssl_section`); a later assignment in that section replaces an earlier one. Without that chain nothing is recorded and `allowed_protocols` is `null` (OpenSSL defaults) | `openssl_config` (`protocol_endpoint`) |
 | VPN connections | strongSwan `swanctl.conf` and `ipsec.conf`, and Libreswan `ipsec.conf`, under `/etc`, `/etc/strongswan` and `/usr/local/etc`, following includes, section references, `also=` and `conn %default`. WireGuard: the names of `/etc/wireguard/*.conf`, which are never opened because they hold the private key. `ipsec.secrets` is never opened | `vpn_connection` (`algorithm`), one per connection |
+| Web servers | nginx (`nginx.conf` under `/etc/nginx`, `/usr/local/nginx/conf`, `/usr/local/etc/nginx` and `/opt/homebrew/etc/nginx`), Apache httpd (`/etc/httpd/conf/httpd.conf`, `/etc/apache2/apache2.conf` or `httpd.conf`, `/usr/local/apache2/conf/httpd.conf`) and HAProxy (`haproxy.cfg` under `/etc/haproxy` and `/usr/local/etc/haproxy`), following includes and applying outer settings to each server. Only TLS versions, ciphers, groups and server names are kept. Certificate, key and password files that they name are never opened | `tls_server_config` (`protocol_endpoint`), one per TLS server |
 
 SSH key comments (often `user@host`) and `authorized_keys` options (which can
 hold commands and addresses) are never recorded. The account name and file path
@@ -250,12 +251,17 @@ PQC status:
   software's defaults, which are classical. WireGuard is always `vulnerable`.
   A post-quantum preshared key (RFC 8784) is recorded in `pqc_reason` but does
   not change the status: the key exchange still has to be migrated.
+- Web servers: `hybrid` when the server's groups (`ssl_ecdh_curve`,
+  `SSLOpenSSLConfCmd Groups` or `curves`) include an ML-KEM group and TLS 1.3 is
+  enabled, and `vulnerable` when they do not or it is not. With no groups set it
+  is `unknown`: the TLS library decides, and OpenSSL offers X25519MLKEM768 from
+  version 3.5. `boab scan tls --probe-pqc` shows what a running server accepts.
 - Crypto policy and OpenSSL config: `hybrid` when `Groups` include an
   ML-KEM or Kyber group (or a policy name or subpolicy contains `PQ`),
   otherwise `vulnerable` (TLS key exchange is classical).
   `parameter_set.pqc_reason` explains which.
 
-OpenSSL settings recorded on both policy kinds: `min_protocol`,
+TLS settings recorded on crypto policy, OpenSSL and web server assets: `min_protocol`,
 `max_protocol`, `allowed_protocols` (the TLS versions between them, or
 `null` when MinProtocol is unset and OpenSSL defaults apply),
 `cipher_string`, `ciphersuites`, `groups`, `signature_algorithms`.

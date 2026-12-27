@@ -28,7 +28,7 @@ function ConvertFrom-BoabPqcStatusValue {
 
 $script:BoabHostCryptoKinds = @(
     'ssh_host_key', 'ssh_authorized_key', 'ssh_config_algorithm', 'os_crypto_policy',
-    'openssl_config', 'keystore_entry', 'kms_key', 'vpn_connection'
+    'openssl_config', 'keystore_entry', 'kms_key', 'vpn_connection', 'tls_server_config'
 )
 
 function Get-BoabHostCryptoAssetType {
@@ -42,6 +42,7 @@ function Get-BoabHostCryptoAssetType {
         'vpn_connection' { return 'algorithm' }
         'os_crypto_policy' { return 'protocol_endpoint' }
         'openssl_config' { return 'protocol_endpoint' }
+        'tls_server_config' { return 'protocol_endpoint' }
     }
     $null
 }
@@ -67,6 +68,7 @@ function Get-BoabHostCryptoDedupKey {
         }
         'os_crypto_policy' { return ('crypto_policy:{0}' -f (& $s 'host')) }
         'openssl_config' { return ('openssl_config:{0}:{1}' -f (& $s 'host'), (& $s 'location')) }
+        'tls_server_config' { return ('tls_server_config:{0}:{1}:{2}' -f (& $s 'host'), (& $s 'location'), (& $s 'server_name')) }
         'keystore_entry' { return ('keystore:{0}:{1}:{2}' -f (& $s 'host'), (& $s 'location'), (& $s 'alias')) }
         'kms_key' { return ('kms:{0}:{1}' -f (& $s 'provider'), (& $s 'key_ref')) }
         'vpn_connection' { return ('vpn:{0}:{1}:{2}' -f (& $s 'host'), (& $s 'location'), (& $s 'connection')) }

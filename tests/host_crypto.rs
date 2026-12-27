@@ -194,7 +194,7 @@ fn host_scan_records_ssh_keys_config_and_policy() {
 /// Set `BOAB_UPDATE_GOLDEN=1` to rewrite it after an intended change.
 #[test]
 fn host_scans_match_the_golden_files_shared_with_the_other_editions() {
-    for name in ["rhel9", "vpn01"] {
+    for name in ["rhel9", "vpn01", "web01"] {
         check_host_golden(name);
     }
 }

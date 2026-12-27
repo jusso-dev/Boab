@@ -49,8 +49,8 @@ public static class HostScanner
         collector.SshAlgorithmLists(ssh);
         collector.CryptoPolicy();
         collector.OpenSslConfigs();
-        foreach (var connection in VpnScanner.Connections(files, host))
-            scan.Findings.Add(connection.ToFinding(scan.Id, SourceType.Host, Confidence.High));
+        foreach (var asset in VpnScanner.Connections(files, host).Concat(WebServerScanner.Servers(files, host)))
+            scan.Findings.Add(asset.ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
         if (files.Errors.Count > 0)
         {
@@ -71,7 +71,7 @@ public static class HostScanner
         return files.Root == Path.GetPathRoot(files.Root) ? Environment.MachineName : files.Root;
     }
 
-    private static string StripComment(string line)
+    internal static string StripComment(string line)
     {
         var hash = line.IndexOf('#');
         return (hash < 0 ? line : line[..hash]).Trim();

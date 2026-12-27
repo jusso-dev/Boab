@@ -406,7 +406,7 @@ function Get-BoabGuidanceControls {
                 elseif ($n.Contains('sha') -and -not $n.Contains('rsa') -and -not $n.Contains('ecdsa') -and -not $n.Contains('dsa')) { & $addAll @('ISM-1766', 'ISM-1767', 'ISM-1917') }
                 elseif ($isDh) { & $addAll @('ISM-0471', 'ISM-0472', 'ISM-1917') }
                 elseif ($isKemOrKa) { & $addAll @('ISM-0471', 'ISM-0474', 'ISM-1995', 'ISM-1917') }
-                elseif ($k -cin @('ssh_config_algorithm', 'openssl_config', 'os_crypto_policy')) { & $addAll @('ISM-0469', 'ISM-0471', 'ISM-1917') }
+                elseif ($k -cin @('ssh_config_algorithm', 'openssl_config', 'os_crypto_policy', 'tls_server_config')) { & $addAll @('ISM-0469', 'ISM-0471', 'ISM-1917') }
                 elseif ($Asset.asset_type -ceq 'library_dependency') { & $addAll @('ISM-1917', 'ISM-1990') }
                 else { & $addAll @('ISM-0471', 'ISM-1991', 'ISM-1917') }
             }
@@ -557,7 +557,8 @@ function Invoke-BoabAssessTlsConfig {
         if ([int](Get-BoabGuidanceKexRating -Profile $Profile -Name $g -Bits $null)[0] -eq 0) { $hasOk = $true; break }
     }
     $issues = New-BoabList
-    if ($hasOk) { $sev = 0 }
+    # A group that cannot be used, because TLS 1.3 is off, does not count.
+    if ($hasOk -and $Asset.pqc_status -cne 'vulnerable') { $sev = 0 }
     elseif ($Asset.pqc_status -ceq 'hybrid') {
         if ($Profile -ceq 'nsa-pqc-2026') {
             $sev = 2
@@ -565,9 +566,14 @@ function Invoke-BoabAssessTlsConfig {
         }
         else { $sev = 0 }
     }
+    elseif ($Asset.pqc_status -ceq 'unknown') {
+        $sev = 2
+        $issues.Add("key exchange groups not set, so the TLS library's default applies")
+    }
     else {
         $sev = if ($Profile -ceq 'nsa-pqc-2026') { 3 } else { 2 }
-        $issues.Add('no post-quantum key exchange group configured')
+        $configured = @($groups.Where({ $_ -match 'mlkem|ml-kem|kyber' })).Count -gt 0
+        $issues.Add($(if ($configured) { 'a post-quantum group is configured, but TLS 1.3 is not enabled' } else { 'no post-quantum key exchange group configured' }))
     }
     $min = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'min_protocol')
     if ($null -ne $min -and (ConvertTo-BoabAsciiLower $min) -cin @('sslv3', 'tlsv1', 'tlsv1.1')) {
@@ -578,6 +584,17 @@ function Invoke-BoabAssessTlsConfig {
         'nsa-pqc-2026' { "Upgrade to a PQC-capable OpenSSL (3.5+) or enable the distribution's post-quantum crypto-policy, then set Groups to SecP384r1MLKEM1024 first and MinProtocol to TLSv1.2 or higher." }
         'asd-pqc' { 'Upgrade to OpenSSL 3.5+ or enable the OS post-quantum crypto-policy, configure Groups with X25519MLKEM768 or SecP384r1MLKEM1024, and set MinProtocol to TLSv1.2 or TLSv1.3.' }
         default { 'Upgrade to OpenSSL 3.5+ or a FIPS 203 capable crypto-policy, prioritise ML-KEM hybrid Groups, and set MinProtocol to TLSv1.2 or TLSv1.3.' }
+    }
+    $software = Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'server_software')
+    if ($null -ne $software) {
+        # How to turn on hybrid key exchange in this web server.
+        $wanted = if ($Profile -ceq 'nsa-pqc-2026') { 'SecP384r1MLKEM1024:P-384' } else { 'X25519MLKEM768:X25519' }
+        $settings = switch -CaseSensitive ($software) {
+            'nginx' { "``ssl_ecdh_curve $wanted;`` and ``ssl_protocols TLSv1.2 TLSv1.3;``" }
+            'HAProxy' { "``ssl-default-bind-curves $wanted`` and ``ssl-default-bind-options ssl-min-ver TLSv1.2``" }
+            default { "``SSLOpenSSLConfCmd Groups $wanted`` and ``SSLProtocol -all +TLSv1.2 +TLSv1.3``" }
+        }
+        $rec = "Run $software with OpenSSL 3.5 or later, set $settings, and check the result with ``boab scan tls --probe-pqc``."
     }
     $okIssue = switch -CaseSensitive ($Profile) {
         'nsa-pqc-2026' { 'CNSA 2.0 key exchange group configured' }
@@ -722,7 +739,7 @@ function Invoke-BoabAssessAsset {
             $r = Get-BoabGuidanceSignatureRating -Profile $Profile -Name $name -Bits $bits
             return @{ Action = 4; Severity = [int]$r[0]; Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
         }
-        { $_ -in @('os_crypto_policy', 'openssl_config') } {
+        { $_ -in @('os_crypto_policy', 'openssl_config', 'tls_server_config') } {
             return (Invoke-BoabAssessTlsConfig -Profile $Profile -Asset $Asset)
         }
         'keystore_entry' {

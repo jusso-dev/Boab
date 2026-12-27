@@ -5,7 +5,7 @@ namespace Boab.Scanners;
 /// <summary>TLS settings from an OpenSSL config section or a crypto-policies back-end.</summary>
 internal sealed class OpenSslSettings
 {
-    private static readonly string[] TlsVersions = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"];
+    internal static readonly string[] TlsVersions = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"];
 
     public string? MinProtocol { get; private set; }
     private string? _maxProtocol;
@@ -13,6 +13,36 @@ internal sealed class OpenSslSettings
     private string[] _cipherSuites = [];
     private string[] _groups = [];
     private string[] _signatureAlgorithms = [];
+    /// <summary>Versions turned off between the lowest and the highest allowed.</summary>
+    public HashSet<string> Excluded { get; private set; } = [];
+
+    /// <summary>`TLSv1.2` for any spelling of a version that a web server takes, or null.</summary>
+    public static string? Version(string text) =>
+        text == "TLSv1.0" ? "TLSv1" : TlsVersions.FirstOrDefault(v => v.Equals(text, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Allow exactly these versions.</summary>
+    public void SetProtocols(IEnumerable<string> versions)
+    {
+        var allowed = TlsVersions.Intersect(versions).ToList();
+        Excluded = [];
+        (MinProtocol, _maxProtocol) = (allowed.FirstOrDefault(), allowed.LastOrDefault());
+        Excluded = [.. (Allowed ?? []).Except(allowed)];
+    }
+
+    /// <summary>Hybrid key exchange needs TLS 1.3. True when the default applies.</summary>
+    public bool HasTls13 => Allowed is { } allowed ? allowed.Contains("TLSv1.3") : (_maxProtocol ?? "TLSv1.3") == "TLSv1.3";
+
+    /// <summary>Take whatever is not set here from the settings around it.</summary>
+    public void Inherit(OpenSslSettings from)
+    {
+        if (MinProtocol is null && _maxProtocol is null)
+            (Excluded, MinProtocol, _maxProtocol) = ([.. from.Excluded], from.MinProtocol, from._maxProtocol);
+        _cipherString ??= from._cipherString;
+        if (_cipherSuites.Length == 0) _cipherSuites = from._cipherSuites;
+        if (_groups.Length == 0) _groups = from._groups;
+    }
+
+    public bool HasGroups => _groups.Length > 0;
 
     /// <summary>Later assignments replace earlier ones, as in OpenSSL config sections.</summary>
     public void Set(string key, string value)
@@ -38,21 +68,24 @@ internal sealed class OpenSslSettings
         g.Contains("kyber", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>TLS versions allowed, or null when MinProtocol is not set and OpenSSL's defaults apply.</summary>
-    private JsonArray? AllowedProtocols()
+    public List<string>? Allowed
     {
-        static int Index(string? v) => Array.FindIndex(TlsVersions, t => t.Equals(v, StringComparison.OrdinalIgnoreCase));
-        var min = Index(MinProtocol);
-        if (min < 0) return null;
-        var max = Index(_maxProtocol);
-        if (max < 0) max = TlsVersions.Length - 1;
-        return HostAsset.Strings(TlsVersions[min..(Math.Max(min, max) + 1)]);
+        get
+        {
+            static int Index(string? v) => Array.FindIndex(TlsVersions, t => t.Equals(v, StringComparison.OrdinalIgnoreCase));
+            var min = Index(MinProtocol);
+            if (min < 0) return null;
+            var max = Index(_maxProtocol);
+            if (max < 0) max = TlsVersions.Length - 1;
+            return [.. TlsVersions[min..(Math.Max(min, max) + 1)].Except(Excluded)];
+        }
     }
 
     public void WriteInto(JsonObject o)
     {
         o["min_protocol"] = MinProtocol;
         o["max_protocol"] = _maxProtocol;
-        o["allowed_protocols"] = AllowedProtocols();
+        o["allowed_protocols"] = Allowed is { } allowed ? HostAsset.Strings(allowed) : null;
         o["cipher_string"] = _cipherString;
         o["ciphersuites"] = HostAsset.Strings(_cipherSuites);
         o["groups"] = HostAsset.Strings(_groups);

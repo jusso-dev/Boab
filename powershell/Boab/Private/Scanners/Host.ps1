@@ -628,7 +628,10 @@ function Add-BoabSshAlgorithmLists {
 # Crypto policy and OpenSSL
 # ----------------------------------------------------------------------------
 
-function New-BoabOpenSslSettings { @{ Min = $null; Max = $null; Cipher = $null; Suites = @(); Groups = @(); Signatures = @() } }
+$script:BoabTlsVersions = 'SSLv3', 'TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3'
+
+# `Excluded` has versions a web server turns off between the lowest and the highest.
+function New-BoabOpenSslSettings { @{ Min = $null; Max = $null; Cipher = $null; Suites = @(); Groups = @(); Signatures = @(); Excluded = @() } }
 
 function Set-BoabOpenSslSetting {
     # Later assignments replace earlier ones, as in OpenSSL config sections.
@@ -653,18 +656,25 @@ function Test-BoabOpenSslHybrid {
     @($Settings.Groups | Where-Object { $_ -match 'mlkem|ml-kem|kyber' }).Count -gt 0
 }
 
-function Add-BoabOpenSslSettings {
-    param([hashtable]$Settings, [System.Collections.IDictionary]$Extra)
-    $versions = 'SSLv3', 'TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3'
-    $index = { param($v) if ($null -eq $v) { return -1 }; for ($i = 0; $i -lt 5; $i++) { if ($versions[$i] -ieq $v) { return $i } }; -1 }
+function Get-BoabOpenSslAllowed {
+    # TLS versions allowed, or null when MinProtocol is not set and the library's
+    # built-in defaults apply.
+    param([hashtable]$Settings)
+    $index = { param($v) if ($null -eq $v) { return -1 }; for ($i = 0; $i -lt 5; $i++) { if ($script:BoabTlsVersions[$i] -ieq $v) { return $i } }; -1 }
     $min = & $index $Settings.Min
+    if ($min -lt 0) { return $null }
     $max = & $index $Settings.Max
     if ($max -lt 0) { $max = 4 }
+    , [string[]]@($script:BoabTlsVersions[$min..[Math]::Max($min, $max)].Where({ $Settings.Excluded -cnotcontains $_ }))
+}
+
+function Add-BoabOpenSslSettings {
+    param([hashtable]$Settings, [System.Collections.IDictionary]$Extra)
     $Extra['min_protocol'] = $Settings.Min
     $Extra['max_protocol'] = $Settings.Max
-    # Null when MinProtocol is not set: OpenSSL's built-in defaults apply.
+    $allowed = Get-BoabOpenSslAllowed $Settings
     $Extra['allowed_protocols'] = $null
-    if ($min -ge 0) { $Extra['allowed_protocols'] = [object[]]@($versions[$min..[Math]::Max($min, $max)]) }
+    if ($null -ne $allowed) { $Extra['allowed_protocols'] = [object[]]$allowed }
     $Extra['cipher_string'] = $Settings.Cipher
     $Extra['ciphersuites'] = [object[]]@($Settings.Suites)
     $Extra['groups'] = [object[]]@($Settings.Groups)
@@ -847,6 +857,7 @@ function Invoke-BoabHostScan {
     Add-BoabHostCryptoPolicy -Ctx $ctx
     Add-BoabHostOpenSslConfigs -Ctx $ctx
     Add-BoabHostVpnConnections -Ctx $ctx
+    Add-BoabHostWebServers -Ctx $ctx
 
     if ($files.Errors.Count -gt 0) {
         foreach ($e in $files.Errors) { Write-Warning "host scan could not read $e" }

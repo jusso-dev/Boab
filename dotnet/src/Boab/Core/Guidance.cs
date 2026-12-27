@@ -163,7 +163,7 @@ public static partial class Guidance
             case "ssh_host_key": return A(4, RateSignature(p, name, bits), SshHostKeyAdvice(p));
             case "ssh_authorized_key": return A(4, RateSignature(p, name, bits), SshUserKeyAdvice(p));
             case "keystore_entry": return A(4, RateSignature(p, name, bits), KeystoreAdvice(p));
-            case "os_crypto_policy" or "openssl_config": return AssessTlsConfig(p, asset);
+            case "os_crypto_policy" or "openssl_config" or "tls_server_config": return AssessTlsConfig(p, asset);
             case "kms_key":
                 return A(4, asset.Primitive switch
                 {
@@ -294,16 +294,23 @@ public static partial class Guidance
         var groups = asset.ParameterSet["groups"] is JsonArray list ? list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>() : [];
         Severity severity;
         var issues = new List<string>();
-        if (groups.Any(g => RateKeyExchange(p, g, null).Severity == Severity.Ok)) severity = Severity.Ok;
+        // A group that cannot be used, because TLS 1.3 is off, does not count.
+        if (asset.PqcStatus != PqcStatus.Vulnerable && groups.Any(g => RateKeyExchange(p, g, null).Severity == Severity.Ok)) severity = Severity.Ok;
         else if (asset.PqcStatus == PqcStatus.Hybrid)
         {
             severity = p == Profile.Nsa ? Severity.Medium : Severity.Ok;
             if (p == Profile.Nsa) issues.Add("post-quantum hybrid enabled but not at CNSA 2.0 level (SecP384r1MLKEM1024)");
         }
+        else if (asset.PqcStatus == PqcStatus.Unknown)
+        {
+            severity = Severity.Medium;
+            issues.Add("key exchange groups not set, so the TLS library's default applies");
+        }
         else
         {
+            var configured = groups.Any(g => new[] { "mlkem", "ml-kem", "kyber" }.Any(k => g.Contains(k, StringComparison.OrdinalIgnoreCase)));
             severity = p == Profile.Nsa ? Severity.High : Severity.Medium;
-            issues.Add("no post-quantum key exchange group configured");
+            issues.Add(configured ? "a post-quantum group is configured, but TLS 1.3 is not enabled" : "no post-quantum key exchange group configured");
         }
         if (Text(asset, "min_protocol") is { } min && min.ToLowerInvariant() is "sslv3" or "tlsv1" or "tlsv1.1")
         {
@@ -316,7 +323,20 @@ public static partial class Guidance
             Profile.Asd => "ASD-approved post-quantum key exchange group configured",
             _ => "FIPS 203 post-quantum key exchange group configured"
         };
-        return new Assessment(5, severity, issues.Count == 0 ? clean : string.Join("; ", issues), TlsConfigAdvice(p));
+        return new Assessment(5, severity, issues.Count == 0 ? clean : string.Join("; ", issues), Text(asset, "server_software") is { } software ? WebServerAdvice(p, software) : TlsConfigAdvice(p));
+    }
+
+    /// <summary>How to turn on hybrid key exchange in one web server.</summary>
+    private static string WebServerAdvice(Profile p, string software)
+    {
+        var groups = p == Profile.Nsa ? "SecP384r1MLKEM1024:P-384" : "X25519MLKEM768:X25519";
+        var settings = software switch
+        {
+            "nginx" => $"`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`",
+            "HAProxy" => $"`ssl-default-bind-curves {groups}` and `ssl-default-bind-options ssl-min-ver TLSv1.2`",
+            _ => $"`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`"
+        };
+        return $"Run {software} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.";
     }
 
     private static Assessment AssessCertificate(Profile p, CryptoAsset asset, DateTimeOffset today)
@@ -403,7 +423,7 @@ public static partial class Guidance
                 5 when hash => ["ISM-1766", "ISM-1767", "ISM-1917"],
                 5 when dh => ["ISM-0471", "ISM-0472", "ISM-1917"],
                 5 when exchange => ["ISM-0471", "ISM-0474", "ISM-1995", "ISM-1917"],
-                5 when Text(asset, "kind") is "ssh_config_algorithm" or "openssl_config" or "os_crypto_policy" => ["ISM-0469", "ISM-0471", "ISM-1917"],
+                5 when Text(asset, "kind") is "ssh_config_algorithm" or "openssl_config" or "os_crypto_policy" or "tls_server_config" => ["ISM-0469", "ISM-0471", "ISM-1917"],
                 5 when asset.AssetType == AssetType.LibraryDependency => ["ISM-1917", "ISM-1990"],
                 5 => ["ISM-0471", "ISM-1991", "ISM-1917"],
                 _ => ["ISM-1917", "ISM-0471"]

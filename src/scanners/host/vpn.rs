@@ -405,7 +405,7 @@ impl Ctx<'_> {
 
     /// Files an `include` names. Relative patterns start at the including file's
     /// directory, and wildcards are supported in the last path component.
-    fn included_files(&self, from: &Path, pattern: &str) -> Vec<PathBuf> {
+    pub(super) fn included_files(&self, from: &Path, pattern: &str) -> Vec<PathBuf> {
         let full = if pattern.starts_with('/') {
             self.rebase(pattern)
         } else {

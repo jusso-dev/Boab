@@ -1466,7 +1466,11 @@ fn assess_for_profile(
                 rec,
             ));
         }
-        Some(crate::scanners::KIND_OS_CRYPTO_POLICY | crate::scanners::KIND_OPENSSL_CONFIG) => {
+        Some(
+            crate::scanners::KIND_OS_CRYPTO_POLICY
+            | crate::scanners::KIND_OPENSSL_CONFIG
+            | crate::scanners::KIND_TLS_SERVER_CONFIG,
+        ) => {
             return Some(assess_tls_config(profile, asset));
         }
         Some(crate::scanners::KIND_KEYSTORE_ENTRY) => {
@@ -1704,6 +1708,33 @@ fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
     }
 }
 
+fn post_quantum_group(groups: &[&str]) -> bool {
+    groups.iter().any(|g| {
+        let g = g.to_ascii_lowercase();
+        g.contains("mlkem") || g.contains("ml-kem") || g.contains("kyber")
+    })
+}
+
+/// How to turn on hybrid key exchange in one web server.
+fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
+    let groups = match profile {
+        GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024:P-384",
+        GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768:X25519",
+    };
+    let settings = match software {
+        "nginx" => {
+            format!("`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`")
+        }
+        "HAProxy" => format!(
+            "`ssl-default-bind-curves {groups}` and `ssl-default-bind-options ssl-min-ver TLSv1.2`"
+        ),
+        _ => {
+            format!("`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`")
+        }
+    };
+    format!("Run {software} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.")
+}
+
 fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
     let groups: Vec<&str> = asset
         .parameter_set
@@ -1713,9 +1744,11 @@ fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessmen
         .unwrap_or_default();
     let mut severity;
     let mut issues = Vec::new();
-    if groups
-        .iter()
-        .any(|g| rate_key_exchange_for_profile(profile, g, None).0 == Severity::Ok)
+    // A group that cannot be used, because TLS 1.3 is off, does not count.
+    if asset.pqc_status != PqcStatus::Vulnerable
+        && groups
+            .iter()
+            .any(|g| rate_key_exchange_for_profile(profile, g, None).0 == Severity::Ok)
     {
         severity = Severity::Ok;
     } else if asset.pqc_status == PqcStatus::Hybrid {
@@ -1731,12 +1764,20 @@ fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessmen
                 severity = Severity::Ok;
             }
         }
+    } else if asset.pqc_status == PqcStatus::Unknown {
+        severity = Severity::Medium;
+        issues
+            .push("key exchange groups not set, so the TLS library's default applies".to_string());
     } else {
         severity = match profile {
             GuidanceProfile::NsaPqc2026 => Severity::High,
             GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => Severity::Medium,
         };
-        issues.push("no post-quantum key exchange group configured".to_string());
+        issues.push(if groups.is_empty() || !post_quantum_group(&groups) {
+            "no post-quantum key exchange group configured".to_string()
+        } else {
+            "a post-quantum group is configured, but TLS 1.3 is not enabled".to_string()
+        });
     }
     if let Some(min) = param_str(asset, "min_protocol") {
         if ["sslv3", "tlsv1", "tlsv1.1"].contains(&min.to_ascii_lowercase().as_str()) {
@@ -1765,7 +1806,10 @@ fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessmen
         } else {
             issues.join("; ")
         },
-        recommendation: rec.into(),
+        recommendation: match param_str(asset, "server_software") {
+            Some(software) => web_server_advice(profile, software),
+            None => rec.into(),
+        },
         root: false,
     }
 }
@@ -2207,6 +2251,7 @@ fn controls_for_item(profile: GuidanceProfile, action: u8, asset: &CryptoAsset) 
                     Some(
                         crate::scanners::KIND_SSH_CONFIG_ALGORITHM
                             | crate::scanners::KIND_OPENSSL_CONFIG
+                            | crate::scanners::KIND_TLS_SERVER_CONFIG
                             | crate::scanners::KIND_OS_CRYPTO_POLICY
                     )
                 ) {

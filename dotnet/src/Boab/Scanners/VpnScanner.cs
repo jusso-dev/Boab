@@ -196,7 +196,7 @@ internal static class VpnScanner
     }
 
     /// <summary>Files an `include` names. Relative patterns start at the including file's directory.</summary>
-    private static IEnumerable<string> IncludedFiles(HostRoot files, string from, string pattern)
+    internal static IEnumerable<string> IncludedFiles(HostRoot files, string from, string pattern)
     {
         var full = pattern.StartsWith('/') ? pattern : from[..(from.LastIndexOf('/') + 1)] + pattern;
         var directory = full[..(full.LastIndexOf('/') + 1)];

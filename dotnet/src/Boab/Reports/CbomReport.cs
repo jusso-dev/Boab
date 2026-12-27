@@ -16,7 +16,7 @@ internal static class CbomReport
     private static readonly string[] PropertyFields =
     [
         "provider", "key_id", "key_ref", "key_spec", "key_usage", "key_state", "protection_level", "key_manager", "alias", "store_type", "entry_type", "subject",
-        "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "ike_version"
+        "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "server_software", "server_name", "ike_version"
     ];
     private static readonly string[] PropertyLists = ["allowed_protocols", "groups", "ciphersuites", "subpolicies", "key_exchanges"];
 
@@ -100,7 +100,7 @@ internal static class CbomReport
                 crypto["assetType"] = "protocol";
                 crypto["protocolProperties"] = kind is null
                     ? Protocol("tls", Text(asset, "tls_version"), [asset.AlgorithmName])
-                    : Protocol(kind == "openssl_config" ? "tls" : "other", Text(asset, "min_protocol"), TextList(asset, "ciphersuites").Append(Text(asset, "cipher_string")).OfType<string>());
+                    : Protocol(kind == "os_crypto_policy" ? "other" : "tls", Text(asset, "min_protocol"), TextList(asset, "ciphersuites").Append(Text(asset, "cipher_string")).OfType<string>());
                 break;
             default:
                 crypto["assetType"] = "algorithm";

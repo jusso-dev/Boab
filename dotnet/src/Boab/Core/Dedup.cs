@@ -36,7 +36,7 @@ public static class Dedup
     private static readonly HashSet<string> HostCryptoKinds = new(StringComparer.Ordinal)
     {
         "ssh_host_key", "ssh_authorized_key", "ssh_config_algorithm", "os_crypto_policy",
-        "openssl_config", "keystore_entry", "kms_key", "vpn_connection"
+        "openssl_config", "keystore_entry", "kms_key", "vpn_connection", "tls_server_config"
     };
 
     /// <summary>A key, setting or policy in a named place on a host, in a keystore or in a KMS.</summary>
@@ -482,6 +482,7 @@ public static class Dedup
         "ssh_authorized_key" => $"ssh_authorized_key:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "fingerprint_sha256") ?? ""}",
         "ssh_config_algorithm" => $"ssh_alg:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "directive") ?? ""}:{(GetStr(ps, "ssh_name") is { Length: > 0 } sn ? sn : algorithmName).ToLowerInvariant()}",
         "os_crypto_policy" => $"crypto_policy:{GetStr(ps, "host") ?? ""}",
+        "tls_server_config" => $"tls_server_config:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "server_name") ?? ""}",
         "openssl_config" => $"openssl_config:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}",
         "keystore_entry" => $"keystore:{GetStr(ps, "host") ?? ""}:{GetStr(ps, "location") ?? ""}:{GetStr(ps, "alias") ?? ""}",
         "kms_key" => $"kms:{GetStr(ps, "provider") ?? ""}:{GetStr(ps, "key_ref") ?? ""}",
@@ -547,7 +548,7 @@ public static class Dedup
             var dedupKey = HostCryptoDedupKey(kind, algo, ps)
                 ?? GetStr(f.Evidence, "asset_key")
                 ?? $"{kind}:{f.SourceLocation}";
-            var assetType = kind is "os_crypto_policy" or "openssl_config"
+            var assetType = kind is "os_crypto_policy" or "openssl_config" or "tls_server_config"
                 ? AssetType.ProtocolEndpoint
                 : kind is "ssh_config_algorithm" or "vpn_connection"
                     ? AssetType.Algorithm

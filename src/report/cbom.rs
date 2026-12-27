@@ -503,7 +503,7 @@ fn host_crypto_component(asset: &CryptoAsset, kind: &str) -> Value {
             crypto.insert(
                 "protocolProperties".into(),
                 json!({
-                    "type": if kind == crate::scanners::KIND_OPENSSL_CONFIG { "tls" } else { "other" },
+                    "type": if kind == crate::scanners::KIND_OS_CRYPTO_POLICY { "other" } else { "tls" },
                     "version": version,
                     "cipherSuites": suites,
                 }),
@@ -566,6 +566,8 @@ pub const HOST_CRYPTO_PROPERTY_FIELDS: &[&str] = &[
     "cipher_string",
     "protocol",
     "connection",
+    "server_software",
+    "server_name",
     "ike_version",
 ];
 

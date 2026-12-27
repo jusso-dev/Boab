@@ -164,7 +164,7 @@ function Invoke-BoabRunSystem {
                     3 { $tier3++ }
                     default { $tier4++ }
                 }
-                $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
+                $isTls = Test-BoabTlsEndpoint $a
                 if (-not $isTls -and [int]$score.algorithm_vulnerability -ge 10) {
                     $classicallyBroken++
                 }
@@ -356,7 +356,7 @@ function Select-BoabInventoryRow {
         $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $Year -Weights $Weights
         if ($null -ne $Tier -and [int]$score.triage_tier -ne [int]$Tier) { continue }
         if ($BrokenOnly) {
-            $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
+            $isTls = Test-BoabTlsEndpoint $a
             if ($isTls -or [int]$score.algorithm_vulnerability -lt 10) { continue }
         }
         $rows.Add(@{ Asset = $a; System = $sys; Score = $score })

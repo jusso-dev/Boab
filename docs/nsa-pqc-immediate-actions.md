@@ -64,7 +64,7 @@ boab check --fail-on high                 # CI gate: exit 1 on any HIGH item
 | 2. Move TLS services to TLS 1.3 with approved crypto profiles | Every scanned TLS endpoint: version, cipher suite and negotiated key exchange group |
 | 3. Stand up PQC Certificate Authorities and roots of trust | Self-signed (root) certificates |
 | 4. Replace or reconfigure certificates, PKI, and code signing | Leaf and intermediate certificates, keystore entries, SSH host and user keys, and KMS keys (signing keys are flagged high value) |
-| 5. Update and upgrade software and firmware to enable PQC | sshd algorithm lists, VPN connections, OpenSSL config, crypto-policies, crypto libraries, and algorithms used in source code |
+| 5. Update and upgrade software and firmware to enable PQC | sshd algorithm lists, web server TLS settings, VPN connections, OpenSSL config, crypto-policies, crypto libraries, and algorithms used in source code |
 | 6. Triage non-upgradable systems and add live detection for residual weak cryptography | Anything you mark `--difficulty hardware_locked` that does not yet meet CNSA 2.0 |
 
 Assets marked `--status migrated` or `--status not_applicable` are counted as

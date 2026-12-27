@@ -297,7 +297,7 @@ public static class Program
     {
         // The Rust test suite checks the same golden file, so both editions stay in step.
         var fixtures = Path.Combine(repoRoot, "tests", "fixtures", "host");
-        foreach (var name in new[] { "rhel9", "vpn01" })
+        foreach (var name in new[] { "rhel9", "vpn01", "web01" })
         {
             var ws = BoabWorkspace.Init(Path.Combine(tmp, name));
             Dedup.PromoteIntoWorkspace(ws, HostScanner.ScanHost(Path.Combine(fixtures, name)));

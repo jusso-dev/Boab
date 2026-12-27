@@ -188,7 +188,7 @@ $script:BoabHostCryptoPropertyFields = @(
     'protection_level', 'key_manager', 'alias', 'store_type', 'entry_type',
     'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
     'policy', 'min_protocol', 'max_protocol', 'cipher_string', 'protocol',
-    'connection', 'ike_version'
+    'connection', 'server_software', 'server_name', 'ike_version'
 )
 
 function Get-BoabCbomParamStr {
@@ -296,7 +296,7 @@ function Get-BoabHostCryptoCbomComponent {
             $ver = Get-BoabCbomParamStr $Asset 'min_protocol'
             if ($null -eq $ver) { $ver = 'unknown' }
             $crypto['protocolProperties'] = [ordered]@{
-                type         = $(if ($Kind -ceq 'openssl_config') { 'tls' } else { 'other' })
+                type         = $(if ($Kind -ceq 'os_crypto_policy') { 'other' } else { 'tls' })
                 version      = $ver
                 cipherSuites = $suites
             }
@@ -697,7 +697,7 @@ function New-BoabSarifReport {
         if ($a.migration_status -ceq 'migrated' -or $a.migration_status -ceq 'not_applicable') { continue }
         $sys = Find-BoabSystemById -Systems $systems -Id $a.system_id
         $score = Get-BoabRiskScore -Asset $a -System $sys -CurrentYear $year -Weights $weights
-        $isTls = ($a.asset_type -ceq 'protocol_endpoint') -and ((Get-BoabJsonStr (Get-BoabJsonField $a.parameter_set 'kind')) -cnotin @('os_crypto_policy', 'openssl_config'))
+        $isTls = Test-BoabTlsEndpoint $a
         $broken = (-not $isTls) -and ([int]$score.algorithm_vulnerability -ge 10)
         if (-not $broken -and ($a.pqc_status -ceq 'symmetric_ok' -or $a.pqc_status -ceq 'resistant')) { continue }
 

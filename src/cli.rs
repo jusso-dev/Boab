@@ -449,7 +449,7 @@ pub enum ScanCommand {
     Tls(ScanTlsArgs),
     /// Scan a directory of certificate files.
     Certs(ScanCertsArgs),
-    /// Scan SSH keys and settings, crypto policy, OpenSSL and VPN config under a root.
+    /// Scan SSH keys and settings, crypto policy, OpenSSL, web server and VPN config under a root.
     Host(ScanHostArgs),
     /// Import exported AWS, Azure or Google Cloud KMS key listings (metadata only).
     Kms(ScanKmsArgs),

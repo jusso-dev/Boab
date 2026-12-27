@@ -30,6 +30,7 @@ pub const HOST_CRYPTO_KINDS: &[&str] = &[
     KIND_KEYSTORE_ENTRY,
     KIND_KMS_KEY,
     KIND_VPN_CONNECTION,
+    KIND_TLS_SERVER_CONFIG,
 ];
 
 pub const KIND_SSH_HOST_KEY: &str = "ssh_host_key";
@@ -40,6 +41,7 @@ pub const KIND_OPENSSL_CONFIG: &str = "openssl_config";
 pub const KIND_KEYSTORE_ENTRY: &str = "keystore_entry";
 pub const KIND_KMS_KEY: &str = "kms_key";
 pub const KIND_VPN_CONNECTION: &str = "vpn_connection";
+pub const KIND_TLS_SERVER_CONFIG: &str = "tls_server_config";
 
 /// Asset type for a host crypto finding kind, or `None` for any other kind.
 pub fn host_crypto_asset_type(kind: &str) -> Option<AssetType> {
@@ -48,7 +50,9 @@ pub fn host_crypto_asset_type(kind: &str) -> Option<AssetType> {
             Some(AssetType::Key)
         }
         KIND_SSH_CONFIG_ALGORITHM | KIND_VPN_CONNECTION => Some(AssetType::Algorithm),
-        KIND_OS_CRYPTO_POLICY | KIND_OPENSSL_CONFIG => Some(AssetType::ProtocolEndpoint),
+        KIND_OS_CRYPTO_POLICY | KIND_OPENSSL_CONFIG | KIND_TLS_SERVER_CONFIG => {
+            Some(AssetType::ProtocolEndpoint)
+        }
         _ => None,
     }
 }
@@ -90,6 +94,12 @@ pub fn host_crypto_dedup_key(kind: &str, algorithm_name: &str, params: &Value) -
         // The full reference: related multi-Region AWS keys share a KeyId.
         KIND_KMS_KEY => format!("kms:{}:{}", s("provider"), s("key_ref")),
         KIND_VPN_CONNECTION => format!("vpn:{}:{}:{}", s("host"), s("location"), s("connection")),
+        KIND_TLS_SERVER_CONFIG => format!(
+            "tls_server_config:{}:{}:{}",
+            s("host"),
+            s("location"),
+            s("server_name")
+        ),
         _ => return None,
     };
     Some(key)
