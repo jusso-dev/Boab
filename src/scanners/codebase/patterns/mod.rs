@@ -456,6 +456,12 @@ const USES: &[Use] = {
         ("3DES", Vulnerable, "block_cipher", Some(168), r#"\b(?:ike|ipsec)_encryption["']?\s*[:=]\s*["']DES3["']"#),
         ("DES", Vulnerable, "block_cipher", Some(56), r#"\b(?:ike|ipsec)_encryption["']?\s*[:=]\s*["']DES["']"#),
         ("RC4", Vulnerable, "stream_cipher", None, r#"\barcfour(?:128|256)\b"#),
+        // Kerberos, Oracle network encryption, SAML, MySQL accounts and Kubernetes secrets.
+        ("DES", Vulnerable, "block_cipher", Some(56), r#"\bdes-cbc-(?:crc|md4|md5)\b"#),
+        ("3DES", Vulnerable, "block_cipher", Some(168), r#"\b3DES(?:112|168)\b"#),
+        ("RSA", Vulnerable, "pke", None, r#"\bxmlenc(?:11)?#rsa-(?:1_5|oaep)"#),
+        ("SHA-1", Vulnerable, "hash", None, r#"\bmysql_native_password\b"#),
+        ("AES", SymmetricOk, "block_cipher", None, r#"\baes(?:cbc|gcm):"#),
         // Java, Go and X.509 names such as SHA256withRSA.
         ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
         ("RSA", Vulnerable, "signature", None, r#"["'`](?:RSA|rsa)["'`/]"#),

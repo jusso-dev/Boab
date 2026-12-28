@@ -317,3 +317,12 @@ DES | openssl enc -des-cbc -in x
 RC4 | Ciphers arcfour256
  | phase1_dh_group_numbers = [19, 20]
  | node_group = "DHGroupOfPods"
+# Kerberos, Oracle, SAML, MySQL and Kubernetes settings.
+DES | permitted_enctypes = des-cbc-crc
+RC4 | default_tkt_enctypes = arcfour-hmac-md5
+3DES | SQLNET.ENCRYPTION_TYPES_SERVER = (3DES168)
+RSA | <EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#rsa-1_5"/>
+RSA | <SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+SHA-1 | <DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+SHA-1 | CREATE USER app IDENTIFIED WITH mysql_native_password BY '...';
+AES | providers: [{ aescbc: { keys: [] } }]

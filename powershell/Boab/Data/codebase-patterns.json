@@ -1011,6 +1011,56 @@
       "protocol_version": null
     },
     {
+      "regex": "\\bdes-cbc-(?:crc|md4|md5)\\b",
+      "algorithm_name": "DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 56,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b3DES(?:112|168)\\b",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 168,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bxmlenc(?:11)?#rsa-(?:1_5|oaep)",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "pke",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmysql_native_password\\b",
+      "algorithm_name": "SHA-1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\baes(?:cbc|gcm):",
+      "algorithm_name": "AES",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
       "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
