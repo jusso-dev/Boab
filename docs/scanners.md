@@ -43,7 +43,11 @@ both:
   `elliptic.P256()`, `algorithm="RS256"`, `algorithm: RSA`,
   `ssh-keygen -t rsa`, `openssl genrsa` and cipher suites such as
   `ECDHE-RSA-AES128-GCM-SHA256` or `TLS_RSA_WITH_RC4_128_SHA`. The key size is
-  recorded only when the text names it, because it is often a variable.
+  recorded when it is part of the name, an argument of the call, or a setting
+  beside it, as in `rsa.GenerateKey(rand.Reader, 1024)`, `RSA.Create(2048)`,
+  `modulusLength: 2048`, `openssl genrsa 1024` and `rsa_bits = 2048`. It decides
+  the urgency: RSA-1024 is broken today, and RSA-2048 is not. A size held in a
+  variable is not recorded. `tests/fixtures/key-sizes.txt` lists the forms.
 - ML-KEM and ML-DSA with their parameter set (`ML-KEM-768`, `ML-DSA-65`),
   because guidance depends on it. Library spellings count, such as
   `NID_ML_KEM_768`, `MLKEM768PrivateKey`, `mlkem.GenerateKey768()`,

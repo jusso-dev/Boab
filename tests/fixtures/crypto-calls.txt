@@ -255,3 +255,6 @@ ECDSA | vault write pki/roles/web key_type=ec key_bits=256
 ECDSA | key_type = "EC-HSM"
  | key_type = "ecs-task"
  | record_type: "EC2"
+RSA | keytool -genkeypair -keyalg RSA -alias x
+RSA | New-SelfSignedCertificate -KeyAlgorithm RSA
+RSA | let rsa = Rsa::generate(bits)?;

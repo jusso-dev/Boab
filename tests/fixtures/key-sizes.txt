@@ -1,0 +1,39 @@
+# Key sizes given as an argument or in the setting beside it, checked by all three
+# editions. Each line is "algorithm | bits | text". Every use of the algorithm in the
+# text must be recorded with that size, and none without. \n stands for a new line.
+RSA | 1024 | key, err := rsa.GenerateKey(rand.Reader, 1024)
+RSA | 2048 | key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+RSA | 1024 | key = RSA.generate(1024)
+RSA | 2048 | key = paramiko.RSAKey.generate(2048)
+RSA | 1024 | using var rsa = RSA.Create(1024);
+RSA | 2048 | new RSACryptoServiceProvider(2048)
+RSA | 1024 | crypto.generateKeyPairSync('rsa', { modulusLength: 1024 })
+RSA | 2048 | { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, hash: "SHA-256" }
+RSA | 4096 | ssh-keygen -t rsa -b 4096 -f id
+RSA | 1024 | ssh-keygen -b 1024 -t rsa
+RSA | 1024 | openssl genrsa -out key.pem 1024
+RSA | 2048 | openssl genrsa 2048 > key.pem
+RSA | 2048 | openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048
+RSA | 1024 | keytool -genkeypair -keyalg RSA -keysize 1024 -alias x
+RSA | 1024 | rsa_bits = 1024
+RSA | 1024 | KeyPairGenerator g = KeyPairGenerator.getInstance("RSA"); g.initialize(1024);
+RSA | 2048 | OpenSSL::PKey::RSA.new(2048)
+RSA | 2048 | let key = RsaPrivateKey::new(&mut rng, 2048)?;
+RSA | 2048 | let rsa = Rsa::generate(2048)?;
+RSA | 1024 | RSA_generate_key_ex(rsa, 1024, e, NULL);
+RSA | 2048 | openssl_pkey_new(["private_key_bits" => 2048, "private_key_type" => OPENSSL_KEYTYPE_RSA]);
+RSA | 2048 | vault write pki/roles/x key_type=rsa key_bits=2048
+RSA | 2048 | New-SelfSignedCertificate -KeyAlgorithm RSA -KeyLength 2048
+RSA | 1024 | default_bits = 1024
+DH | 1024 | openssl dhparam -out dh.pem 1024
+DH | 2048 | openssl dhparam 2048
+DSA | 1024 | dsa.generate_private_key(key_size=1024)
+RSA | 2048 | key = rsa.generate_private_key(\n    public_exponent=65537,\n    key_size=2048,\n)
+RSA | 2048 | generateKeyPair("rsa", {\n  modulusLength: 2048,
+RSA | 2048 |   algorithm = "RSA"\n  rsa_bits  = 2048
+RSA | 2048 |     algorithm: RSA\n    size: 2048
+RSA | 1024 | KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");\ng.initialize(1024);
+RSA | 512 | RSA.Create(512)
+RSA | 2048 | EVP_RSA_gen(2048)
+DH | 2048 | dh.generate_parameters(generator=2, key_size=2048)
+RSA | 2048 | RSA_2048

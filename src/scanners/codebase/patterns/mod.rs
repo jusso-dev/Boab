@@ -103,7 +103,8 @@ fn rx(s: &str) -> Regex {
 /// same text for the same algorithm, the first is used, so names with a key size
 /// come first.
 pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
-    let mut patterns = names();
+    let mut patterns = key_sizes();
+    patterns.extend(names());
     patterns.extend(USES.iter().map(
         |&(algorithm_name, pqc_status, primitive, key_size_bits, regex)| AlgorithmPattern {
             regex: rx(regex),
@@ -120,6 +121,71 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
     patterns.extend(tls_settings());
     patterns
 });
+
+/// Key generation that gives the size as an argument or in the setting beside it.
+/// It decides how urgent the finding is: RSA-1024 is broken today, RSA-2048 is not.
+/// Each form covers the text that the patterns without a size match, so a use is
+/// not reported twice.
+fn key_sizes() -> Vec<AlgorithmPattern> {
+    const RSA: &[&str] = &[
+        r"\brsa\.GenerateKey\([^)\n]{0,60}?,\s*{bits}\s*\)",
+        r"\brsa\.generate_private_key\([^)]{0,120}?\b{bits}\b",
+        r"\bRSA(?:Key)?\.(?:generate|new|Create)\(\s*(?:bits\s*=\s*)?{bits}\b",
+        r"\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\(\s*{bits}\b",
+        r#"["'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))["'][^}]{0,120}?\bmodulusLength\s*:\s*{bits}\b"#,
+        r"\bmodulusLength\s*:\s*{bits}\b",
+        r"\bssh-keygen\s[^\n]{0,80}?-t\s*rsa\s[^\n]{0,80}?-b\s*{bits}\b",
+        r"\bssh-keygen\s[^\n]{0,80}?-b\s*{bits}\s[^\n]{0,80}?-t\s*rsa\b",
+        r"\bopenssl\s+genrsa\s(?:[^\n]{0,80}?\s)?{bits}\b",
+        r"-algorithm\s+RSA\s[^\n]{0,80}?\brsa_keygen_bits:{bits}\b|\brsa_keygen_bits:{bits}\b",
+        r"-keyalg\s+RSA\s[^\n]{0,80}?-keysize\s+{bits}\b|-keysize\s+{bits}\s[^\n]{0,80}?-keyalg\s+RSA\b",
+        r"-KeyAlgorithm\s+RSA\s[^\n]{0,80}?-KeyLength\s+{bits}\b|-KeyLength\s+{bits}\s[^\n]{0,80}?-KeyAlgorithm\s+RSA\b",
+        r#"\balgorithm\s*=\s*"RSA"\s+rsa_bits\s*=\s*{bits}\b|\brsa_bits\s*=\s*{bits}\b"#,
+        r"\balgorithm:\s*RSA\s+(?:encoding:\s*\w+\s+)?size:\s*{bits}\b|\bsize:\s*{bits}\s+algorithm:\s*RSA\b",
+        r#"\bgetInstance\(\s*"RSA"[^)]{0,40}\)[^{}]{0,120}?\.initialize\(\s*{bits}\b"#,
+        r"\bRSAKeyGenParameterSpec\(\s*{bits}\b",
+        r"\bRsaPrivateKey::new\([^,)]{0,40},\s*{bits}\b|\bRsa::generate\(\s*{bits}\b",
+        r"\bRSA_generate_key(?:_ex)?\([^;]{0,60}?\b{bits}\b|\bEVP_RSA_gen\(\s*{bits}\b|\bset_rsa_keygen_bits\([^)]{0,40},\s*{bits}\b",
+        r#"["']private_key_bits["']\s*=>\s*{bits}\b(?:[^\])]{0,80}?\bOPENSSL_KEYTYPE_RSA\b)?"#,
+        r#"\bkey_type\s*=\s*"?rsa"?\s+key_bits\s*=\s*"?{bits}\b"#,
+        r"\bdefault_bits\s*=\s*{bits}\b",
+    ];
+    const DH: &[&str] = &[
+        r"\bopenssl\s+dhparam\s(?:[^\n]{0,80}?\s)?{bits}\b",
+        r"\bdh\.generate_parameters\([^)]{0,80}?\b{bits}\b",
+        r"\bDH_generate_parameters(?:_ex)?\([^;]{0,40}?\b{bits}\b",
+    ];
+    const DSA: &[&str] = &[
+        r"\bdsa\.generate_private_key\([^)]{0,60}?\b{bits}\b",
+        r"\bDSA\.(?:generate|new|Create)\(\s*{bits}\b",
+        r"\bopenssl\s+dsaparam\s(?:[^\n]{0,80}?\s)?{bits}\b",
+    ];
+    let mut patterns = Vec::new();
+    for (algorithm_name, primitive, forms, sizes) in [
+        (
+            "RSA",
+            "signature",
+            RSA,
+            &[512, 1024, 2048, 3072, 4096, 8192][..],
+        ),
+        ("DH", "key_agreement", DH, &[512, 1024, 2048, 3072, 4096]),
+        ("DSA", "signature", DSA, &[1024, 2048, 3072]),
+    ] {
+        for bits in sizes {
+            patterns.push(AlgorithmPattern {
+                regex: rx(&forms.join("|").replace("{bits}", &bits.to_string())),
+                algorithm_name,
+                pqc_status: PqcStatus::Vulnerable,
+                confidence: Confidence::High,
+                primitive: Some(primitive),
+                key_size_bits: Some(*bits),
+                unless: None,
+                protocol_version: None,
+            });
+        }
+    }
+    patterns
+}
 
 /// ML-KEM and ML-DSA with their parameter set, which decides whether a use meets
 /// the guidance, then without. Underscores count as the edge of a name, as in
@@ -344,8 +410,9 @@ const USES: &[Use] = {
         ("RSA", Vulnerable, "signature", None, r#"(?i)\bRSA(?:SSA)?[-_](?:PSS|OAEP|PKCS1|SHA|SSA)|\bRSA(?:SSA|ES)\b"#),
         ("RSA", Vulnerable, "signature", None, r#"\bRSA(?:CryptoServiceProvider|Cng|OpenSsl|Key|KeyPair|PrivateKey|PublicKey|Parameters)\b|\bRsa(?:KeyPair|PrivateKey|PublicKey|SecurityKey)\b|\bRsaS(?:ha(?:256|384|512)|saPss)"#),
         ("RSA", Vulnerable, "signature", None, r#"\bRSA_(?:generate_key|new|sign|verify|private_|public_)|\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM|kSecAttrKeyType)_?RSA|\bPKey::RSA\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"\bRsa::generate\("#),
         ("RSA", Vulnerable, "signature", None, r#"\brsa\.(?:Sign|Verify|Encrypt|Decrypt)(?:PKCS1v15|PSS|OAEP)\b"#),
-        ("RSA", Vulnerable, "signature", None, r#"(?i)\bssh-keygen\b[^\n]{0,200}-t\s*rsa\b|\bopenssl\s+genrsa\b|\bssh-rsa\b|-algorithm\s+RSA\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"(?i)\bssh-keygen\b[^\n]{0,200}-t\s*rsa\b|\bopenssl\s+genrsa\b|\bssh-rsa\b|-(?:algorithm|keyalg|KeyAlgorithm)\s+RSA\b"#),
         ("RSA", Vulnerable, "signature", None, r#"(?i)(?:\b|_)(?:alg|algorithm|key[-_]?type|kty)["']?\s*[:=]\s*["']?RSA\b"#),
         ("RSA", Vulnerable, "signature", None, r#"["'`](?:RS|PS)(?:256|384|512)["'`]|(?i:alg|algorithms?)\s*[:=]\s*(?:RS|PS)(?:256|384|512)\b|\bSignatureAlgorithm\.(?:RS|PS)(?:256|384|512)\b"#),
         // Cipher suites, in the OpenSSL and IANA spellings. Matching case is faster.
@@ -1220,6 +1287,32 @@ mod tests {
 
     /// The other editions check the same file.
     #[test]
+    fn key_sizes_beside_the_algorithm_are_recorded() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/key-sizes.txt");
+        let mut problems = Vec::new();
+        for case in std::fs::read_to_string(path).unwrap().lines() {
+            if case.starts_with('#') {
+                continue;
+            }
+            let parts: Vec<&str> = case.splitn(3, '|').map(str::trim).collect();
+            let mut found = Vec::new();
+            for_each_algorithm(&parts[2].replace("\\n", "\n"), |p, _, _| {
+                if p.algorithm_name == parts[0] {
+                    found.push(p.key_size_bits);
+                }
+                true
+            });
+            let bits = parts[1].parse().ok();
+            if found.is_empty() || found.iter().any(|f| *f != bits) {
+                problems.push(format!("{case}: found {found:?}"));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// The other editions check the same file.
+    #[test]
     fn crypto_libraries_are_recognised_in_each_language() {
         let cases = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1293,10 +1386,10 @@ mod tests {
         ] {
             assert!(found(text).is_empty(), "{text}");
         }
-        // Naming the size still wins over the call, and does not hide it.
+        // The call and the comment both name the size.
         assert_eq!(
             found("RSA.Create(4096); // RSA-4096"),
-            [("RSA", Some(4096)), ("RSA", None)]
+            [("RSA", Some(4096)), ("RSA", Some(4096))]
         );
     }
 

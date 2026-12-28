@@ -45,6 +45,7 @@ public static class Program
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Library calls, configuration and commands are found in code", () => TestCryptoCalls(repoRoot));
         Run("Pinned library versions are compared with the first post-quantum release", () => TestLibraryVersions(repoRoot));
+        Run("Key sizes given as an argument are recorded", () => TestKeySizes(repoRoot));
         Run("Crypto libraries are recognised in each language", () => TestCryptoImports(repoRoot));
         Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
         Run("Codebase scan excludes, symlinks and key redaction", TestCodebaseHygiene);
@@ -750,6 +751,19 @@ public static class Program
             asset.ParameterSet.Remove("scan_target");
             Assert(JsonNode.DeepEquals(expected["parameter_set"], asset.ParameterSet), $"{expected["name"]}: {asset.ParameterSet.ToJsonString()}");
             Assert(asset.Name == expected["name"]!.GetValue<string>() && asset.PqcStatus.WireName() == expected["pqc_status"]!.GetValue<string>(), $"{asset.Name}: {asset.PqcStatus}");
+        }
+    });
+
+    /// <summary>The Rust and PowerShell suites check the same file.</summary>
+    private static void TestKeySizes(string repoRoot) => WithTempDir(tmp =>
+    {
+        var cases = File.ReadAllLines(Path.Combine(repoRoot, "tests", "fixtures", "key-sizes.txt")).Where(l => !l.StartsWith('#')).Select(l => l.Split('|', 3).Select(p => p.Trim()).ToArray()).ToList();
+        foreach (var (n, line) in cases.Index()) File.WriteAllText(Path.Combine(tmp, $"{n:D3}.txt"), line[2].Replace("\\n", "\n") + "\n");
+        var found = CodebaseScanner.ScanDirectory(tmp).Findings.ToLookup(f => f.SourceLocation.Split('.')[0]);
+        foreach (var (n, line) in cases.Index())
+        {
+            var sizes = found[$"{n:D3}"].Where(f => f.Evidence["algorithm_name"]!.GetValue<string>() == line[0]).Select(f => f.Evidence["parameter_set"]!["key_size_bits"]?.ToString()).ToList();
+            Assert(sizes.Count > 0 && sizes.All(s => s == line[1]), $"{string.Join('|', line)}: found {string.Join(", ", sizes.Select(s => s ?? "none"))}");
         }
     });
 
