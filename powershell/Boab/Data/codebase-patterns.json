@@ -7,7 +7,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?1(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
@@ -16,7 +17,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bRSA[-_:]?1024\\b",
@@ -25,7 +27,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 1024,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bRSA[-_:]?2048\\b",
@@ -34,7 +37,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 2048,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bRSA[-_:]?3072\\b",
@@ -43,7 +47,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 3072,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bRSA[-_:]?4096\\b",
@@ -52,7 +57,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 4096,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bECDSA[-_]?P[-_]?256(?:\\b|_)",
@@ -61,7 +67,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bECDSA[-_]?P[-_]?384(?:\\b|_)",
@@ -70,7 +77,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 384,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bECDSA[-_]?P[-_]?521(?:\\b|_)",
@@ -79,7 +87,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 521,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bED25519\\b",
@@ -88,7 +97,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 255,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bED448\\b",
@@ -97,7 +107,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 456,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bX25519\\b",
@@ -106,7 +117,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": 255,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bX448\\b|[\"'`/:.,=]x448\\b|\\bx448(?:::|[\"'`(.-])",
@@ -115,7 +127,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": 448,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bDSA[-_]?1024\\b",
@@ -124,7 +137,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 1024,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bDSA[-_]?2048\\b",
@@ -133,7 +147,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 2048,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)AES[-_]?256(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
@@ -142,7 +157,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)AES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
@@ -151,7 +167,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 128,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bChaCha20(?:[-_]?Poly1305)?\\b",
@@ -160,7 +177,8 @@
       "confidence": "high",
       "primitive": "stream_cipher",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?256(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
@@ -169,7 +187,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?384(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
@@ -178,7 +197,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|EVP_|Hmac)SHA[-_]?512(?:\\b|_(?:Init|Update|Final|CTX|DIGEST)|With|CryptoServiceProvider|Managed|Cng)",
@@ -187,7 +207,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSHA3[-_]?256\\b",
@@ -196,7 +217,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSHA3[-_]?384\\b",
@@ -205,7 +227,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSHA3[-_]?512\\b",
@@ -214,7 +237,8 @@
       "confidence": "high",
       "primitive": "hash",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSLH[-_]?DSA\\b",
@@ -223,7 +247,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bKyber(?:512|768|1024)?\\b",
@@ -232,7 +257,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bDilithium[2-5]?\\b",
@@ -241,7 +267,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bXMSS\\b",
@@ -250,7 +277,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bFN[-_]?DSA\\b",
@@ -259,7 +287,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bX25519MLKEM768\\b|\\bmlkem768x25519-sha256\\b",
@@ -268,7 +297,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSecP256r1MLKEM768\\b|\\bmlkem768nistp256-sha256\\b",
@@ -277,7 +307,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bSecP384r1MLKEM1024\\b|\\bmlkem1024nistp384-sha384\\b",
@@ -286,7 +317,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)3DES(?:\\b|_)|\\b(?:New)?TripleDES(?:\\b|Cipher|CryptoServiceProvider|Cng)|(?:\\b|EVP_)DES[-_]EDE3?(?:\\b|_)|\\bDES[-_]CBC3(?:\\b|[-_])",
@@ -295,7 +327,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 168,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)RC4(?:\\b|_)",
@@ -304,7 +337,8 @@
       "confidence": "high",
       "primitive": "stream_cipher",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"(?:RS|PS)(?:256|384|512)\"",
@@ -313,7 +347,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 2048,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"ES256\"",
@@ -322,7 +357,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"ES384\"",
@@ -331,7 +367,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 384,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"ES512\"",
@@ -340,7 +377,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 521,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"EdDSA\"",
@@ -349,7 +387,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 255,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"HS256\"",
@@ -358,7 +397,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"HS384\"",
@@ -367,7 +407,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\"alg\"\\s*:\\s*\"HS512\"",
@@ -376,7 +417,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)AES[-_]?192(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\\b|_)",
@@ -385,7 +427,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 192,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)(?:secp256r1|prime256v1)\\b|[\"'`]P-256[\"'`]|\\bnistP256\\b|\\belliptic\\.P256\\b|\\bp256::ecdsa\\b|\\bP256\\.Signing\\b",
@@ -394,7 +437,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)(?:secp384r1)\\b|[\"'`]P-384[\"'`]|\\bnistP384\\b|\\belliptic\\.P384\\b|\\bp384::ecdsa\\b|\\bP384\\.Signing\\b",
@@ -403,7 +447,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 384,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)(?:secp521r1)\\b|[\"'`]P-521[\"'`]|\\bnistP521\\b|\\belliptic\\.P521\\b|\\bp521::ecdsa\\b|\\bP521\\.Signing\\b",
@@ -412,7 +457,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 521,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bsecp256k1\\b|\\bES256K\\b",
@@ -421,7 +467,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bARC4\\b|\\bARCFOUR\\b",
@@ -430,7 +477,8 @@
       "confidence": "high",
       "primitive": "stream_cipher",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bDESede(?:KeySpec)?\\b",
@@ -439,7 +487,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 168,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bX-?Wing(?:MLKEM768X25519)?\\b",
@@ -448,7 +497,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bHSS[-_/]?LMS\\b|\\bLMS[-_/]?HSS\\b",
@@ -457,7 +507,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bXMSS[-_]?MT\\b",
@@ -466,7 +517,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bFalcon[-_]?(?:512|1024)\\b",
@@ -475,7 +527,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bRSA\\.(?:Create|generate)\\b|\\brsa\\.(?:GenerateKey|generate_private_key)\\b|\\bgenerateKeyPair(?:Sync)?\\(\\s*[\"']rsa[\"']|\\bKeyPairGenerator\\.getInstance\\(\\s*\"RSA\"",
@@ -484,7 +537,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bECDsa\\.Create\\b|\\becdsa\\.GenerateKey\\b|\\bec\\.generate_private_key\\b|\\bgenerateKeyPair(?:Sync)?\\(\\s*[\"']ec[\"']|\\bKeyPairGenerator\\.getInstance\\(\\s*\"EC\"",
@@ -493,7 +547,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
@@ -502,7 +557,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:RSA|rsa)[\"'`/]",
@@ -511,7 +567,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bRSA(?:SSA)?[-_](?:PSS|OAEP|PKCS1|SHA|SSA)|\\bRSA(?:SSA|ES)\\b",
@@ -520,7 +577,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl|Key|KeyPair|PrivateKey|PublicKey|Parameters)\\b|\\bRsa(?:KeyPair|PrivateKey|PublicKey|SecurityKey)\\b|\\bRsaS(?:ha(?:256|384|512)|saPss)",
@@ -529,7 +587,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bRSA_(?:generate_key|new|sign|verify|private_|public_)|\\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM|kSecAttrKeyType)_?RSA|\\bPKey::RSA\\b",
@@ -538,7 +597,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\brsa\\.(?:Sign|Verify|Encrypt|Decrypt)(?:PKCS1v15|PSS|OAEP)\\b",
@@ -547,7 +607,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bssh-keygen\\b[^\\n]{0,200}-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\b|\\bssh-rsa\\b|-algorithm\\s+RSA\\b",
@@ -556,7 +617,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)(?:alg|algorithm|key[-_]?type|kty)[\"']?\\s*[:=]\\s*[\"']?RSA\\b",
@@ -565,7 +627,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:RS|PS)(?:256|384|512)[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*(?:RS|PS)(?:256|384|512)\\b|\\bSignatureAlgorithm\\.(?:RS|PS)(?:256|384|512)\\b",
@@ -574,7 +637,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\b(?:TLS_)?(?:ECDHE|ECDH|DHE)[-_]RSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|SEED|DES|3DES|RC4|NULL)|\\bTLS_(?:DH_)?RSA_(?:WITH|PSK|EXPORT)",
@@ -583,7 +647,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\b(?:TLS_)?ECDHE?[-_](?:RSA|ECDSA|PSK|ANON)[-_]",
@@ -592,7 +657,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\b(?:TLS_)?(?:DHE|EDH)[-_](?:RSA|DSS|PSK)[-_]|\\bTLS_DH_(?:RSA|DSS|ANON)_",
@@ -601,7 +667,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\b(?:TLS_)?ECDHE?[-_]ECDSA[-_](?:WITH|AES|CHACHA|CAMELLIA|ARIA|DES|3DES|RC4|NULL)",
@@ -610,7 +677,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?ECDSA\\b|\\becdsa-with-SHA\\d+\\b",
@@ -619,7 +687,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:ECDSA|ecdsa)[\"'`/]",
@@ -628,7 +697,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bECDSA_(?:sign|verify|do_|SIG_|SHA)|\\bEcdsaS(?:ha(?:256|384|512)|ecurityKey)|\\bECDsa(?:Cng|OpenSsl|SecurityKey)\\b|\\bPKey::EC\\b|\\b(?:EVP_PKEY|OPENSSL_KEYTYPE|KEY_ALGORITHM)_EC\\b",
@@ -637,7 +707,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bssh-keygen\\b[^\\n]{0,200}-t\\s*ecdsa\\b|\\becdsa-sha2-nistp",
@@ -646,7 +717,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)(?:alg|algorithm|key[-_]?type)[\"']?\\s*[:=]\\s*[\"']?ECDSA\\b",
@@ -655,7 +727,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]ES256[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES256\\b|\\bSignatureAlgorithm\\.ES256\\b",
@@ -664,7 +737,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 256,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]ES384[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES384\\b|\\bSignatureAlgorithm\\.ES384\\b",
@@ -673,7 +747,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 384,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]ES512[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*ES512\\b|\\bSignatureAlgorithm\\.ES512\\b",
@@ -682,7 +757,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 521,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]EdDSA[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*EdDSA\\b",
@@ -691,7 +767,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": 255,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)\\bCurve25519\\b",
@@ -700,7 +777,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": 255,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bsntrup761x25519-sha512\\b",
@@ -709,7 +787,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:ECDHE?|ecdhe?)[\"'`]|\\bECDH-ES\\b|\\bECDiffieHellman(?:Cng|OpenSsl)?\\b|\\bcreateECDH\\b|\\bec\\.ECDH\\b|\\bECDH_compute_key\\b|\\becdh\\.P(?:256|384|521)\\b|\\bp(?:256|384|521)::ecdh\\b|\\bP(?:256|384|521)\\.KeyAgreement\\b|\\becdh-sha2-nistp",
@@ -718,7 +797,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bgetInstance\\(\\s*\"DH\"|[\"'`]Diffie-?Hellman[\"'`]|\\b(?:create|get)DiffieHellman|\\bDH_(?:generate_|compute_key|new\\b|get_)|\\bdh\\.generate_parameters\\b|\\bDH(?:Parameter|PublicKey|PrivateKey)Spec\\b|\\bopenssl\\s+dhparam\\b|\\bssl_dhparam\\b|\\bffdhe\\d{4}\\b|\\bdiffie-hellman-group",
@@ -727,7 +807,8 @@
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i:\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?DSA\\b)|\\bgetInstance\\(\\s*\"DSA\"|\\bDSA\\.(?:Create|generate)\\b|\\bDSACryptoServiceProvider\\b|\\bdsa\\.(?:GenerateKey|GenerateParameters|generate_private_key)\\b|\\bDSA_(?:generate_|sign\\b|verify\\b|do_)|\\bssh-dss\\b|\\bopenssl\\s+(?:dsaparam|gendsa)\\b|\\bEVP_PKEY_DSA\\b|\\bPKey::DSA\\b|\\bssh-keygen\\b[^\\n]{0,200}-t\\s*dsa\\b",
@@ -736,7 +817,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "\\bgetInstance\\(\\s*\"DES[\"/]|\\bDES\\.(?:Create|new|MODE_)|\\bdes\\.NewCipher\\b|\\bEVP_des_(?:cbc|ecb|cfb|ofb)|[\"'`](?:DES|des)-(?:CBC|ECB|CFB|OFB|cbc|ecb|cfb|ofb)\\b|\\bDES(?:CryptoServiceProvider|KeySpec)\\b|\\bDES_(?:set_key|key_sched|ecb_|cbc_|ncbc_)",
@@ -745,7 +827,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": 56,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:RC2|rc2)[\"'`/-]|\\bEVP_rc2_|\\bRC2(?:CryptoServiceProvider|\\.Create)\\b",
@@ -754,7 +837,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?i:blowfish)[\"'`/]|\\bBlowfish\\.new\\b|\\bEVP_bf_|[\"'`](?:bf|BF)-(?:cbc|ecb|cfb|ofb|CBC|ECB|CFB|OFB)\\b",
@@ -763,7 +847,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`](?:AES|aes)[\"'`/]|[\"'`]AES-(?:GCM|CBC|CTR|KW|CCM)[\"'`]|\\bAES\\.(?:new|MODE_)|\\bAes(?:\\.Create|Gcm|Ccm|Cng|Managed|CryptoServiceProvider)\\b|\\balgorithms\\.AES\\b|\\baes\\.NewCipher\\b|\\bRijndael(?:Managed)?\\b",
@@ -772,7 +857,8 @@
       "confidence": "high",
       "primitive": "block_cipher",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]HS256[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS256\\b|\\bSignatureAlgorithm\\.HS256\\b",
@@ -781,7 +867,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]HS384[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS384\\b|\\bSignatureAlgorithm\\.HS384\\b",
@@ -790,7 +877,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "[\"'`]HS512[\"'`]|(?i:alg|algorithms?)\\s*[:=]\\s*HS512\\b|\\bSignatureAlgorithm\\.HS512\\b",
@@ -799,7 +887,8 @@
       "confidence": "high",
       "primitive": "mac",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?512(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key512\\b",
@@ -808,7 +897,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?768(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key768\\b",
@@ -817,7 +907,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?1024(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key1024\\b",
@@ -826,7 +917,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?44(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
@@ -835,7 +927,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?65(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
@@ -844,7 +937,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?87(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
@@ -853,7 +947,8 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": null
+      "unless": null,
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?KEM(?:\\b|_)",
@@ -862,7 +957,8 @@
       "confidence": "high",
       "primitive": "kem",
       "key_size_bits": null,
-      "unless": "ML-KEM-"
+      "unless": "ML-KEM-",
+      "protocol_version": null
     },
     {
       "regex": "(?i)(?:\\b|_)ML[-_]?DSA(?:\\b|_)",
@@ -871,7 +967,48 @@
       "confidence": "high",
       "primitive": "signature",
       "key_size_bits": null,
-      "unless": "ML-DSA-"
+      "unless": "ML-DSA-",
+      "protocol_version": null
+    },
+    {
+      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?|3\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionSSL30\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?SSLv3(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Ssl3\\b|\\bPROTOCOL_SSLv3\\b|\\bSSLv3_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"SSLv3\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bSSL3_VERSION\\b",
+      "algorithm_name": "SSL 3.0",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "SSLv3"
+    },
+    {
+      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?|1\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS10\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls\\b|\\bPROTOCOL_TLSv1\\b|\\bTLSv1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_VERSION\\b",
+      "algorithm_name": "TLS 1.0",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "TLSv1"
+    },
+    {
+      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?|1\\.1)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS11\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1\\.1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls11\\b|\\bPROTOCOL_TLSv1_1\\b|\\bTLSv1_1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\\.1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_1_VERSION\\b",
+      "algorithm_name": "TLS 1.1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "TLSv1.1"
+    },
+    {
+      "regex": "(?i:max(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?max(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2|1\\.2)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:max(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2)(?:[\"'`\\s;,)}\\]|]|$)|\\bMaxVersion\\s*[:=]\\s*tls\\.VersionTLS12\\b|\\bSSL_(?:CTX_)?set_max_proto_version\\s*\\([^)\\n]*\\bTLS1_2_VERSION\\b|\\bssl_protocols[ \\t]+TLSv1\\.2[ \\t]*;",
+      "algorithm_name": "TLS 1.2 maximum",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "TLSv1.2"
     }
   ],
   "libraries": [

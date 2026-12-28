@@ -90,6 +90,8 @@ pub struct AlgorithmPattern {
     /// Skip this pattern in a file where an algorithm whose name starts with this
     /// was found, because that says more.
     pub unless: Option<&'static str>,
+    /// Set for a TLS setting: the version it allows, or stops at.
+    pub protocol_version: Option<&'static str>,
 }
 
 fn rx(s: &str) -> Regex {
@@ -111,9 +113,11 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
             primitive: Some(primitive),
             key_size_bits,
             unless: None,
+            protocol_version: None,
         },
     ));
     patterns.extend(post_quantum());
+    patterns.extend(tls_settings());
     patterns
 });
 
@@ -137,6 +141,7 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         primitive: Some(primitive),
         key_size_bits: None,
         unless,
+        protocol_version: None,
     };
     let mut patterns: Vec<_> = SIZED
         .iter()
@@ -157,6 +162,92 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         let regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}(?:\b|_)");
         patterns.push(pattern(name, primitive, regex, Some(sized)));
     }
+    patterns
+}
+
+/// Settings that allow TLS 1.1 or older, or that stop at TLS 1.2. Post-quantum
+/// key exchange needs TLS 1.3. Other version settings are not reported.
+fn tls_settings() -> Vec<AlgorithmPattern> {
+    // The end of a version, so that `TLSv1` is not found in `TLSv1.2`.
+    const END: &str = r#"(?:["'`\s;,)}\]|]|$)"#;
+    const SET: &str = r#"["']?\s*(?:=>|[:=])\s*(?:ssl\.TLSVersion\.)?["'`]?"#;
+    // Names that say they are about TLS can be followed by a bare `1.0`.
+    let tls_key = |limit: &str| {
+        format!(
+            r"(?i:{limit}(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?{limit}(?:imum)?[-_]?(?:protocol)?[-_]?version)"
+        )
+    };
+    let any_key = |limit: &str| format!(r"\b(?i:{limit}(?:imum)?[-_]?version)");
+    let pattern = |algorithm_name, version, regex: String| AlgorithmPattern {
+        regex: rx(&regex),
+        algorithm_name,
+        pqc_status: PqcStatus::Vulnerable,
+        confidence: Confidence::High,
+        primitive: None,
+        key_size_bits: None,
+        unless: None,
+        protocol_version: Some(version),
+    };
+    // Name, stored version, how settings spell it, the bare number, then its names
+    // in Go, .NET and OpenSSL.
+    let old = [
+        (
+            "SSL 3.0",
+            "SSLv3",
+            r"SSL[_ ]?v?3(?:[._]0)?",
+            r"3\.0",
+            "SSL30",
+            "Ssl3",
+            "SSLv3",
+            "SSL3",
+        ),
+        (
+            "TLS 1.0",
+            "TLSv1",
+            r"TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?",
+            r"1\.0",
+            "TLS10",
+            "Tls",
+            "TLSv1",
+            "TLS1",
+        ),
+        (
+            "TLS 1.1",
+            "TLSv1.1",
+            r"TLS[_ ]?v?1[._]?1(?:_2016)?",
+            r"1\.1",
+            "TLS11",
+            "Tls11",
+            "TLSv1_1",
+            "TLS1_1",
+        ),
+    ];
+    let mut patterns: Vec<_> = old
+        .into_iter()
+        .map(|(name, version, spelled, bare, go, dotnet, method, openssl)| {
+            let listed = version.replace('.', r"\.");
+            let regex = [
+                format!("{}{SET}(?i:{spelled}|{bare}){END}", tls_key("min")),
+                format!("{}{SET}(?i:{spelled}){END}", any_key("min")),
+                format!(r"\bMinVersion\s*[:=]\s*tls\.Version{go}\b"),
+                format!(r"(?i:\bssl_?protocols?)(?:[ \t]+[^\s;#]+)*?[ \t]+\+?{listed}{END}"),
+                format!(r"\b(?:SslProtocols|SecurityProtocolType)\]?(?:\.|::){dotnet}\b"),
+                format!(r"\bPROTOCOL_{method}\b|\b{method}_(?:(?:client|server)_)?method\b"),
+                format!(r#"\b(?:SSLContext\.getInstance|set(?:Enabled)?Protocols?)\s*\([^)\n]*"{listed}""#),
+                format!(r"\bSSL_(?:CTX_)?set_min_proto_version\s*\([^)\n]*\b{openssl}_VERSION\b"),
+            ];
+            pattern(name, version, regex.join("|"))
+        })
+        .collect();
+    let spelled = r"TLS[_ ]?v?1[._]?2";
+    let regex = [
+        format!(r"{}{SET}(?i:{spelled}|1\.2){END}", tls_key("max")),
+        format!("{}{SET}(?i:{spelled}){END}", any_key("max")),
+        r"\bMaxVersion\s*[:=]\s*tls\.VersionTLS12\b".to_string(),
+        r"\bSSL_(?:CTX_)?set_max_proto_version\s*\([^)\n]*\bTLS1_2_VERSION\b".to_string(),
+        r"\bssl_protocols[ \t]+TLSv1\.2[ \t]*;".to_string(),
+    ];
+    patterns.push(pattern("TLS 1.2 maximum", "TLSv1.2", regex.join("|")));
     patterns
 }
 
@@ -261,6 +352,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -272,6 +364,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // RSA sizes.
         AlgorithmPattern {
@@ -282,6 +375,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(1024),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?2048\b"#),
@@ -291,6 +385,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(2048),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?3072\b"#),
@@ -300,6 +395,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(3072),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bRSA[-_:]?4096\b"#),
@@ -309,6 +405,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(4096),
             unless: None,
+            protocol_version: None,
         },
         // Elliptic.
         AlgorithmPattern {
@@ -319,6 +416,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?384(?:\b|_)"#),
@@ -328,6 +426,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(384),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bECDSA[-_]?P[-_]?521(?:\b|_)"#),
@@ -337,6 +436,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(521),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bED25519\b"#),
@@ -346,6 +446,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(255),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bED448\b"#),
@@ -355,6 +456,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(456),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bX25519\b"#),
@@ -364,6 +466,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("key_agreement"),
             key_size_bits: Some(255),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             // Generated field arithmetic has variables called x448, so in lower
@@ -375,6 +478,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("key_agreement"),
             key_size_bits: Some(448),
             unless: None,
+            protocol_version: None,
         },
         // DSA sizes.
         AlgorithmPattern {
@@ -385,6 +489,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(1024),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDSA[-_]?2048\b"#),
@@ -394,6 +499,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(2048),
             unless: None,
+            protocol_version: None,
         },
         // Symmetric ok.
         AlgorithmPattern {
@@ -404,6 +510,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("block_cipher"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)(?:\b|_)AES[-_]?128(?:[-_]?(?:GCM|CBC|CCM|CTR))?(?:\b|_)"#),
@@ -413,6 +520,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("block_cipher"),
             key_size_bits: Some(128),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bChaCha20(?:[-_]?Poly1305)?\b"#),
@@ -422,6 +530,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("stream_cipher"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -433,6 +542,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -444,6 +554,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -455,6 +566,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?256\b"#),
@@ -464,6 +576,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?384\b"#),
@@ -473,6 +586,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSHA3[-_]?512\b"#),
@@ -482,6 +596,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("hash"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // PQC.
         AlgorithmPattern {
@@ -492,6 +607,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bKyber(?:512|768|1024)?\b"#),
@@ -501,6 +617,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("kem"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDilithium[2-5]?\b"#),
@@ -510,6 +627,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bXMSS\b"#),
@@ -519,6 +637,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bFN[-_]?DSA\b"#),
@@ -528,6 +647,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // Hybrid signal.
         AlgorithmPattern {
@@ -538,6 +658,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("kem"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSecP256r1MLKEM768\b|\bmlkem768nistp256-sha256\b"#),
@@ -547,6 +668,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("kem"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bSecP384r1MLKEM1024\b|\bmlkem1024nistp384-sha384\b"#),
@@ -556,6 +678,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("kem"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // Other broken or weak primitives.
         AlgorithmPattern {
@@ -568,6 +691,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("block_cipher"),
             key_size_bits: Some(168),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)(?:\b|_)RC4(?:\b|_)"#),
@@ -577,6 +701,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("stream_cipher"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // JWT alg tokens (often appear inside JSON or code).
         AlgorithmPattern {
@@ -587,6 +712,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(2048),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES256""#),
@@ -596,6 +722,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES384""#),
@@ -605,6 +732,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(384),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"ES512""#),
@@ -614,6 +742,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(521),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"EdDSA""#),
@@ -623,6 +752,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(255),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS256""#),
@@ -632,6 +762,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("mac"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS384""#),
@@ -641,6 +772,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("mac"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#""alg"\s*:\s*"HS512""#),
@@ -650,6 +782,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("mac"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // Names that identify an algorithm other than by its usual spelling.
         AlgorithmPattern {
@@ -660,6 +793,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("block_cipher"),
             key_size_bits: Some(192),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -671,6 +805,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -682,6 +817,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(384),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -693,6 +829,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(521),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bsecp256k1\b|\bES256K\b"#),
@@ -702,6 +839,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: Some(256),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bARC4\b|\bARCFOUR\b"#),
@@ -711,6 +849,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("stream_cipher"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bDESede(?:KeySpec)?\b"#),
@@ -720,6 +859,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("block_cipher"),
             key_size_bits: Some(168),
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bX-?Wing(?:MLKEM768X25519)?\b"#),
@@ -729,6 +869,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("kem"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bHSS[-_/]?LMS\b|\bLMS[-_/]?HSS\b"#),
@@ -738,6 +879,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bXMSS[-_]?MT\b"#),
@@ -747,6 +889,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(r#"(?i)\bFalcon[-_]?(?:512|1024)\b"#),
@@ -756,6 +899,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         // Key generation calls. The size is often a variable, so it is not guessed.
         AlgorithmPattern {
@@ -768,6 +912,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
         AlgorithmPattern {
             regex: rx(
@@ -779,6 +924,7 @@ fn names() -> Vec<AlgorithmPattern> {
             primitive: Some("signature"),
             key_size_bits: None,
             unless: None,
+            protocol_version: None,
         },
     ]
 }
@@ -936,6 +1082,7 @@ mod tests {
                     "primitive": p.primitive,
                     "key_size_bits": p.key_size_bits,
                     "unless": p.unless,
+                    "protocol_version": p.protocol_version,
                 })
             })
             .collect();

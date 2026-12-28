@@ -382,6 +382,9 @@ fn related_material_properties(asset: &CryptoAsset) -> Value {
 }
 
 fn protocol_properties(asset: &CryptoAsset) -> Value {
+    if let Some(version) = param_str(asset, "protocol_version") {
+        return json!({ "type": "tls", "version": version });
+    }
     let version = asset
         .parameter_set
         .get("tls_version")
@@ -624,6 +627,7 @@ const PROPERTY_FIELDS: &[&str] = &[
     "package",
     "library_version",
     "post_quantum_since",
+    "protocol_version",
 ];
 
 fn boab_properties(

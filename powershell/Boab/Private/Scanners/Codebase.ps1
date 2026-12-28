@@ -877,6 +877,7 @@ function Get-BoabCodebaseFileFindings {
             $params = [ordered]@{}
             if ($null -ne $pat.KeySizeBits) { $params['key_size_bits'] = [int]$pat.KeySizeBits }
             if ($null -ne $pat.Primitive) { $params['primitive'] = [string]$pat.Primitive }
+            if ($null -ne $pat.ProtocolVersion) { $params['kind'] = 'tls_setting'; $params['protocol_version'] = [string]$pat.ProtocolVersion }
             $evidence = [ordered]@{
                 kind           = 'algorithm_match'
                 algorithm_name = $pat.AlgorithmName

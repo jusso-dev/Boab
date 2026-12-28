@@ -159,6 +159,13 @@ public static partial class Guidance
                     _ => RateSymmetric(p, name)
                 };
                 return A(5, why is null || rated.Issue == why ? rated : (rated.Severity, $"{rated.Issue}: {why}"), SshConfigAdvice(p));
+            case "tls_setting":
+                var group = p == Profile.Nsa ? "SecP384r1MLKEM1024" : "X25519MLKEM768";
+                // The one setting that is not about an old version.
+                return A(2, Text(asset, "protocol_version") == "TLSv1.2"
+                    ? (Severity.Medium, "TLS 1.3 is turned off, and post-quantum key exchange needs it")
+                    : (Severity.High, $"{name} is allowed: it is deprecated, and has no post-quantum key exchange"),
+                    $"Allow TLS 1.3, refuse anything older than TLS 1.2, and enable a hybrid group such as {group}.");
             case "vpn_connection":
             {
                 var (severity, issue) = RateKeyExchange(p, name, bits);

@@ -17,7 +17,7 @@ internal static class CbomReport
     [
         "provider", "key_id", "key_ref", "key_spec", "key_usage", "key_state", "protection_level", "key_manager", "alias", "store_type", "entry_type", "subject",
         "ssh_key_type", "fingerprint_sha256", "directive", "ssh_name", "policy", "min_protocol", "max_protocol", "cipher_string", "protocol", "connection", "server_software", "server_name", "ike_version",
-        "negotiated_group", "pqc_probe", "ecosystem", "package", "library_version", "post_quantum_since"
+        "negotiated_group", "pqc_probe", "ecosystem", "package", "library_version", "post_quantum_since", "protocol_version"
     ];
     private static readonly string[] PropertyLists = ["allowed_protocols", "groups", "ciphersuites", "subpolicies", "key_exchanges"];
 
@@ -116,7 +116,8 @@ internal static class CbomReport
                 break;
             case AssetType.ProtocolEndpoint:
                 crypto["assetType"] = "protocol";
-                crypto["protocolProperties"] = kind is null
+                crypto["protocolProperties"] = Text(asset, "protocol_version") is { } setting ? new JsonObject { ["type"] = "tls", ["version"] = setting }
+                    : kind is null
                     ? Protocol("tls", Text(asset, "tls_version"), [asset.AlgorithmName])
                     : Protocol(kind == "os_crypto_policy" ? "other" : "tls", Text(asset, "min_protocol"), TextList(asset, "ciphersuites").Append(Text(asset, "cipher_string")).OfType<string>());
                 break;

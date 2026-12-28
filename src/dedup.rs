@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus, Primitive};
 use crate::model::finding::Finding;
 use crate::model::scan::Scan;
+use crate::scanners::codebase::KIND_TLS_SETTING;
 
 /// Group findings into inventory upserts. Returns the merged inventory.
 ///
@@ -277,16 +278,21 @@ fn finding_dedup_key(finding: &Finding, scan_target: &str) -> Result<FindingKey>
                     .unwrap_or_else(|| "_".to_string()),
                 source_root
             );
+            let setting = params["kind"] == KIND_TLS_SETTING;
             Ok(FindingKey {
                 dedup_key,
-                asset_type: AssetType::Algorithm,
+                asset_type: if setting {
+                    AssetType::ProtocolEndpoint
+                } else {
+                    AssetType::Algorithm
+                },
+                asset_name: setting.then(|| algo.clone()),
                 algorithm_name: algo,
                 pqc_status: pqc,
                 primitive,
                 key_size_bits,
                 source_root,
                 library_name: None,
-                asset_name: None,
                 computed_fingerprint: None,
             })
         }

@@ -15,7 +15,7 @@ namespace Boab.Scanners;
 /// </summary>
 public static class CodebaseScanner
 {
-    private sealed record AlgorithmPattern(Regex Regex, string Name, string Status, Confidence Confidence, string? Primitive, int? KeyBits, string? Unless);
+    private sealed record AlgorithmPattern(Regex Regex, string Name, string Status, Confidence Confidence, string? Primitive, int? KeyBits, string? Unless, string? ProtocolVersion);
     private sealed record LibraryPattern(Regex Regex, string Name, string Language, Confidence Confidence);
     private sealed record PatternPack(List<AlgorithmPattern> Algorithms, List<LibraryPattern> Libraries, Dictionary<string, string> Extensions);
 
@@ -45,7 +45,7 @@ public static class CodebaseScanner
         return new PatternPack(
             doc.RootElement.GetProperty("algorithms").EnumerateArray().Select(e => new AlgorithmPattern(
                 Compile(e), Text(e, "algorithm_name"), Text(e, "pqc_status"), Level(e), e.GetProperty("primitive").GetString(),
-                e.GetProperty("key_size_bits") is { ValueKind: JsonValueKind.Number } bits ? bits.GetInt32() : null, e.GetProperty("unless").GetString())).ToList(),
+                e.GetProperty("key_size_bits") is { ValueKind: JsonValueKind.Number } bits ? bits.GetInt32() : null, e.GetProperty("unless").GetString(), e.GetProperty("protocol_version").GetString())).ToList(),
             doc.RootElement.GetProperty("libraries").EnumerateArray().Select(e => new LibraryPattern(
                 Compile(e), Text(e, "library_name"), Text(e, "language"), Level(e))).ToList(),
             doc.RootElement.GetProperty("extensions").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!));
@@ -166,6 +166,11 @@ public static class CodebaseScanner
                 var parameters = new JsonObject();
                 if (pattern.KeyBits is { } bits) parameters["key_size_bits"] = bits;
                 if (pattern.Primitive is { } primitive) parameters["primitive"] = primitive;
+                if (pattern.ProtocolVersion is { } version)
+                {
+                    parameters["kind"] = "tls_setting";
+                    parameters["protocol_version"] = version;
+                }
                 Add($"{relative}:{line}", new JsonObject
                 {
                     ["kind"] = "algorithm_match",

@@ -23,6 +23,9 @@ pub mod patterns;
 
 use patterns::{for_each_algorithm, Language, LIBRARIES};
 
+/// A TLS version set in code or configuration, as opposed to one negotiated.
+pub const KIND_TLS_SETTING: &str = "tls_setting";
+
 const DEFAULT_EXCLUDES: &[&str] = &[
     "node_modules",
     "vendor",
@@ -302,6 +305,10 @@ fn scan_file(
         }
         if let Some(p) = pat.primitive {
             params.insert("primitive".to_string(), json!(p));
+        }
+        if let Some(version) = pat.protocol_version {
+            params.insert("kind".to_string(), json!(KIND_TLS_SETTING));
+            params.insert("protocol_version".to_string(), json!(version));
         }
         let evidence = json!({
             "kind": "algorithm_match",

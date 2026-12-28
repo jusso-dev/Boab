@@ -190,7 +190,7 @@ $script:BoabCbomPropertyFields = @(
     'subject', 'ssh_key_type', 'fingerprint_sha256', 'directive', 'ssh_name',
     'policy', 'min_protocol', 'max_protocol', 'cipher_string', 'protocol',
     'connection', 'server_software', 'server_name', 'ike_version',
-    'negotiated_group', 'pqc_probe', 'ecosystem', 'package', 'library_version', 'post_quantum_since'
+    'negotiated_group', 'pqc_probe', 'ecosystem', 'package', 'library_version', 'post_quantum_since', 'protocol_version'
 )
 
 function Get-BoabCbomParamStr {
@@ -443,6 +443,8 @@ function Get-BoabCbomComponent {
                 version      = $version
                 cipherSuites = (New-BoabList @([ordered]@{ name = $Asset.algorithm_name }))
             }
+            $setting = Get-BoabCbomParamStr $Asset 'protocol_version'
+            if ($null -ne $setting) { $props['protocolProperties'] = [ordered]@{ type = 'tls'; version = $setting } }
         }
     }
     if (-not [string]::IsNullOrEmpty($Asset.algorithm_oid)) { $props['oid'] = $Asset.algorithm_oid }

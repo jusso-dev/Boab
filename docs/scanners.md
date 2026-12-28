@@ -24,7 +24,7 @@ replaced with `[REDACTED PRIVATE KEY]`.
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
 the same patterns, exported to `data/codebase-patterns.json`.
-`tests/fixtures/crypto-calls.txt` lists about 150 spellings that all three
+`tests/fixtures/crypto-calls.txt` lists about 180 spellings that all three
 editions must find. The packs detect
 both:
 
@@ -50,6 +50,14 @@ both:
   `OQS_SIG_alg_ml_dsa_65` and `crypto_kem_mlkem768_keypair`. A use with no
   parameter set is recorded as `ML-KEM` or `ML-DSA` only in a file that names
   none.
+- TLS version settings that need changing: SSL 3.0, TLS 1.0 or TLS 1.1 allowed,
+  or a TLS 1.2 maximum, which rules out post-quantum key exchange. They are read
+  from Terraform and other infrastructure files (`min_tls_version`,
+  `minimum_protocol_version`), nginx, Apache, OpenSSL and PostgreSQL settings,
+  and code in Go, .NET, Python, Node.js, Java, C and PowerShell. Each is a
+  `protocol_endpoint` asset named after the version, such as `TLS 1.0`, with
+  `parameter_set.kind` = `tls_setting`. Settings of TLS 1.2 or later are not
+  reported.
 - Crypto library imports in Rust, Go, Python, JavaScript and TypeScript, Java,
   Kotlin, Scala and Groovy, C#, F# and VB, C, C++ and Objective-C, Ruby, PHP,
   Swift, Dart, Perl and PowerShell. For example, `use ring`,

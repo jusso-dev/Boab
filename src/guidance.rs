@@ -1441,6 +1441,28 @@ fn assess_for_profile(
             };
             return Some(a(5, rating, rec));
         }
+        Some(crate::scanners::codebase::KIND_TLS_SETTING) => {
+            let group = match profile {
+                GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024",
+                GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768",
+            };
+            // The one setting that is not about an old version.
+            let (severity, issue) = if param_str(asset, "protocol_version") == Some("TLSv1.2") {
+                (
+                    Severity::Medium,
+                    "TLS 1.3 is turned off, and post-quantum key exchange needs it".to_string(),
+                )
+            } else {
+                (
+                    Severity::High,
+                    format!(
+                        "{name} is allowed: it is deprecated, and has no post-quantum key exchange"
+                    ),
+                )
+            };
+            let rec = format!("Allow TLS 1.3, refuse anything older than TLS 1.2, and enable a hybrid group such as {group}.");
+            return Some(a(2, (severity, issue), &rec));
+        }
         Some(crate::scanners::KIND_VPN_CONNECTION) => {
             let rec = match profile {
                 GuidanceProfile::NsaPqc2026 => "Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.",

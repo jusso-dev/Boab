@@ -768,12 +768,16 @@ public static class Dedup
                 var kindOfAlgorithm = ParsePrimitive(GetStr(paramNode, "primitive"));
                 // One word, as the Rust edition stores it for code findings.
                 if (kindOfAlgorithm.HasValue) ps["primitive"] = kindOfAlgorithm.Value.ToString().ToLowerInvariant();
+                // A TLS version set in code or configuration, as opposed to one negotiated.
+                var setting = GetStr(paramNode, "kind") == "tls_setting";
+                if (setting)
+                    foreach (var field in new[] { "kind", "protocol_version" }) ps[field] = GetStr(paramNode, field);
                 var migDiff = status is PqcStatus.SymmetricOk or PqcStatus.Resistant
                     ? MigrationDifficulty.Trivial
                     : MigrationDifficulty.Medium;
                 return (key, new CryptoAsset
                 {
-                    AssetType = AssetType.Algorithm,
+                    AssetType = setting ? AssetType.ProtocolEndpoint : AssetType.Algorithm,
                     AlgorithmName = algo,
                     Primitive = kindOfAlgorithm,
                     ParameterSet = ps,
@@ -784,7 +788,7 @@ public static class Dedup
                     MigrationDifficulty = migDiff,
                     FirstSeenAt = now,
                     LastSeenAt = now
-                }, false);
+                }, setting);
             }
         }
     }

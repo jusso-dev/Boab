@@ -141,6 +141,8 @@ function Get-BoabFindingKey {
             $key.PqcStatus = $pqc
             $key.Primitive = $primitive
             $key.KeySizeBits = $bits
+            # A TLS version set in code or configuration, as opposed to one negotiated.
+            if ((Get-BoabJsonStr (Get-BoabJsonField $params 'kind')) -ceq 'tls_setting') { $key.AssetType = 'protocol_endpoint'; $key.AssetName = $algo }
             return $key
         }
         'library_version' {

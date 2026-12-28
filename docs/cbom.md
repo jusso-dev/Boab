@@ -35,7 +35,7 @@ Each component has `type = "cryptographic-asset"` and a `bom-ref` set to
 | `LibraryDependency` | `algorithm` | as above (treated as an algorithm reference) |
 | `Certificate` | `certificate` | `certificateProperties` (subjectName, issuerName, notValidBefore, notValidAfter, signatureAlgorithmRef, certificateFormat = `X.509`) |
 | `Key` | `related-crypto-material` | `relatedCryptoMaterialProperties` (type, format, size) |
-| `ProtocolEndpoint` | `protocol` | `protocolProperties` (type = `tls`, version, cipherSuites) |
+| `ProtocolEndpoint` | `protocol` | `protocolProperties` (type = `tls`, version, cipherSuites). A TLS version setting found in code has no cipherSuites |
 
 Host crypto, keystore and KMS assets (identified by
 `parameter_set.kind`) use the richer mapping in the import contract

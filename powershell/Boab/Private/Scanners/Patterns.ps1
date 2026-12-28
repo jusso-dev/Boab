@@ -29,6 +29,7 @@ function Get-BoabPatternPack {
                     Primitive     = $p.primitive
                     KeySizeBits   = $p.key_size_bits
                     Unless        = $p.unless
+                    ProtocolVersion = $p.protocol_version
                 }
             })
         Libraries  = @(foreach ($p in $json.libraries) {

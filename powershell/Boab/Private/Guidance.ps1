@@ -711,6 +711,13 @@ function Invoke-BoabAssessAsset {
             if ($null -ne $reason -and $issue -cne $reason) { $issue = "${issue}: $reason" }
             return @{ Action = 5; Severity = [int]$r[0]; Issue = $issue; Recommendation = $rec; Root = $false }
         }
+        'tls_setting' {
+            $group = if ($Profile -ceq 'nsa-pqc-2026') { 'SecP384r1MLKEM1024' } else { 'X25519MLKEM768' }
+            # The one setting that is not about an old version.
+            $sev, $issue = if ((Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'protocol_version')) -ceq 'TLSv1.2') { 2, 'TLS 1.3 is turned off, and post-quantum key exchange needs it' }
+            else { 3, "$name is allowed: it is deprecated, and has no post-quantum key exchange" }
+            return @{ Action = 2; Severity = $sev; Issue = $issue; Recommendation = "Allow TLS 1.3, refuse anything older than TLS 1.2, and enable a hybrid group such as $group."; Root = $false }
+        }
         'vpn_connection' {
             $rec = switch -CaseSensitive ($Profile) {
                 'nsa-pqc-2026' { 'Move the connection to IKEv2 with ML-KEM-1024 as an additional key exchange alongside ECP-384 (strongSwan 6 `ecp384-ke1_mlkem1024`, Libreswan 5.4 `dh20;addke1=ml_kem_1024`), then remove the classical proposals once every peer supports it. Until then, require a post-quantum preshared key. WireGuard has no post-quantum key exchange; plan a replacement.' }
