@@ -592,8 +592,8 @@ Scan one or more TLS endpoints
 Usage: boab scan tls [OPTIONS] [TARGETS]...
 
 Arguments:
-  [TARGETS]...  Target host:port pairs, or e.g. postgres://host:port when a mail, directory or
-                database server uses an unusual port. May be given multiple times
+  [TARGETS]...  Targets as a host, host:port, or URL such as https://host or postgres://host. The
+                port is 443 unless the protocol has its own. May be given multiple times
 
 Options:
       --targets-file <TARGETS_FILE>

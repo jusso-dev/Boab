@@ -135,6 +135,36 @@ pub fn read_targets_file(path: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Where to connect for each target: trimmed, without excluded ones, and each
+/// address once.
+fn active_targets(
+    targets: &[String],
+    exclude: &[String],
+) -> Result<Vec<(String, Option<StartTls>)>> {
+    let key = |target: &str| split_target(target.trim()).0.to_ascii_lowercase();
+    let excluded: HashSet<String> = exclude.iter().map(|x| key(x)).collect();
+    let mut seen = HashSet::new();
+    let mut active = Vec::new();
+    for target in targets.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+        // Someone may paste a database URL. Results and messages must not repeat its password.
+        if target.contains('@') {
+            return Err(anyhow!(
+                "a TLS target contains '@': give host:port without a user name or password"
+            ));
+        }
+        if !excluded.contains(&key(target)) && seen.insert(key(target)) {
+            active.push(split_target(target));
+        }
+    }
+    Ok(active)
+}
+
+/// How many endpoints a scan would contact. An error when a target must not be
+/// saved or repeated.
+pub fn count_targets(targets: &[String], exclude: &[String]) -> Result<usize> {
+    active_targets(targets, exclude).map(|active| active.len())
+}
+
 /// Scan a list of TLS targets in sequence. Returns one Scan per unique
 /// non-excluded target.
 pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Vec<Scan>> {
@@ -158,34 +188,12 @@ pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Ve
         None => Duration::from_secs(1),
     };
 
-    let mut seen = HashSet::new();
     let mut scans = Vec::new();
-    for raw_target in targets {
-        let target = raw_target.trim();
-        if target.is_empty() {
-            continue;
-        }
-        let (address, starttls) = split_target(target);
-        // Someone may paste a database URL. Results and messages must not repeat its password.
-        if address.contains('@') {
-            return Err(anyhow!(
-                "a TLS target contains '@': give host:port without a user name or password"
-            ));
-        }
-        if options
-            .exclude
-            .iter()
-            .any(|x| x.trim() == target || split_target(x.trim()).0 == address)
-        {
-            continue;
-        }
-        if !seen.insert(address.to_string()) {
-            continue;
-        }
+    for (address, starttls) in active_targets(targets, &options.exclude)? {
         if !scans.is_empty() {
             tokio::time::sleep(delay).await;
         }
-        scans.push(scan_one(address, starttls, options).await);
+        scans.push(scan_one(&address, starttls, options).await);
     }
     Ok(scans)
 }
@@ -750,6 +758,11 @@ fn parse_hsts_header(response: &[u8]) -> Option<String> {
 }
 
 fn parse_target(target: &str) -> Result<(String, u16)> {
+    if target.contains("://") {
+        return Err(anyhow!(
+            "unknown prefix in {target}: use host:port, https:// or a protocol such as postgres://"
+        ));
+    }
     if target.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(anyhow!("target must be host:port, got {}", target));
     }

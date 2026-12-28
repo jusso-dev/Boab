@@ -1010,6 +1010,7 @@ public static class Program
         try { await TlsScanner.ScanTargetsAsync(["postgres://app:hunter2@db.example:5432"], new TlsScanOptions()); }
         catch (InvalidOperationException ex) { pasted = ex.Message; }
         Assert(pasted.Contains("without a user name or password") && !pasted.Contains("hunter2"), "a pasted database URL must be refused without repeating it");
+        Assert(TlsScanner.ActiveTargets(["https://a/x", "a", "A:443"], []).Count == 1, "a URL must not make a second endpoint");
         Assert(TlsScanner.ActiveTargets(["postgres://a:6432", "a:6432", "smtp://b:2525"], ["b:2525"]).SequenceEqual(["postgres://a:6432"]), "a prefix must not make a second endpoint");
     }
 
@@ -1552,6 +1553,7 @@ public static class Program
             // Nothing is created for a mistyped option or folder.
             await Fails("unknown guidance profile", "quickstart", "--guidance", "nope");
             await Fails("system name must not be empty", "quickstart", "--system", " ");
+            await Fails("without a user name or password", "quickstart", "--endpoint", "postgres://app:hunter2@db.example/sales");
             Assert(!Directory.Exists(Path.Combine(tmp, ".boab")), "a rejected quickstart created a workspace");
 
             File.Copy(Directory.GetFiles(Path.Combine(repoRoot, "tests", "fixtures", "certs"), "*.pem")[0], Path.Combine(tmp, "server.pem"));

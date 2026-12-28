@@ -132,6 +132,7 @@ function Split-BoabTlsTarget {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Target)
+    if ($Target.Contains('://')) { throw "unknown prefix in ${Target}: use host:port, https:// or a protocol such as postgres://" }
     if ($Target -match '[\s\p{Cc}]') { throw "target must be host:port, got $Target" }
     $idx = $Target.LastIndexOf([char]':')
     if ($idx -lt 0) { throw "target must be host:port, got $Target" }
@@ -1110,28 +1111,53 @@ $script:BoabStartTlsProtocols = @(
     @{ Name = 'MySQL'; Prefixes = @('mysql', 'mariadb'); Ports = @(3306) }
 )
 
+# Prefixes for TLS from the first byte, and the port each one stands for.
+$script:BoabDirectTls = @{ tls = 443; https = 443; ldaps = 636; imaps = 993; pop3s = 995; smtps = 465; ftps = 990 }
+
 function Split-BoabStartTlsTarget {
     <#
     .SYNOPSIS
-    Split a target into Address (host:port) and Protocol, the one to speak
-    before TLS. A prefix such as postgres:// names it, tls:// rules it out, and
-    without one the usual port decides.
+    Work out Address (host:port) and Protocol, the one to speak before TLS, from a
+    host, a host:port or a URL. A prefix such as postgres:// names the protocol, and
+    without one the usual port decides. An unknown prefix is left as it is.
     #>
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Target)
-    $address = $Target
+    $mark = $Target.IndexOf('://', [StringComparison]::Ordinal)
+    $rest = if ($mark -lt 0) { $Target } else { $Target.Substring($mark + 3) }
+    $rest = $rest.Split([char[]]'/?#')[0]
+    $hasPort = if ($rest.StartsWith('[')) { -not $rest.EndsWith(']') } else { $rest.Contains(':') }
+    $withPort = { param([int] $Port) if ($hasPort) { $rest } else { "${rest}:$Port" } }
     $row = $null
-    if ($Target -match '(?s)^(.*?)://(.*)$') {
-        $scheme = $Matches[1].ToLowerInvariant()
-        $rest = $Matches[2]
-        if ($scheme -ceq 'tls') { return [pscustomobject]@{ Address = $rest; Protocol = $null } }
-        $row = $script:BoabStartTlsProtocols | Where-Object { $_.Prefixes -ccontains $scheme } | Select-Object -First 1
-        if ($row) { $address = $rest }
+    if ($mark -lt 0) {
+        $address = & $withPort 443
+        if ($address -match ':\+?([0-9]{1,5})$') {
+            $port = [int]$Matches[1]
+            $row = $script:BoabStartTlsProtocols | Where-Object { $_.Ports -contains $port } | Select-Object -First 1
+        }
     }
-    if (-not $row -and $Target -match ':\+?([0-9]{1,5})$') {
-        $port = [int]$Matches[1]
-        $row = $script:BoabStartTlsProtocols | Where-Object { $_.Ports -contains $port } | Select-Object -First 1
+    else {
+        $scheme = $Target.Substring(0, $mark).ToLowerInvariant()
+        $row = $script:BoabStartTlsProtocols | Where-Object { $_.Prefixes -ccontains $scheme } | Select-Object -First 1
+        $address = if ($script:BoabDirectTls.ContainsKey($scheme)) { & $withPort $script:BoabDirectTls[$scheme] }
+            elseif ($row) { & $withPort $row.Ports[0] } else { $Target }
     }
     [pscustomobject]@{ Address = $address; Protocol = $(if ($row) { $row.Name }) }
+}
+
+function Get-BoabActiveTlsTarget {
+    <# Port of `active_targets`: each address once, without excluded ones. #>
+    param([AllowEmptyCollection()] [string[]] $Targets, [string[]] $Exclude = @())
+    $excluded = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($x in $Exclude) { [void]$excluded.Add((Split-BoabStartTlsTarget -Target $x.Trim()).Address) }
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($raw in $Targets) {
+        $target = $raw.Trim()
+        if ($target.Length -eq 0) { continue }
+        # Someone may paste a database URL. Results and messages must not repeat its password.
+        if ($target.Contains('@')) { throw "a TLS target contains '@': give host:port without a user name or password" }
+        $split = Split-BoabStartTlsTarget -Target $target
+        if (-not $excluded.Contains($split.Address) -and $seen.Add($split.Address)) { $split }
+    }
 }
 
 function Read-BoabStartTlsLine {
@@ -1443,7 +1469,6 @@ function Invoke-BoabTlsScan {
     if ($TimeoutSeconds -lt 1 -or $TimeoutSeconds -gt 600) {
         throw "invalid timeout_seconds $TimeoutSeconds (expected 1..=600)"
     }
-    $excluded = @(foreach ($x in $Exclude) { (Split-BoabStartTlsTarget -Target $x.Trim()).Address })
     $hasName = $PSBoundParameters.ContainsKey('Name') -and $null -ne $Name
     $hasRate = $PSBoundParameters.ContainsKey('RateLimit') -and $null -ne $RateLimit
     $delay = [TimeSpan]::FromSeconds(1)
@@ -1451,17 +1476,10 @@ function Invoke-BoabTlsScan {
         $delay = ConvertFrom-BoabRateLimit -Value $RateLimit
         if ($null -eq $delay) { throw "invalid rate limit '$RateLimit' (expected N/second or N/minute, N at least 1)" }
     }
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $scans = [System.Collections.Generic.List[object]]::new()
-    foreach ($rawTarget in $Targets) {
-        $target = $rawTarget.Trim()
-        if ($target.Length -eq 0) { continue }
-        $startTls = (Split-BoabStartTlsTarget -Target $target).Protocol
-        $target = (Split-BoabStartTlsTarget -Target $target).Address
-        # Someone may paste a database URL. Results and messages must not repeat its password.
-        if ($target.Contains('@')) { throw "a TLS target contains '@': give host:port without a user name or password" }
-        if ($excluded -ccontains $target) { continue }
-        if (-not $seen.Add($target)) { continue }
+    foreach ($active in @(Get-BoabActiveTlsTarget -Targets $Targets -Exclude $Exclude)) {
+        $target = $active.Address
+        $startTls = $active.Protocol
         if ($scans.Count -gt 0) { Start-Sleep -Milliseconds ([int]$delay.TotalMilliseconds) }
         $scanName = if ($hasName) { $Name } else { "tls:$target" }
         $scan = New-BoabScan -Name $scanName -ScanType 'tls_endpoint' -Target $target
@@ -1474,7 +1492,7 @@ function Invoke-BoabTlsScan {
         }
         catch {
             $err13 = Get-BoabTlsErrorText $_.Exception
-            if ($err13.StartsWith('target must be host:port,') -or $err13.StartsWith('invalid port in target ') -or $err13.StartsWith('invalid server name: ') -or $err13.StartsWith('TCP connect') -or $err13 -cmatch '^\w+ STARTTLS') {
+            if ($err13.StartsWith('target must be host:port,') -or $err13.StartsWith('unknown prefix in ') -or $err13.StartsWith('invalid port in target ') -or $err13.StartsWith('invalid server name: ') -or $err13.StartsWith('TCP connect') -or $err13 -cmatch '^\w+ STARTTLS') {
                 $preTls = $true
             }
         }

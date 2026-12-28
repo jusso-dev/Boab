@@ -481,7 +481,7 @@ placeholder findings):** `.pem`, `.crt`, `.cer`, `.der`, `.p7b`,
 
 ### TLS endpoint scanner: what it captures
 
-For each `host:port` target, Boab attempts a TLS 1.3 handshake and
+For each target, given as a host, `host:port` or URL, Boab attempts a TLS 1.3 handshake and
 falls back to TLS 1.2 if needed. Per target it records:
 
 - Negotiated TLS protocol version.

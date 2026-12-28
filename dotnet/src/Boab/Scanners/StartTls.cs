@@ -25,21 +25,33 @@ public static class StartTls
         ("MySQL", ["mysql", "mariadb"], [3306])
     ];
 
+    /// <summary>Prefixes for TLS from the first byte, and the port each one stands for.</summary>
+    private static readonly Dictionary<string, int> Direct = new()
+    {
+        ["tls"] = 443, ["https"] = 443, ["ldaps"] = 636, ["imaps"] = 993, ["pop3s"] = 995, ["smtps"] = 465, ["ftps"] = 990
+    };
+
     /// <summary>
-    /// Split a target into `host:port` and the protocol to speak before TLS. A prefix such as
-    /// `postgres://` names it, `tls://` rules it out, and without one the usual port decides.
+    /// Work out `host:port`, and the protocol to speak before TLS, from a host, a `host:port` or a URL.
+    /// A prefix such as `postgres://` names the protocol, and without one the usual port decides. An
+    /// unknown prefix is left as it is.
     /// </summary>
     public static (string Address, string? Protocol) SplitTarget(string target)
     {
         var mark = target.IndexOf("://", StringComparison.Ordinal);
-        if (mark >= 0)
+        var rest = mark < 0 ? target : target[(mark + 3)..];
+        if (rest.IndexOfAny(['/', '?', '#']) is >= 0 and var end) rest = rest[..end];
+        string WithPort(int port) => (rest.StartsWith('[') ? !rest.EndsWith(']') : rest.Contains(':')) ? rest : $"{rest}:{port}";
+        if (mark < 0)
         {
-            var scheme = target[..mark].ToLowerInvariant();
-            if (scheme == "tls") return (target[(mark + 3)..], null);
-            if (Protocols.FirstOrDefault(p => p.Prefixes.Contains(scheme)).Name is { } named) return (target[(mark + 3)..], named);
+            var address = WithPort(443);
+            var known = int.TryParse(address[(address.LastIndexOf(':') + 1)..], out var port);
+            return (address, known ? Protocols.FirstOrDefault(p => p.Ports.Contains(port)).Name : null);
         }
-        var known = int.TryParse(target[(target.LastIndexOf(':') + 1)..], out var port) && target.Contains(':');
-        return (target, known ? Protocols.FirstOrDefault(p => p.Ports.Contains(port)).Name : null);
+        var scheme = target[..mark].ToLowerInvariant();
+        if (Direct.TryGetValue(scheme, out var direct)) return (WithPort(direct), null);
+        var named = Protocols.FirstOrDefault(p => p.Prefixes.Contains(scheme));
+        return named.Name is null ? (target, null) : (WithPort(named.Ports[0]), named.Name);
     }
 
     /// <summary>Ask the server to turn to TLS. On return the next byte belongs to TLS.</summary>

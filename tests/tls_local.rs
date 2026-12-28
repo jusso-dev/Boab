@@ -455,3 +455,53 @@ async fn pqc_probe_keeps_classical_results_without_proof_of_support() {
         assert!(endpoint["classical_group"].is_null());
     }
 }
+
+/// A pasted database URL can hold a password, so it is refused before anything is
+/// saved, and not repeated.
+#[test]
+fn a_password_in_a_target_is_refused_and_not_repeated() {
+    let tmp = TempDir::new().unwrap();
+    let boab = |args: &[&str]| {
+        let output = Command::cargo_bin("boab")
+            .unwrap()
+            .arg("--workspace")
+            .arg(tmp.path())
+            .args(args)
+            .output()
+            .unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&text).into_owned(),
+        )
+    };
+    let url = "postgres://app:hunter2@db.example/sales";
+    let quickstart = boab(&["quickstart", "--endpoint", url]);
+    assert!(!tmp.path().join(".boab").exists(), "{}", quickstart.1);
+    assert!(boab(&["init"]).0);
+    let add = [
+        "target", "add", "--name", "db", "--kind", "tls", "--value", url,
+    ];
+    for (ok, text) in [quickstart, boab(&add), boab(&["scan", "tls", url])] {
+        assert!(
+            !ok && text.contains("without a user name or password"),
+            "{text}"
+        );
+        assert!(!text.contains("hunter2"), "{text}");
+    }
+}
+
+/// The reason a scan failed is printed, not only recorded.
+#[test]
+fn a_failed_scan_says_why() {
+    let tmp = TempDir::new().unwrap();
+    let workspace = tmp.path().to_str().unwrap();
+    let mut boab = Command::cargo_bin("boab").unwrap();
+    boab.args(["--workspace", workspace, "init"])
+        .assert()
+        .success();
+    let mut boab = Command::cargo_bin("boab").unwrap();
+    boab.args(["--workspace", workspace, "scan", "tls", "http://127.0.0.1"]);
+    let output = boab.assert().code(1).get_output().stderr.clone();
+    assert!(String::from_utf8_lossy(&output).contains("unknown prefix in http://127.0.0.1"));
+}

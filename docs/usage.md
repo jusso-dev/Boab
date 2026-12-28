@@ -79,8 +79,10 @@ only matching files. These directories are skipped by default
 ### TLS endpoints
 
 ```sh
-boab scan tls www.example.com:443 api.example.com:443
+boab scan tls www.example.com https://api.example.com:8443
 ```
+
+The port is 443 unless you give one. When a scan fails, Boab says why.
 
 Boab runs a TLS 1.3 handshake (falling back to 1.2), records the
 negotiated cipher suite, certificate chain, and ALPN, and detects PQ

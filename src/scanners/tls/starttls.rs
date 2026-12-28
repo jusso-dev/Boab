@@ -41,24 +41,53 @@ const PROTOCOLS: [Row; 7] = [
     (StartTls::MySql, "MySQL", &["mysql", "mariadb"], &[3306]),
 ];
 
-/// Split a target into `host:port` and the protocol to speak before TLS. A
-/// prefix such as `postgres://` names it, `tls://` rules it out, and without
-/// one the usual port decides.
-pub(super) fn split_target(target: &str) -> (&str, Option<StartTls>) {
-    if let Some((scheme, address)) = target.split_once("://") {
-        let scheme = scheme.to_ascii_lowercase();
-        if scheme == "tls" {
-            return (address, None);
+/// Prefixes for TLS from the first byte, and the port each one stands for.
+const DIRECT: [(&str, u16); 7] = [
+    ("tls", 443),
+    ("https", 443),
+    ("ldaps", 636),
+    ("imaps", 993),
+    ("pop3s", 995),
+    ("smtps", 465),
+    ("ftps", 990),
+];
+
+/// Work out `host:port`, and the protocol to speak before TLS, from a host, a
+/// `host:port` or a URL. A prefix such as `postgres://` names the protocol, and
+/// without one the usual port decides. An unknown prefix is left as it is.
+pub(super) fn split_target(target: &str) -> (String, Option<StartTls>) {
+    let (scheme, rest) = match target.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme.to_ascii_lowercase()), rest),
+        None => (None, target),
+    };
+    let rest = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let with_port = |port: u16| {
+        let named = if rest.starts_with('[') {
+            !rest.ends_with(']')
+        } else {
+            rest.contains(':')
+        };
+        if named {
+            rest.to_string()
+        } else {
+            format!("{rest}:{port}")
         }
-        if let Some(row) = PROTOCOLS.iter().find(|r| r.2.contains(&scheme.as_str())) {
-            return (address, Some(row.0));
-        }
+    };
+    let Some(scheme) = scheme else {
+        let address = with_port(443);
+        let port = address.rsplit_once(':').and_then(|(_, p)| p.parse().ok());
+        let row = PROTOCOLS
+            .iter()
+            .find(|r| port.is_some_and(|p| r.3.contains(&p)));
+        return (address, row.map(|r| r.0));
+    };
+    if let Some((_, port)) = DIRECT.iter().find(|d| d.0 == scheme) {
+        return (with_port(*port), None);
     }
-    let port = target.rsplit_once(':').and_then(|(_, p)| p.parse().ok());
-    let row = PROTOCOLS
-        .iter()
-        .find(|r| port.is_some_and(|p| r.3.contains(&p)));
-    (target, row.map(|r| r.0))
+    match PROTOCOLS.iter().find(|r| r.2.contains(&scheme.as_str())) {
+        Some(row) => (with_port(row.3[0]), Some(row.0)),
+        None => (target.to_string(), None),
+    }
 }
 
 impl StartTls {

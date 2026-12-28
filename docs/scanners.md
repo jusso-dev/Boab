@@ -167,7 +167,7 @@ Per target:
 Mail, directory and database servers start in plain text and then turn to TLS.
 Boab asks for TLS in the protocol that the port usually speaks:
 
-| Protocol | Ports | Prefix for another port |
+| Protocol | Ports | Prefix |
 | --- | --- | --- |
 | SMTP | 25, 587 | `smtp://` |
 | IMAP | 143 | `imap://` |
@@ -176,16 +176,20 @@ Boab asks for TLS in the protocol that the port usually speaks:
 | LDAP | 389 | `ldap://` |
 | PostgreSQL | 5432 | `postgres://` |
 | MySQL, MariaDB | 3306 | `mysql://` |
+| TLS from the first byte | any other | `https://`, `tls://`, `ldaps://`, `imaps://`, `pop3s://`, `smtps://`, `ftps://` |
 
 ```sh
 boab scan tls --probe-pqc mail.example.com:25 db.example.com:5432 postgres://db2.example.com:6432
 ```
 
-Any other port is treated as TLS from the first byte. Write `tls://host:port` if
-a server does that on one of the ports above. Prefixes also work in a targets
-file and in saved targets. Results always show plain `host:port`. Boab never logs in, and it
-refuses a target with a user name or password in it. A server that does not
-offer TLS is reported as a failed scan.
+A target can be a host, `host:port` or a URL. Without a port, Boab uses the
+first one listed for the prefix, or 443. The path of a URL is ignored. Use a
+prefix when a server has an unusual port, or `tls://host:port` when it expects
+TLS from the first byte on one of the ports above. This works on the command
+line, in a targets file and in saved targets. Results always show plain
+`host:port`. Boab never logs in, and it refuses a target with a user name or
+password in it. A server that does not offer TLS is reported as a failed scan,
+with the reason.
 
 MySQL and MariaDB count connections that never log in, and block a host after
 100 in a row by default (`max_connect_errors`). A successful login from the same

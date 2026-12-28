@@ -91,13 +91,123 @@
       "protocol": "MySQL"
     },
     {
-      "target": "https://www.example:443",
-      "address": "https://www.example:443",
+      "target": "www.example",
+      "address": "www.example:443",
       "protocol": null
     },
     {
-      "target": "db.example",
-      "address": "db.example",
+      "target": "https://www.example:443",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "https://www.example",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "HTTPS://www.example/login?next=/a:b#top",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "https://www.example:8443/",
+      "address": "www.example:8443",
+      "protocol": null
+    },
+    {
+      "target": "www.example/login",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "www.example:8443/login",
+      "address": "www.example:8443",
+      "protocol": null
+    },
+    {
+      "target": "postgres://db.example",
+      "address": "db.example:5432",
+      "protocol": "PostgreSQL"
+    },
+    {
+      "target": "postgres://db.example/sales?sslmode=require",
+      "address": "db.example:5432",
+      "protocol": "PostgreSQL"
+    },
+    {
+      "target": "smtp://mx.example",
+      "address": "mx.example:25",
+      "protocol": "SMTP"
+    },
+    {
+      "target": "mysql://db.example",
+      "address": "db.example:3306",
+      "protocol": "MySQL"
+    },
+    {
+      "target": "ldap://dir.example",
+      "address": "dir.example:389",
+      "protocol": "LDAP"
+    },
+    {
+      "target": "ldaps://dir.example",
+      "address": "dir.example:636",
+      "protocol": null
+    },
+    {
+      "target": "imaps://mx.example",
+      "address": "mx.example:993",
+      "protocol": null
+    },
+    {
+      "target": "pop3s://mx.example",
+      "address": "mx.example:995",
+      "protocol": null
+    },
+    {
+      "target": "smtps://mx.example",
+      "address": "mx.example:465",
+      "protocol": null
+    },
+    {
+      "target": "ftps://ftp.example",
+      "address": "ftp.example:990",
+      "protocol": null
+    },
+    {
+      "target": "tls://www.example",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "[::1]",
+      "address": "[::1]:443",
+      "protocol": null
+    },
+    {
+      "target": "https://[::1]/x",
+      "address": "[::1]:443",
+      "protocol": null
+    },
+    {
+      "target": "::1:8443",
+      "address": "::1:8443",
+      "protocol": null
+    },
+    {
+      "target": "http://www.example",
+      "address": "http://www.example",
+      "protocol": null
+    },
+    {
+      "target": "gopher://x.example:70/a",
+      "address": "gopher://x.example:70/a",
+      "protocol": null
+    },
+    {
+      "target": "www.example:",
+      "address": "www.example:",
       "protocol": null
     }
   ],

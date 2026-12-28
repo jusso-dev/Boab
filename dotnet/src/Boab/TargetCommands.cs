@@ -46,6 +46,7 @@ public static partial class Program
                     SkipUserKeys = HasFlag(rest, "--skip-user-keys")
                 };
                 target.Validate();
+                TlsScanner.ActiveTargets(target.Endpoints, []); // refuses what must not be saved
                 var manifest = Targets.ManifestToEdit(ws, file);
                 var targets = File.Exists(manifest) ? Targets.Load(manifest) : [];
                 var at = targets.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -124,7 +125,8 @@ public static partial class Program
                 {
                     findings += scan.Findings.Count;
                     Dedup.PromoteIntoWorkspace(ws, scan, system?.Id);
-                    NoteOmitted(scan);
+                    if (target.Kind == "tls") ScanExit(scan);
+                    else NoteOmitted(scan);
                 }
                 stored = true;
                 var unreachable = scans.Count(s => s.Status != ScanStatus.Completed);
@@ -237,7 +239,9 @@ public static partial class Program
                         try { endpoints.AddRange(TlsScanner.ReadTargetsFile(Targets.ResolvePath(ws, manifest, target.TargetsFile))); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { issues.Add(ex.Message); }
                     }
-                    var active = TlsScanner.ActiveTargets(endpoints, new HashSet<string>(target.Exclude, StringComparer.OrdinalIgnoreCase)).Count;
+                    var active = 0;
+                    try { active = TlsScanner.ActiveTargets(endpoints, new HashSet<string>(target.Exclude, StringComparer.OrdinalIgnoreCase)).Count; }
+                    catch (InvalidOperationException ex) { issues.Add(ex.Message); }
                     if (active == 0 && issues.Count == 0) issues.Add("no active TLS endpoints after excludes");
                     detail = $"network: TLS, {active} endpoint(s), rate {rate}, timeout {timeout}s";
                     break;

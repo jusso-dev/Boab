@@ -926,7 +926,7 @@ Describe 'TLS scanner (offline)' {
     }
 
     It 'records failures with the Rust error text and keeps going' {
-        $scans = Invoke-BoabTlsScan -Targets @('no-port', 'no-port', 'bad:port', '[::1:443', '127.0.0.1:1') -RateLimit '1000/second' -TimeoutSeconds 3
+        $scans = Invoke-BoabTlsScan -Targets @(':443', ':443', 'bad:port', '[::1:443', '127.0.0.1:1') -RateLimit '1000/second' -TimeoutSeconds 3
         $scans.Count | Should -Be 4
         foreach ($s in $scans) {
             $s.status | Should -BeExactly 'failed'
@@ -935,8 +935,8 @@ Describe 'TLS scanner (offline)' {
             $s.completed_at | Should -Not -BeNullOrEmpty
             (ConvertTo-TestJson $s.config) | Should -BeExactly '{"coverage_complete":false}'
         }
-        $scans[0].name | Should -BeExactly 'tls:no-port'
-        $scans[0].error_message | Should -BeExactly 'TLS handshake failed: target must be host:port, got no-port'
+        $scans[0].name | Should -BeExactly 'tls::443'
+        $scans[0].error_message | Should -BeExactly 'TLS handshake failed: target must be host:port, got :443'
         $scans[1].error_message | Should -BeExactly 'TLS handshake failed: invalid port in target bad:port'
         $scans[2].error_message | Should -BeExactly 'TLS handshake failed: target must be host:port, got [::1:443'
         $scans[3].error_message | Should -BeLike 'TLS handshake failed: TCP connect*'

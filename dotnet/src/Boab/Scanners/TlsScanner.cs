@@ -47,9 +47,6 @@ public static class TlsScanner
             throw new InvalidOperationException($"invalid timeout_seconds {options.TimeoutSeconds} (expected 1..={MaxTimeoutSeconds})");
         var scans = new List<Scan>();
         var list = ActiveTargets(targets, options.Exclude);
-        // Someone may paste a database URL. Results and messages must not repeat its password.
-        if (list.Any(t => t.Contains('@')))
-            throw new InvalidOperationException("a TLS target contains '@': give host:port without a user name or password");
 
         for (int i = 0; i < list.Count; i++)
         {
@@ -67,6 +64,10 @@ public static class TlsScanner
     /// <summary>Endpoints to scan: trimmed, without excluded ones, and each once.</summary>
     public static List<string> ActiveTargets(IEnumerable<string> targets, HashSet<string> exclude)
     {
+        // Someone may paste a database URL. Results and messages must not repeat its password.
+        targets = targets.ToList();
+        if (targets.Any(t => t.Contains('@')))
+            throw new InvalidOperationException("a TLS target contains '@': give host:port without a user name or password");
         static string Address(string target) => StartTls.SplitTarget(target.Trim()).Address;
         var excluded = exclude.Select(Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return targets.Select(t => t.Trim()).Where(t => t.Length > 0 && !excluded.Contains(Address(t)))
@@ -97,6 +98,8 @@ public static class TlsScanner
 
     public static (string Host, int Port) ParseTarget(string target)
     {
+        if (target.Contains("://", StringComparison.Ordinal))
+            throw new InvalidOperationException($"unknown prefix in {target}: use host:port, https:// or a protocol such as postgres://");
         string host, portStr;
         if (target.StartsWith('['))
         {

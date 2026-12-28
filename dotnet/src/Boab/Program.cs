@@ -113,6 +113,7 @@ public static partial class Program
         var name = GetOption(args, "--system");
         // Checked before anything is created.
         if (name is not null && string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("system name must not be empty");
+        TlsScanner.ActiveTargets(GetMultiOption(args, "--endpoint"), []);
         var system = new BoabSystem { Name = name ?? "", IsSoci = HasFlag(args, "--soci") };
         Apply(system, args);
 

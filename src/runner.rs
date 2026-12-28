@@ -1029,6 +1029,7 @@ fn cmd_scan(workspace_root: &std::path::Path, sub: &ScanCommand) -> Result<i32> 
                     scan.status,
                     scan.findings.len()
                 );
+                scan_exit(&scan);
             }
             println!("inventory now has {} entries", inventory_count);
             Ok(i32::from(failed))
@@ -1355,6 +1356,7 @@ fn cmd_scan_run(workspace_root: &std::path::Path, args: &crate::cli::ScanRunArgs
                         for mut scan in scans {
                             findings += scan.findings.len();
                             crate::observations::commit_local(&mut scan, &ws, system_id)?;
+                            scan_exit(&scan);
                         }
                         if failed > 0 {
                             recorded_failure = true;
@@ -1437,7 +1439,6 @@ fn dry_run_scan_targets(
     report_theme: Option<crate::report::html::HtmlTheme>,
 ) -> Result<i32> {
     use crate::targets::{self, TargetKind};
-    use std::collections::HashSet;
 
     println!(
         "dry run: manifest {} ({} target(s), air_gapped = {})",
@@ -1554,27 +1555,17 @@ fn dry_run_scan_targets(
                         Err(e) => issues.push(format!("{e}")),
                     }
                 }
-                let excluded: HashSet<String> = target
-                    .exclude
-                    .iter()
-                    .map(|e| e.trim().to_ascii_lowercase())
-                    .collect();
-                let mut seen: HashSet<String> = HashSet::new();
-                let active: Vec<String> = endpoints
-                    .into_iter()
-                    .map(|e| e.trim().to_string())
-                    .filter(|e| !e.is_empty())
-                    .filter(|e| !excluded.contains(&e.to_ascii_lowercase()))
-                    .filter(|e| seen.insert(e.to_ascii_lowercase()))
-                    .collect();
-                if active.is_empty() && issues.is_empty() {
+                let active = crate::scanners::tls::count_targets(&endpoints, &target.exclude)
+                    .unwrap_or_else(|e| {
+                        issues.push(format!("{e}"));
+                        0
+                    });
+                if active == 0 && issues.is_empty() {
                     issues.push("no active TLS endpoints after excludes".into());
                 }
                 format!(
                     "network: TLS, {} endpoint(s), rate {}, timeout {}s",
-                    active.len(),
-                    rate,
-                    timeout
+                    active, rate, timeout
                 )
             }
         };
@@ -2612,6 +2603,7 @@ fn cmd_target(workspace_root: &std::path::Path, sub: &TargetCommand) -> Result<i
                     ));
                 }
                 TargetKind::Tls => {
+                    crate::scanners::tls::count_targets(&args.values, &[])?;
                     target.endpoints = args.values.clone();
                 }
                 TargetKind::Kms => {
@@ -3155,6 +3147,8 @@ fn cmd_quickstart(
     if let Some(name) = args.system.as_deref() {
         require_name(name)?;
     }
+
+    crate::scanners::tls::count_targets(&args.endpoints, &[])?;
 
     let (ws, existed) = Workspace::init(workspace_root, false)?;
     println!(

@@ -749,19 +749,9 @@ function Invoke-BoabDryRunScanTargets {
                         $issues.Add((Get-BoabErrorMessage $_))
                     }
                 }
-                $excluded = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-                if ($null -ne $target.exclude) {
-                    foreach ($ex in @($target.exclude)) { [void]$excluded.Add((ConvertTo-BoabAsciiLower ([string]$ex).Trim())) }
-                }
-                $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
                 $activeCount = 0
-                foreach ($ep in $endpoints) {
-                    $t = $ep.Trim()
-                    if ($t.Length -eq 0) { continue }
-                    $low = ConvertTo-BoabAsciiLower $t
-                    if ($excluded.Contains($low)) { continue }
-                    if ($seen.Add($low)) { $activeCount++ }
-                }
+                try { $activeCount = @(Get-BoabActiveTlsTarget -Targets $endpoints.ToArray() -Exclude @($target.exclude | ForEach-Object { [string]$_ })).Count }
+                catch { $issues.Add((Get-BoabErrorMessage $_)) }
                 if ($activeCount -eq 0 -and $issues.Count -eq 0) {
                     $issues.Add('no active TLS endpoints after excludes')
                 }
@@ -919,6 +909,7 @@ function Invoke-BoabRunScanRun {
                         if ($s.status -cne 'completed') { $failedEp++ }
                         $sumFindings += @($s.findings).Count
                         [void](Invoke-BoabPromotion -Workspace $ws -Scan $s -Local -SystemId $systemId)
+                        [void](Get-BoabScanExitCode -Context $Context -Scan $s)
                     }
                     if ($failedEp -gt 0) {
                         $recordedFailure = $true
@@ -1046,6 +1037,7 @@ function Invoke-BoabRunScan {
                 if ($scan.status -ne "completed") { $failed=$true }
                 $count = (Invoke-BoabPromotion -Workspace $ws -Scan $scan -Local -SystemId $systemId).Count
                 Write-BoabStdout $Context ("tls scan {0} target={1} status={2} findings={3}" -f $scan.id, $scan.target, (Get-BoabDebugName $scan.status), @($scan.findings).Count)
+                [void](Get-BoabScanExitCode -Context $Context -Scan $scan)
             }
             Write-BoabStdout $Context ("inventory now has {0} entries" -f $count)
             return [int]$failed
@@ -2114,6 +2106,7 @@ function Invoke-BoabRunTarget {
                         $target.root = if ($vals.Count -eq 1) { [string]$vals[0] } else { '/' }
                     }
                     'tls' {
+                        [void]@(Get-BoabActiveTlsTarget -Targets ([string[]]$vals)) # refuses what must not be saved
                         foreach ($x in $vals) { $target.endpoints.Add([string]$x) }
                     }
                     'kms' {
@@ -2212,6 +2205,7 @@ function Invoke-BoabRunQuickstart {
         throw (New-BoabException ("unknown criticality: {0}" -f $v.criticality))
     }
     if ($null -ne $v.system) { Assert-BoabSystemName ([string]$v.system) }
+    [void]@(Get-BoabActiveTlsTarget -Targets ([string[]]@($v.endpoints)))
 
     $initRes = Initialize-BoabWorkspaceLayout -Root ([string]$Parsed.Globals.workspace)
     $ws = $initRes.Workspace
