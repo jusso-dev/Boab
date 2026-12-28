@@ -111,6 +111,8 @@ boab scan certs ./certs/production
 
 Walks for X.509 in PEM/DER, plus PKCS#12, JKS, and JCEKS keystores (with
 `--password-file` if required). Private key bytes are never recorded or logged.
+It also finds the certificates inside Kubernetes manifests, kubeconfig files,
+Terraform state and OpenVPN profiles.
 
 ### Declarative targets, batch runs, and air-gapped imports
 

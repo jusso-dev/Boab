@@ -1144,6 +1144,53 @@ function Get-BoabCertFileFindings {
     return , $out
 }
 
+# Text files that can hold certificates among other settings: Kubernetes manifests
+# and kubeconfigs, Terraform files and state, and OpenVPN profiles.
+$script:BoabCertTextExtensions = @('yaml', 'yml', 'json', 'conf', 'kubeconfig', 'tf', 'tfstate', 'ovpn')
+
+# Start of a certificate in PEM, and the same text in base64, which is how
+# Kubernetes stores it. Nothing else is decoded, and so no private key is.
+$script:BoabPemStart = '-----BEGIN '
+$script:BoabPemStartBase64 = 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t'
+# JSON escapes a new line, twice in kubectl.kubernetes.io/last-applied-configuration.
+$script:BoabPemBlock = [regex]::new('-----BEGIN (?:X509 )?CERTIFICATE-----((?:[A-Za-z0-9+/= \t\r\n]|\\+[nr])*)-----END |(' + $script:BoabPemStartBase64 + '[A-Za-z0-9+/]+=*)', 'CultureInvariant')
+
+function Get-BoabTextCertificateDers {
+    <# DER of each PEM certificate in -Text, also inside base64 that starts as one. #>
+    param([string] $Text, [switch] $Nested)
+    foreach ($found in $script:BoabPemBlock.Matches($Text)) {
+        $isPem = $found.Groups[1].Success
+        if (-not $isPem -and $Nested) { continue }
+        $base64 = if ($isPem) { $found.Groups[1].Value -creplace '\\+[nr]|\s', '' } else { $found.Groups[2].Value }
+        try { $decoded = [System.Convert]::FromBase64String($base64) } catch { continue }
+        if ($isPem) { , $decoded }
+        else { Get-BoabTextCertificateDers -Text ([System.Text.Encoding]::Latin1.GetString($decoded)) -Nested }
+    }
+}
+
+function Get-BoabTextCertificateFindings {
+    <#
+    Port of `certificates_in_text`: certificates inside a text file, each once. A
+    block that is not a real certificate is likely to be an example, so it is not
+    an error.
+    #>
+    param([string] $ScanId, [string] $File)
+    $out = [System.Collections.Generic.List[object]]::new()
+    $bytes = Read-BoabBoundedBytes -Path $File -MaxBytes 33554432
+    $encoding = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { [System.Text.Encoding]::Unicode }
+        elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { [System.Text.Encoding]::BigEndianUnicode }
+        else { [System.Text.Encoding]::Latin1 }
+    $text = $encoding.GetString($bytes)
+    if (-not ($text.Contains($script:BoabPemStart, 'Ordinal') -or $text.Contains($script:BoabPemStartBase64, 'Ordinal'))) { return , $out }
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($der in @(Get-BoabTextCertificateDers -Text $text)) {
+        if (-not $seen.Add([System.Convert]::ToBase64String($der))) { continue }
+        try { $out.Add((New-BoabCertificateFinding -ScanId $ScanId -Target (Get-BoabPathDisplay -Path $File) -Der $der)) }
+        catch { Write-Debug "not a certificate in ${File}: $($_.Exception.Message)" }
+    }
+    return , $out
+}
+
 function Invoke-BoabCertStoreScan {
     <#
     .SYNOPSIS
@@ -1151,7 +1198,8 @@ function Invoke-BoabCertStoreScan {
     `boab::scanners::cert_store::scan_path`.
     .DESCRIPTION
     Returns one Scan. Looks at *.pem, *.crt, *.cer, *.der, *.p7b, *.p12, *.pfx, *.jks and
-    *.jceks (case-insensitive extension), skipping hidden entries. `.gitignore` files
+    *.jceks (case-insensitive extension), and for certificates inside Kubernetes,
+    Terraform and OpenVPN text files, skipping hidden entries. `.gitignore` files
     are not honoured; `.ignore` files, `.git/info/exclude` and the global git
     excludes file are (as with the Rust WalkBuilder settings).
     .PARAMETER PasswordFile
@@ -1209,9 +1257,8 @@ function Invoke-BoabCertStoreScan {
     $files = [System.Collections.Generic.List[string]]::new()
     Invoke-BoabFileWalk -Root $root -Options $options -Visit {
         param($file)
-        $ext = Get-BoabScanPathExtension -Path $file
-        if ($null -eq $ext) { return }
-        if ($supported -ccontains $ext.ToLowerInvariant()) { $files.Add($file) }
+        $ext = "$(Get-BoabScanPathExtension -Path $file)".ToLowerInvariant()
+        if ($supported -ccontains $ext -or $script:BoabCertTextExtensions -ccontains $ext -or $file -ceq $root) { $files.Add($file) }
     }
     # Sorted by path component, so the same tree always gives the same scan.
     $keys = [string[]]@($files | ForEach-Object { $_.Replace([System.IO.Path]::DirectorySeparatorChar, [char]0) })
@@ -1222,7 +1269,17 @@ function Invoke-BoabCertStoreScan {
     $errors = [System.Collections.Generic.List[string]]::new()
     foreach ($file in $ordered) {
         $problem = $null
-        try { $scan.findings.AddRange((Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension (Get-BoabScanPathExtension -Path $file).ToLowerInvariant() -Password $password -HostLabel $label -Problem ([ref]$problem))) }
+        $ext = "$(Get-BoabScanPathExtension -Path $file)".ToLowerInvariant()
+        if ($supported -cnotcontains $ext) {
+            try { $scan.findings.AddRange((Get-BoabTextCertificateFindings -ScanId $scan.id -File $file)) }
+            catch {
+                # Most text files hold no certificate, so one that cannot be read says
+                # nothing, unless it was named.
+                if ($file -ceq $root) { $errors.Add("$(Get-BoabPathDisplay -Path $file): $(Get-BoabErrorMessage $_)") }
+            }
+            continue
+        }
+        try { $scan.findings.AddRange((Get-BoabCertFileFindings -ScanId $scan.id -File $file -Extension $ext -Password $password -HostLabel $label -Problem ([ref]$problem))) }
         catch { $problem = Get-BoabErrorMessage $_ }
         if ($problem) { $errors.Add("$(Get-BoabPathDisplay -Path $file): $problem") }
     }

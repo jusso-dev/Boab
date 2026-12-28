@@ -246,6 +246,23 @@ PEM and DER are both accepted for `.pem`, `.crt`, `.cer` and `.p7b`, including
 PKCS#7 bundles. A certificate that cannot be read is reported and the scan
 exits 1; the readable ones are still recorded.
 
+Certificates inside other text files are found too: `.yaml`, `.yml`, `.json`,
+`.conf`, `.kubeconfig`, `.tf`, `.tfstate` and `.ovpn`. That covers Kubernetes
+Secrets, `caBundle` and kubeconfig files, where a certificate is in base64,
+Terraform state, and OpenVPN profiles. To take stock of a whole cluster, export
+it first:
+
+```sh
+kubectl get secrets,configmaps --all-namespaces -o json > cluster.json
+boab scan certs cluster.json
+rm cluster.json
+```
+
+The export holds every secret in the cluster, so keep it private and delete it
+afterwards. Boab decodes only the certificates in it, never the keys. A file that
+you name, such as `~/.kube/config`, needs no particular extension. Placeholders
+that are not real certificates are ignored, and so are text files over 32 MiB.
+
 A certificate counts as `resistant` only when both its key and its signature
 are post-quantum. RSA and DSA keys of 1024 bits or fewer score as classically
 broken, whatever the signature.

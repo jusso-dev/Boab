@@ -515,6 +515,9 @@ Walks a directory for files matching `.pem`, `.crt`, `.cer`, `.der`,
 | PKCS#12 (`.p12`, `.pfx`) | `p12-keystore` | Password via `--password-file`. |
 | JKS and JCEKS (`.jks`, `.jceks`) | in-tree reader | Lists aliases and certificates; protected key blobs are skipped unread. |
 
+Certificates inside Kubernetes manifests, kubeconfig files, Terraform state and
+OpenVPN profiles are found too, whether as PEM or in base64.
+
 For every X.509 certificate Boab records subject, issuer, signature
 algorithm OID and friendly name, public key algorithm OID and
 friendly name, validity window, and SHA-256 fingerprint of the DER

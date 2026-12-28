@@ -398,5 +398,185 @@
     },
     "source_location": "<ROOT>/certs-modern/slh128s.pem|CN=slh128s.example.test",
     "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/admin.kubeconfig",
+      "subject": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "issuer": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1779154842,
+      "not_after_unix": 1810690842,
+      "fingerprint_sha256": "4b9aaeda695de97bc1734caf27c53f39a5c08397692284892894cdd4705d97e2",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/admin.kubeconfig|CN=rsa2048.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/client.ovpn",
+      "subject": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "issuer": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1779154842,
+      "not_after_unix": 1810690842,
+      "fingerprint_sha256": "4b9aaeda695de97bc1734caf27c53f39a5c08397692284892894cdd4705d97e2",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/client.ovpn|CN=rsa2048.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/configmap.yml",
+      "subject": "CN=expired.example, O=Boab Demo, C=AU",
+      "issuer": "CN=expired.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1704067200,
+      "not_after_unix": 1717200000,
+      "fingerprint_sha256": "e6cd82b78dc009b04e7eb0f816dba0a6b5969780b910d7c7b3fac2ce924f57a9",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/configmap.yml|CN=expired.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/exported.json",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/exported.json|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/secret.yaml",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/secret.yaml|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/secret.yaml",
+      "subject": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "issuer": "CN=rsa2048.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1779154842,
+      "not_after_unix": 1810690842,
+      "fingerprint_sha256": "4b9aaeda695de97bc1734caf27c53f39a5c08397692284892894cdd4705d97e2",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/secret.yaml|CN=rsa2048.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/secret.yaml",
+      "subject": "CN=expired.example, O=Boab Demo, C=AU",
+      "issuer": "CN=expired.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1704067200,
+      "not_after_unix": 1717200000,
+      "fingerprint_sha256": "e6cd82b78dc009b04e7eb0f816dba0a6b5969780b910d7c7b3fac2ce924f57a9",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/secret.yaml|CN=expired.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/terraform.tfstate",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/terraform.tfstate|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-embedded/config",
+      "subject": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "issuer": "CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 1810690843,
+      "fingerprint_sha256": "feb838c7343f8a70b439e4c1d553d9d16df2c83d002de19ac41e43e62d06c340",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-embedded/config|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
   }
 ]

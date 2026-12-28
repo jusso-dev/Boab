@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Boab.Core;
 using Boab.Models;
 
@@ -18,6 +19,25 @@ public static class CertStoreScanner
     {
         ".pem", ".crt", ".cer", ".der", ".p7b", ".p12", ".pfx", ".jks", ".jceks"
     };
+
+    /// <summary>
+    /// Text files that can hold certificates among other settings: Kubernetes manifests and
+    /// kubeconfigs, Terraform files and state, and OpenVPN profiles.
+    /// </summary>
+    private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".yaml", ".yml", ".json", ".conf", ".kubeconfig", ".tf", ".tfstate", ".ovpn"
+    };
+
+    // Start of a certificate in PEM, and the same text in base64, which is how Kubernetes stores it.
+    // Nothing else is decoded, and so no private key is.
+    private const string PemStart = "-----BEGIN ";
+    private const string PemStartBase64 = "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t";
+
+    // JSON escapes a new line, twice in `kubectl.kubernetes.io/last-applied-configuration`.
+    private static readonly Regex Block = new(
+        @"-----BEGIN (?:X509 )?CERTIFICATE-----((?:[A-Za-z0-9+/= \t\r\n]|\\+[nr])*)-----END |(" + PemStartBase64 + "[A-Za-z0-9+/]+=*)", RegexOptions.CultureInvariant);
+    private static readonly Regex Escape = new(@"\\+[nr]|\s", RegexOptions.CultureInvariant);
 
     public static Scan ScanDirectory(string rootPath, string? passwordFile = null, string? hostLabel = null, string? name = null)
     {
@@ -44,12 +64,21 @@ public static class CertStoreScanner
                     IgnoreInaccessible = false,
                     AttributesToSkip = FileAttributes.Hidden | FileAttributes.ReparsePoint
                 })
-                .Where(f => Extensions.Contains(Path.GetExtension(f)))
+                .Where(f => Extensions.Contains(Path.GetExtension(f)) || TextExtensions.Contains(Path.GetExtension(f)))
                 .OrderBy(f => f.Replace(Path.DirectorySeparatorChar, '\0'), StringComparer.Ordinal).ToArray();
 
         var errors = new List<string>();
         foreach (var file in files)
         {
+            if (!Extensions.Contains(Path.GetExtension(file)))
+            {
+                // Most text files hold no certificate, so one that cannot be read says nothing,
+                // unless it was named. That one, such as ~/.kube/config, needs no extension.
+                try { AddFromText(scan, file); }
+                catch (Exception ex) when (file != root && ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
+                catch (Exception ex) { errors.Add($"{file}: {ex.Message}"); }
+                continue;
+            }
             // The reason never includes the password or key bytes.
             try { ScanFile(scan, file, host, password); }
             catch (Exception ex) { errors.Add($"{file}: {ex.Message}"); }
@@ -84,10 +113,52 @@ public static class CertStoreScanner
         return BoabWorkspace.ReadText(path).Trim();
     }
 
+    private static byte[] ReadBounded(string file) =>
+        new FileInfo(file).Length > MaxFileBytes ? throw new InvalidDataException("file exceeds the 32 MiB limit") : File.ReadAllBytes(file);
+
+    /// <summary>
+    /// Certificates inside a text file, each once. A block that is not a real certificate is likely to
+    /// be an example, so it is not an error.
+    /// </summary>
+    private static void AddFromText(Scan scan, string file)
+    {
+        var bytes = ReadBounded(file);
+        var encoding = bytes switch
+        {
+            [0xFF, 0xFE, ..] => System.Text.Encoding.Unicode,
+            [0xFE, 0xFF, ..] => System.Text.Encoding.BigEndianUnicode,
+            _ => System.Text.Encoding.Latin1
+        };
+        var text = encoding.GetString(bytes);
+        if (!text.Contains(PemStart, StringComparison.Ordinal) && !text.Contains(PemStartBase64, StringComparison.Ordinal)) return;
+        var seen = new HashSet<string>();
+        void Search(string part, bool nested)
+        {
+            foreach (Match found in Block.Matches(part))
+            {
+                var isPem = found.Groups[1].Success;
+                if (!isPem && nested) continue;
+                byte[] decoded;
+                try { decoded = Convert.FromBase64String(isPem ? Escape.Replace(found.Groups[1].Value, "") : found.Groups[2].Value); }
+                catch (FormatException) { continue; }
+                if (!isPem) Search(System.Text.Encoding.Latin1.GetString(decoded), nested: true);
+                else if (seen.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(decoded))))
+                {
+                    try
+                    {
+                        using var certificate = X509CertificateLoader.LoadCertificate(decoded);
+                        scan.Findings.Add(CertificateFinding.Create(scan.Id, file, certificate, decoded));
+                    }
+                    catch (System.Security.Cryptography.CryptographicException) { }
+                }
+            }
+        }
+        Search(text, nested: false);
+    }
+
     private static void ScanFile(Scan scan, string file, string host, string? password)
     {
-        if (new FileInfo(file).Length > MaxFileBytes) throw new InvalidDataException("file exceeds the 32 MiB limit");
-        var bytes = File.ReadAllBytes(file);
+        var bytes = ReadBounded(file);
         void Add(X509Certificate2Collection certificates)
         {
             foreach (var certificate in certificates)

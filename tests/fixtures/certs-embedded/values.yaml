@@ -1,0 +1,2 @@
+image: nginx
+tls: {cert: LS0tLS1CRUdJTiBQTEFDRUhPTERFUi0tLS0t}

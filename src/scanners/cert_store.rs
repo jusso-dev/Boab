@@ -15,9 +15,13 @@
 //!   function. Use a certificate-only truststore, or JKS, where even in-memory
 //!   decryption is not acceptable.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use once_cell::sync::Lazy;
+use regex::Regex;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
@@ -47,6 +51,24 @@ pub struct CertStoreOptions {
 const SUPPORTED_EXTS: &[&str] = &[
     "pem", "crt", "cer", "der", "p7b", "p12", "pfx", "jks", "jceks",
 ];
+
+/// Text files that can hold certificates among other settings: Kubernetes
+/// manifests and kubeconfigs, Terraform files and state, and OpenVPN profiles.
+const TEXT_EXTS: &[&str] = &[
+    "yaml",
+    "yml",
+    "json",
+    "conf",
+    "kubeconfig",
+    "tf",
+    "tfstate",
+    "ovpn",
+];
+
+/// Start of a certificate in PEM, and the same text in base64, which is how
+/// Kubernetes stores it. Nothing else is decoded, and so no private key is.
+const PEM_START: &str = "-----BEGIN ";
+const PEM_START_BASE64: &str = "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t";
 
 pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
     let root = path
@@ -80,11 +102,21 @@ pub fn scan_path(path: &Path, options: &CertStoreOptions) -> Result<Scan> {
         let ext = file
             .extension()
             .and_then(|s| s.to_str())
-            .map(|s| s.to_ascii_lowercase());
-        let Some(ext) = ext else {
-            return;
-        };
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
         if !SUPPORTED_EXTS.contains(&ext.as_str()) {
+            // A file that was named, such as `~/.kube/config`, needs no extension.
+            let named = file == root;
+            if named || TEXT_EXTS.contains(&ext.as_str()) {
+                match crate::storage::read_bytes_bounded(file, MAX_CERT_FILE_BYTES) {
+                    Ok(bytes) => scan
+                        .findings
+                        .extend(certificates_in_text(scan_id, file, &bytes)),
+                    Err(e) if named => collection_errors.push(format!("{}: {e}", file.display())),
+                    // Most text files hold no certificate, so this says nothing.
+                    Err(e) => tracing::debug!("{} not searched: {e}", file.display()),
+                }
+            }
             return;
         }
         let parsed = parse_cert_file(
@@ -308,6 +340,43 @@ fn parse_pem_or_der(scan_id: Uuid, file: &Path, bytes: &[u8]) -> Parsed {
         }
     }
     Parsed { findings, error }
+}
+
+/// Certificates inside a text file, each once. A block that is not a real
+/// certificate is likely to be an example, so it is not an error.
+fn certificates_in_text(scan_id: Uuid, file: &Path, bytes: &[u8]) -> Vec<Finding> {
+    // JSON escapes a new line, twice in `kubectl.kubernetes.io/last-applied-configuration`.
+    static BLOCK: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(&format!(
+            r"-----BEGIN (?:X509 )?CERTIFICATE-----((?:[A-Za-z0-9+/= \t\r\n]|\\+[nr])*)-----END |({PEM_START_BASE64}[A-Za-z0-9+/]+=*)"
+        ))
+        .expect("valid regex")
+    });
+    static ESCAPE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\\+[nr]|\s").expect("valid regex"));
+    fn blocks(text: &str, ders: &mut Vec<Vec<u8>>, nested: bool) {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        for found in BLOCK.captures_iter(text) {
+            if let Some(body) = found.get(1) {
+                ders.extend(STANDARD.decode(ESCAPE.replace_all(body.as_str(), "").as_bytes()));
+            } else if let (false, Some(Ok(inner))) =
+                (nested, found.get(2).map(|m| STANDARD.decode(m.as_str())))
+            {
+                blocks(&String::from_utf8_lossy(&inner), ders, true);
+            }
+        }
+    }
+    let text = crate::storage::decode_utf16(bytes)
+        .map(Cow::Owned)
+        .unwrap_or_else(|| String::from_utf8_lossy(bytes));
+    let mut ders = Vec::new();
+    if text.contains(PEM_START) || text.contains(PEM_START_BASE64) {
+        blocks(&text, &mut ders, false);
+    }
+    let mut seen = HashSet::new();
+    ders.iter()
+        .filter(|der| seen.insert(der.as_slice()))
+        .filter_map(|der| finding_from_der(scan_id, file, der).ok())
+        .collect()
 }
 
 /// One DER element: (tag, contents, whole element, rest of the input).
