@@ -1776,10 +1776,21 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
         GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024:P-384",
         GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768:X25519",
     };
+    let hybrid = groups.split(':').next().unwrap_or_default();
+    // These start in plain text and then turn to TLS, which `scan tls` does not do.
+    let starttls = |protocol: &str, port: u16| {
+        format!("`openssl s_client -starttls {protocol} -groups {hybrid} -connect <host>:{port}`")
+    };
+    let check = match software {
+        "PostgreSQL" => starttls("postgres", 5432),
+        "MariaDB" => starttls("mysql", 3306),
+        "Postfix" => starttls("smtp", 25),
+        _ => "`boab scan tls --probe-pqc`".to_string(),
+    };
     match software {
         // No setting makes MySQL hybrid.
         "MySQL" => return "MySQL 9.7 and earlier cannot use hybrid key exchange. Until a release that can, carry its connections inside one that does, such as a TLS 1.3 tunnel or proxy with OpenSSL 3.5, and set `tls_version = TLSv1.2,TLSv1.3`.".into(),
-        "MariaDB" => return format!("Run MariaDB with OpenSSL 3.5 or later, set `Groups = {groups}` in `openssl.cnf` and `tls_version = TLSv1.2,TLSv1.3` for MariaDB, and check the result with `boab scan tls --probe-pqc`."),
+        "MariaDB" => return format!("Run MariaDB with OpenSSL 3.5 or later, set `Groups = {groups}` in `openssl.cnf` and `tls_version = TLSv1.2,TLSv1.3` for MariaDB, and check the result with {check}."),
         _ => {}
     }
     let mut needs = "";
@@ -1791,7 +1802,6 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
         "Postfix" => {
             needs = " 3.11 or later";
             // Its default list, which keeps the curves that other mail servers need.
-            let hybrid = groups.split(':').next().unwrap_or_default();
             format!(
                 "`tls_eecdh_auto_curves = ?{hybrid}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`"
             )
@@ -1812,7 +1822,7 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
             format!("`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`")
         }
     };
-    format!("Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.")
+    format!("Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with {check}.")
 }
 
 fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {

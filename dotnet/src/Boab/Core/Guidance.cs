@@ -352,21 +352,31 @@ public static partial class Guidance
     private static string WebServerAdvice(Profile p, string software)
     {
         var groups = p == Profile.Nsa ? "SecP384r1MLKEM1024:P-384" : "X25519MLKEM768:X25519";
+        var hybrid = groups.Split(':')[0];
+        // These start in plain text and then turn to TLS, which `scan tls` does not do.
+        string StartTls(string protocol, int port) => $"`openssl s_client -starttls {protocol} -groups {hybrid} -connect <host>:{port}`";
+        var check = software switch
+        {
+            "PostgreSQL" => StartTls("postgres", 5432),
+            "MariaDB" => StartTls("mysql", 3306),
+            "Postfix" => StartTls("smtp", 25),
+            _ => "`boab scan tls --probe-pqc`"
+        };
         // No setting makes MySQL hybrid.
         if (software == "MySQL") return "MySQL 9.7 and earlier cannot use hybrid key exchange. Until a release that can, carry its connections inside one that does, such as a TLS 1.3 tunnel or proxy with OpenSSL 3.5, and set `tls_version = TLSv1.2,TLSv1.3`.";
-        if (software == "MariaDB") return $"Run MariaDB with OpenSSL 3.5 or later, set `Groups = {groups}` in `openssl.cnf` and `tls_version = TLSv1.2,TLSv1.3` for MariaDB, and check the result with `boab scan tls --probe-pqc`.";
+        if (software == "MariaDB") return $"Run MariaDB with OpenSSL 3.5 or later, set `Groups = {groups}` in `openssl.cnf` and `tls_version = TLSv1.2,TLSv1.3` for MariaDB, and check the result with {check}.";
         var needs = software switch { "PostgreSQL" => " 18 or later", "Postfix" => " 3.11 or later", _ => "" };
         var settings = software switch
         {
             "PostgreSQL" => $"`ssl_groups = '{groups}'` and `ssl_min_protocol_version = 'TLSv1.2'`",
-            "Postfix" => $"`tls_eecdh_auto_curves = ?{groups.Split(':')[0]}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`",
+            "Postfix" => $"`tls_eecdh_auto_curves = ?{hybrid}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`",
             "Redis" or "Valkey" => $"`tls-protocols \"TLSv1.2 TLSv1.3\"` and, if this version has the setting, `tls-groups {groups}`",
             "Dovecot" => $"`ssl_curve_list = {groups}` and `ssl_min_protocol = TLSv1.2`",
             "nginx" => $"`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`",
             "HAProxy" => $"`ssl-default-bind-curves {groups}` and `ssl-default-bind-options ssl-min-ver TLSv1.2`",
             _ => $"`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`"
         };
-        return $"Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.";
+        return $"Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with {check}.";
     }
 
     private static Assessment AssessCertificate(Profile p, CryptoAsset asset, DateTimeOffset today)
