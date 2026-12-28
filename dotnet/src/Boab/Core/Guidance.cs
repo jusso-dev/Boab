@@ -159,6 +159,11 @@ public static partial class Guidance
                     _ => RateSymmetric(p, name)
                 };
                 return A(5, why is null || rated.Issue == why ? rated : (rated.Severity, $"{rated.Issue}: {why}"), SshConfigAdvice(p));
+            case "tls_setting" when Text(asset, "protocol_version") == "TLSv1.3":
+                return A(2, asset.PqcStatus == PqcStatus.Hybrid
+                    ? (Severity.Ok, $"{name} in use, with hybrid ML-KEM key exchange")
+                    : (Severity.Medium, $"{name} in use, with no post-quantum key exchange"),
+                    "Use a load balancer policy with PQ in its name, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`.");
             case "tls_setting":
                 var group = p == Profile.Nsa ? "SecP384r1MLKEM1024" : "X25519MLKEM768";
                 // The one setting that is not about an old version.

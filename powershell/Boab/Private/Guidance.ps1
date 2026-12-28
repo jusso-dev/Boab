@@ -712,6 +712,10 @@ function Invoke-BoabAssessAsset {
             return @{ Action = 5; Severity = [int]$r[0]; Issue = $issue; Recommendation = $rec; Root = $false }
         }
         'tls_setting' {
+            if ((Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'protocol_version')) -ceq 'TLSv1.3') {
+                $sev, $issue = if ($Asset.pqc_status -ceq 'hybrid') { 0, "$name in use, with hybrid ML-KEM key exchange" } else { 2, "$name in use, with no post-quantum key exchange" }
+                return @{ Action = 2; Severity = $sev; Issue = $issue; Recommendation = 'Use a load balancer policy with PQ in its name, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`.'; Root = $false }
+            }
             $group = if ($Profile -ceq 'nsa-pqc-2026') { 'SecP384r1MLKEM1024' } else { 'X25519MLKEM768' }
             # The one setting that is not about an old version.
             $sev, $issue = if ((Get-BoabJsonStr (Get-BoabJsonField $Asset.parameter_set 'protocol_version')) -ceq 'TLSv1.2') { 2, 'TLS 1.3 is turned off, and post-quantum key exchange needs it' }

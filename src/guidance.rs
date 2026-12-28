@@ -1446,6 +1446,20 @@ fn assess_for_profile(
                 GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024",
                 GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768",
             };
+            if param_str(asset, "protocol_version") == Some("TLSv1.3") {
+                let rating = if asset.pqc_status == PqcStatus::Hybrid {
+                    (
+                        Severity::Ok,
+                        format!("{name} in use, with hybrid ML-KEM key exchange"),
+                    )
+                } else {
+                    (
+                        Severity::Medium,
+                        format!("{name} in use, with no post-quantum key exchange"),
+                    )
+                };
+                return Some(a(2, rating, "Use a load balancer policy with PQ in its name, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`."));
+            }
             // The one setting that is not about an old version.
             let (severity, issue) = if param_str(asset, "protocol_version") == Some("TLSv1.2") {
                 (

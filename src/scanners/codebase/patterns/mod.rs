@@ -166,7 +166,8 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
 }
 
 /// Settings that allow TLS 1.1 or older, or that stop at TLS 1.2. Post-quantum
-/// key exchange needs TLS 1.3. Other version settings are not reported.
+/// key exchange needs TLS 1.3. Other version settings are not reported. AWS load
+/// balancer policies also say whether they have post-quantum key exchange.
 fn tls_settings() -> Vec<AlgorithmPattern> {
     // The end of a version, so that `TLSv1` is not found in `TLSv1.2`.
     const END: &str = r#"(?:["'`\s;,)}\]|]|$)"#;
@@ -188,8 +189,8 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
         unless: None,
         protocol_version: Some(version),
     };
-    // Name, stored version, how settings spell it, the bare number, then its names
-    // in Go, .NET and OpenSSL.
+    // Name, stored version, how settings spell it, the bare number, its names in
+    // Go, .NET and OpenSSL, then the AWS load balancer policies that allow it.
     let old = [
         (
             "SSL 3.0",
@@ -200,6 +201,7 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
             "Ssl3",
             "SSLv3",
             "SSL3",
+            None,
         ),
         (
             "TLS 1.0",
@@ -210,6 +212,7 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
             "Tls",
             "TLSv1",
             "TLS1",
+            Some("2016-08|TLS13-1-0-|FS-2018-06"),
         ),
         (
             "TLS 1.1",
@@ -220,13 +223,14 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
             "Tls11",
             "TLSv1_1",
             "TLS1_1",
+            Some("TLS-1-1-|TLS13-1-1-|FS-1-1-"),
         ),
     ];
     let mut patterns: Vec<_> = old
         .into_iter()
-        .map(|(name, version, spelled, bare, go, dotnet, method, openssl)| {
+        .map(|(name, version, spelled, bare, go, dotnet, method, openssl, aws)| {
             let listed = version.replace('.', r"\.");
-            let regex = [
+            let mut regex = vec![
                 format!("{}{SET}(?i:{spelled}|{bare}){END}", tls_key("min")),
                 format!("{}{SET}(?i:{spelled}){END}", any_key("min")),
                 format!(r"\bMinVersion\s*[:=]\s*tls\.Version{go}\b"),
@@ -236,6 +240,7 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
                 format!(r#"\b(?:SSLContext\.getInstance|set(?:Enabled)?Protocols?)\s*\([^)\n]*"{listed}""#),
                 format!(r"\bSSL_(?:CTX_)?set_min_proto_version\s*\([^)\n]*\b{openssl}_VERSION\b"),
             ];
+            regex.extend(aws.map(|names| format!(r"\bELBSecurityPolicy-(?:{names})")));
             pattern(name, version, regex.join("|"))
         })
         .collect();
@@ -246,8 +251,22 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
         r"\bMaxVersion\s*[:=]\s*tls\.VersionTLS12\b".to_string(),
         r"\bSSL_(?:CTX_)?set_max_proto_version\s*\([^)\n]*\bTLS1_2_VERSION\b".to_string(),
         r"\bssl_protocols[ \t]+TLSv1\.2[ \t]*;".to_string(),
+        r"\bELBSecurityPolicy-(?:TLS|FS)-1-2-".to_string(),
     ];
     patterns.push(pattern("TLS 1.2 maximum", "TLSv1.2", regex.join("|")));
+    // An AWS policy offers ML-KEM when it has PQ in its name, and only then.
+    const AWS: &str =
+        r"\bELBSecurityPolicy-TLS13-1-[23](?:-(?:Res|Ext[0-9]|FIPS|RFC9151|CNSA2|INTEROP[0-9]))*";
+    let classical = format!(r"{AWS}-20[0-9]{{2}}-[0-9]{{2}}\b");
+    patterns.push(pattern("Classical AWS TLS policy", "TLSv1.3", classical));
+    patterns.push(AlgorithmPattern {
+        pqc_status: PqcStatus::Hybrid,
+        ..pattern(
+            "Post-quantum AWS TLS policy",
+            "TLSv1.3",
+            format!(r"{AWS}-PQ-20"),
+        )
+    });
     patterns
 }
 

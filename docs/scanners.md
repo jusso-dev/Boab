@@ -58,6 +58,12 @@ both:
   `protocol_endpoint` asset named after the version, such as `TLS 1.0`, with
   `parameter_set.kind` = `tls_setting`. Settings of TLS 1.2 or later are not
   reported.
+- AWS load balancer policies (`ELBSecurityPolicy-...`). One with `PQ` in its name
+  has ML-KEM key exchange and is `hybrid`. Others are `vulnerable`, and are
+  recorded as `TLS 1.0`, `TLS 1.1` or `TLS 1.2 maximum` when that is what they
+  allow. A listener with no policy is not reported, although AWS then uses
+  `ELBSecurityPolicy-2016-08`, which allows TLS 1.0, unless it was made in the
+  console.
 - Crypto library imports in Rust, Go, Python, JavaScript and TypeScript, Java,
   Kotlin, Scala and Groovy, C#, F# and VB, C, C++ and Objective-C, Ruby, PHP,
   Swift, Dart, Perl and PowerShell. For example, `use ring`,

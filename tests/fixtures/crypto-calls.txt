@@ -216,3 +216,13 @@ TLS 1.2 maximum | ssl_protocols TLSv1.2;
 TLS 1.0 | [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls
  | "minVersion": "1.0",
  | client.min_version = "3.0"
+# AWS load balancer policies. Only those with PQ in the name have ML-KEM.
+Classical AWS TLS policy | ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+Classical AWS TLS policy | SslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
+Classical AWS TLS policy | ELBSecurityPolicy-TLS13-1-2-Ext2-FIPS-2023-04
+Post-quantum AWS TLS policy | ssl_policy = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+Post-quantum AWS TLS policy | ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07
+TLS 1.0 | SslPolicy: ELBSecurityPolicy-2016-08
+TLS 1.0 | ELBSecurityPolicy-TLS13-1-0-PQ-2025-09
+TLS 1.1 | ELBSecurityPolicy-TLS-1-1-2017-01
+TLS 1.2 maximum | ELBSecurityPolicy-FS-1-2-Res-2020-10
