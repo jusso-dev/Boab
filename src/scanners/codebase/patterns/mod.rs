@@ -123,7 +123,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
 
 /// ML-KEM and ML-DSA with their parameter set, which decides whether a use meets
 /// the guidance, then without. Underscores count as the edge of a name, as in
-/// `NID_ML_KEM_768`. `X25519MLKEM768` is a different algorithm.
+/// `NID_ML_KEM_768`, but not after a digit: `X25519_MLKEM768` is a hybrid.
 fn post_quantum() -> Vec<AlgorithmPattern> {
     const SIZED: &[(&str, &str, &str, &str)] = &[
         ("ML-KEM-512", "kem", "KEM", "512"),
@@ -147,7 +147,7 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         .iter()
         .map(|(name, primitive, kind, size)| {
             let end = r"(?:\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)";
-            let mut regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}[-_]?{size}{end}");
+            let mut regex = format!(r"(?i)(?:\b|[a-z]_)ML[-_]?{kind}[-_]?{size}{end}");
             if *kind == "KEM" {
                 // Go puts the size in the function name.
                 regex.push_str(&format!(r"|\bmlkem\.(?:Generate|New)\w*Key{size}\b"));
@@ -159,7 +159,7 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         ("ML-KEM", "kem", "KEM", "ML-KEM-"),
         ("ML-DSA", "signature", "DSA", "ML-DSA-"),
     ] {
-        let regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}(?:\b|_)");
+        let regex = format!(r"(?i)(?:\b|[a-z]_)ML[-_]?{kind}(?:\b|_)");
         patterns.push(pattern(name, primitive, regex, Some(sized)));
     }
     patterns
@@ -670,7 +670,7 @@ fn names() -> Vec<AlgorithmPattern> {
         },
         // Hybrid signal.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bX25519MLKEM768\b|\bmlkem768x25519-sha256\b"#),
+            regex: rx(r#"(?i)(?:\b|_)X25519_?MLKEM768(?:\b|_)|\bmlkem768x25519-sha256\b"#),
             algorithm_name: "X25519MLKEM768",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
@@ -680,7 +680,7 @@ fn names() -> Vec<AlgorithmPattern> {
             protocol_version: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSecP256r1MLKEM768\b|\bmlkem768nistp256-sha256\b"#),
+            regex: rx(r#"(?i)(?:\b|_)SecP256r1_?MLKEM768(?:\b|_)|\bmlkem768nistp256-sha256\b"#),
             algorithm_name: "SecP256r1MLKEM768",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
@@ -690,7 +690,7 @@ fn names() -> Vec<AlgorithmPattern> {
             protocol_version: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSecP384r1MLKEM1024\b|\bmlkem1024nistp384-sha384\b"#),
+            regex: rx(r#"(?i)(?:\b|_)SecP384r1_?MLKEM1024(?:\b|_)|\bmlkem1024nistp384-sha384\b"#),
             algorithm_name: "SecP384r1MLKEM1024",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
@@ -1137,6 +1137,23 @@ mod tests {
             let stored: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             assert_eq!(stored, current, "run with BOAB_UPDATE_GOLDEN=1");
+        }
+    }
+
+    /// Recording a hybrid as ML-KEM alone would hide that it is one.
+    #[test]
+    fn a_hybrid_is_not_also_ml_kem() {
+        for text in [
+            "X25519_MLKEM768",
+            "SSL_GROUP_X25519_MLKEM768",
+            "X25519MLKEM768",
+        ] {
+            let mut found = Vec::new();
+            for_each_algorithm(text, |p, _, _| {
+                found.push(p.algorithm_name);
+                true
+            });
+            assert_eq!(found, ["X25519MLKEM768"], "{text}");
         }
     }
 

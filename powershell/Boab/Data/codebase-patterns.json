@@ -291,7 +291,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bX25519MLKEM768\\b|\\bmlkem768x25519-sha256\\b",
+      "regex": "(?i)(?:\\b|_)X25519_?MLKEM768(?:\\b|_)|\\bmlkem768x25519-sha256\\b",
       "algorithm_name": "X25519MLKEM768",
       "pqc_status": "hybrid",
       "confidence": "high",
@@ -301,7 +301,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bSecP256r1MLKEM768\\b|\\bmlkem768nistp256-sha256\\b",
+      "regex": "(?i)(?:\\b|_)SecP256r1_?MLKEM768(?:\\b|_)|\\bmlkem768nistp256-sha256\\b",
       "algorithm_name": "SecP256r1MLKEM768",
       "pqc_status": "hybrid",
       "confidence": "high",
@@ -311,7 +311,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bSecP384r1MLKEM1024\\b|\\bmlkem1024nistp384-sha384\\b",
+      "regex": "(?i)(?:\\b|_)SecP384r1_?MLKEM1024(?:\\b|_)|\\bmlkem1024nistp384-sha384\\b",
       "algorithm_name": "SecP384r1MLKEM1024",
       "pqc_status": "hybrid",
       "confidence": "high",
@@ -891,7 +891,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?512(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key512\\b",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?512(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key512\\b",
       "algorithm_name": "ML-KEM-512",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -901,7 +901,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?768(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key768\\b",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?768(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key768\\b",
       "algorithm_name": "ML-KEM-768",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -911,7 +911,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?1024(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key1024\\b",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?1024(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key1024\\b",
       "algorithm_name": "ML-KEM-1024",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -921,7 +921,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?44(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?44(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-44",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -931,7 +931,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?65(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?65(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-65",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -941,7 +941,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?87(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?87(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-87",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -951,7 +951,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?KEM(?:\\b|_)",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM(?:\\b|_)",
       "algorithm_name": "ML-KEM",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -961,7 +961,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|_)ML[-_]?DSA(?:\\b|_)",
+      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA(?:\\b|_)",
       "algorithm_name": "ML-DSA",
       "pqc_status": "resistant",
       "confidence": "high",

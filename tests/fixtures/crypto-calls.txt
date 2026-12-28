@@ -226,3 +226,8 @@ TLS 1.0 | SslPolicy: ELBSecurityPolicy-2016-08
 TLS 1.0 | ELBSecurityPolicy-TLS13-1-0-PQ-2025-09
 TLS 1.1 | ELBSecurityPolicy-TLS-1-1-2017-01
 TLS 1.2 maximum | ELBSecurityPolicy-FS-1-2-Res-2020-10
+# Envoy, Istio and BoringSSL put an underscore in the hybrid names.
+X25519MLKEM768 | ecdh_curves: [X25519_MLKEM768, X25519]
+X25519MLKEM768 | SSL_GROUP_X25519_MLKEM768
+SecP256r1MLKEM768 | SECP256R1_MLKEM768
+SecP384r1MLKEM1024 | NID_SecP384r1MLKEM1024
