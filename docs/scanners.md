@@ -24,7 +24,7 @@ replaced with `[REDACTED PRIVATE KEY]`.
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
 the same patterns, exported to `data/codebase-patterns.json`.
-`tests/fixtures/crypto-calls.txt` lists about 220 spellings that all three
+`tests/fixtures/crypto-calls.txt` lists about 270 spellings that all three
 editions must find. The packs detect
 both:
 
@@ -60,7 +60,9 @@ both:
 - TLS version settings that need changing: SSL 3.0, TLS 1.0 or TLS 1.1 allowed,
   or a TLS 1.2 maximum, which rules out post-quantum key exchange. They are read
   from Terraform and other infrastructure files (`min_tls_version`,
-  `minimum_protocol_version`), nginx, Apache, OpenSSL and PostgreSQL settings,
+  `minimum_protocol_version`, API Gateway, OpenSearch and CloudFront policies),
+  Kubernetes, ingress-nginx, Envoy, Traefik, Caddy, HAProxy, nginx, Apache,
+  OpenSSL, PostgreSQL, MySQL, Kafka and Spring settings,
   and code in Go, .NET, Python, Node.js, Java, C and PowerShell. Each is a
   `protocol_endpoint` asset named after the version, such as `TLS 1.0`, with
   `parameter_set.kind` = `tls_setting`. Settings of TLS 1.2 or later are not

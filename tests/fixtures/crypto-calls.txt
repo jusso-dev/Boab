@@ -259,3 +259,43 @@ RSA | keytool -genkeypair -keyalg RSA -alias x
 RSA | New-SelfSignedCertificate -KeyAlgorithm RSA
 RSA | let rsa = Rsa::generate(bits)?;
 AES | cipher = AESGCM(key)
+# TLS versions in proxies, Kubernetes, cloud services and frameworks.
+TLS 1.0 | minVersion: VersionTLS10
+TLS 1.1 | minVersion = "VersionTLS11"
+TLS 1.2 maximum | maxVersion = "VersionTLS12"
+ | minVersion = "VersionTLS12"
+TLS 1.1 | --tls-min-version=VersionTLS11
+ | --tls-min-version=VersionTLS12
+TLS 1.0 | protocols tls1.0 tls1.2
+TLS 1.2 maximum | protocols tls1.2 tls1.2
+ | protocols tls1.2 tls1.3
+TLS 1.0 | nginx.ingress.kubernetes.io/ssl-protocols: "TLSv1 TLSv1.2"
+TLS 1.1 | ssl-protocols: "TLSv1.2 TLSv1.1"
+ | ssl-protocols: "TLSv1.2 TLSv1.3"
+TLS 1.2 maximum | ssl-protocols: "TLSv1.2"
+TLS 1.0 | "minimalTlsVersion": "1.0"
+TLS 1.0 | ssl_minimal_tls_version_enforced = "TLS1_0"
+ | ssl_minimal_tls_version_enforced = "TLS1_2"
+TLS 1.0 | SecurityPolicy: TLS_1_0
+ | security_policy = "TLS_1_2"
+TLS 1.0 | TLSSecurityPolicy: Policy-Min-TLS-1-0-2019-07
+ | TLSSecurityPolicy: Policy-Min-TLS-1-2-2019-07
+TLS 1.0 | minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2016
+TLS 1.1 | minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_1_2016
+ | minimumProtocolVersion: SecurityPolicyProtocol.TLS_V1_2_2021
+TLS 1.0 | ssl-default-bind-options ssl-min-ver TLSv1.0
+TLS 1.2 maximum | ssl-default-bind-options ssl-min-ver TLSv1.2 ssl-max-ver TLSv1.2
+ | ssl-default-bind-options ssl-min-ver TLSv1.2
+TLS 1.0 | System.setProperty("https.protocols", "TLSv1,TLSv1.1,TLSv1.2");
+TLS 1.1 | server.ssl.enabled-protocols=TLSv1.1,TLSv1.2
+ | server.ssl.enabled-protocols=TLSv1.2,TLSv1.3
+TLS 1.0 | ssl.enabled.protocols=TLSv1,TLSv1.2
+TLS 1.0 | .min_tls_version(tls::Version::TLS_1_0)
+TLS 1.0 | http.ssl_version = :TLSv1
+ | http.ssl_version = :TLSv1_2
+TLS 1.0 | CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_0
+TLS 1.0 | curl --tlsv1.0 https://example.com
+ | curl --tlsv1.2 https://example.com
+TLS 1.0 | tls_version=TLSv1,TLSv1.1,TLSv1.2
+ | tls_version=TLSv1.2,TLSv1.3
+ | "tls_version": "TLSv1.2"

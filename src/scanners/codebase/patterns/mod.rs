@@ -237,11 +237,15 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
 fn tls_settings() -> Vec<AlgorithmPattern> {
     // The end of a version, so that `TLSv1` is not found in `TLSv1.2`.
     const END: &str = r#"(?:["'`\s;,)}\]|]|$)"#;
-    const SET: &str = r#"["']?\s*(?:=>|[:=])\s*(?:ssl\.TLSVersion\.)?["'`]?"#;
+    const SET: &str = r#"["']?\s*(?:=>|[:=])\s*["'`]?(?:ssl\.TLSVersion\.|(?:\w+\.)?SecurityPolicyProtocol\.|Version)?["'`]?"#;
+    // Settings that take a list, in ingress-nginx, Java, Spring, Kafka and MySQL.
+    // `tls_version` is left out here: with one value, it may be a fact and not a setting.
+    const ONLY_KEY: &str = r#"(?i:\bssl[-_]?protocols?|\bhttps\.protocols|\bssl\.enabled[-.]protocols)["']?\s*[:=,]\s*["'\[]*"#;
+    const LIST_KEY: &str = r#"(?i:\bssl[-_]?protocols?|\bhttps\.protocols|\bssl\.enabled[-.]protocols|\btls_version)["']?\s*[:=,]\s*["'\[]*"#;
     // Names that say they are about TLS can be followed by a bare `1.0`.
     let tls_key = |limit: &str| {
         format!(
-            r"(?i:{limit}(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?{limit}(?:imum)?[-_]?(?:protocol)?[-_]?version)"
+            r"(?i:{limit}(?:imum|imal)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?(?:_enforced)?|(?:tls|ssl)[-_]?{limit}(?:imum)?[-_]?(?:protocol)?[-_]?version)"
         )
     };
     let any_key = |limit: &str| format!(r"\b(?i:{limit}(?:imum)?[-_]?version)");
@@ -306,10 +310,30 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
                 format!(r#"\b(?:SSLContext\.getInstance|set(?:Enabled)?Protocols?)\s*\([^)\n]*"{listed}""#),
                 format!(r"\bSSL_(?:CTX_)?set_min_proto_version\s*\([^)\n]*\b{openssl}_VERSION\b"),
             ];
+            // Lists such as `ssl.enabled.protocols=TLSv1.2,TLSv1.1`.
+            regex.push(format!(
+                r#"{LIST_KEY}(?:(?:TLS|SSL)v[0-9.]+["']?[ ,]+["']?)*{listed}{END}"#
+            ));
             regex.extend(aws.map(|names| format!(r"\bELBSecurityPolicy-(?:{names})")));
             pattern(name, version, regex.join("|"))
         })
         .collect();
+    // Apart from the rest, because a pattern with too many different beginnings
+    // cannot be searched for quickly.
+    for (name, version, minor, suffix) in
+        [("TLS 1.0", "TLSv1", 0, ""), ("TLS 1.1", "TLSv1.1", 1, "_1")]
+    {
+        let regex = [
+            format!(r"\bprotocols\s+tls1\.{minor}\b"),
+            format!(r"\b(?:SecurityPolicy|securityPolicy|security_policy){SET}TLS_1_{minor}{END}"),
+            format!(r"\bPolicy-Min-TLS-1-{minor}-"),
+            format!(r"\bssl-min-ver\s+TLSv1\.{minor}\b"),
+            format!(r"\bmin_tls_version\([^)\n]{{0,30}}\bTLS_1_{minor}\b"),
+            format!(r"\bssl_version\s*=\s*:TLSv1{suffix}\b"),
+            format!(r"\bCURL_SSLVERSION_TLSv1_{minor}\b|--tlsv1\.{minor}\b"),
+        ];
+        patterns.push(pattern(name, version, regex.join("|")));
+    }
     let spelled = r"TLS[_ ]?v?1[._]?2";
     let regex = [
         format!(r"{}{SET}(?i:{spelled}|1\.2){END}", tls_key("max")),
@@ -318,6 +342,11 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
         r"\bSSL_(?:CTX_)?set_max_proto_version\s*\([^)\n]*\bTLS1_2_VERSION\b".to_string(),
         r"\bssl_protocols[ \t]+TLSv1\.2[ \t]*;".to_string(),
         r"\bELBSecurityPolicy-(?:TLS|FS)-1-2-".to_string(),
+        r"\bprotocols\s+tls1\.[0-2]\s+tls1\.2\b".to_string(),
+        r"\bssl-max-ver\s+TLSv1\.2\b|\bno-tlsv13\b".to_string(),
+        r"\bmax_tls_version\([^)\n]{0,30}\bTLS_1_2\b".to_string(),
+        r"\bCURL_SSLVERSION_MAX_TLSv1_2\b|--tls-max\s+1\.2\b".to_string(),
+        format!(r#"{ONLY_KEY}TLSv1\.2["'\]]*[ \t]*(?m:\r?$)"#),
     ];
     patterns.push(pattern("TLS 1.2 maximum", "TLSv1.2", regex.join("|")));
     // An AWS policy offers ML-KEM when it has PQ in its name, and only then.

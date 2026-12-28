@@ -1301,7 +1301,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?|3\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionSSL30\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?SSLv3(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Ssl3\\b|\\bPROTOCOL_SSLv3\\b|\\bSSLv3_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"SSLv3\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bSSL3_VERSION\\b",
+      "regex": "(?i:min(?:imum|imal)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?(?:_enforced)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?|3\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:SSL[_ ]?v?3(?:[._]0)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionSSL30\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?SSLv3(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Ssl3\\b|\\bPROTOCOL_SSLv3\\b|\\bSSLv3_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"SSLv3\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bSSL3_VERSION\\b|(?i:\\bssl[-_]?protocols?|\\bhttps\\.protocols|\\bssl\\.enabled[-.]protocols|\\btls_version)[\"']?\\s*[:=,]\\s*[\"'\\[]*(?:(?:TLS|SSL)v[0-9.]+[\"']?[ ,]+[\"']?)*SSLv3(?:[\"'`\\s;,)}\\]|]|$)",
       "algorithm_name": "SSL 3.0",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -1311,7 +1311,7 @@
       "protocol_version": "SSLv3"
     },
     {
-      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?|1\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS10\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls\\b|\\bPROTOCOL_TLSv1\\b|\\bTLSv1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_VERSION\\b|\\bELBSecurityPolicy-(?:2016-08|TLS13-1-0-|FS-2018-06)",
+      "regex": "(?i:min(?:imum|imal)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?(?:_enforced)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?|1\\.0)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1(?:[._]?0)?(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS10\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls\\b|\\bPROTOCOL_TLSv1\\b|\\bTLSv1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_VERSION\\b|(?i:\\bssl[-_]?protocols?|\\bhttps\\.protocols|\\bssl\\.enabled[-.]protocols|\\btls_version)[\"']?\\s*[:=,]\\s*[\"'\\[]*(?:(?:TLS|SSL)v[0-9.]+[\"']?[ ,]+[\"']?)*TLSv1(?:[\"'`\\s;,)}\\]|]|$)|\\bELBSecurityPolicy-(?:2016-08|TLS13-1-0-|FS-2018-06)",
       "algorithm_name": "TLS 1.0",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -1321,7 +1321,7 @@
       "protocol_version": "TLSv1"
     },
     {
-      "regex": "(?i:min(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?|1\\.1)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS11\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1\\.1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls11\\b|\\bPROTOCOL_TLSv1_1\\b|\\bTLSv1_1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\\.1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_1_VERSION\\b|\\bELBSecurityPolicy-(?:TLS-1-1-|TLS13-1-1-|FS-1-1-)",
+      "regex": "(?i:min(?:imum|imal)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?(?:_enforced)?|(?:tls|ssl)[-_]?min(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?|1\\.1)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:min(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1[._]?1(?:_2016)?)(?:[\"'`\\s;,)}\\]|]|$)|\\bMinVersion\\s*[:=]\\s*tls\\.VersionTLS11\\b|(?i:\\bssl_?protocols?)(?:[ \\t]+[^\\s;#]+)*?[ \\t]+\\+?TLSv1\\.1(?:[\"'`\\s;,)}\\]|]|$)|\\b(?:SslProtocols|SecurityProtocolType)\\]?(?:\\.|::)Tls11\\b|\\bPROTOCOL_TLSv1_1\\b|\\bTLSv1_1_(?:(?:client|server)_)?method\\b|\\b(?:SSLContext\\.getInstance|set(?:Enabled)?Protocols?)\\s*\\([^)\\n]*\"TLSv1\\.1\"|\\bSSL_(?:CTX_)?set_min_proto_version\\s*\\([^)\\n]*\\bTLS1_1_VERSION\\b|(?i:\\bssl[-_]?protocols?|\\bhttps\\.protocols|\\bssl\\.enabled[-.]protocols|\\btls_version)[\"']?\\s*[:=,]\\s*[\"'\\[]*(?:(?:TLS|SSL)v[0-9.]+[\"']?[ ,]+[\"']?)*TLSv1\\.1(?:[\"'`\\s;,)}\\]|]|$)|\\bELBSecurityPolicy-(?:TLS-1-1-|TLS13-1-1-|FS-1-1-)",
       "algorithm_name": "TLS 1.1",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -1331,7 +1331,27 @@
       "protocol_version": "TLSv1.1"
     },
     {
-      "regex": "(?i:max(?:imum)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?|(?:tls|ssl)[-_]?max(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2|1\\.2)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:max(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*(?:ssl\\.TLSVersion\\.)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2)(?:[\"'`\\s;,)}\\]|]|$)|\\bMaxVersion\\s*[:=]\\s*tls\\.VersionTLS12\\b|\\bSSL_(?:CTX_)?set_max_proto_version\\s*\\([^)\\n]*\\bTLS1_2_VERSION\\b|\\bssl_protocols[ \\t]+TLSv1\\.2[ \\t]*;|\\bELBSecurityPolicy-(?:TLS|FS)-1-2-",
+      "regex": "\\bprotocols\\s+tls1\\.0\\b|\\b(?:SecurityPolicy|securityPolicy|security_policy)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?TLS_1_0(?:[\"'`\\s;,)}\\]|]|$)|\\bPolicy-Min-TLS-1-0-|\\bssl-min-ver\\s+TLSv1\\.0\\b|\\bmin_tls_version\\([^)\\n]{0,30}\\bTLS_1_0\\b|\\bssl_version\\s*=\\s*:TLSv1\\b|\\bCURL_SSLVERSION_TLSv1_0\\b|--tlsv1\\.0\\b",
+      "algorithm_name": "TLS 1.0",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "TLSv1"
+    },
+    {
+      "regex": "\\bprotocols\\s+tls1\\.1\\b|\\b(?:SecurityPolicy|securityPolicy|security_policy)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?TLS_1_1(?:[\"'`\\s;,)}\\]|]|$)|\\bPolicy-Min-TLS-1-1-|\\bssl-min-ver\\s+TLSv1\\.1\\b|\\bmin_tls_version\\([^)\\n]{0,30}\\bTLS_1_1\\b|\\bssl_version\\s*=\\s*:TLSv1_1\\b|\\bCURL_SSLVERSION_TLSv1_1\\b|--tlsv1\\.1\\b",
+      "algorithm_name": "TLS 1.1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": null,
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": "TLSv1.1"
+    },
+    {
+      "regex": "(?i:max(?:imum|imal)?[-_]?(?:tls|ssl|protocol)[-_]?(?:version|protocol)?(?:_enforced)?|(?:tls|ssl)[-_]?max(?:imum)?[-_]?(?:protocol)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2|1\\.2)(?:[\"'`\\s;,)}\\]|]|$)|\\b(?i:max(?:imum)?[-_]?version)[\"']?\\s*(?:=>|[:=])\\s*[\"'`]?(?:ssl\\.TLSVersion\\.|(?:\\w+\\.)?SecurityPolicyProtocol\\.|Version)?[\"'`]?(?i:TLS[_ ]?v?1[._]?2)(?:[\"'`\\s;,)}\\]|]|$)|\\bMaxVersion\\s*[:=]\\s*tls\\.VersionTLS12\\b|\\bSSL_(?:CTX_)?set_max_proto_version\\s*\\([^)\\n]*\\bTLS1_2_VERSION\\b|\\bssl_protocols[ \\t]+TLSv1\\.2[ \\t]*;|\\bELBSecurityPolicy-(?:TLS|FS)-1-2-|\\bprotocols\\s+tls1\\.[0-2]\\s+tls1\\.2\\b|\\bssl-max-ver\\s+TLSv1\\.2\\b|\\bno-tlsv13\\b|\\bmax_tls_version\\([^)\\n]{0,30}\\bTLS_1_2\\b|\\bCURL_SSLVERSION_MAX_TLSv1_2\\b|--tls-max\\s+1\\.2\\b|(?i:\\bssl[-_]?protocols?|\\bhttps\\.protocols|\\bssl\\.enabled[-.]protocols)[\"']?\\s*[:=,]\\s*[\"'\\[]*TLSv1\\.2[\"'\\]]*[ \\t]*(?m:\\r?$)",
       "algorithm_name": "TLS 1.2 maximum",
       "pqc_status": "vulnerable",
       "confidence": "high",
