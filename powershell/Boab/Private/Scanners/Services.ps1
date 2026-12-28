@@ -1,4 +1,4 @@
-# TLS settings of PostgreSQL, Postfix and Dovecot. Port of src/scanners/host/services.rs.
+# TLS settings of PostgreSQL, Redis, Postfix and Dovecot. Port of src/scanners/host/services.rs.
 #
 # Databases and mail stores hold data for decades, which makes traffic recorded today worth
 # decrypting later. PostgreSQL and older Postfix versions set their own classical groups, so
@@ -155,6 +155,40 @@ function Get-BoabPostfixProtocol {
         switch ($sign) { '>=' { $low = $i } '<=' { $high = $i } '!' { $removed += $i } default { $named += $i } }
     }
     for ($i = $low; $i -le $high; $i++) { if ((-not $named.Count -or $named -contains $i) -and $removed -notcontains $i) { $all[$i] } }
+}
+
+function Get-BoabRedisServer {
+    # Redis and its fork Valkey. The file can hold passwords, so nothing but the TLS
+    # settings is kept.
+    param([hashtable]$Files, [string]$Path)
+    $settings = [hashtable]::new([System.StringComparer]::Ordinal)
+    Read-BoabRedisFile -Files $Files -Path $Path -Settings $settings -Visited ([System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)) -Depth 0
+    if ("$($settings['tls-port'])" -cin '', '0') { return }
+    $tls = New-BoabServiceTls -Cipher $settings['tls-ciphers'] -Suites $settings['tls-ciphersuites'] -Groups $settings['tls-groups']
+    $versions = @("$($settings['tls-protocols'])" -split '\s+' | ForEach-Object { Get-BoabTlsVersionName $_ } | Where-Object { $_ })
+    if ($versions.Count) { Set-BoabTlsProtocols -Tls $tls -Versions $versions }
+    $location = Format-BoabHostPath $Path
+    $software = if ($location.Contains('valkey')) { 'Valkey' } else { 'Redis' }
+    @{ Software = $software; Location = $location; Name = $software.ToLowerInvariant(); Tls = $tls }
+}
+
+function Read-BoabRedisFile {
+    # `name value`. The last value wins.
+    param([hashtable]$Files, [string]$Path, [hashtable]$Settings, $Visited, [int]$Depth)
+    if ($Depth -gt $script:BoabWebMaxDepth) { return }
+    $real = Get-BoabHostRealPath -Files $Files -Path $Path
+    if ($null -eq $real -or -not $Visited.Add($real)) { return }
+    foreach ($line in (Read-BoabHostLines -Files $Files -Path $Path)) {
+        $name, $value = $line.Split([char[]]" `t", 2)
+        $name = $name.ToLowerInvariant()
+        $value = Remove-BoabQuotes "$value"
+        if ($name -ceq 'include') {
+            foreach ($file in (Expand-BoabVpnInclude -Files $Files -From $Path -Pattern $value)) {
+                Read-BoabRedisFile -Files $Files -Path $file -Settings $Settings -Visited $Visited -Depth ($Depth + 1)
+            }
+        }
+        elseif ($name.StartsWith('tls-', [System.StringComparison]::Ordinal)) { $Settings[$name] = $value }
+    }
 }
 
 function Get-BoabDovecotServer {

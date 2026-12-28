@@ -39,6 +39,7 @@ internal static class WebServerScanner
         var servers = Read(NginxPaths, Nginx).Concat(Read(ApachePaths, Apache)).Concat(Read(HaproxyPaths, Haproxy))
             .Concat(Read(["/etc/postfix/main.cf"], (f, p) => ServiceScanner.Postfix(f, p, packages)))
             .Concat(Read(["/etc/dovecot/dovecot.conf"], ServiceScanner.Dovecot))
+            .Concat(Read(["/etc/redis/redis.conf", "/etc/redis.conf", "/etc/valkey/valkey.conf"], ServiceScanner.Redis))
             .Concat(Read(ServiceScanner.PostgreSqlConfigs(files).ToArray(), ServiceScanner.PostgreSql));
         // A name used twice in one file is one site, such as IPv4 and IPv6.
         return servers.DistinctBy(s => (s.Server.Location, s.Server.Name)).Take(MaxServers).Select(s => Asset(host, s.Server, s.OpenSsl));

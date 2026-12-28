@@ -1,4 +1,4 @@
-//! TLS settings of PostgreSQL, Postfix and Dovecot.
+//! TLS settings of PostgreSQL, Redis, Postfix and Dovecot.
 //!
 //! Databases and mail stores hold data for decades, which makes traffic recorded
 //! today worth decrypting later. PostgreSQL and older Postfix versions set their
@@ -241,6 +241,65 @@ impl Ctx<'_> {
             tls,
             fallback,
         });
+    }
+
+    /// Redis and its fork Valkey. The file can hold passwords, so nothing but the TLS
+    /// settings is kept.
+    pub(super) fn redis_server(&self, path: &Path, out: &mut Vec<Server>) {
+        let mut settings = Settings::new();
+        self.read_redis(path, &mut settings, &mut BTreeSet::new(), 0);
+        let get = |key: &str| settings.get(key).map(String::as_str).unwrap_or("");
+        if matches!(get("tls-port"), "" | "0") {
+            return;
+        }
+        let mut tls = Tls::default();
+        let versions: Vec<String> = get("tls-protocols")
+            .split_whitespace()
+            .filter_map(tls_version)
+            .collect();
+        if !versions.is_empty() {
+            tls.set_protocols(&versions);
+        }
+        tls.settings.cipher_string = settings.get("tls-ciphers").cloned();
+        tls.settings.ciphersuites = list(get("tls-ciphersuites"));
+        tls.settings.groups = list(get("tls-groups"));
+        let location = self.host_path(path);
+        let valkey = location.contains("valkey");
+        out.push(Server {
+            product: if valkey { "Valkey" } else { "Redis" },
+            name: if valkey { "valkey" } else { "redis" }.into(),
+            location,
+            tls,
+            fallback: Fallback::Library,
+        });
+    }
+
+    /// `name value`. The last value wins.
+    fn read_redis(
+        &self,
+        path: &Path,
+        settings: &mut Settings,
+        visited: &mut BTreeSet<PathBuf>,
+        depth: usize,
+    ) {
+        let real = self.fs.resolve(path).unwrap_or_else(|_| path.into());
+        if depth > MAX_DEPTH || !visited.insert(real) {
+            return;
+        }
+        let Some(raw) = self.fs.read_text(path) else {
+            return;
+        };
+        for line in raw.lines().map(str::trim) {
+            let (name, value) = line.split_once([' ', '\t']).unwrap_or((line, ""));
+            let name = name.to_ascii_lowercase();
+            if name == "include" {
+                for file in self.included_files(path, unquoted(value)) {
+                    self.read_redis(&file, settings, visited, depth + 1);
+                }
+            } else if name.starts_with("tls-") {
+                settings.insert(name, unquoted(value).to_string());
+            }
+        }
     }
 
     pub(super) fn dovecot_server(&self, path: &Path, out: &mut Vec<Server>) {

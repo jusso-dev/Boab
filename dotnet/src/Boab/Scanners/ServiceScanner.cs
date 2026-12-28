@@ -1,7 +1,7 @@
 namespace Boab.Scanners;
 
 /// <summary>
-/// TLS settings of PostgreSQL, Postfix and Dovecot. Port of the Rust edition's `src/scanners/host/services.rs`.
+/// TLS settings of PostgreSQL, Redis, Postfix and Dovecot. Port of the Rust edition's `src/scanners/host/services.rs`.
 /// PostgreSQL and older Postfix versions set their own classical groups, so a new OpenSSL is not enough to make
 /// them hybrid.
 /// </summary>
@@ -157,6 +157,37 @@ internal static class ServiceScanner
             else if (At(word) is { } i) named.Add(i);
         }
         return all.Where((_, i) => i >= low && i <= high && (named.Count == 0 || named.Contains(i)) && !removed.Contains(i));
+    }
+
+    /// <summary>Redis and its fork Valkey. The file can hold passwords, so nothing but the TLS settings is kept.</summary>
+    public static IEnumerable<WebServerScanner.Server> Redis(HostRoot files, string path)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        ReadRedis(files, path, settings, new HashSet<string>(StringComparer.Ordinal), 0);
+        if (settings.GetValueOrDefault("tls-port", "") is "" or "0") yield break;
+        var tls = new OpenSslSettings();
+        var versions = settings.GetValueOrDefault("tls-protocols", "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(OpenSslSettings.Version).OfType<string>().ToList();
+        if (versions.Count > 0) tls.SetProtocols(versions);
+        if (settings.TryGetValue("tls-ciphers", out var ciphers)) tls.Set("CipherString", ciphers);
+        tls.Set("Ciphersuites", settings.GetValueOrDefault("tls-ciphersuites", ""));
+        tls.Set("Groups", settings.GetValueOrDefault("tls-groups", ""));
+        var location = HostRoot.Normalise(path);
+        var valkey = location.Contains("valkey", StringComparison.Ordinal);
+        yield return new(valkey ? "Valkey" : "Redis", location, valkey ? "valkey" : "redis", tls);
+    }
+
+    /// <summary>`name value`. The last value wins.</summary>
+    private static void ReadRedis(HostRoot files, string path, Dictionary<string, string> settings, HashSet<string> visited, int depth)
+    {
+        if (depth > MaxDepth || files.RealPath(path) is not { } real || !visited.Add(real)) return;
+        foreach (var line in files.ReadLines(path) ?? [])
+        {
+            var parts = line.Split([' ', '\t'], 2);
+            var (name, value) = (parts[0].ToLowerInvariant(), Unquoted(parts.Length > 1 ? parts[1] : ""));
+            if (name == "include")
+                foreach (var file in VpnScanner.IncludedFiles(files, path, value)) ReadRedis(files, file, settings, visited, depth + 1);
+            else if (name.StartsWith("tls-", StringComparison.Ordinal)) settings[name] = value;
+        }
     }
 
     public static IEnumerable<WebServerScanner.Server> Dovecot(HostRoot files, string path)

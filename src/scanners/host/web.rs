@@ -32,6 +32,12 @@ const HAPROXY_PATHS: &[&str] = &[
     "usr/local/etc/haproxy/haproxy.cfg",
 ];
 
+const REDIS_PATHS: &[&str] = &[
+    "etc/redis/redis.conf",
+    "etc/redis.conf",
+    "etc/valkey/valkey.conf",
+];
+
 /// Includes can nest, and can be circular.
 const MAX_DEPTH: usize = 16;
 /// Hosting servers can have thousands of sites with the same settings.
@@ -144,12 +150,13 @@ impl Ctx<'_> {
                 && seen.insert(self.fs.resolve(path).unwrap_or_else(|_| path.into()))
         };
         type Reader<'c> = fn(&Ctx<'c>, &Path, &mut Vec<Server>);
-        let software: [(&[&str], Reader<'_>); 5] = [
+        let software: [(&[&str], Reader<'_>); 6] = [
             (NGINX_PATHS, Ctx::nginx_servers),
             (APACHE_PATHS, Ctx::apache_servers),
             (HAPROXY_PATHS, Ctx::haproxy_servers),
             (&["etc/postfix/main.cf"], Ctx::postfix_server),
             (&["etc/dovecot/dovecot.conf"], Ctx::dovecot_server),
+            (REDIS_PATHS, Ctx::redis_server),
         ];
         for (paths, read) in software {
             for rel in paths {

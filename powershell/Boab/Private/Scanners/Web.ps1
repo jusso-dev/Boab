@@ -20,6 +20,7 @@ function Add-BoabHostWebServers {
         'Get-BoabHaproxyServer' = '/etc/haproxy/haproxy.cfg', '/usr/local/etc/haproxy/haproxy.cfg'
         'Get-BoabPostfixServer' = , '/etc/postfix/main.cf'
         'Get-BoabDovecotServer' = , '/etc/dovecot/dovecot.conf'
+        'Get-BoabRedisServer' = '/etc/redis/redis.conf', '/etc/redis.conf', '/etc/valkey/valkey.conf'
         'Get-BoabPostgreSqlServer' = @(Get-BoabPostgreSqlConfig -Files $files)
     }
     foreach ($reader in $readers.GetEnumerator()) {

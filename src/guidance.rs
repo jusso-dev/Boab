@@ -1790,6 +1790,9 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
                 "`tls_eecdh_auto_curves = ?{hybrid}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`"
             )
         }
+        "Redis" | "Valkey" => format!(
+            "`tls-protocols \"TLSv1.2 TLSv1.3\"` and, if this version has the setting, `tls-groups {groups}`"
+        ),
         "Dovecot" => {
             format!("`ssl_curve_list = {groups}` and `ssl_min_protocol = TLSv1.2`")
         }

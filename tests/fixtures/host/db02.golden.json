@@ -1,5 +1,69 @@
 [
   {
+    "algorithm_name": "Redis MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db02.example.internal:/etc/redis/redis.conf:redis",
+    "parameter_set": {
+      "source_root": "db02.example.internal",
+      "kind": "tls_server_config",
+      "host": "db02.example.internal",
+      "location": "/etc/redis/redis.conf",
+      "server_software": "Redis",
+      "server_name": "redis",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": "TLSv1.3",
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.1"
+      ],
+      "pqc_reason": "the TLS library's default groups apply, and the installed OpenSSL (3.5.1) offers X25519MLKEM768 by default",
+      "asset_key": "tls_server_config:db02.example.internal:/etc/redis/redis.conf:redis",
+      "target": "/etc/redis/redis.conf"
+    },
+    "pqc_status": "hybrid",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "Valkey MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db02.example.internal:/etc/valkey/valkey.conf:valkey",
+    "parameter_set": {
+      "source_root": "db02.example.internal",
+      "kind": "tls_server_config",
+      "host": "db02.example.internal",
+      "location": "/etc/valkey/valkey.conf",
+      "server_software": "Valkey",
+      "server_name": "valkey",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [
+        "X25519",
+        "prime256v1"
+      ],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.1"
+      ],
+      "pqc_reason": "the configured groups are all classical",
+      "asset_key": "tls_server_config:db02.example.internal:/etc/valkey/valkey.conf:valkey",
+      "target": "/etc/valkey/valkey.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
     "algorithm_name": "PostgreSQL MinProtocol default",
     "asset_type": "protocol_endpoint",
     "migration_difficulty": "medium",

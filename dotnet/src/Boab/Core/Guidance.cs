@@ -357,6 +357,7 @@ public static partial class Guidance
         {
             "PostgreSQL" => $"`ssl_groups = '{groups}'` and `ssl_min_protocol_version = 'TLSv1.2'`",
             "Postfix" => $"`tls_eecdh_auto_curves = ?{groups.Split(':')[0]}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`",
+            "Redis" or "Valkey" => $"`tls-protocols \"TLSv1.2 TLSv1.3\"` and, if this version has the setting, `tls-groups {groups}`",
             "Dovecot" => $"`ssl_curve_list = {groups}` and `ssl_min_protocol = TLSv1.2`",
             "nginx" => $"`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`",
             "HAProxy" => $"`ssl-default-bind-curves {groups}` and `ssl-default-bind-options ssl-min-ver TLSv1.2`",

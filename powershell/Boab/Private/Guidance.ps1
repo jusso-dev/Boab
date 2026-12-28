@@ -590,6 +590,7 @@ function Invoke-BoabAssessTlsConfig {
             'nginx' { "``ssl_ecdh_curve $wanted;`` and ``ssl_protocols TLSv1.2 TLSv1.3;``" }
             'PostgreSQL' { "``ssl_groups = '$wanted'`` and ``ssl_min_protocol_version = 'TLSv1.2'``" }
             'Postfix' { "``tls_eecdh_auto_curves = ?$($wanted.Split(':')[0]):DEFAULT`` and ``smtpd_tls_protocols = >=TLSv1.2``" }
+            { $_ -cin 'Redis', 'Valkey' } { "``tls-protocols `"TLSv1.2 TLSv1.3`"`` and, if this version has the setting, ``tls-groups $wanted``" }
             'Dovecot' { "``ssl_curve_list = $wanted`` and ``ssl_min_protocol = TLSv1.2``" }
             'HAProxy' { "``ssl-default-bind-curves $wanted`` and ``ssl-default-bind-options ssl-min-ver TLSv1.2``" }
             default { "``SSLOpenSSLConfCmd Groups $wanted`` and ``SSLProtocol -all +TLSv1.2 +TLSv1.3``" }
