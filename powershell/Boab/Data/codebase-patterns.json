@@ -1101,12 +1101,62 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bCurve25519\\b",
+      "regex": "\\b(?i:Curve25519)(?:\\.KeyAgreement\\b|[^.\\w]|\\.(?:[^Ss]|$)|$)",
       "algorithm_name": "X25519",
       "pqc_status": "vulnerable",
       "confidence": "high",
       "primitive": "key_agreement",
       "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCurve25519\\.Signing\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "(?:\\b|_)crypto_sign_(?:seed_)?keypair\\b|\\bnacl\\.sign(?:\\.(?:keyPair|detached|open)\\b|\\()|\\bnacl\\.signing\\b|\\bcrypto_sign_detached\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "(?:\\b|_)crypto_(?:box|kx)_(?:seed_)?(?:keypair|seal|easy)\\b|\\bnacl\\.box(?:\\.(?:keyPair|before|open)\\b|\\()|\\bnacl\\.public\\b",
+      "algorithm_name": "X25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bAES\\.(?:GCM|KeyWrap)\\.(?:seal|open|wrap|unwrap|SealedBox|Nonce)\\b",
+      "algorithm_name": "AES",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bopenssl\\s[^\\n]{0,80}?\\s-des(?:-(?:cbc|ecb|cfb|ofb))?(?:\\s|$)",
+      "algorithm_name": "DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 56,
       "unless": null,
       "protocol_version": null
     },

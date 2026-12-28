@@ -299,3 +299,16 @@ TLS 1.0 | curl --tlsv1.0 https://example.com
 TLS 1.0 | tls_version=TLSv1,TLSv1.1,TLSv1.2
  | tls_version=TLSv1.2,TLSv1.3
  | "tls_version": "TLSv1.2"
+# CryptoKit, NaCl and libsodium.
+Ed25519 | let key = Curve25519.Signing.PrivateKey()
+X25519 | let key = Curve25519.KeyAgreement.PrivateKey()
+X25519 | // agreed over Curve25519.
+AES | let box = try AES.GCM.seal(data, using: key)
+Ed25519 | const pair = nacl.sign.keyPair();
+X25519 | const pair = nacl.box.keyPair();
+Ed25519 | crypto_sign_keypair(pk, sk);
+X25519 | $pair = sodium_crypto_box_keypair();
+Ed25519 | from nacl.signing import SigningKey
+X25519 | from nacl.public import PrivateKey, Box
+DES | openssl enc -des-cbc -in x
+3DES | openssl enc -des-ede3-cbc -in x

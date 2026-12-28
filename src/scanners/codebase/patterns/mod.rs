@@ -465,7 +465,13 @@ const USES: &[Use] = {
         ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"["'`]ES384["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES384\b|\bSignatureAlgorithm\.ES384\b"#),
         ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"["'`]ES512["'`]|(?i:alg|algorithms?)\s*[:=]\s*ES512\b|\bSignatureAlgorithm\.ES512\b"#),
         ("Ed25519", Vulnerable, "signature", Some(255), r#"["'`]EdDSA["'`]|(?i:alg|algorithms?)\s*[:=]\s*EdDSA\b"#),
-        ("X25519", Vulnerable, "key_agreement", Some(255), r#"(?i)\bCurve25519\b"#),
+        ("X25519", Vulnerable, "key_agreement", Some(255), r#"\b(?i:Curve25519)(?:\.KeyAgreement\b|[^.\w]|\.(?:[^Ss]|$)|$)"#),
+        ("Ed25519", Vulnerable, "signature", Some(255), r#"\bCurve25519\.Signing\b"#),
+        // NaCl and libsodium name what a function does, not the curve.
+        ("Ed25519", Vulnerable, "signature", Some(255), r#"(?:\b|_)crypto_sign_(?:seed_)?keypair\b|\bnacl\.sign(?:\.(?:keyPair|detached|open)\b|\()|\bnacl\.signing\b|\bcrypto_sign_detached\b"#),
+        ("X25519", Vulnerable, "key_agreement", Some(255), r#"(?:\b|_)crypto_(?:box|kx)_(?:seed_)?(?:keypair|seal|easy)\b|\bnacl\.box(?:\.(?:keyPair|before|open)\b|\()|\bnacl\.public\b"#),
+        ("AES", SymmetricOk, "block_cipher", None, r#"\bAES\.(?:GCM|KeyWrap)\.(?:seal|open|wrap|unwrap|SealedBox|Nonce)\b"#),
+        ("DES", Vulnerable, "block_cipher", Some(56), r#"\bopenssl\s[^\n]{0,80}?\s-des(?:-(?:cbc|ecb|cfb|ofb))?(?:\s|$)"#),
         ("sntrup761x25519", Hybrid, "kem", None, r#"\bsntrup761x25519-sha512\b"#),
         ("ECDH", Vulnerable, "key_agreement", None, r#"["'`](?:ECDHE?|ecdhe?)["'`]|\bECDH-ES\b|\bECDiffieHellman(?:Cng|OpenSsl)?\b|\bcreateECDH\b|\bec\.ECDH\b|\bECDH_compute_key\b|\becdh\.P(?:256|384|521)\b|\bp(?:256|384|521)::ecdh\b|\bP(?:256|384|521)\.KeyAgreement\b|\becdh-sha2-nistp"#),
         ("DH", Vulnerable, "key_agreement", None, r#"\bgetInstance\(\s*"DH"|["'`]Diffie-?Hellman["'`]|\b(?:create|get)DiffieHellman|\bDH_(?:generate_|compute_key|new\b|get_)|\bdh\.generate_parameters\b|\bDH(?:Parameter|PublicKey|PrivateKey)Spec\b|\bopenssl\s+dhparam\b|\bssl_dhparam\b|\bffdhe\d{4}\b|\bdiffie-hellman-group"#),
@@ -1291,6 +1297,16 @@ mod tests {
             });
             assert_eq!(found, ["X25519MLKEM768"], "{text}");
         }
+    }
+
+    #[test]
+    fn signing_with_curve25519_is_ed25519() {
+        let mut found = Vec::new();
+        for_each_algorithm("Curve25519.Signing.PrivateKey()", |p, _, _| {
+            found.push(p.algorithm_name);
+            true
+        });
+        assert_eq!(found, ["Ed25519"]);
     }
 
     /// The other editions check the same file.
