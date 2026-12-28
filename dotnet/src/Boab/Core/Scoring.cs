@@ -57,12 +57,12 @@ public static class Scoring
 
         var algo = NormaliseAlgorithm(asset.AlgorithmName);
         var bits = KeySizeBits(asset);
-        // RSA and DSA at 1024 bits or below. 0 means the size could not be read.
+        // RSA, DSA and DH at 1024 bits or below. 0 means the size could not be read.
         var tooShort = bits is >= 1 and <= 1024;
 
         if (algo.Contains("md5") || algo.Contains("md4") || algo.Contains("md2") ||
             algo.Contains("sha-0") || algo.Contains("sha0") || ContainsSha1(algo) ||
-            (algo.Contains("rsa") && tooShort) ||
+            ((algo.Contains("rsa") || algo.StartsWith("dh", StringComparison.Ordinal) || algo.Contains("diffie")) && tooShort) ||
             (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && tooShort) ||
             algo.Contains("rc4") || algo.Contains("rc2") || algo.Contains("blowfish") || algo.Contains("3des") || algo.Contains("des-") ||
             algo == "des" || algo is "none" or "ssl-3.0" or "tls-1.0" or "tls-1.1")

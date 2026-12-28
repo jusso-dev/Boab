@@ -299,6 +299,28 @@ Describe 'Host scans' {
     }
 }
 
+Describe 'Advice for algorithms in code' {
+    It 'matches the file shared with the Rust and .NET suites' {
+        InModuleScope Boab -Parameters @{ Path = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'code-advice.json') } {
+            param($Path)
+            $names = 'ok', 'low', 'medium', 'high'
+            foreach ($row in (ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText($Path)))) {
+                $asset = New-BoabCryptoAssetRecord -AssetType 'algorithm' -AlgorithmName $row.name -Name $row.name -PqcStatus $row.status -MigrationDifficulty 'medium'
+                $asset.primitive = $row.primitive
+                $asset.parameter_set = [ordered]@{ key_size_bits = $row.bits }
+                foreach ($profileName in $row.advice.Keys) {
+                    $want = $row.advice[$profileName]
+                    $found = Invoke-BoabAssessAsset -Profile $profileName -Asset $asset -Today ([datetimeoffset]::UtcNow)
+                    $because = "$profileName, $($row.name) $($row.bits)"
+                    $found.Recommendation | Should -BeExactly $want.recommendation -Because $because
+                    $names[$found.Severity] | Should -BeExactly $want.severity -Because $because
+                    (Get-BoabGuidanceControls -Profile $profileName -Action $found.Action -Asset $asset) -join ', ' | Should -BeExactly ($want.controls -join ', ') -Because $because
+                }
+            }
+        }
+    }
+}
+
 Describe 'CBOM and SARIF reports' {
     It 'match the golden file shared with the Rust and .NET suites' {
         InModuleScope Boab -Parameters @{ Fixtures = (Join-Path $script:RepoRoot 'tests' 'fixtures' 'reports'); Dir = (Join-Path $TestDrive 'cbom') } {

@@ -377,6 +377,37 @@ function Test-BoabGuidanceKexName {
     $false
 }
 
+function Get-BoabCodeAdvice {
+    <# What to use instead of an algorithm found in code, by the job it does. #>
+    param([string]$Profile, $Asset, [bool]$KeyExchange, [int]$Rated)
+    $name = [string]$Asset.algorithm_name
+    if ($Rated -eq 0) { return 'No change is needed.' }
+    if ($Asset.primitive -cin @('hash', 'mac')) {
+        return "Replace $name with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead."
+    }
+    if ($Asset.primitive -cin @('block_cipher', 'stream_cipher')) {
+        return "Replace $name with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential."
+    }
+    $kem, $signature, $atLeast, $deadline = switch -CaseSensitive ($Profile) {
+        'nsa-pqc-2026' { 'ML-KEM-1024', 'ML-DSA-87 (LMS or XMSS for firmware)', 'RSA-3072 or P-384', '' }
+        'asd-pqc' { 'ML-KEM-1024 (ML-KEM-768 is approved until 2030)', 'ML-DSA-87 (ML-DSA-65 is approved until 2030)', 'RSA-3072 or P-384', ' by the end of 2030' }
+        default { 'ML-KEM (FIPS 203)', 'ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)', 'RSA-3072 or P-256', ' before the 2030 deprecation' }
+    }
+    $target = if ($KeyExchange) { $kem } else { $signature }
+    if ($name -cmatch 'Kyber|Dilithium') { return "Upgrade the library to one with the final standard, then use $target." }
+    if ($Asset.pqc_status -cin @('hybrid', 'resistant')) { return "Use $target." }
+    # The part that cannot wait comes first: recorded traffic, then long-lived trust.
+    $traffic = 'Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.'
+    $trust = 'Start with signatures that are trusted for years, such as those on code and firmware.'
+    $now = if (Test-BoabGuidanceBroken $Asset) { "Do not wait for post-quantum support: use at least $atLeast now. " } else { '' }
+    if ($name.StartsWith('RSA', [StringComparison]::Ordinal)) {
+        $when = if ($deadline) { $deadline } else { ' as soon as your libraries allow' }
+        return "${now}Where RSA signs, move to $signature. Where it encrypts or carries keys, move to $kem. Do both$when. $traffic"
+    }
+    if ($KeyExchange) { return "${now}Move key exchange to $kem$deadline, alone or in a hybrid. $traffic" }
+    "${now}Move signatures to $signature$deadline. $trust"
+}
+
 function Get-BoabGuidanceControls {
     param([string]$Profile, [int]$Action, $Asset)
     $n = Get-BoabGuidanceNorm ([string]$Asset.algorithm_name)
@@ -402,8 +433,10 @@ function Get-BoabGuidanceControls {
                 else { & $addAll @('ISM-0471', 'ISM-1991', 'ISM-1917') }
             }
             5 {
-                if ($n.Contains('aes')) { & $addAll @('ISM-1769', 'ISM-1917') }
-                elseif ($n.Contains('sha') -and -not $n.Contains('rsa') -and -not $n.Contains('ecdsa') -and -not $n.Contains('dsa')) { & $addAll @('ISM-1766', 'ISM-1767', 'ISM-1917') }
+                # A broken cipher or hash is replaced by an approved one, not by a signature.
+                $code = $k -cne 'ssh_config_algorithm'
+                if ($n.Contains('aes') -or ($code -and $prim -cin @('block_cipher', 'stream_cipher'))) { & $addAll @('ISM-1769', 'ISM-1917') }
+                elseif (($n.Contains('sha') -and -not $n.Contains('rsa') -and -not $n.Contains('dsa')) -or ($code -and $prim -cin @('hash', 'mac'))) { & $addAll @('ISM-1766', 'ISM-1767', 'ISM-1917') }
                 elseif ($isDh) { & $addAll @('ISM-0471', 'ISM-0472', 'ISM-1917') }
                 elseif ($isKemOrKa) { & $addAll @('ISM-0471', 'ISM-0474', 'ISM-1995', 'ISM-1917') }
                 elseif ($k -cin @('ssh_config_algorithm', 'openssl_config', 'os_crypto_policy', 'tls_server_config')) { & $addAll @('ISM-0469', 'ISM-0471', 'ISM-1917') }
@@ -825,12 +858,8 @@ function Invoke-BoabAssessAsset {
             return @{ Action = 5; Severity = 1; Issue = "cryptographic library $name in use"; Recommendation = $rec; Root = $false }
         }
         'algorithm' {
-            $rec = switch -CaseSensitive ($Profile) {
-                'nsa-pqc-2026' { 'Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.' }
-                'asd-pqc' { 'Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.' }
-                default { 'Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.' }
-            }
             if (Test-BoabGuidanceBroken $Asset) {
+                $rec = Get-BoabCodeAdvice -Profile $Profile -Asset $Asset -KeyExchange ($Asset.primitive -cin @('kem', 'key_agreement')) -Rated 3
                 return @{ Action = 5; Severity = 3; Issue = "$name is classically broken today"; Recommendation = $rec; Root = $false }
             }
             $asym = ($Asset.primitive -cin @('signature', 'kem', 'key_agreement', 'pke')) -or
@@ -839,6 +868,7 @@ function Invoke-BoabAssessAsset {
             $kex = ($Asset.primitive -cin @('kem', 'key_agreement')) -or ($null -eq $Asset.primitive -and (Test-BoabGuidanceKexName $name))
             $r = if ($kex) { Get-BoabGuidanceKexRating -Profile $Profile -Name $name -Bits $bits }
                 else { Get-BoabGuidanceSignatureRating -Profile $Profile -Name $name -Bits $bits }
+            $rec = Get-BoabCodeAdvice -Profile $Profile -Asset $Asset -KeyExchange $kex -Rated ([int]$r[0])
             return @{ Action = 5; Severity = [Math]::Min([int]$r[0], 2); Issue = [string]$r[1]; Recommendation = $rec; Root = $false }
         }
         default {

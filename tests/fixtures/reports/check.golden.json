@@ -488,7 +488,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -503,7 +503,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -608,7 +608,7 @@
             "algorithm": "RSA",
             "system": null,
             "issue": "RSA-2048 is below the CNSA 1.0 minimum of 3072 bits",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Where RSA signs, move to ML-DSA-87 (LMS or XMSS for firmware). Where it encrypts or carries keys, move to ML-KEM-1024. Do both as soon as your libraries allow. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -653,7 +653,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM is post-quantum but below CNSA 2.0 (ML-KEM-1024)",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Use ML-KEM-1024.",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -668,7 +668,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM is post-quantum but below CNSA 2.0 (ML-KEM-1024)",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Use ML-KEM-1024.",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -728,7 +728,7 @@
             "algorithm": "SLH-DSA",
             "system": null,
             "issue": "SLH-DSA is post-quantum but not part of CNSA 2.0 (ML-DSA-87, or LMS/XMSS for firmware)",
-            "recommendation": "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
+            "recommendation": "Use ML-DSA-87 (LMS or XMSS for firmware).",
             "high_value": [],
             "controls": [
               "NSA PP-26-4956 Action 5",
@@ -1348,7 +1348,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "ISM-1766",
@@ -1364,7 +1364,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "ISM-1766",
@@ -1412,7 +1412,7 @@
             "algorithm": "RSA",
             "system": null,
             "issue": "RSA-2048 is classically approved today but quantum-vulnerable; cease by end of 2030",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "Where RSA signs, move to ML-DSA-87 (ML-DSA-65 is approved until 2030). Where it encrypts or carries keys, move to ML-KEM-1024 (ML-KEM-768 is approved until 2030). Do both by the end of 2030. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
             "high_value": [],
             "controls": [
               "ISM-0471",
@@ -1555,7 +1555,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM parameter set not recorded; confirm ML-KEM-768 or ML-KEM-1024 under ASD ISM",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "Use ML-KEM-1024 (ML-KEM-768 is approved until 2030).",
             "high_value": [],
             "controls": [
               "ISM-0471",
@@ -1572,7 +1572,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM parameter set not recorded; confirm ML-KEM-768 or ML-KEM-1024 under ASD ISM",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "Use ML-KEM-1024 (ML-KEM-768 is approved until 2030).",
             "high_value": [],
             "controls": [
               "ISM-0471",
@@ -1640,7 +1640,7 @@
             "algorithm": "SLH-DSA",
             "system": null,
             "issue": "SLH-DSA (FIPS 205) meets ASD ISM post-quantum guidance",
-            "recommendation": "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
+            "recommendation": "No change is needed.",
             "high_value": [],
             "controls": [
               "ISM-0471",
@@ -2224,7 +2224,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",
@@ -2239,7 +2239,7 @@
             "algorithm": "SHA-1",
             "system": null,
             "issue": "SHA-1 is classically broken today",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",
@@ -2284,7 +2284,7 @@
             "algorithm": "RSA",
             "system": null,
             "issue": "RSA-2048 is quantum-vulnerable; deprecated after 2030 and disallowed after 2035 under NIST IR 8547",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "Where RSA signs, move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205). Where it encrypts or carries keys, move to ML-KEM (FIPS 203). Do both before the 2030 deprecation. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",
@@ -2476,7 +2476,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "No change is needed.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",
@@ -2491,7 +2491,7 @@
             "algorithm": "ML-KEM",
             "system": null,
             "issue": "ML-KEM meets NIST FIPS 203 / IR 8547 post-quantum key establishment guidance",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "No change is needed.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",
@@ -2506,7 +2506,7 @@
             "algorithm": "SLH-DSA",
             "system": null,
             "issue": "SLH-DSA meets NIST FIPS 205 / IR 8547 post-quantum signature guidance",
-            "recommendation": "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
+            "recommendation": "No change is needed.",
             "high_value": [],
             "controls": [
               "NIST IR 8547",

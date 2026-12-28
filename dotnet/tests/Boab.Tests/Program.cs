@@ -1491,6 +1491,29 @@ public static class Program
         var checks = string.Concat(new[] { "nsa", "asd", "nist" }.Select(p => Guidance.RenderJson(Guidance.Check(ws, p))));
         var wanted = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "check.golden.json")))!.AsArray();
         Assert(string.Concat(wanted.Select(w => CanonicalText(w!))) == checks, "check differs from the Rust edition");
+
+        // What to use instead of each algorithm found in code.
+        var advice = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "code-advice.json")))!.AsArray();
+        var subjects = advice.Select(row => new CryptoAsset
+        {
+            AssetType = AssetType.Algorithm,
+            AlgorithmName = (string)row!["name"]!,
+            Name = (string)row["name"]!,
+            Primitive = Enum.Parse<Primitive>(((string)row["primitive"]!).Replace("_", ""), ignoreCase: true),
+            PqcStatus = Enum.Parse<PqcStatus>((string)row["status"]!, ignoreCase: true),
+            ParameterSet = new JsonObject { ["key_size_bits"] = row["bits"]?.DeepClone() }
+        }).ToList();
+        BoabWorkspace.SaveInventory(ws, subjects);
+        foreach (var profile in new[] { "nsa-pqc-2026", "asd-pqc", "nist-ir-8547" })
+        {
+            var items = Guidance.Check(ws, profile).Actions.SelectMany(a => a.Items).ToDictionary(i => i.Asset.Id);
+            foreach (var (row, subject) in advice.Zip(subjects))
+            {
+                var (item, want) = (items[subject.Id], row!["advice"]![profile]!);
+                Assert(item.Recommendation == (string)want["recommendation"]! && item.Severity.ToString().ToLowerInvariant() == (string)want["severity"]!
+                    && item.Controls.SequenceEqual(want["controls"]!.AsArray().Select(c => (string)c!)), $"{profile} advice for {subject.AlgorithmName} differs: {item.Severity} {item.Recommendation} {string.Join(", ", item.Controls)}");
+            }
+        }
     });
 
     private static async Task TestQuickstartAsync(string repoRoot)

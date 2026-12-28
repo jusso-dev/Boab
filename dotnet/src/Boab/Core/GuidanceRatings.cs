@@ -1,4 +1,5 @@
 using System.Globalization;
+using Boab.Models;
 
 namespace Boab.Core;
 
@@ -346,12 +347,35 @@ public static partial class Guidance
             _ => "Confirm the library version supports finalised FIPS 203, 204 and 205 algorithms, upgrade from pre-standard drafts, and configure crypto-agility ahead of 2030 deprecation."
         };
 
-    private static string CodeAdvice(Profile profile) => profile switch
+    /// <summary>What to use instead of an algorithm found in code, by the job it does.</summary>
+    private static string CodeAdvice(Profile profile, CryptoAsset asset, bool exchange, Severity rated)
+    {
+        var name = asset.AlgorithmName;
+        if (rated == Severity.Ok) return "No change is needed.";
+        if (asset.Primitive is Primitive.Hash or Primitive.Mac)
+            return $"Replace {name} with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.";
+        if (asset.Primitive is Primitive.BlockCipher or Primitive.StreamCipher)
+            return $"Replace {name} with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.";
+        var (kem, signature, atLeast, deadline) = profile switch
         {
-            Profile.Nsa => "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
-            Profile.Asd => "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
-            _ => "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance."
+            Profile.Nsa => ("ML-KEM-1024", "ML-DSA-87 (LMS or XMSS for firmware)", "RSA-3072 or P-384", ""),
+            Profile.Asd => ("ML-KEM-1024 (ML-KEM-768 is approved until 2030)", "ML-DSA-87 (ML-DSA-65 is approved until 2030)", "RSA-3072 or P-384", " by the end of 2030"),
+            _ => ("ML-KEM (FIPS 203)", "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)", "RSA-3072 or P-256", " before the 2030 deprecation")
         };
+        var target = exchange ? kem : signature;
+        if (name.Contains("Kyber", StringComparison.Ordinal) || name.Contains("Dilithium", StringComparison.Ordinal))
+            return $"Upgrade the library to one with the final standard, then use {target}.";
+        if (asset.PqcStatus is PqcStatus.Hybrid or PqcStatus.Resistant) return $"Use {target}.";
+        // The part that cannot wait comes first: recorded traffic, then long-lived trust.
+        const string Traffic = "Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.";
+        const string Trust = "Start with signatures that are trusted for years, such as those on code and firmware.";
+        var now = IsBroken(asset) ? $"Do not wait for post-quantum support: use at least {atLeast} now. " : "";
+        if (name.StartsWith("RSA", StringComparison.Ordinal))
+            return $"{now}Where RSA signs, move to {signature}. Where it encrypts or carries keys, move to {kem}. Do both{(deadline.Length == 0 ? " as soon as your libraries allow" : deadline)}. {Traffic}";
+        return exchange
+            ? $"{now}Move key exchange to {kem}{deadline}, alone or in a hybrid. {Traffic}"
+            : $"{now}Move signatures to {signature}{deadline}. {Trust}";
+    }
 
     private static string TlsAdvice(Profile profile) => profile switch
         {

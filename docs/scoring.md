@@ -21,7 +21,7 @@ priority = round(
 
 | Score | Algorithm Class | Examples |
 | ---: | --- | --- |
-| **10** | Classically broken (*Broken today*) | `MD5`, `SHA-1` (incl. `sha1WithRSAEncryption`, `HMAC-SHA1`), `RSA-1024`, `DSA-1024`, `3DES`, `DES`, `RC4`, SSH `none`, and SSL 3.0, TLS 1.0 or TLS 1.1 allowed in code or configuration |
+| **10** | Classically broken (*Broken today*) | `MD5`, `SHA-1` (incl. `sha1WithRSAEncryption`, `HMAC-SHA1`), `RSA-1024`, `DSA-1024`, `DH-1024`, `3DES`, `DES`, `RC4`, SSH `none`, and SSL 3.0, TLS 1.0 or TLS 1.1 allowed in code or configuration |
 | **9** | Quantum-vulnerable classical asymmetric | `RSA-2048`, `ECDSA P-256`, `DH-2048`, `ECDH P-256`, unsized RSA/ECDSA/DSA |
 | **8** | Stronger classical asymmetric (still broken by Shor) | `RSA-3072`, `RSA-4096`, `ECDSA P-384/P-521`, `X25519`, `Ed25519`, `X448`, `Ed448` |
 | **7** | Unknown / unclassified *(conservative default)* | Unrecognised algorithm strings, bare library imports |

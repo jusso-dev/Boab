@@ -124,7 +124,7 @@ Static Analysis Results Interchange Format (`boab.sarif.json`) for GitHub Code S
 
 | Rule | Reported for | Level |
 | --- | --- | --- |
-| `BOAB-PQC-001` | Classically broken cryptography, such as MD5, SHA-1, RC4, 3DES and RSA-1024 | error |
+| `BOAB-PQC-001` | Classically broken cryptography, such as MD5, SHA-1, RC4, 3DES, and RSA or DH of 1024 bits | error |
 | `BOAB-PQC-002` | Certificates that have expired, or are quantum-vulnerable and valid past 2030 | error |
 | `BOAB-PQC-003` | Quantum-vulnerable assets in Tier 1 or 2 | error |
 | `BOAB-PQC-004` | Other quantum-vulnerable assets | warning |

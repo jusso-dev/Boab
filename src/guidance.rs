@@ -1593,13 +1593,10 @@ fn assess_for_profile(
             ))
         }
         AssetType::Algorithm => {
-            let rec = match profile {
-                GuidanceProfile::NsaPqc2026 => "Application code: move key establishment to ML-KEM-1024 and signatures to ML-DSA-87 (CNSA 1.0 as an interim), starting with code that protects long-lived data.",
-                GuidanceProfile::AsdPqc => "Application code: replace classically broken algorithms immediately and plan migration of traditional asymmetric calls to FIPS 203 ML-KEM-768/1024 and FIPS 204 ML-DSA-65/87 by end of 2030.",
-                GuidanceProfile::NistIr8547 => "Application code: eliminate disallowed algorithms now and migrate quantum-vulnerable public-key algorithms to FIPS 203/204/205 before 2030 deprecation and 2035 disallowance.",
-            };
             if broken(asset) {
-                return Some(a(5, (Severity::High, format!("{name} is classically broken today")), rec));
+                let kex = matches!(asset.primitive, Some(Primitive::Kem | Primitive::KeyAgreement));
+                let rec = code_advice(profile, asset, kex, Severity::High);
+                return Some(a(5, (Severity::High, format!("{name} is classically broken today")), &rec));
             }
             let asym = matches!(
                 asset.primitive,
@@ -1615,8 +1612,9 @@ fn assess_for_profile(
             } else {
                 rate_signature_for_profile(profile, name, bits(asset))
             };
+            let rec = code_advice(profile, asset, kex, sev);
             // Code references are pattern matches, so lower confidence than parsed config.
-            Some(a(5, (sev.min(Severity::Medium), issue), rec))
+            Some(a(5, (sev.min(Severity::Medium), issue), &rec))
         }
         AssetType::ProtocolEndpoint => Some(a(
             5,
@@ -1624,6 +1622,79 @@ fn assess_for_profile(
             "Re-scan with `boab scan tls host:port` to record the negotiated version, suite and group.",
         )),
     }
+}
+
+/// What to use instead of an algorithm found in code, by the job it does.
+fn code_advice(
+    profile: GuidanceProfile,
+    asset: &CryptoAsset,
+    kex: bool,
+    rated: Severity,
+) -> String {
+    let name = asset.algorithm_name.as_str();
+    if rated == Severity::Ok {
+        return "No change is needed.".into();
+    }
+    match asset.primitive {
+        Some(Primitive::Hash | Primitive::Mac) => {
+            return format!("Replace {name} with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.");
+        }
+        Some(Primitive::BlockCipher | Primitive::StreamCipher) => {
+            return format!("Replace {name} with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.");
+        }
+        _ => {}
+    }
+    let (kem, signature, at_least, deadline) = match profile {
+        GuidanceProfile::NsaPqc2026 => (
+            "ML-KEM-1024",
+            "ML-DSA-87 (LMS or XMSS for firmware)",
+            "RSA-3072 or P-384",
+            "",
+        ),
+        GuidanceProfile::AsdPqc => (
+            "ML-KEM-1024 (ML-KEM-768 is approved until 2030)",
+            "ML-DSA-87 (ML-DSA-65 is approved until 2030)",
+            "RSA-3072 or P-384",
+            " by the end of 2030",
+        ),
+        GuidanceProfile::NistIr8547 => (
+            "ML-KEM (FIPS 203)",
+            "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
+            "RSA-3072 or P-256",
+            " before the 2030 deprecation",
+        ),
+    };
+    let target = if kex { kem } else { signature };
+    if ["Kyber", "Dilithium"]
+        .iter()
+        .any(|draft| name.contains(draft))
+    {
+        return format!("Upgrade the library to one with the final standard, then use {target}.");
+    }
+    if matches!(asset.pqc_status, PqcStatus::Hybrid | PqcStatus::Resistant) {
+        return format!("Use {target}.");
+    }
+    // The part that cannot wait comes first: recorded traffic, then long-lived trust.
+    let exchange = "Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.";
+    let signing =
+        "Start with signatures that are trusted for years, such as those on code and firmware.";
+    let mut text = if broken(asset) {
+        format!("Do not wait for post-quantum support: use at least {at_least} now. ")
+    } else {
+        String::new()
+    };
+    if name.starts_with("RSA") {
+        text.push_str(&format!("Where RSA signs, move to {signature}. Where it encrypts or carries keys, move to {kem}. Do both{deadline_or}. {exchange}", deadline_or = if deadline.is_empty() { " as soon as your libraries allow" } else { deadline }));
+    } else if kex {
+        text.push_str(&format!(
+            "Move key exchange to {kem}{deadline}, alone or in a hybrid. {exchange}"
+        ));
+    } else {
+        text.push_str(&format!(
+            "Move signatures to {signature}{deadline}. {signing}"
+        ));
+    }
+    text
 }
 
 fn assess_tls(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {
@@ -2316,12 +2387,13 @@ fn controls_for_item(profile: GuidanceProfile, action: u8, asset: &CryptoAsset) 
                 }
             }
             5 => {
-                if n.contains("aes") {
+                // A broken cipher or hash is replaced by an approved one, not by a signature.
+                let code = k != Some(crate::scanners::KIND_SSH_CONFIG_ALGORITHM);
+                let is = |a, b| code && (asset.primitive == Some(a) || asset.primitive == Some(b));
+                if n.contains("aes") || is(Primitive::BlockCipher, Primitive::StreamCipher) {
                     vec!["ISM-1769".into(), "ISM-1917".into()]
-                } else if n.contains("sha")
-                    && !n.contains("rsa")
-                    && !n.contains("ecdsa")
-                    && !n.contains("dsa")
+                } else if (n.contains("sha") && !n.contains("rsa") && !n.contains("dsa"))
+                    || is(Primitive::Hash, Primitive::Mac)
                 {
                     vec!["ISM-1766".into(), "ISM-1767".into(), "ISM-1917".into()]
                 } else if is_dh {
@@ -2445,6 +2517,44 @@ mod tests {
         }
         let expected = std::fs::read_to_string(golden).unwrap();
         assert_eq!(text, expected.replace("\r\n", "\n"));
+    }
+
+    /// The other suites check the same file. Set `BOAB_UPDATE_GOLDEN=1` to rewrite
+    /// the advice in it after an intended change.
+    #[test]
+    fn code_advice_depends_on_the_job_an_algorithm_does() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/code-advice.json");
+        let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let mut current = stored.clone();
+        for row in current.as_array_mut().unwrap() {
+            let mut subject = asset(
+                AssetType::Algorithm,
+                row["name"].as_str().unwrap(),
+                json!({ "key_size_bits": row["bits"] }),
+            );
+            subject.primitive = serde_json::from_value(row["primitive"].clone()).unwrap();
+            subject.pqc_status = serde_json::from_value(row["status"].clone()).unwrap();
+            for profile in [
+                GuidanceProfile::NsaPqc2026,
+                GuidanceProfile::AsdPqc,
+                GuidanceProfile::NistIr8547,
+            ] {
+                let found = assess_for_profile(profile, &subject, OffsetDateTime::now_utc());
+                let found = found.expect("in scope");
+                row["advice"][profile.as_str()] = json!({
+                    "severity": found.severity,
+                    "recommendation": found.recommendation,
+                    "controls": controls_for_item(profile, found.action, &subject),
+                });
+            }
+        }
+        if std::env::var_os("BOAB_UPDATE_GOLDEN").is_some() {
+            let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        } else {
+            assert_eq!(current, stored, "run with BOAB_UPDATE_GOLDEN=1");
+        }
     }
 
     #[test]

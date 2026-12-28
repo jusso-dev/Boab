@@ -1,0 +1,782 @@
+[
+  {
+    "name": "MD5",
+    "primitive": "hash",
+    "status": "vulnerable",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Replace MD5 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Replace MD5 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "ISM-1766",
+          "ISM-1767",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Replace MD5 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "SHA-1",
+    "primitive": "hash",
+    "status": "vulnerable",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "ISM-1766",
+          "ISM-1767",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Replace SHA-1 with SHA-384 or SHA-512. Where it protects stored passwords, use a password hash such as Argon2id instead.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "3DES",
+    "primitive": "block_cipher",
+    "status": "vulnerable",
+    "bits": 168,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Replace 3DES with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Replace 3DES with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "ISM-1769",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Replace 3DES with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "RC4",
+    "primitive": "stream_cipher",
+    "status": "vulnerable",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Replace RC4 with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Replace RC4 with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "ISM-1769",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Replace RC4 with AES-256 in an authenticated mode such as GCM, and encrypt again any stored data that has to stay confidential.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "RSA",
+    "primitive": "signature",
+    "status": "vulnerable",
+    "bits": 1024,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Where RSA signs, move to ML-DSA-87 (LMS or XMSS for firmware). Where it encrypts or carries keys, move to ML-KEM-1024. Do both as soon as your libraries allow. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Where RSA signs, move to ML-DSA-87 (ML-DSA-65 is approved until 2030). Where it encrypts or carries keys, move to ML-KEM-1024 (ML-KEM-768 is approved until 2030). Do both by the end of 2030. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-256 now. Where RSA signs, move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205). Where it encrypts or carries keys, move to ML-KEM (FIPS 203). Do both before the 2030 deprecation. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "RSA",
+    "primitive": "pke",
+    "status": "vulnerable",
+    "bits": 2048,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA-87 (LMS or XMSS for firmware). Where it encrypts or carries keys, move to ML-KEM-1024. Do both as soon as your libraries allow. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA-87 (ML-DSA-65 is approved until 2030). Where it encrypts or carries keys, move to ML-KEM-1024 (ML-KEM-768 is approved until 2030). Do both by the end of 2030. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205). Where it encrypts or carries keys, move to ML-KEM (FIPS 203). Do both before the 2030 deprecation. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "RSA",
+    "primitive": "signature",
+    "status": "vulnerable",
+    "bits": 4096,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA-87 (LMS or XMSS for firmware). Where it encrypts or carries keys, move to ML-KEM-1024. Do both as soon as your libraries allow. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA-87 (ML-DSA-65 is approved until 2030). Where it encrypts or carries keys, move to ML-KEM-1024 (ML-KEM-768 is approved until 2030). Do both by the end of 2030. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Where RSA signs, move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205). Where it encrypts or carries keys, move to ML-KEM (FIPS 203). Do both before the 2030 deprecation. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "DSA",
+    "primitive": "signature",
+    "status": "vulnerable",
+    "bits": 1024,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Move signatures to ML-DSA-87 (LMS or XMSS for firmware). Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Move signatures to ML-DSA-87 (ML-DSA-65 is approved until 2030) by the end of 2030. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-256 now. Move signatures to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) before the 2030 deprecation. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "DH",
+    "primitive": "key_agreement",
+    "status": "vulnerable",
+    "bits": 1024,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Move key exchange to ML-KEM-1024, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-384 now. Move key exchange to ML-KEM-1024 (ML-KEM-768 is approved until 2030) by the end of 2030, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0472",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "high",
+        "recommendation": "Do not wait for post-quantum support: use at least RSA-3072 or P-256 now. Move key exchange to ML-KEM (FIPS 203) before the 2030 deprecation, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "SP 800-131A"
+        ]
+      }
+    }
+  },
+  {
+    "name": "DH",
+    "primitive": "key_agreement",
+    "status": "vulnerable",
+    "bits": 2048,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024 (ML-KEM-768 is approved until 2030) by the end of 2030, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0472",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM (FIPS 203) before the 2030 deprecation, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ECDH",
+    "primitive": "key_agreement",
+    "status": "vulnerable",
+    "bits": 384,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024 (ML-KEM-768 is approved until 2030) by the end of 2030, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM (FIPS 203) before the 2030 deprecation, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "X25519",
+    "primitive": "key_agreement",
+    "status": "vulnerable",
+    "bits": 255,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM-1024 (ML-KEM-768 is approved until 2030) by the end of 2030, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Move key exchange to ML-KEM (FIPS 203) before the 2030 deprecation, alone or in a hybrid. Start with data that has to stay confidential for years, because traffic recorded today can be decrypted later.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ECDSA-P-256",
+    "primitive": "signature",
+    "status": "vulnerable",
+    "bits": 256,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA-87 (LMS or XMSS for firmware). Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA-87 (ML-DSA-65 is approved until 2030) by the end of 2030. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) before the 2030 deprecation. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Ed25519",
+    "primitive": "signature",
+    "status": "vulnerable",
+    "bits": 255,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA-87 (LMS or XMSS for firmware). Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA-87 (ML-DSA-65 is approved until 2030) by the end of 2030. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Move signatures to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) before the 2030 deprecation. Start with signatures that are trusted for years, such as those on code and firmware.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Kyber",
+    "primitive": "kem",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-KEM-1024.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-KEM-1024 (ML-KEM-768 is approved until 2030).",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-KEM (FIPS 203).",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Dilithium",
+    "primitive": "signature",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-DSA-87 (LMS or XMSS for firmware).",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-DSA-87 (ML-DSA-65 is approved until 2030).",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "medium",
+        "recommendation": "Upgrade the library to one with the final standard, then use ML-DSA (FIPS 204) or SLH-DSA (FIPS 205).",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ML-KEM-512",
+    "primitive": "kem",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Use ML-KEM-1024.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "low",
+        "recommendation": "Use ML-KEM-1024 (ML-KEM-768 is approved until 2030).",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ML-KEM-768",
+    "primitive": "kem",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Use ML-KEM-1024.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ML-KEM-1024",
+    "primitive": "kem",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ML-DSA-44",
+    "primitive": "signature",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Use ML-DSA-87 (LMS or XMSS for firmware).",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "low",
+        "recommendation": "Use ML-DSA-87 (ML-DSA-65 is approved until 2030).",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "ML-DSA-87",
+    "primitive": "signature",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  },
+  {
+    "name": "X25519MLKEM768",
+    "primitive": "kem",
+    "status": "hybrid",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "medium",
+        "recommendation": "Use ML-KEM-1024.",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "ISM-0471",
+          "ISM-0474",
+          "ISM-1995",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203"
+        ]
+      }
+    }
+  },
+  {
+    "name": "SLH-DSA",
+    "primitive": "signature",
+    "status": "resistant",
+    "bits": null,
+    "advice": {
+      "nsa-pqc-2026": {
+        "severity": "low",
+        "recommendation": "Use ML-DSA-87 (LMS or XMSS for firmware).",
+        "controls": [
+          "NSA PP-26-4956 Action 5",
+          "CNSA 2.0"
+        ]
+      },
+      "asd-pqc": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "ISM-0471",
+          "ISM-1991",
+          "ISM-1917"
+        ]
+      },
+      "nist-ir-8547": {
+        "severity": "ok",
+        "recommendation": "No change is needed.",
+        "controls": [
+          "NIST IR 8547",
+          "FIPS 203",
+          "FIPS 204",
+          "FIPS 205"
+        ]
+      }
+    }
+  }
+]

@@ -28,6 +28,8 @@ Describe 'algo_vuln_score' {
         @{ Name = 'sha1'; Bits = $null; Expected = 10 }
         @{ Name = 'RSA'; Bits = 1024; Expected = 10 }
         @{ Name = 'DSA'; Bits = 1024; Expected = 10 }
+        @{ Name = 'DH'; Bits = 1024; Expected = 10 }
+        @{ Name = 'DH'; Bits = 2048; Expected = 9 }
         @{ Name = '3DES'; Bits = $null; Expected = 10 }
         @{ Name = 'RC4'; Bits = $null; Expected = 10 }
         @{ Name = 'RSA'; Bits = 2048; Expected = 9 }

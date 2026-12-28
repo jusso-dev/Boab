@@ -66,7 +66,7 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
     }
     let algo = normalise_algorithm(&asset.algorithm_name);
     let key_bits = key_size_bits(asset);
-    // RSA and DSA at 1024 bits or below. 0 means the size could not be read.
+    // RSA, DSA and DH at 1024 bits or below. 0 means the size could not be read.
     let too_short = key_bits.is_some_and(|b| (1..=1024).contains(&b));
 
     // Broken or sub-broken classical primitives.
@@ -76,7 +76,8 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("sha-0")
         || algo.contains("sha0")
         || contains_sha1(&algo)
-        || (algo.contains("rsa") && too_short)
+        || ((algo.contains("rsa") || algo.starts_with("dh") || algo.contains("diffie"))
+            && too_short)
         || (algo.contains("dsa") && !algo.contains("ecdsa") && !algo.contains("eddsa") && too_short)
         || algo.contains("rc4")
         || algo.contains("rc2")
@@ -287,7 +288,7 @@ pub fn priority_with_weights(
 }
 
 /// Algorithm vulnerability score of a primitive that is already broken by
-/// classical (non-quantum) attacks: MD5, SHA-1, RSA-1024, DSA-1024, 3DES, RC4.
+/// classical (non-quantum) attacks: MD5, SHA-1, RSA-1024, DSA-1024, DH-1024, 3DES, RC4.
 pub const CLASSICALLY_BROKEN: u8 = 10;
 
 /// Assign a triage tier. Classically broken algorithms are exploitable today,
@@ -505,11 +506,13 @@ mod tests {
     }
 
     #[test]
-    fn algo_dsa1024_is_broken() {
-        assert_eq!(
-            algo_vuln_score(&algo_asset("DSA", json!({"key_size_bits": 1024}))),
-            10
-        );
+    fn algo_dsa1024_and_dh1024_are_broken() {
+        for name in ["DSA", "DH"] {
+            let weak = algo_asset(name, json!({"key_size_bits": 1024}));
+            assert_eq!(algo_vuln_score(&weak), 10, "{name}");
+            let longer = algo_asset(name, json!({"key_size_bits": 2048}));
+            assert_eq!(algo_vuln_score(&longer), 9, "{name}");
+        }
     }
 
     #[test]

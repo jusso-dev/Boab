@@ -215,14 +215,14 @@ public static partial class Guidance
             case AssetType.ProtocolEndpoint:
                 return A(5, (Severity.Low, $"{name}: protocol endpoint without TLS details"), "Re-scan with `boab scan tls host:port` to record the negotiated version, suite and group.");
         }
-        if (IsBroken(asset)) return A(5, (Severity.High, $"{name} is classically broken today"), CodeAdvice(p));
+        if (IsBroken(asset)) return A(5, (Severity.High, $"{name} is classically broken today"), CodeAdvice(p, asset, asset.Primitive is Primitive.Kem or Primitive.KeyAgreement, Severity.High));
         var asymmetric = asset.Primitive is Primitive.Signature or Primitive.Kem or Primitive.KeyAgreement or Primitive.Pke
             || asset.PqcStatus is PqcStatus.Vulnerable or PqcStatus.Hybrid or PqcStatus.Resistant;
         if (!asymmetric) return null;
         var exchange = asset.Primitive is Primitive.Kem or Primitive.KeyAgreement || (asset.Primitive is null && IsKeyExchangeName(name));
         var rating = exchange ? RateKeyExchange(p, name, bits) : RateSignature(p, name, bits);
         // Code references are pattern matches, so lower confidence than parsed config.
-        return A(5, (Milder(rating.Severity, Severity.Medium), rating.Issue), CodeAdvice(p));
+        return A(5, (Milder(rating.Severity, Severity.Medium), rating.Issue), CodeAdvice(p, asset, exchange, rating.Severity));
     }
 
     private static Assessment AssessTls(Profile p, CryptoAsset asset)
@@ -442,6 +442,7 @@ public static partial class Guidance
         var exchange = asset.Primitive is Primitive.KeyAgreement or Primitive.Kem || new[] { "ml-kem", "mlkem", "kyber", "x25519", "x448", "ecdh", "xwing", "x-wing" }.Any(n.Contains);
         var dh = n.Contains("ffdhe") || n.StartsWith("dh", StringComparison.Ordinal) || n.Contains("diffie");
         var stateful = n.StartsWith("lms", StringComparison.Ordinal) || n.StartsWith("hss", StringComparison.Ordinal) || n.Contains("xmss");
+        var code = Text(asset, "kind") != "ssh_config_algorithm";
         var hash = n.Contains("sha") && !n.Contains("rsa") && !n.Contains("dsa");
         if (p == Profile.Nsa)
             return action switch
@@ -457,8 +458,9 @@ public static partial class Guidance
                 3 => ["ISM-0471", "ISM-1991", "ISM-1917"],
                 4 when exchange => ["ISM-0471", "ISM-0474", "ISM-1995", "ISM-1917"],
                 4 => ["ISM-0471", "ISM-1991", "ISM-1917"],
-                5 when n.Contains("aes") => ["ISM-1769", "ISM-1917"],
-                5 when hash => ["ISM-1766", "ISM-1767", "ISM-1917"],
+                // A broken cipher or hash is replaced by an approved one, not by a signature.
+                5 when n.Contains("aes") || (code && asset.Primitive is Primitive.BlockCipher or Primitive.StreamCipher) => ["ISM-1769", "ISM-1917"],
+                5 when hash || (code && asset.Primitive is Primitive.Hash or Primitive.Mac) => ["ISM-1766", "ISM-1767", "ISM-1917"],
                 5 when dh => ["ISM-0471", "ISM-0472", "ISM-1917"],
                 5 when exchange => ["ISM-0471", "ISM-0474", "ISM-1995", "ISM-1917"],
                 5 when Text(asset, "kind") is "ssh_config_algorithm" or "openssl_config" or "os_crypto_policy" or "tls_server_config" => ["ISM-0469", "ISM-0471", "ISM-1917"],
