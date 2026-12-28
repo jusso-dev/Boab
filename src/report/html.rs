@@ -812,7 +812,7 @@ fn asset_table<'a>(
             } else {
                 ""
             },
-            asset_type_label(asset.asset_type),
+            asset_type_label(asset),
             esc(&asset.algorithm_name),
             match subject {
                 Some(s) => format!(" &middot; {}", esc(s)),
@@ -970,12 +970,17 @@ fn tier_blurb(tier: u8) -> &'static str {
     }
 }
 
-fn asset_type_label(t: AssetType) -> &'static str {
-    match t {
+fn asset_type_label(asset: &CryptoAsset) -> &'static str {
+    match asset.asset_type {
         AssetType::Algorithm => "Algorithm",
         AssetType::Certificate => "Certificate",
         AssetType::Key => "Key",
-        AssetType::ProtocolEndpoint => "TLS endpoint",
+        AssetType::ProtocolEndpoint => match asset.parameter_set["kind"].as_str() {
+            Some("os_crypto_policy") => "Crypto policy",
+            // Read from a file or code. Nothing can connect to it.
+            Some("openssl_config" | "tls_server_config" | "tls_setting") => "TLS settings",
+            _ => "TLS endpoint",
+        },
         AssetType::LibraryDependency => "Library",
     }
 }
