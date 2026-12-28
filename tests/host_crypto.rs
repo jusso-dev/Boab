@@ -559,6 +559,8 @@ fn certificates_match_the_golden_file_shared_with_dotnet() {
         "certs-modern",
         "certs-embedded",
         "certs-embedded/config",
+        "keystores/truststore.p12",
+        "pkcs12",
     ] {
         let scan = boab::scanners::cert_store::scan_path(&fixture(path), &options).unwrap();
         for f in &scan.findings {

@@ -631,11 +631,11 @@ public static class Program
         File.WriteAllText(good, "right\n");
         File.WriteAllText(bad, "hunter2\n");
         Dedup.PromoteIntoWorkspace(ws, CertStoreScanner.ScanDirectory(store, good));
-        Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "keystore certificate missing");
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 2, "keystore certificate or entry missing");
         var failed = CertStoreScanner.ScanDirectory(store, bad);
         Assert(failed.ErrorMessage?.Contains("incomplete") == true && !failed.ErrorMessage.Contains("hunter2"), "wrong password must be reported without the password");
         Dedup.PromoteIntoWorkspace(ws, failed);
-        Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "a wrong password emptied the inventory");
+        Assert(BoabWorkspace.LoadInventory(ws).Count == 2, "a wrong password emptied the inventory");
     });
 
     /// <summary>The name is part of a keystore entry's identity, so every edition has to find the same one.</summary>
@@ -658,7 +658,7 @@ public static class Program
         var fixtures = BoabWorkspace.CanonicalPath(Path.Combine(repoRoot, "tests", "fixtures"));
         var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "certificates.golden.json")))!.AsArray();
         var password = Path.Combine(fixtures, "keystores", "password.txt");
-        var found = new[] { Path.Combine("keystores", "app.jks"), "jceks", "certs", "certs-modern", "certs-embedded", Path.Combine("certs-embedded", "config") }
+        var found = new[] { Path.Combine("keystores", "app.jks"), "jceks", "certs", "certs-modern", "certs-embedded", Path.Combine("certs-embedded", "config"), Path.Combine("keystores", "truststore.p12"), "pkcs12" }
             .SelectMany(p => CertStoreScanner.ScanDirectory(Path.Combine(fixtures, p), password, "fixture").Findings).ToList();
         Assert(found.Count == golden.Count, $"expected {golden.Count} certificate findings, got {found.Count}");
         var escaped = JsonSerializer.Serialize(fixtures).Trim('"');
@@ -679,6 +679,18 @@ public static class Program
             Assert(entries.Count == 3 && entries.All(e => !e.Evidence["parameter_set"]!["integrity_verified"]!.GetValue<bool>()), "a wrong password must leave entries unverified");
             var refused = CertStoreScanner.ScanDirectory(Path.Combine(fixtures, "keystores", "truststore.p12"), wrong, "fixture");
             Assert(refused.ErrorMessage?.EndsWith("not a readable PKCS#12 store (wrong or missing password, or damaged file)", StringComparison.Ordinal) == true, $"unexpected PKCS#12 error: {refused.ErrorMessage}");
+            // A damaged PKCS#12 store is an error, never a crash.
+            var whole = File.ReadAllBytes(Path.Combine(fixtures, "pkcs12", "unprotected.pfx"));
+            var secret = File.ReadAllText(password).Trim();
+            for (var i = 0; i < whole.Length; i++)
+                foreach (var value in new byte[] { 0x00, 0x30, 0x80, 0xff })
+                {
+                    byte[] damaged = [.. whole];
+                    damaged[i] = value;
+                    foreach (var attempt in new[] { damaged, whole[..i] })
+                        try { Pkcs12Store.Parse(attempt, secret); }
+                        catch (InvalidDataException) { }
+                }
             // Truncated stores are listed as unreadable, never a crash.
             var bytes = File.ReadAllBytes(Path.Combine(fixtures, "jceks", "secrets.jceks"));
             foreach (var length in new[] { 4, 11, 60, bytes.Length / 2, bytes.Length - 21 })

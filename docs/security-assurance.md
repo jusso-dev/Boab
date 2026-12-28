@@ -109,11 +109,11 @@ local controls where needed:
    sensitivity level as the scanned source code; do not publish raw scan files
    publicly if your source repo is private. (`boab report --format cbom` and
    `boab report --format html` do **not** include raw source snippets.)
-2. **PKCS#12 in-memory decryption:** The third-party `p12-keystore` parser
-   decrypts shrouded key bags in memory when opening a `.p12`/`.pfx` file
-   before Boab discards them unread. If your policy forbids even transient
-   in-memory decryption of private key archives on the scanning host, scan
-   certificate-only truststores or JKS stores instead.
+2. **PKCS#12 files:** Boab uses the store password to decrypt the certificates in
+   a `.p12`/`.pfx` file. Private and secret keys are encrypted separately, and
+   stay encrypted: Boab reads only their names. A store that holds its keys in
+   plain text inside the same encrypted part as its certificates is rare, and
+   there they pass through memory unread.
 3. **PowerShell vs. Rust:** Both the Rust binary and PowerShell module read and
    write the same `.boab/` workspace. In high-assurance environments, prefer
    the compiled Rust binary with `cargo audit` and pinned dependencies, or

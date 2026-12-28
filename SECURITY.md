@@ -55,14 +55,11 @@ Boab enforces the following invariants by design:
      detected from directory listings by filename only and are **never opened**.
    - **JKS / JCEKS (`scan certs`):** Protected private key blobs and sealed
      secret key payloads are skipped by byte length and never decrypted.
-   - **PKCS#12 (`scan certs`):** Only certificate metadata is read;
-     `PrivateKeyChain::key()` is never called. Keystore passwords read from
+   - **PKCS#12 (`scan certs`):** Only certificates and entry names are read.
+     Encrypted private and secret keys are never decrypted. Keystore passwords read from
      `--password-file` are held in `zeroize::Zeroizing` buffers (wiped on drop),
      never written to `.boab/`, and Boab warns on Unix if the password file is
      group- or world-readable.
-     *(Note: the underlying `p12-keystore` crate decrypts shrouded key bags in
-     memory while parsing the archive. Scan certificate-only truststores or JKS
-     where even transient in-memory decryption is outside policy.)*
    - **Cloud KMS (`scan kms`):** Offline metadata-only JSON parsing. No cloud
      SDKs or credentials are used. Azure public key parameters (`n`, `e`, `x`,
      `y`) are dropped after computing key length.

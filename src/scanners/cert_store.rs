@@ -8,12 +8,8 @@
 //! How each format treats private key bytes:
 //! - JKS and JCEKS: protected key blobs are skipped by length and never
 //!   decrypted or decoded (`src/scanners/jks.rs`).
-//! - PKCS#12: the `p12-keystore` importer decrypts shrouded key bags with the
-//!   store password as part of parsing and holds the plaintext in memory until
-//!   the store is dropped at the end of `parse_pkcs12`. Boab never reads those
-//!   bytes (`PrivateKeyChain::key` is not called) and they never leave the
-//!   function. Use a certificate-only truststore, or JKS, where even in-memory
-//!   decryption is not acceptable.
+//! - PKCS#12: encrypted keys are listed by their labels and never decrypted
+//!   (`src/scanners/pkcs12.rs`).
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -442,145 +438,36 @@ fn parse_pkcs12(
     password: Option<&str>,
     host: &str,
 ) -> Result<Vec<Finding>> {
-    use p12_keystore::{KeyStore, KeyStoreEntry, Pkcs12ImportPolicy};
-    // `from_pkcs12` verifies the MAC only when the file carries one, so
-    // record whether there was one to verify.
-    let mac_present = pkcs12_has_mac(bytes);
-    let store =
-        KeyStore::from_pkcs12(bytes, password.unwrap_or(""), Pkcs12ImportPolicy::Relaxed)
-            .context("not a readable PKCS#12 store (wrong or missing password, or damaged file)")?;
-    let mut out = Vec::new();
-    let mut entries = Vec::new();
-    for (alias, entry) in store.entries() {
-        match entry {
-            KeyStoreEntry::Certificate(c) => {
-                if let Ok(f) = finding_from_der(scan_id, file, c.as_der()) {
-                    out.push(f);
-                }
-                entries.push((alias.clone(), "trusted_certificate", vec![c.as_der()]));
-            }
-            // Only the certificate chain is read. `chain.key()` is never called.
-            KeyStoreEntry::PrivateKeyChain(chain) => {
-                for c in chain.certs() {
-                    if let Ok(f) = finding_from_der(scan_id, file, c.as_der()) {
-                        out.push(f);
-                    }
-                }
-                let certs = chain.certs().iter().map(|c| c.as_der()).collect();
-                entries.push((alias.clone(), "private_key", certs));
-            }
-            KeyStoreEntry::Secret(_) => {}
-        }
-    }
+    let store = crate::scanners::pkcs12::parse(bytes, password.unwrap_or(""))?;
+    let mut seen = HashSet::new();
+    let mut out: Vec<Finding> = store
+        .certificates
+        .iter()
+        .filter(|der| seen.insert(der.as_slice()))
+        .filter_map(|der| finding_from_der(scan_id, file, der).ok())
+        .collect();
     let meta = KeystoreMeta {
         store_type: "PKCS12",
-        // A successful parse with a MAC means the MAC matched; without one,
-        // nothing was checked.
-        integrity_verified: mac_present.then_some(true),
+        integrity_verified: store.integrity_verified,
     };
-    for (alias, entry_type, certs) in entries {
+    for entry in &store.entries {
+        let certs: Vec<&[u8]> = entry
+            .chain
+            .iter()
+            .map(|i| store.certificates[*i].as_slice())
+            .collect();
         out.push(keystore_entry_finding(
-            scan_id, file, host, &meta, &alias, entry_type, &certs, None,
+            scan_id,
+            file,
+            host,
+            &meta,
+            &entry.alias,
+            entry.entry_type,
+            &certs,
+            None,
         ));
     }
     Ok(out)
-}
-
-/// True when a PFX carries `macData`: the outer SEQUENCE has a third element
-/// after `version` and `authSafe`. Handles both DER definite length and BER
-/// indefinite length (which `openssl pkcs12 -export` commonly emits).
-#[cfg(feature = "pkcs12")]
-fn pkcs12_has_mac(bytes: &[u8]) -> bool {
-    /// Advance past one BER/DER TLV element at `pos`, returning the next offset.
-    fn skip_tlv(b: &[u8], pos: usize, depth: usize) -> Option<usize> {
-        if depth > 32 {
-            return None;
-        }
-        let tag = *b.get(pos)?;
-        let mut i = pos + 1;
-        if tag & 0x1F == 0x1F {
-            loop {
-                let tb = *b.get(i)?;
-                i += 1;
-                if tb & 0x80 == 0 {
-                    break;
-                }
-            }
-        }
-        let first = *b.get(i)?;
-        i += 1;
-        if first == 0x80 {
-            // Indefinite length: only valid on constructed tags; ends with 0x00 0x00.
-            if tag & 0x20 == 0 {
-                return None;
-            }
-            while b.get(i..i + 2) != Some(&[0x00, 0x00]) {
-                i = skip_tlv(b, i, depth + 1)?;
-            }
-            return Some(i + 2);
-        }
-        let len = if first < 0x80 {
-            first as usize
-        } else {
-            let n = (first & 0x7F) as usize;
-            if n == 0 || n > 4 {
-                return None;
-            }
-            let mut l = 0usize;
-            for k in 0..n {
-                l = (l << 8) | *b.get(i + k)? as usize;
-            }
-            i += n;
-            l
-        };
-        let end = i.checked_add(len)?;
-        (end <= b.len()).then_some(end)
-    }
-
-    // Outer PFX must be a SEQUENCE (0x30).
-    if bytes.first().copied() != Some(0x30) {
-        return false;
-    }
-    let first_len = match bytes.get(1) {
-        Some(&l) => l,
-        None => return false,
-    };
-    let (mut pos, end, indefinite) = if first_len == 0x80 {
-        (2usize, bytes.len(), true)
-    } else if first_len < 0x80 {
-        let end = 2usize.saturating_add(first_len as usize);
-        if end > bytes.len() {
-            return false;
-        }
-        (2usize, end, false)
-    } else {
-        let n = (first_len & 0x7F) as usize;
-        if n == 0 || n > 4 || bytes.len() < 2 + n {
-            return false;
-        }
-        let mut len = 0usize;
-        for k in 0..n {
-            len = (len << 8) | bytes[2 + k] as usize;
-        }
-        let start = 2 + n;
-        let Some(end) = start.checked_add(len).filter(|e| *e <= bytes.len()) else {
-            return false;
-        };
-        (start, end, false)
-    };
-
-    let mut count = 0usize;
-    while pos < end {
-        if indefinite && bytes.get(pos..pos + 2) == Some(&[0x00, 0x00]) {
-            break;
-        }
-        let Some(next) = skip_tlv(&bytes[..end], pos, 0) else {
-            return false;
-        };
-        pos = next;
-        count += 1;
-    }
-    count >= 3
 }
 
 fn parse_jks(

@@ -11,9 +11,8 @@
 #   * validity is the Unix timestamp of UTCTime/GeneralizedTime.
 #   * the fingerprint is SHA-256 over exactly the bytes handed to the parser:
 #     the full PEM block contents, or the whole file for DER fallback.
-# PKCS#12 files are read with System.Security.Cryptography.Pkcs.Pkcs12Info,
-# and the certificates are chosen the way the Rust `p12-keystore` crate
-# chooses them (see Get-BoabPkcs12CertificateDers).
+# PKCS#12 files are read with System.Security.Cryptography.Pkcs.Pkcs12Info (see
+# Get-BoabPkcs12Entries). Keys in them are never decrypted.
 #
 # The DER/X.509 helpers here are also used by Tls.ps1.
 
@@ -841,25 +840,58 @@ function Get-BoabBagAttributeDer {
     return $null
 }
 
+function Test-BoabPkcs12Pbmac1 {
+    <#
+    .SYNOPSIS
+    Check the PBMAC1 integrity value (RFC 9579) of a PKCS#12 file, which
+    Pkcs12Info does not know. $null when the file uses another kind.
+    #>
+    param([byte[]] $Bytes, [string] $Password)
+    $children = { param($Header) , (Get-BoabDerChildren -Bytes $Bytes -Header $Header) }
+    $content = { param($Header) , (Get-BoabDerContent -Bytes $Bytes -Header $Header) }
+    try {
+        $pfx = & $children (Read-BoabDerHeader -Bytes $Bytes -Offset 0)
+        if ($pfx.Count -lt 3) { return $null }
+        $digestInfo = & $children (& $children $pfx[2])[0]
+        $algorithm = & $children $digestInfo[0]
+        if ((Read-BoabDerOid -Bytes $Bytes -Header $algorithm[0]) -cne '1.2.840.113549.1.5.14') { return $null }
+    }
+    catch { return $null }
+    $hashOf = {
+        param($Header)
+        switch (Read-BoabDerOid -Bytes $Bytes -Header (& $children $Header)[0]) {
+            '1.2.840.113549.2.7' { 'SHA1' }
+            '1.2.840.113549.2.9' { 'SHA256' }
+            '1.2.840.113549.2.10' { 'SHA384' }
+            '1.2.840.113549.2.11' { 'SHA512' }
+            default { throw 'PKCS12: unsupported MAC algorithm' }
+        }
+    }
+    $number = { param($Header) $n = 0L; foreach ($b in (& $content $Header)) { $n = $n * 256 + $b }; $n }
+    $parameters = & $children $algorithm[1]
+    # PBKDF2 settings: salt, rounds, the key length, then the hash.
+    $kdf = & $children (& $children $parameters[0])[1]
+    $rounds = & $number $kdf[1]
+    if ($rounds -lt 1 -or $rounds -gt 1000000) { throw 'PKCS12: unreasonable iteration count' }
+    $kdfHash = if ($kdf.Count -gt 3) { & $hashOf $kdf[3] } else { 'SHA1' }
+    $key = [System.Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2([System.Text.Encoding]::UTF8.GetBytes($Password), (& $content $kdf[0]), [int]$rounds, [System.Security.Cryptography.HashAlgorithmName]::new($kdfHash), [int](& $number $kdf[2]))
+    $safe = & $content (& $children (& $children $pfx[1])[1])[0]
+    $mac = [System.Security.Cryptography.IncrementalHash]::CreateHMAC([System.Security.Cryptography.HashAlgorithmName]::new((& $hashOf $parameters[1])), $key)
+    try {
+        $mac.AppendData($safe)
+        return Test-BoabBytesEqual $mac.GetHashAndReset() (& $content $digestInfo[1])
+    }
+    finally { $mac.Dispose() }
+}
+
 function Get-BoabPkcs12Entries {
     <#
     .SYNOPSIS
-    Entries of a PKCS#12 file: @{ MacVerified; Entries }, each entry
-    @{ Alias; Type; Certificates } with the leaf first. MacVerified is $null when
-    the file carries no MAC. Entries are chosen and ordered like Rust
-    `p12_keystore::KeyStore::from_pkcs12` + `entries()`:
-      * the MAC (if any) must verify with the password ('' when none given);
-      * every PKCS#8 shrouded key bag with a localKeyId becomes an entry whose
-        chain is the certificate with the same localKeyId, followed by issuers
-        found by matching subject/issuer strings (not counting certs marked as
-        Java "trusted"), stopping at a self-signed issuer;
-      * certificates with no localKeyId that carry the Oracle trusted-key-usage
-        attribute (Java truststores) become single-cert entries;
-      * entries are keyed by friendlyName (else the subject string) and come
-        out in ordinal key order; later entries with the same key replace
-        earlier ones.
-    A certificate-only PKCS#12 without the Oracle attribute therefore yields
-    nothing, as in Rust. Throws on any parse or password error.
+    Contents of a PKCS#12 file: @{ MacVerified; Certificates; Entries }, each entry
+    @{ Alias; Type; Certificates } with the entry's own certificate first. Port of
+    src/scanners/pkcs12.rs. MacVerified is $null when the file has no integrity
+    check. Throws when that check fails, or on any other problem. A key is told
+    apart by its bag and its labels, so its encrypted bytes are never decrypted.
     #>
     [CmdletBinding()]
     param(
@@ -871,96 +903,82 @@ function Get-BoabPkcs12Entries {
     $info = [System.Security.Cryptography.Pkcs.Pkcs12Info]::Decode([System.ReadOnlyMemory[byte]]::new($Bytes), [ref]$consumed, $false)
     $macVerified = $null
     if ($info.IntegrityMode -eq [System.Security.Cryptography.Pkcs.Pkcs12IntegrityMode]::Password) {
-        if (-not $info.VerifyMac($Password)) { throw 'PKCS12 MAC verification failed' }
-        $macVerified = $true
+        $macVerified = Test-BoabPkcs12Pbmac1 -Bytes $Bytes -Password $Password
+        if ($null -eq $macVerified) { $macVerified = $info.VerifyMac($Password) }
+        if (-not $macVerified) { throw 'PKCS12 MAC verification failed' }
     }
 
-    $keys = [System.Collections.Generic.List[object]]::new()
     $certs = [System.Collections.Generic.List[object]]::new()
-    foreach ($sc in $info.AuthenticatedSafe) {
+    $privateKeys = [System.Collections.Generic.List[object]]::new()
+    $secretKeys = [System.Collections.Generic.List[object]]::new()
+    $pending = [System.Collections.Generic.Queue[object]]::new()
+    foreach ($contents in $info.AuthenticatedSafe) { $pending.Enqueue($contents) }
+    while ($pending.Count) {
+        $sc = $pending.Dequeue()
         switch ($sc.ConfidentialityMode) {
             ([System.Security.Cryptography.Pkcs.Pkcs12ConfidentialityMode]::None) { }
             ([System.Security.Cryptography.Pkcs.Pkcs12ConfidentialityMode]::Password) { $sc.Decrypt($Password) }
             default { throw 'PKCS12: unsupported content type' }
         }
         foreach ($bag in $sc.GetBags()) {
-            $localKeyId = $null
+            $labels = @{ Name = $null; KeyId = $null; Trusted = $false }
             $lk = Get-BoabBagAttributeDer -Bag $bag -Oid '1.2.840.113549.1.9.21'
-            if ($null -ne $lk) {
-                try {
-                    $h = Read-BoabDerHeader -Bytes $lk -Offset 0
-                    if ($h.Class -eq 0 -and $h.Tag -eq 4) { $localKeyId = [System.Convert]::ToHexString((Get-BoabDerContent -Bytes $lk -Header $h)) }
-                }
-                catch { $localKeyId = $null }
-            }
-            $friendly = $null
+            if ($null -ne $lk) { $labels.KeyId = [System.Convert]::ToHexString((Get-BoabDerContent -Bytes $lk -Header (Read-BoabDerHeader -Bytes $lk -Offset 0))).ToLowerInvariant() }
             $fn = Get-BoabBagAttributeDer -Bag $bag -Oid '1.2.840.113549.1.9.20'
-            if ($null -ne $fn) {
-                try {
-                    $h = Read-BoabDerHeader -Bytes $fn -Offset 0
-                    if ($h.Class -eq 0 -and $h.Tag -eq 30) { $friendly = ConvertFrom-BoabX509AttributeValue -Bytes $fn -Header $h }
-                }
-                catch { $friendly = $null }
-            }
-            $trusted = $false
-            $tr = Get-BoabBagAttributeDer -Bag $bag -Oid '2.16.840.1.113894.746875.1.1'
-            if ($null -ne $tr) {
-                try {
-                    $h = Read-BoabDerHeader -Bytes $tr -Offset 0
-                    $trusted = (Read-BoabDerOid -Bytes $tr -Header $h) -eq '2.5.29.37.0'
-                }
-                catch { $trusted = $false }
-            }
+            if ($null -ne $fn) { $labels.Name = [System.Text.Encoding]::BigEndianUnicode.GetString((Get-BoabDerContent -Bytes $fn -Header (Read-BoabDerHeader -Bytes $fn -Offset 0))) }
+            # Java marks the certificates it trusts with this.
+            $labels.Trusted = $null -ne (Get-BoabBagAttributeDer -Bag $bag -Oid '2.16.840.1.113894.746875.1.1')
 
             if ($bag -is [System.Security.Cryptography.Pkcs.Pkcs12CertBag]) {
-                if (-not $bag.IsX509Certificate) { throw 'PKCS12: unsupported certificate type' }
-                $der = [byte[]]$bag.GetCertificate().RawData
-                $parsed = ConvertFrom-BoabX509Der -Der $der
-                $certs.Add([pscustomobject]@{
-                        Der        = $der
-                        Subject    = $parsed.Subject
-                        Issuer     = $parsed.Issuer
-                        LocalKeyId = $localKeyId
-                        Friendly   = $friendly
-                        Trusted    = $trusted
-                    })
+                if (-not $bag.IsX509Certificate) { continue }
+                $labels.Der = [byte[]]$bag.GetCertificate().RawData
+                $parsed = ConvertFrom-BoabX509Der -Der $labels.Der
+                $labels.Subject = $parsed.Subject
+                $labels.Issuer = $parsed.Issuer
+                $certs.Add($labels)
             }
-            elseif ($bag -is [System.Security.Cryptography.Pkcs.Pkcs12ShroudedKeyBag]) {
-                if ($null -ne $localKeyId) {
-                    $keys.Add([pscustomobject]@{ LocalKeyId = $localKeyId; Friendly = $friendly })
-                }
-            }
+            elseif ($bag -is [System.Security.Cryptography.Pkcs.Pkcs12ShroudedKeyBag] -or $bag -is [System.Security.Cryptography.Pkcs.Pkcs12KeyBag]) { $privateKeys.Add($labels) }
+            elseif ($bag -is [System.Security.Cryptography.Pkcs.Pkcs12SecretBag]) { $secretKeys.Add($labels) }
+            elseif ($bag -is [System.Security.Cryptography.Pkcs.Pkcs12SafeContentsBag]) { $pending.Enqueue($bag.SafeContents) }
         }
     }
 
     $entries = [System.Collections.Generic.SortedDictionary[string, object]]::new([System.StringComparer]::Ordinal)
-    foreach ($key in $keys) {
-        $entry = $null
-        foreach ($c in $certs) { if ($null -ne $c.LocalKeyId -and $c.LocalKeyId -eq $key.LocalKeyId) { $entry = $c; break } }
-        if ($null -eq $entry) { continue }
-        $alias = if ($null -ne $key.Friendly) { $key.Friendly } else { $entry.Subject }
-        $chain = [System.Collections.Generic.List[byte[]]]::new()
-        $chain.Add($entry.Der)
-        $leafSubject = $entry.Subject
-        for ($guard = 0; $guard -lt 64; $guard++) {
-            $issuer = $null
-            foreach ($c in $certs) { if ($c.Subject -ceq $entry.Issuer -and -not $c.Trusted) { $issuer = $c; break } }
-            if ($null -eq $issuer) { break }
-            if ($issuer.Subject -cne $leafSubject) { $chain.Add($issuer.Der) }
-            if ($issuer.Issuer -ceq $issuer.Subject) { break }
-            $entry = $issuer
+    $add = {
+        param([string] $Alias, [string] $Type, $Chain)
+        # Two entries can have one name.
+        $unique = $Alias
+        for ($count = 2; $entries.ContainsKey($unique); $count++) { $unique = "$Alias#$count" }
+        $ders = [System.Collections.Generic.List[byte[]]]::new()
+        foreach ($c in $Chain) { $ders.Add($c.Der) }
+        $entries[$unique] = @{ Alias = $unique; Type = $Type; Certificates = $ders }
+    }
+    # Join each key with its certificate by their shared ID, and that one with its issuers.
+    foreach ($key in $privateKeys) {
+        $own = $null
+        foreach ($c in $certs) { if ($null -ne $c.KeyId -and $c.KeyId -ceq $key.KeyId) { $own = $c; break } }
+        $chain = [System.Collections.Generic.List[object]]::new()
+        $next = $own
+        while ($null -ne $next -and -not $chain.Contains($next)) {
+            $chain.Add($next)
+            $last = $next
+            $next = $null
+            if ($last.Subject -cne $last.Issuer) {
+                foreach ($c in $certs) { if ($c.Subject -ceq $last.Issuer -and -not $c.Trusted) { $next = $c; break } }
+            }
         }
-        $entries[$alias] = @{ Alias = $alias; Type = 'private_key'; Certificates = $chain }
+        $alias = if ($null -ne $key.Name) { $key.Name } elseif ($own) { $own.Subject } elseif ($null -ne $key.KeyId) { $key.KeyId } else { 'unnamed' }
+        & $add $alias 'private_key' $chain
     }
     foreach ($c in $certs) {
-        if ($null -eq $c.LocalKeyId -and $c.Trusted) {
-            $alias = if ($null -ne $c.Friendly) { $c.Friendly } else { $c.Subject }
-            $one = [System.Collections.Generic.List[byte[]]]::new()
-            $one.Add($c.Der)
-            $entries[$alias] = @{ Alias = $alias; Type = 'trusted_certificate'; Certificates = $one }
-        }
+        if ($c.Trusted -and $null -eq $c.KeyId) { & $add $(if ($null -ne $c.Name) { $c.Name } else { $c.Subject }) 'trusted_certificate' @(, $c) }
     }
-    @{ MacVerified = $macVerified; Entries = @($entries.Values) }
+    foreach ($key in $secretKeys) {
+        & $add $(if ($null -ne $key.Name) { $key.Name } elseif ($null -ne $key.KeyId) { $key.KeyId } else { 'unnamed' }) 'secret_key' @()
+    }
+    $all = [System.Collections.Generic.List[byte[]]]::new()
+    foreach ($c in $certs) { $all.Add($c.Der) }
+    @{ MacVerified = $macVerified; Certificates = $all; Entries = @($entries.Values) }
 }
 
 # ----------------------------------------------------------------------------
@@ -1014,10 +1032,15 @@ function Add-BoabKeystoreFindings {
     secret key has no certificate and its type is inside the sealed bytes, so its
     algorithm is unknown.
     #>
-    param([System.Collections.Generic.List[object]] $Findings, [string] $ScanId, [string] $FileDisplay, [string] $HostLabel, [string] $StoreType, $IntegrityVerified, [object[]] $Entries, [switch] $EntriesLast)
-    $assets = [System.Collections.Generic.List[object]]::new()
+    param([System.Collections.Generic.List[object]] $Findings, [string] $ScanId, [string] $FileDisplay, [string] $HostLabel, [string] $StoreType, $IntegrityVerified, [object[]] $Entries, [System.Collections.Generic.List[byte[]]] $Certificates)
+    # When the store lists its certificates, each is recorded once, before the entries.
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($der in $Certificates) {
+        if ($seen.Add([System.Convert]::ToBase64String($der))) { $Findings.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $FileDisplay -Der $der)) }
+    }
     foreach ($entry in $Entries) {
         foreach ($der in $entry.Certificates) {
+            if ($null -ne $Certificates) { break }
             # An unreadable certificate is still counted by the entry below.
             try { $Findings.Add((New-BoabCertificateFinding -ScanId $ScanId -Target $FileDisplay -Der $der)) } catch { $null = $_ }
         }
@@ -1050,9 +1073,8 @@ function Add-BoabKeystoreFindings {
         }
         $asset = New-BoabHostAssetFinding -ScanId $ScanId -SourceType 'file' -Kind 'keystore_entry' -HostLabel $HostLabel -Location $FileDisplay -AssetName "$FileDisplay|$($entry.Alias)" `
             -Algorithm $class.Name -Status $class.Status -Primitive $class.Primitive -Bits $bits -Extra $extra
-        if ($EntriesLast) { $assets.Add($asset) } else { $Findings.Add($asset) }
+        $Findings.Add($asset)
     }
-    $Findings.AddRange($assets)
 }
 
 function Read-BoabBoundedBytes {
@@ -1117,7 +1139,7 @@ function Get-BoabCertFileFindings {
                 $Problem.Value = 'not a readable PKCS#12 store (wrong or missing password, or damaged file)'
                 break
             }
-            Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -EntriesLast
+            Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -Certificates $store.Certificates
             break
         }
         { $_ -in 'jks', 'jceks' } {
@@ -1132,7 +1154,7 @@ function Get-BoabCertFileFindings {
                 Add-BoabKeystoreFindings @keystore -StoreType $store.StoreType -IntegrityVerified $store.IntegrityVerified -Entries $store.Entries
             }
             elseif ($null -ne $store) {
-                Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -EntriesLast
+                Add-BoabKeystoreFindings @keystore -StoreType 'PKCS12' -IntegrityVerified $store.MacVerified -Entries $store.Entries -Certificates $store.Certificates
             }
             else {
                 # Listed, so an unreadable store still shows up in the inventory.

@@ -168,17 +168,13 @@ public static class CertStoreScanner
         switch (Path.GetExtension(file).ToLowerInvariant())
         {
             case ".p12" or ".pfx":
-                // Aliases are not available on every platform, so only the certificates are recorded.
-                X509Certificate2Collection store;
-                try { store = X509CertificateLoader.LoadPkcs12Collection(bytes, password ?? ""); }
-                catch (System.Security.Cryptography.CryptographicException) { throw new InvalidDataException("not a readable PKCS#12 store (wrong or missing password, or damaged file)"); }
-                Add(store);
+                AddPkcs12(scan, file, host, Pkcs12Store.Parse(bytes, password));
                 break;
             case ".jks" or ".jceks":
                 try
                 {
                     if (JavaKeystore.IsJavaKeystore(bytes)) AddJavaKeystore(scan, file, host, JavaKeystore.Parse(bytes, password));
-                    else Add(X509CertificateLoader.LoadPkcs12Collection(bytes, password ?? "")); // Java 9+ writes PKCS#12 into .jks files
+                    else AddPkcs12(scan, file, host, Pkcs12Store.Parse(bytes, password)); // Java 9+ writes PKCS#12 into .jks files
                 }
                 catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException or OverflowException)
                 {
@@ -241,6 +237,20 @@ public static class CertStoreScanner
         return bundle;
     }
 
+    private static void AddPkcs12(Scan scan, string file, string host, Pkcs12Store store)
+    {
+        foreach (var der in store.Certificates.DistinctBy(Convert.ToHexString))
+        {
+            using var certificate = X509CertificateLoader.LoadCertificate(der);
+            scan.Findings.Add(CertificateFinding.Create(scan.Id, file, certificate, der));
+        }
+        foreach (var entry in store.Entries)
+        {
+            var chain = new JavaKeystore.Entry(entry.Alias, entry.Type, [.. entry.Chain.Select(i => store.Certificates[i])], null);
+            scan.Findings.Add(KeystoreEntry(file, host, "PKCS12", store.IntegrityVerified, chain).ToFinding(scan.Id, SourceType.File, Confidence.High));
+        }
+    }
+
     private static void AddJavaKeystore(Scan scan, string file, string host, JavaKeystore store)
     {
         if (store.IntegrityVerified == false)
@@ -256,7 +266,7 @@ public static class CertStoreScanner
                 }
                 catch (System.Security.Cryptography.CryptographicException) { /* the entry below still lists it */ }
             }
-            scan.Findings.Add(KeystoreEntry(file, host, store, entry).ToFinding(scan.Id, SourceType.File, Confidence.High));
+            scan.Findings.Add(KeystoreEntry(file, host, store.StoreType, store.IntegrityVerified, entry).ToFinding(scan.Id, SourceType.File, Confidence.High));
         }
     }
 
@@ -264,15 +274,15 @@ public static class CertStoreScanner
     /// One key per alias, with algorithm and size from the leaf certificate. A secret key has no
     /// certificate, and its own type is inside the sealed bytes, so its algorithm is unknown.
     /// </summary>
-    private static HostAsset KeystoreEntry(string file, string host, JavaKeystore store, JavaKeystore.Entry entry)
+    private static HostAsset KeystoreEntry(string file, string host, string storeType, bool? integrityVerified, JavaKeystore.Entry entry)
     {
         var extra = new JsonObject
         {
-            ["store_type"] = store.StoreType,
+            ["store_type"] = storeType,
             ["alias"] = entry.Alias,
             ["entry_type"] = entry.Type,
             ["chain_length"] = entry.Certificates.Count,
-            ["integrity_verified"] = store.IntegrityVerified
+            ["integrity_verified"] = integrityVerified
         };
         if (entry.SealAlgorithm is not null) extra["seal_algorithm"] = entry.SealAlgorithm;
         CertificateFinding.Details? leaf = null;

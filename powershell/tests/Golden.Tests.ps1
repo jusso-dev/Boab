@@ -209,7 +209,7 @@ Describe 'Certificates and keystores' {
             $Fixtures = Resolve-BoabCanonicalPath -Path $Fixtures
             $golden = ConvertFrom-BoabJson -Json ([System.IO.File]::ReadAllText((Join-Path $Fixtures 'certificates.golden.json')))
             $password = Join-Path $Fixtures 'keystores' 'password.txt'
-            $findings = @(foreach ($path in (Join-Path 'keystores' 'app.jks'), 'jceks', 'certs', 'certs-modern', 'certs-embedded', (Join-Path 'certs-embedded' 'config')) {
+            $findings = @(foreach ($path in (Join-Path 'keystores' 'app.jks'), 'jceks', 'certs', 'certs-modern', 'certs-embedded', (Join-Path 'certs-embedded' 'config'), (Join-Path 'keystores' 'truststore.p12'), 'pkcs12') {
                     (Invoke-BoabCertStoreScan -Path (Join-Path $Fixtures $path) -PasswordFile $password -HostLabel 'fixture').findings
                 })
             $findings.Count | Should -Be $golden.Count

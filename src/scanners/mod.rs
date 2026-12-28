@@ -6,6 +6,8 @@ pub mod codebase;
 pub mod host;
 pub mod jks;
 pub mod kms;
+#[cfg(feature = "pkcs12")]
+pub mod pkcs12;
 pub mod tls;
 
 use std::path::Path;

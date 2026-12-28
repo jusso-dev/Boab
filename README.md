@@ -512,7 +512,7 @@ Walks a directory for files matching `.pem`, `.crt`, `.cer`, `.der`,
 | ------ | ------ | ----- |
 | PEM (`.pem`, `.crt`, `.cer`, `.p7b`) | `x509-parser` | Multi-block files supported. |
 | DER (`.der`) | `x509-parser` | |
-| PKCS#12 (`.p12`, `.pfx`) | `p12-keystore` | Password via `--password-file`. |
+| PKCS#12 (`.p12`, `.pfx`) | in-tree reader | Lists aliases and certificates; keys stay encrypted. Password via `--password-file`. |
 | JKS and JCEKS (`.jks`, `.jceks`) | in-tree reader | Lists aliases and certificates; protected key blobs are skipped unread. |
 
 Certificates inside Kubernetes manifests, kubeconfig files, Terraform state and

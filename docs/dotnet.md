@@ -60,7 +60,6 @@ dotnet run --project dotnet/tests/Boab.Tests/Boab.Tests.csproj
 ./dotnet/publish/osx-arm64/boab report --format cbom --push --url https://grc.example.com/cbom
 ```
 
-The scanners record the same evidence as the Rust edition, with one exception:
-.NET cannot read PKCS#12 aliases on every platform, so `.p12` and `.pfx` files
-produce their certificates but no `keystore_entry` assets. JKS and JCEKS stores
-produce both.
+The scanners record the same evidence as the Rust edition. One thing depends on
+the platform: PKCS#12 files that old tools encrypted with RC2 can be read only
+where .NET supports RC2.

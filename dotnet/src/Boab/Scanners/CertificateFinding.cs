@@ -17,6 +17,8 @@ internal static class CertificateFinding
         public string? NonNistCurve => Curve is "P-256" or "P-384" or "P-521" ? null : Curve;
     }
 
+    public static (string Subject, string Issuer) Names(X509Certificate2 cert) => (Name(cert.SubjectName.RawData), Name(cert.IssuerName.RawData));
+
     public static Details Read(X509Certificate2 cert, byte[] der)
     {
         var signatureOid = cert.SignatureAlgorithm.Value ?? "unknown";

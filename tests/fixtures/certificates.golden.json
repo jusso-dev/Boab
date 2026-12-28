@@ -578,5 +578,386 @@
     },
     "source_location": "<ROOT>/certs-embedded/config|CN=ecdsa-p256.example, O=Boab Demo, C=AU",
     "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/keystores/truststore.p12",
+      "subject": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+      "issuer": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.11",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 4096,
+      "not_before_unix": 1779154843,
+      "not_after_unix": 2409874843,
+      "fingerprint_sha256": "2315e518344eecdd494735e1bab3474daa67e7a7440a60f16db7e2091d58bee6",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/keystores/truststore.p12|CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/keystores/truststore.p12|CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/keystores/truststore.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/keystores/truststore.p12",
+        "primitive": "signature",
+        "key_size_bits": 4096,
+        "store_type": "PKCS12",
+        "alias": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+        "entry_type": "trusted_certificate",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "RSA",
+        "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+        "signature_algorithm": "sha256WithRSAEncryption",
+        "subject": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+        "issuer": "CN=long-lived-rsa4096.example, O=Boab Demo, C=AU",
+        "not_before_unix": 1779154843,
+        "not_after_unix": 2409874843,
+        "certificate_sha256": "2315e518344eecdd494735e1bab3474daa67e7a7440a60f16db7e2091d58bee6",
+        "asset_key": "keystore:fixture:<ROOT>/keystores/truststore.p12:CN=long-lived-rsa4096.example, O=Boab Demo, C=AU"
+      }
+    },
+    "source_location": "fixture:<ROOT>/keystores/truststore.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/bundle.p12",
+      "subject": "CN=one.example",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "2ae319e7a1166d1d07e0c1e6be550b9848702f00f2fc2ca7cd0256403cac1589",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/bundle.p12|CN=one.example",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/bundle.p12",
+      "subject": "O=Boab, CN=Fixture CA",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 384,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "4ae37d8b5fbc124613f9fb1c3c358d3df1ba6c10c37a4368403bf95b1461ebbe",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/bundle.p12|O=Boab, CN=Fixture CA",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/bundle.p12|Web server",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/pkcs12/bundle.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/bundle.p12",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "PKCS12",
+        "alias": "Web server",
+        "entry_type": "private_key",
+        "chain_length": 2,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=one.example",
+        "issuer": "O=Boab, CN=Fixture CA",
+        "not_before_unix": 1798448410,
+        "not_after_unix": 2429168410,
+        "certificate_sha256": "2ae319e7a1166d1d07e0c1e6be550b9848702f00f2fc2ca7cd0256403cac1589",
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/bundle.p12:Web server"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/bundle.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/certificates-only.p12",
+      "subject": "O=Boab, CN=Fixture CA",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 384,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "4ae37d8b5fbc124613f9fb1c3c358d3df1ba6c10c37a4368403bf95b1461ebbe",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/certificates-only.p12|O=Boab, CN=Fixture CA",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/java.p12",
+      "subject": "CN=two.example",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "2bb029d4cbe1d8fb17c0bc1ae8369282764ac4ab80b044e0426e77b02cabc704",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/java.p12|CN=two.example",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/java.p12",
+      "subject": "O=Boab, CN=Fixture CA",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 384,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "4ae37d8b5fbc124613f9fb1c3c358d3df1ba6c10c37a4368403bf95b1461ebbe",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/java.p12|O=Boab, CN=Fixture CA",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/java.p12|aes-key",
+      "algorithm_name": "unknown",
+      "pqc_status": "unknown",
+      "target": "<ROOT>/pkcs12/java.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/java.p12",
+        "store_type": "PKCS12",
+        "alias": "aes-key",
+        "entry_type": "secret_key",
+        "chain_length": 0,
+        "integrity_verified": true,
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/java.p12:aes-key"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/java.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/java.p12|root-ca",
+      "algorithm_name": "ECDSA-P384",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/pkcs12/java.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/java.p12",
+        "primitive": "signature",
+        "key_size_bits": 384,
+        "store_type": "PKCS12",
+        "alias": "root-ca",
+        "entry_type": "trusted_certificate",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "O=Boab, CN=Fixture CA",
+        "issuer": "O=Boab, CN=Fixture CA",
+        "not_before_unix": 1798448410,
+        "not_after_unix": 2429168410,
+        "certificate_sha256": "4ae37d8b5fbc124613f9fb1c3c358d3df1ba6c10c37a4368403bf95b1461ebbe",
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/java.p12:root-ca"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/java.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/java.p12|two",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/pkcs12/java.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/java.p12",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "PKCS12",
+        "alias": "two",
+        "entry_type": "private_key",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=two.example",
+        "issuer": "O=Boab, CN=Fixture CA",
+        "not_before_unix": 1798448410,
+        "not_after_unix": 2429168410,
+        "certificate_sha256": "2bb029d4cbe1d8fb17c0bc1ae8369282764ac4ab80b044e0426e77b02cabc704",
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/java.p12:two"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/java.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/pbmac1.p12",
+      "subject": "CN=one.example",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "2ae319e7a1166d1d07e0c1e6be550b9848702f00f2fc2ca7cd0256403cac1589",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/pbmac1.p12|CN=one.example",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/pbmac1.p12|pbmac1",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/pkcs12/pbmac1.p12",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/pbmac1.p12",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "PKCS12",
+        "alias": "pbmac1",
+        "entry_type": "private_key",
+        "chain_length": 1,
+        "integrity_verified": true,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=one.example",
+        "issuer": "O=Boab, CN=Fixture CA",
+        "not_before_unix": 1798448410,
+        "not_after_unix": 2429168410,
+        "certificate_sha256": "2ae319e7a1166d1d07e0c1e6be550b9848702f00f2fc2ca7cd0256403cac1589",
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/pbmac1.p12:pbmac1"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/pbmac1.p12",
+    "source_type": "file"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/pkcs12/unprotected.pfx",
+      "subject": "CN=two.example",
+      "issuer": "O=Boab, CN=Fixture CA",
+      "signature_algorithm": "ecdsa-with-SHA256",
+      "signature_algorithm_oid": "1.2.840.10045.4.3.2",
+      "public_key_algorithm": "EC",
+      "public_key_algorithm_oid": "1.2.840.10045.2.1",
+      "public_key_bits": 256,
+      "not_before_unix": 1798448410,
+      "not_after_unix": 2429168410,
+      "fingerprint_sha256": "2bb029d4cbe1d8fb17c0bc1ae8369282764ac4ab80b044e0426e77b02cabc704",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/pkcs12/unprotected.pfx|CN=two.example",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "keystore_entry",
+      "asset_name": "<ROOT>/pkcs12/unprotected.pfx|unprotected",
+      "algorithm_name": "ECDSA-P256",
+      "pqc_status": "vulnerable",
+      "target": "<ROOT>/pkcs12/unprotected.pfx",
+      "parameter_set": {
+        "kind": "keystore_entry",
+        "host": "fixture",
+        "location": "<ROOT>/pkcs12/unprotected.pfx",
+        "primitive": "signature",
+        "key_size_bits": 256,
+        "store_type": "PKCS12",
+        "alias": "unprotected",
+        "entry_type": "private_key",
+        "chain_length": 1,
+        "integrity_verified": null,
+        "public_key_algorithm": "EC",
+        "public_key_algorithm_oid": "1.2.840.10045.2.1",
+        "signature_algorithm": "ecdsa-with-SHA256",
+        "subject": "CN=two.example",
+        "issuer": "O=Boab, CN=Fixture CA",
+        "not_before_unix": 1798448410,
+        "not_after_unix": 2429168410,
+        "certificate_sha256": "2bb029d4cbe1d8fb17c0bc1ae8369282764ac4ab80b044e0426e77b02cabc704",
+        "asset_key": "keystore:fixture:<ROOT>/pkcs12/unprotected.pfx:unprotected"
+      }
+    },
+    "source_location": "fixture:<ROOT>/pkcs12/unprotected.pfx",
+    "source_type": "file"
   }
 ]

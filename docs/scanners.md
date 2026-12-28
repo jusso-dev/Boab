@@ -239,8 +239,8 @@ Implementation: `src/scanners/cert_store.rs`.
 
 Walks a directory for files with extensions `.pem`, `.crt`, `.cer`,
 `.der`, `.p7b`, `.p12`, `.pfx`, `.jks`, `.jceks`. Parses with
-`x509-parser` for X.509, `p12-keystore` for PKCS12, and an in-tree
-reader (`src/scanners/jks.rs`) for JKS and JCEKS.
+`x509-parser` for X.509, and in-tree readers for PKCS#12
+(`src/scanners/pkcs12.rs`), JKS and JCEKS (`src/scanners/jks.rs`).
 
 PEM and DER are both accepted for `.pem`, `.crt`, `.cer` and `.p7b`, including
 PKCS#7 bundles. A certificate that cannot be read is reported and the scan
@@ -286,12 +286,12 @@ asset:
 `Ed25519` or `Ed448`, from the certificate public key only. EC sizes come
 from the named curve.
 
-Private key bytes are never recorded or logged. For JKS and JCEKS the
-protected key blob is skipped by length and never decrypted. For PKCS12
-the `p12-keystore` library decrypts shrouded key bags while parsing and
-holds them in memory until the scan of that file ends; Boab does not
-read them. Scan certificate-only truststores, or JKS, if even in-memory
-decryption is not acceptable.
+Private key bytes are never recorded or logged, and encrypted keys are never
+decrypted. For JKS and JCEKS the protected key blob is skipped by length. For
+PKCS#12 the password opens only the part that holds the certificates; a key is
+listed by its name. Every certificate in a PKCS#12 file is recorded, also when the
+file has no keys. Secret keys, such as an AES key that `keytool -genseckey` made,
+are listed with an unknown algorithm.
 
 `integrity_verified` is `true` only when an integrity check actually ran
 and passed: the JKS keyed digest, or the PKCS#12 MAC. A PKCS#12 without a
