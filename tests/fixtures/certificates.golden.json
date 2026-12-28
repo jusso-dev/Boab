@@ -278,5 +278,125 @@
     },
     "source_location": "<ROOT>/certs/rsa2048-selfsigned.pem|CN=boab-test, O=Boab, C=AU",
     "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/mixed.pem",
+      "subject": "CN=mixed.example.test",
+      "issuer": "CN=pq-ca",
+      "signature_algorithm": "ML-DSA-65",
+      "signature_algorithm_oid": "2.16.840.1.101.3.4.3.18",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1798438294,
+      "not_after_unix": 1806214294,
+      "fingerprint_sha256": "4e949c610947a1822bee3c61bf238ae1d363c90742556f167896ca3adc50ad2f",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-modern/mixed.pem|CN=mixed.example.test",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/mldsa65.pem",
+      "subject": "CN=mldsa65.example.test",
+      "issuer": "CN=mldsa65.example.test",
+      "signature_algorithm": "ML-DSA-65",
+      "signature_algorithm_oid": "2.16.840.1.101.3.4.3.18",
+      "public_key_algorithm": "ML-DSA-65",
+      "public_key_algorithm_oid": "2.16.840.1.101.3.4.3.18",
+      "public_key_bits": null,
+      "not_before_unix": 1798438275,
+      "not_after_unix": 1876198275,
+      "fingerprint_sha256": "a14b68ca40ba38538dc170ebe1076a0ba1c60709fcbf25257569364c95e76b33",
+      "pqc_status": "resistant"
+    },
+    "source_location": "<ROOT>/certs-modern/mldsa65.pem|CN=mldsa65.example.test",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/mlkem.pem",
+      "subject": "CN=kem.example.test",
+      "issuer": "CN=pq-ca",
+      "signature_algorithm": "ML-DSA-65",
+      "signature_algorithm_oid": "2.16.840.1.101.3.4.3.18",
+      "public_key_algorithm": "ML-KEM-768",
+      "public_key_algorithm_oid": "2.16.840.1.101.3.4.4.2",
+      "public_key_bits": null,
+      "not_before_unix": 1798438294,
+      "not_after_unix": 1806214294,
+      "fingerprint_sha256": "aab0b1eff7ede522a2b9eb3db5a885611a78787a6da2d2aa1e62411c9e0fa1eb",
+      "pqc_status": "resistant"
+    },
+    "source_location": "<ROOT>/certs-modern/mlkem.pem|CN=kem.example.test",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/rsapss1024.pem",
+      "subject": "CN=pss1024.example.test",
+      "issuer": "CN=pss1024.example.test",
+      "signature_algorithm": "rsassa-pss",
+      "signature_algorithm_oid": "1.2.840.113549.1.1.10",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.10",
+      "public_key_bits": 1024,
+      "not_before_unix": 1798438399,
+      "not_after_unix": 2576038399,
+      "fingerprint_sha256": "e41451c5925505a11f7b31ba53b7fadd25728f8b5223d0a6ac6539be16ebe5c1",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-modern/rsapss1024.pem|CN=pss1024.example.test",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/sha3.pem",
+      "subject": "CN=sha3.example.test",
+      "issuer": "CN=sha3.example.test",
+      "signature_algorithm": "rsassa-pkcs1-v1_5-with-SHA3-256",
+      "signature_algorithm_oid": "2.16.840.1.101.3.4.3.14",
+      "public_key_algorithm": "RSA",
+      "public_key_algorithm_oid": "1.2.840.113549.1.1.1",
+      "public_key_bits": 2048,
+      "not_before_unix": 1798438293,
+      "not_after_unix": 1876198293,
+      "fingerprint_sha256": "894eeb781644d5ae7774a0c4f58856b2a3d59aa766f13472008c5e3be35254a3",
+      "pqc_status": "vulnerable"
+    },
+    "source_location": "<ROOT>/certs-modern/sha3.pem|CN=sha3.example.test",
+    "source_type": "cert_subject"
+  },
+  {
+    "confidence": "high",
+    "evidence": {
+      "kind": "tls_certificate",
+      "target": "<ROOT>/certs-modern/slh128s.pem",
+      "subject": "CN=slh128s.example.test",
+      "issuer": "CN=slh128s.example.test",
+      "signature_algorithm": "SLH-DSA-SHA2-128s",
+      "signature_algorithm_oid": "2.16.840.1.101.3.4.3.20",
+      "public_key_algorithm": "SLH-DSA-SHA2-128s",
+      "public_key_algorithm_oid": "2.16.840.1.101.3.4.3.20",
+      "public_key_bits": null,
+      "not_before_unix": 1798438275,
+      "not_after_unix": 1876198275,
+      "fingerprint_sha256": "22e7b8b554adeef6d8ec54043ecafb300ccf4283c3db89cc7c2331a58b0b1be3",
+      "pqc_status": "resistant"
+    },
+    "source_location": "<ROOT>/certs-modern/slh128s.pem|CN=slh128s.example.test",
+    "source_type": "cert_subject"
   }
 ]

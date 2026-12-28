@@ -544,7 +544,7 @@ fn certificates_match_the_golden_file_shared_with_dotnet() {
     };
     let root = fixture("").canonicalize().unwrap();
     let mut findings: Vec<Value> = Vec::new();
-    for path in ["keystores/app.jks", "jceks", "certs"] {
+    for path in ["keystores/app.jks", "jceks", "certs", "certs-modern"] {
         let scan = boab::scanners::cert_store::scan_path(&fixture(path), &options).unwrap();
         for f in &scan.findings {
             let finding = serde_json::json!({

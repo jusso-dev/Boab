@@ -642,7 +642,7 @@ public static class Program
         var fixtures = BoabWorkspace.CanonicalPath(Path.Combine(repoRoot, "tests", "fixtures"));
         var golden = JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, "certificates.golden.json")))!.AsArray();
         var password = Path.Combine(fixtures, "keystores", "password.txt");
-        var found = new[] { Path.Combine("keystores", "app.jks"), "jceks", "certs" }
+        var found = new[] { Path.Combine("keystores", "app.jks"), "jceks", "certs", "certs-modern" }
             .SelectMany(p => CertStoreScanner.ScanDirectory(Path.Combine(fixtures, p), password, "fixture").Findings).ToList();
         Assert(found.Count == golden.Count, $"expected {golden.Count} certificate findings, got {found.Count}");
         var escaped = JsonSerializer.Serialize(fixtures).Trim('"');

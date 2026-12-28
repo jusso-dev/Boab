@@ -100,6 +100,8 @@ internal static class CertificateFinding
                 },
                 // Read directly, because macOS has no DSA support. The public value is as long as the prime.
                 "1.2.840.10040.4.1" => AsnDecoder.ReadIntegerBytes(cert.PublicKey.EncodedKeyValue.RawData, AsnEncodingRules.BER, out _).TrimStart((byte)0).Length * 8,
+                // An RSA key that is only for PSS signatures. .NET does not read it as RSA.
+                "1.2.840.113549.1.1.10" => new AsnReader(cert.PublicKey.EncodedKeyValue.RawData, AsnEncodingRules.BER).ReadSequence().ReadIntegerBytes().Span.TrimStart((byte)0).Length * 8,
                 _ => cert.GetRSAPublicKey()?.KeySize
             };
         }

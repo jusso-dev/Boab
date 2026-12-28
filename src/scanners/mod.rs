@@ -389,7 +389,12 @@ pub(crate) fn certificate_key_bits(
         "1.3.101.113" => return Some(456), // Ed448
         _ => {}
     }
-    match cert.public_key().parsed().ok()? {
+    let mut key = cert.public_key().clone();
+    // An RSA key that is only for PSS signatures has the same form under another OID.
+    if key.algorithm.algorithm == x509_parser::oid_registry::OID_PKCS1_RSASSAPSS {
+        key.algorithm.algorithm = x509_parser::oid_registry::OID_PKCS1_RSAENCRYPTION;
+    }
+    let bits = match key.parsed().ok()? {
         PublicKey::RSA(rsa) => Some(rsa.key_size() as u64).filter(|b| *b > 0),
         // The named curve gives the real size; the point width does not for
         // P-521 (it is byte-aligned to 528 bits).
@@ -405,7 +410,8 @@ pub(crate) fn certificate_key_bits(
             (!trimmed.is_empty()).then_some((trimmed.len() * 8) as u64)
         }
         _ => None,
-    }
+    };
+    bits
 }
 
 pub(crate) fn ec_curve_name(

@@ -561,7 +561,8 @@ function Get-BoabCertificateKeyBits {
         switch -CaseSensitive ($Cert.PublicKeyOid) {
             '1.3.101.112' { return 256L }
             '1.3.101.113' { return 456L }
-            '1.2.840.113549.1.1.1' {
+            # The second is an RSA key that is only for PSS signatures.
+            { $_ -cin '1.2.840.113549.1.1.1', '1.2.840.113549.1.1.10' } {
                 $seq = Read-BoabDerHeader -Bytes $data -Offset 0
                 Assert-BoabDerTag -Header $seq -Class 0 -Tag 16 -What 'RSAPublicKey'
                 $parts = Get-BoabDerChildren -Bytes $data -Header $seq
