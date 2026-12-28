@@ -1,4 +1,4 @@
-//! TLS settings of PostgreSQL, Redis, Postfix and Dovecot.
+//! TLS settings of PostgreSQL, MySQL, MariaDB, Redis, Postfix and Dovecot.
 //!
 //! Databases and mail stores hold data for decades, which makes traffic recorded
 //! today worth decrypting later. PostgreSQL and older Postfix versions set their
@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use super::packages::{is_postfix_package, major_minor};
+use super::packages::{is_mariadb_package, is_mysql_package, is_postfix_package, major_minor};
 use super::web::{list, tls_version, Fallback, Server, Tls};
 use super::Ctx;
 use crate::model::asset::PqcStatus;
@@ -241,6 +241,99 @@ impl Ctx<'_> {
             tls,
             fallback,
         });
+    }
+
+    /// MySQL and MariaDB share a configuration format, so the program that is
+    /// installed says which one it is.
+    pub(super) fn mysql_server(&self, path: &Path, out: &mut Vec<Server>) {
+        let installed = |name: &str| {
+            ["usr/sbin", "usr/libexec", "usr/bin"]
+                .iter()
+                .any(|dir| self.fs.is_file(&self.root.join(dir).join(name)))
+        };
+        let maria = installed("mariadbd");
+        if !maria && !installed("mysqld") {
+            return;
+        }
+        let mut settings = Settings::new();
+        self.read_mysql(path, &mut settings, &mut BTreeSet::new(), 0);
+        let get = |key: &str| settings.get(key).map(String::as_str);
+        let off = |key: &str| get(key).is_some_and(|v| matches!(v, "0" | "off" | "OFF"));
+        let versions = self.packages.versions(if maria {
+            is_mariadb_package
+        } else {
+            is_mysql_package
+        });
+        let oldest = versions.iter().map(|v| major_minor(v)).min();
+        // MySQL makes its own certificate, and so does MariaDB from 11.4.
+        let automatic = !maria || oldest.is_some_and(|v| v >= (11, 4));
+        if off("ssl")
+            || settings.contains_key("skip_ssl")
+            || get("tls_version") == Some("")
+            || !(automatic || get("ssl_cert").is_some_and(|v| !v.is_empty()))
+        {
+            return;
+        }
+        let mut tls = Tls::default();
+        let allowed: Vec<String> = get("tls_version")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|v| tls_version(v.trim()))
+            .collect();
+        if !allowed.is_empty() {
+            tls.set_protocols(&allowed);
+        }
+        tls.settings.cipher_string = settings.get("ssl_cipher").cloned();
+        tls.settings.ciphersuites = list(get("tls_ciphersuites").unwrap_or_default());
+        let fallback = match oldest {
+            _ if maria => Fallback::Library,
+            Some(v) if v <= (9, 7) => Fallback::Own(PqcStatus::Vulnerable, format!("MySQL {} has a fixed list of classical groups, whatever OpenSSL offers, and no setting changes it", versions.join(", "))),
+            _ => Fallback::Own(PqcStatus::Unknown, "MySQL 9.7 and earlier have a fixed list of classical groups, whatever OpenSSL offers".into()),
+        };
+        out.push(Server {
+            product: if maria { "MariaDB" } else { "MySQL" },
+            location: self.host_path(path),
+            name: if maria { "mariadb" } else { "mysql" }.into(),
+            tls,
+            fallback,
+        });
+    }
+
+    /// Settings in the sections that the server reads. The last value wins, and
+    /// `tls-version` is the same as `tls_version`.
+    fn read_mysql(
+        &self,
+        path: &Path,
+        settings: &mut Settings,
+        visited: &mut BTreeSet<PathBuf>,
+        depth: usize,
+    ) {
+        let real = self.fs.resolve(path).unwrap_or_else(|_| path.into());
+        if depth > MAX_DEPTH || !visited.insert(real) {
+            return;
+        }
+        let Some(raw) = self.fs.read_text(path) else {
+            return;
+        };
+        let mut read = false;
+        for line in raw.lines() {
+            let line = without_comment(line);
+            let include = line
+                .strip_prefix("!includedir")
+                .map(|dir| format!("{}/*.cnf", dir.trim().trim_end_matches('/')))
+                .or_else(|| line.strip_prefix("!include").map(|f| f.trim().to_string()));
+            if let Some(pattern) = include {
+                for file in self.included_files(path, &pattern) {
+                    self.read_mysql(&file, settings, visited, depth + 1);
+                }
+            } else if let Some(section) = line.strip_prefix('[') {
+                let section = section.trim_end_matches(']');
+                read = ["mysqld", "server", "mariadb", "mariadbd"].contains(&section);
+            } else if read && !line.is_empty() && !line.starts_with(';') {
+                let (name, value) = line.split_once('=').unwrap_or((line, "1"));
+                settings.insert(name.trim().replace('-', "_"), unquoted(value).to_string());
+            }
+        }
     }
 
     /// Redis and its fork Valkey. The file can hold passwords, so nothing but the TLS

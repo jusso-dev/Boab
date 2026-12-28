@@ -21,8 +21,11 @@ internal sealed partial class HostPackages
 
     private static bool IsOpenSsl(string name) => OpenSslPackage().IsMatch(name);
     private static bool IsOpenSsh(string name) => name == "openssh-server";
+    /// <summary>`mysql-server-8.0`, or `mysql-community-server` from Oracle.</summary>
+    private static bool IsMySql(string name) => name == "mysql-community-server" || name.StartsWith("mysql-server-8", StringComparison.Ordinal) || name.StartsWith("mysql-server-9", StringComparison.Ordinal);
+    private static bool IsMariaDb(string name) => name is "mariadb-server" or "mariadb";
     private static bool IsPostfix(string name) => name == "postfix";
-    private static bool IsWanted(string name) => IsOpenSsl(name) || IsOpenSsh(name) || IsPostfix(name);
+    private static bool IsWanted(string name) => IsOpenSsl(name) || IsOpenSsh(name) || IsPostfix(name) || IsMySql(name) || IsMariaDb(name);
 
     public HostPackages(HostRoot files)
     {
@@ -36,6 +39,8 @@ internal sealed partial class HostPackages
 
     public IEnumerable<string> OpenSsl => Versions(IsOpenSsl);
     public string[] OpenSsh => [.. Versions(IsOpenSsh)];
+    public string[] MySql => [.. Versions(IsMySql)];
+    public string[] MariaDb => [.. Versions(IsMariaDb)];
     public string[] Postfix => [.. Versions(IsPostfix)];
 
     private IEnumerable<string> Versions(Func<string, bool> isNamed) =>

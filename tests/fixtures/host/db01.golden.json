@@ -63,6 +63,38 @@
     "primitive": null
   },
   {
+    "algorithm_name": "MySQL MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/mysql/my.cnf:mysql",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/mysql/my.cnf",
+      "server_software": "MySQL",
+      "server_name": "mysql",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": "TLSv1.3",
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "MySQL 8.4.7 has a fixed list of classical groups, whatever OpenSSL offers, and no setting changes it",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/mysql/my.cnf:mysql",
+      "target": "/etc/mysql/my.cnf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
     "algorithm_name": "Postfix MinProtocol TLSv1.1",
     "asset_type": "protocol_endpoint",
     "migration_difficulty": "medium",

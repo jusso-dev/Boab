@@ -1,0 +1,2 @@
+[mariadb]
+ssl-cert = /etc/pki/db.pem

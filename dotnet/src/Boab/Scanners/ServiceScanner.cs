@@ -1,7 +1,7 @@
 namespace Boab.Scanners;
 
 /// <summary>
-/// TLS settings of PostgreSQL, Redis, Postfix and Dovecot. Port of the Rust edition's `src/scanners/host/services.rs`.
+/// TLS settings of PostgreSQL, MySQL, MariaDB, Redis, Postfix and Dovecot. Port of the Rust edition's `src/scanners/host/services.rs`.
 /// PostgreSQL and older Postfix versions set their own classical groups, so a new OpenSSL is not enough to make
 /// them hybrid.
 /// </summary>
@@ -157,6 +157,51 @@ internal static class ServiceScanner
             else if (At(word) is { } i) named.Add(i);
         }
         return all.Where((_, i) => i >= low && i <= high && (named.Count == 0 || named.Contains(i)) && !removed.Contains(i));
+    }
+
+    /// <summary>MySQL and MariaDB share a configuration format, so the program that is installed says which one it is.</summary>
+    public static IEnumerable<WebServerScanner.Server> MySql(HostRoot files, string path, HostPackages packages)
+    {
+        bool Installed(string name) => new[] { "/usr/sbin", "/usr/libexec", "/usr/bin" }.Any(d => files.IsFile($"{d}/{name}"));
+        var maria = Installed("mariadbd");
+        if (!maria && !Installed("mysqld")) yield break;
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        ReadMySql(files, path, settings, new HashSet<string>(StringComparer.Ordinal), 0);
+        var versions = maria ? packages.MariaDb : packages.MySql;
+        (int, int)? oldest = versions.Length > 0 ? versions.Min(HostPackages.MajorMinor) : null;
+        // MySQL makes its own certificate, and so does MariaDB from 11.4.
+        var automatic = !maria || oldest?.CompareTo((11, 4)) >= 0;
+        if (settings.GetValueOrDefault("ssl") is "0" or "off" or "OFF" || settings.ContainsKey("skip_ssl") || settings.GetValueOrDefault("tls_version") == ""
+            || !(automatic || settings.GetValueOrDefault("ssl_cert", "").Length > 0)) yield break;
+        var tls = new OpenSslSettings();
+        var allowed = settings.GetValueOrDefault("tls_version", "").Split(',', StringSplitOptions.TrimEntries).Select(OpenSslSettings.Version).OfType<string>().ToList();
+        if (allowed.Count > 0) tls.SetProtocols(allowed);
+        if (settings.TryGetValue("ssl_cipher", out var ciphers)) tls.Set("CipherString", ciphers);
+        tls.Set("Ciphersuites", settings.GetValueOrDefault("tls_ciphersuites", ""));
+        WebServerScanner.Fallback? fallback = maria ? null
+            : oldest?.CompareTo((9, 7)) <= 0 ? new("vulnerable", $"MySQL {string.Join(", ", versions)} has a fixed list of classical groups, whatever OpenSSL offers, and no setting changes it")
+            : new("unknown", "MySQL 9.7 and earlier have a fixed list of classical groups, whatever OpenSSL offers");
+        yield return new(maria ? "MariaDB" : "MySQL", HostRoot.Normalise(path), maria ? "mariadb" : "mysql", tls, fallback);
+    }
+
+    /// <summary>Settings in the sections that the server reads. The last value wins, and `tls-version` is the same as `tls_version`.</summary>
+    private static void ReadMySql(HostRoot files, string path, Dictionary<string, string> settings, HashSet<string> visited, int depth)
+    {
+        if (depth > MaxDepth || files.RealPath(path) is not { } real || !visited.Add(real)) return;
+        var read = false;
+        foreach (var line in (files.ReadLines(path) ?? []).Select(WithoutComment))
+        {
+            var pattern = line.StartsWith("!includedir", StringComparison.Ordinal) ? line["!includedir".Length..].Trim().TrimEnd('/') + "/*.cnf"
+                : line.StartsWith("!include", StringComparison.Ordinal) ? line["!include".Length..].Trim() : null;
+            if (pattern is not null)
+                foreach (var file in VpnScanner.IncludedFiles(files, path, pattern)) ReadMySql(files, file, settings, visited, depth + 1);
+            else if (line.StartsWith('[')) read = line[1..].TrimEnd(']') is "mysqld" or "server" or "mariadb" or "mariadbd";
+            else if (read && line.Length > 0 && line[0] != ';')
+            {
+                var parts = line.Split('=', 2);
+                settings[parts[0].Trim().Replace('-', '_')] = Unquoted(parts.Length > 1 ? parts[1] : "1");
+            }
+        }
     }
 
     /// <summary>Redis and its fork Valkey. The file can hold passwords, so nothing but the TLS settings is kept.</summary>

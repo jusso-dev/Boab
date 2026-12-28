@@ -21,13 +21,14 @@ function Add-BoabHostWebServers {
         'Get-BoabPostfixServer' = , '/etc/postfix/main.cf'
         'Get-BoabDovecotServer' = , '/etc/dovecot/dovecot.conf'
         'Get-BoabRedisServer' = '/etc/redis/redis.conf', '/etc/redis.conf', '/etc/valkey/valkey.conf'
+        'Get-BoabMySqlServer' = '/etc/mysql/my.cnf', '/etc/my.cnf'
         'Get-BoabPostgreSqlServer' = @(Get-BoabPostgreSqlConfig -Files $files)
     }
     foreach ($reader in $readers.GetEnumerator()) {
         foreach ($path in $reader.Value) {
             if (-not (Test-BoabHostPath -Files $files -Path $path -Type File)) { continue }
             if (-not $seen.Add((Get-BoabHostRealPath -Files $files -Path $path))) { continue }
-            $more = if ($reader.Key -ceq 'Get-BoabPostfixServer') { @{ Packages = $Ctx.Packages } } else { @{} }
+            $more = if ($reader.Key -cin 'Get-BoabPostfixServer', 'Get-BoabMySqlServer') { @{ Packages = $Ctx.Packages } } else { @{} }
             foreach ($server in (& $reader.Key -Files $files -Path $path @more)) { $servers.Add(@{ Server = $server; Packaged = $path -cmatch '^/(etc|var)/' }) }
         }
     }

@@ -1,4 +1,4 @@
-# TLS settings of PostgreSQL, Redis, Postfix and Dovecot. Port of src/scanners/host/services.rs.
+# TLS settings of PostgreSQL, MySQL, MariaDB, Redis, Postfix and Dovecot. Port of src/scanners/host/services.rs.
 #
 # Databases and mail stores hold data for decades, which makes traffic recorded today worth
 # decrypting later. PostgreSQL and older Postfix versions set their own classical groups, so
@@ -155,6 +155,57 @@ function Get-BoabPostfixProtocol {
         switch ($sign) { '>=' { $low = $i } '<=' { $high = $i } '!' { $removed += $i } default { $named += $i } }
     }
     for ($i = $low; $i -le $high; $i++) { if ((-not $named.Count -or $named -contains $i) -and $removed -notcontains $i) { $all[$i] } }
+}
+
+function Get-BoabMySqlServer {
+    # MySQL and MariaDB share a configuration format, so the program that is installed says
+    # which one it is.
+    param([hashtable]$Files, [string]$Path, $Packages)
+    $installed = { param($Name) foreach ($dir in '/usr/sbin', '/usr/libexec', '/usr/bin') { if (Test-BoabHostPath -Files $Files -Path "$dir/$Name" -Type File) { return $true } }; $false }
+    $maria = & $installed 'mariadbd'
+    if (-not $maria -and -not (& $installed 'mysqld')) { return }
+    $settings = [hashtable]::new([System.StringComparer]::Ordinal)
+    Read-BoabMySqlFile -Files $Files -Path $Path -Settings $settings -Visited ([System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)) -Depth 0
+    $wanted = if ($maria) { '^mariadb(-server)?$' } else { '^(mysql-community-server$|mysql-server-[89])' }
+    $versions = [string[]]@($Packages.get_Keys() | Where-Object { $_ -cmatch $wanted } | ForEach-Object { $Packages[$_] } | Sort-Object -Unique -Culture '')
+    # MySQL makes its own certificate, and so does MariaDB from 11.4.
+    $automatic = -not $maria -or ($versions.Count -and -not @($versions.Where({ -not (Test-BoabVersionAtLeast $_ 11 4) })).Count)
+    if ($settings['ssl'] -cin '0', 'off', 'OFF' -or $settings.ContainsKey('skip_ssl') -or $settings['tls_version'] -ceq '' -or -not ($automatic -or $settings['ssl_cert'])) { return }
+    $tls = New-BoabServiceTls -Cipher $settings['ssl_cipher'] -Suites $settings['tls_ciphersuites']
+    $allowed = @("$($settings['tls_version'])".Split(',') | ForEach-Object { Get-BoabTlsVersionName $_.Trim() } | Where-Object { $_ })
+    if ($allowed.Count) { Set-BoabTlsProtocols -Tls $tls -Versions $allowed }
+    # The oldest decides, and 9.7 is the last release with the fixed list.
+    $fixed = @($versions.Where({ -not (Test-BoabVersionAtLeast $_ 9 8) })).Count -gt 0
+    $fallback = if ($maria) { $null }
+    elseif ($fixed) { @{ Status = 'vulnerable'; Reason = "MySQL $($versions -join ', ') has a fixed list of classical groups, whatever OpenSSL offers, and no setting changes it" } }
+    else { @{ Status = 'unknown'; Reason = 'MySQL 9.7 and earlier have a fixed list of classical groups, whatever OpenSSL offers' } }
+    $software = if ($maria) { 'MariaDB' } else { 'MySQL' }
+    @{ Software = $software; Location = (Format-BoabHostPath $Path); Name = $software.ToLowerInvariant(); Tls = $tls; Fallback = $fallback }
+}
+
+function Read-BoabMySqlFile {
+    # Settings in the sections that the server reads. The last value wins, and
+    # `tls-version` is the same as `tls_version`.
+    param([hashtable]$Files, [string]$Path, [hashtable]$Settings, $Visited, [int]$Depth)
+    if ($Depth -gt $script:BoabWebMaxDepth) { return }
+    $real = Get-BoabHostRealPath -Files $Files -Path $Path
+    if ($null -eq $real -or -not $Visited.Add($real)) { return }
+    $read = $false
+    foreach ($raw in (Read-BoabHostLines -Files $Files -Path $Path)) {
+        $line = Remove-BoabQuotedComment $raw
+        if ($line -cmatch '^!include(dir)?(.*)$') {
+            $pattern = $Matches[2].Trim()
+            if ($Matches[1]) { $pattern = $pattern.TrimEnd('/') + '/*.cnf' }
+            foreach ($file in (Expand-BoabVpnInclude -Files $Files -From $Path -Pattern $pattern)) {
+                Read-BoabMySqlFile -Files $Files -Path $file -Settings $Settings -Visited $Visited -Depth ($Depth + 1)
+            }
+        }
+        elseif ($line.StartsWith('[')) { $read = $line.Substring(1).TrimEnd(']') -cin 'mysqld', 'server', 'mariadb', 'mariadbd' }
+        elseif ($read -and $line -and $line[0] -ne ';') {
+            $name, $value = $line.Split('=', 2)
+            $Settings[$name.Trim().Replace('-', '_')] = if ($null -eq $value) { '1' } else { Remove-BoabQuotes $value }
+        }
+    }
 }
 
 function Get-BoabRedisServer {

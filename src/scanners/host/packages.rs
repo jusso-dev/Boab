@@ -65,7 +65,22 @@ impl Packages {
 }
 
 fn is_wanted(name: &str) -> bool {
-    is_openssl_package(name) || is_openssh_package(name) || is_postfix_package(name)
+    is_openssl_package(name)
+        || is_openssh_package(name)
+        || is_postfix_package(name)
+        || is_mysql_package(name)
+        || is_mariadb_package(name)
+}
+
+/// `mysql-server-8.0`, or `mysql-community-server` from Oracle.
+pub(super) fn is_mysql_package(name: &str) -> bool {
+    name == "mysql-community-server"
+        || name.starts_with("mysql-server-8")
+        || name.starts_with("mysql-server-9")
+}
+
+pub(super) fn is_mariadb_package(name: &str) -> bool {
+    name == "mariadb-server" || name == "mariadb"
 }
 
 pub(super) fn is_postfix_package(name: &str) -> bool {

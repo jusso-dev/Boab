@@ -5,3 +5,7 @@ Version: 3.5.4-1~deb13u1
 Package: postfix
 Status: install ok installed
 Version: 3.10.5-1+deb13u1
+
+Package: mysql-server-8.4
+Status: install ok installed
+Version: 8.4.7-0ubuntu0.25.10.1

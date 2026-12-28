@@ -150,13 +150,14 @@ impl Ctx<'_> {
                 && seen.insert(self.fs.resolve(path).unwrap_or_else(|_| path.into()))
         };
         type Reader<'c> = fn(&Ctx<'c>, &Path, &mut Vec<Server>);
-        let software: [(&[&str], Reader<'_>); 6] = [
+        let software: [(&[&str], Reader<'_>); 7] = [
             (NGINX_PATHS, Ctx::nginx_servers),
             (APACHE_PATHS, Ctx::apache_servers),
             (HAPROXY_PATHS, Ctx::haproxy_servers),
             (&["etc/postfix/main.cf"], Ctx::postfix_server),
             (&["etc/dovecot/dovecot.conf"], Ctx::dovecot_server),
             (REDIS_PATHS, Ctx::redis_server),
+            (&["etc/mysql/my.cnf", "etc/my.cnf"], Ctx::mysql_server),
         ];
         for (paths, read) in software {
             for rel in paths {

@@ -1776,6 +1776,12 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
         GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024:P-384",
         GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768:X25519",
     };
+    match software {
+        // No setting makes MySQL hybrid.
+        "MySQL" => return "MySQL 9.7 and earlier cannot use hybrid key exchange. Until a release that can, carry its connections inside one that does, such as a TLS 1.3 tunnel or proxy with OpenSSL 3.5, and set `tls_version = TLSv1.2,TLSv1.3`.".into(),
+        "MariaDB" => return format!("Run MariaDB with OpenSSL 3.5 or later, set `Groups = {groups}` in `openssl.cnf` and `tls_version = TLSv1.2,TLSv1.3` for MariaDB, and check the result with `boab scan tls --probe-pqc`."),
+        _ => {}
+    }
     let mut needs = "";
     let settings = match software {
         "PostgreSQL" => {
