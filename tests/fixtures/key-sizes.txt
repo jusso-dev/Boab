@@ -64,3 +64,7 @@ ECDSA-P-384 | 384 | key_type = "P384"
 ECDSA-P-256 | 256 | ecdhCurves:\n- P-256
 ECDH | 256 | CurvePreferences: []tls.CurveID{tls.CurveP256}
 ECDH | 521 | curvePreferences = ["CurveP521"]
+RSA | 2048 | mbedtls_rsa_gen_key(&rsa, mbedtls_ctr_drbg_random, &drbg, 2048, 65537);
+RSA | 1024 | wc_MakeRsaKey(&key, 1024, WC_RSA_EXPONENT, &rng);
+ECDSA-P-521 | 521 | NCRYPT_ECDSA_P521_ALGORITHM
+ECDH | 256 | BCRYPT_ECDH_P256_ALGORITHM

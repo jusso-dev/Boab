@@ -1,7 +1,7 @@
 {
   "algorithms": [
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*512\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b512\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?512\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*512\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*512\\b|\\bmodulusLength\\s*:\\s*512\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*512\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*512\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?512\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:512\\b|\\brsa_keygen_bits:512\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+512\\b|-keysize\\s+512\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+512\\b|-KeyLength\\s+512\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*512\\b|\\brsa_bits\\s*=\\s*512\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*512\\b|\\bsize:\\s*512\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*512\\b|\\bRSAKeyGenParameterSpec\\(\\s*512\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*512\\b|\\bRsa::generate\\(\\s*512\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b512\\b|\\bEVP_RSA_gen\\(\\s*512\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*512\\b|[\"']private_key_bits[\"']\\s*=>\\s*512\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?512\\b|\\bdefault_bits\\s*=\\s*512\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]512\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+512\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]512\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*512\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*512\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b512\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?512\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*512\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*512\\b|\\bmodulusLength\\s*:\\s*512\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*512\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*512\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?512\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:512\\b|\\brsa_keygen_bits:512\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+512\\b|-keysize\\s+512\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+512\\b|-KeyLength\\s+512\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*512\\b|\\brsa_bits\\s*=\\s*512\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*512\\b|\\bsize:\\s*512\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*512\\b|\\bRSAKeyGenParameterSpec\\(\\s*512\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*512\\b|\\bRsa::generate\\(\\s*512\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b512\\b|\\bEVP_RSA_gen\\(\\s*512\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*512\\b|[\"']private_key_bits[\"']\\s*=>\\s*512\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?512\\b|\\bdefault_bits\\s*=\\s*512\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]512\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+512\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]512\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b512\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*512\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*512\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -11,7 +11,7 @@
       "protocol_version": null
     },
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*1024\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b1024\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?1024\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*1024\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*1024\\b|\\bmodulusLength\\s*:\\s*1024\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*1024\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*1024\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?1024\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:1024\\b|\\brsa_keygen_bits:1024\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+1024\\b|-keysize\\s+1024\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+1024\\b|-KeyLength\\s+1024\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*1024\\b|\\brsa_bits\\s*=\\s*1024\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*1024\\b|\\bsize:\\s*1024\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*1024\\b|\\bRSAKeyGenParameterSpec\\(\\s*1024\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*1024\\b|\\bRsa::generate\\(\\s*1024\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b1024\\b|\\bEVP_RSA_gen\\(\\s*1024\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*1024\\b|[\"']private_key_bits[\"']\\s*=>\\s*1024\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?1024\\b|\\bdefault_bits\\s*=\\s*1024\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]1024\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+1024\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]1024\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*1024\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*1024\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b1024\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?1024\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*1024\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*1024\\b|\\bmodulusLength\\s*:\\s*1024\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*1024\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*1024\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?1024\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:1024\\b|\\brsa_keygen_bits:1024\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+1024\\b|-keysize\\s+1024\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+1024\\b|-KeyLength\\s+1024\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*1024\\b|\\brsa_bits\\s*=\\s*1024\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*1024\\b|\\bsize:\\s*1024\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*1024\\b|\\bRSAKeyGenParameterSpec\\(\\s*1024\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*1024\\b|\\bRsa::generate\\(\\s*1024\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b1024\\b|\\bEVP_RSA_gen\\(\\s*1024\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*1024\\b|[\"']private_key_bits[\"']\\s*=>\\s*1024\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?1024\\b|\\bdefault_bits\\s*=\\s*1024\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]1024\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+1024\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]1024\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b1024\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*1024\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*1024\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -21,7 +21,7 @@
       "protocol_version": null
     },
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*2048\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b2048\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?2048\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*2048\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*2048\\b|\\bmodulusLength\\s*:\\s*2048\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*2048\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*2048\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?2048\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:2048\\b|\\brsa_keygen_bits:2048\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+2048\\b|-keysize\\s+2048\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+2048\\b|-KeyLength\\s+2048\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*2048\\b|\\brsa_bits\\s*=\\s*2048\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*2048\\b|\\bsize:\\s*2048\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*2048\\b|\\bRSAKeyGenParameterSpec\\(\\s*2048\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*2048\\b|\\bRsa::generate\\(\\s*2048\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b2048\\b|\\bEVP_RSA_gen\\(\\s*2048\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*2048\\b|[\"']private_key_bits[\"']\\s*=>\\s*2048\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?2048\\b|\\bdefault_bits\\s*=\\s*2048\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]2048\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+2048\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]2048\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*2048\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*2048\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b2048\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?2048\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*2048\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*2048\\b|\\bmodulusLength\\s*:\\s*2048\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*2048\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*2048\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?2048\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:2048\\b|\\brsa_keygen_bits:2048\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+2048\\b|-keysize\\s+2048\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+2048\\b|-KeyLength\\s+2048\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*2048\\b|\\brsa_bits\\s*=\\s*2048\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*2048\\b|\\bsize:\\s*2048\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*2048\\b|\\bRSAKeyGenParameterSpec\\(\\s*2048\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*2048\\b|\\bRsa::generate\\(\\s*2048\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b2048\\b|\\bEVP_RSA_gen\\(\\s*2048\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*2048\\b|[\"']private_key_bits[\"']\\s*=>\\s*2048\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?2048\\b|\\bdefault_bits\\s*=\\s*2048\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]2048\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+2048\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]2048\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b2048\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*2048\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*2048\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -31,7 +31,7 @@
       "protocol_version": null
     },
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*3072\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b3072\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?3072\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*3072\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*3072\\b|\\bmodulusLength\\s*:\\s*3072\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*3072\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*3072\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?3072\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:3072\\b|\\brsa_keygen_bits:3072\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+3072\\b|-keysize\\s+3072\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+3072\\b|-KeyLength\\s+3072\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*3072\\b|\\brsa_bits\\s*=\\s*3072\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*3072\\b|\\bsize:\\s*3072\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*3072\\b|\\bRSAKeyGenParameterSpec\\(\\s*3072\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*3072\\b|\\bRsa::generate\\(\\s*3072\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b3072\\b|\\bEVP_RSA_gen\\(\\s*3072\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*3072\\b|[\"']private_key_bits[\"']\\s*=>\\s*3072\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?3072\\b|\\bdefault_bits\\s*=\\s*3072\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]3072\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+3072\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]3072\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*3072\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*3072\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b3072\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?3072\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*3072\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*3072\\b|\\bmodulusLength\\s*:\\s*3072\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*3072\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*3072\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?3072\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:3072\\b|\\brsa_keygen_bits:3072\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+3072\\b|-keysize\\s+3072\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+3072\\b|-KeyLength\\s+3072\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*3072\\b|\\brsa_bits\\s*=\\s*3072\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*3072\\b|\\bsize:\\s*3072\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*3072\\b|\\bRSAKeyGenParameterSpec\\(\\s*3072\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*3072\\b|\\bRsa::generate\\(\\s*3072\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b3072\\b|\\bEVP_RSA_gen\\(\\s*3072\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*3072\\b|[\"']private_key_bits[\"']\\s*=>\\s*3072\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?3072\\b|\\bdefault_bits\\s*=\\s*3072\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]3072\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+3072\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]3072\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b3072\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*3072\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*3072\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -41,7 +41,7 @@
       "protocol_version": null
     },
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*4096\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b4096\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?4096\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*4096\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*4096\\b|\\bmodulusLength\\s*:\\s*4096\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*4096\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*4096\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?4096\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:4096\\b|\\brsa_keygen_bits:4096\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+4096\\b|-keysize\\s+4096\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+4096\\b|-KeyLength\\s+4096\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*4096\\b|\\brsa_bits\\s*=\\s*4096\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*4096\\b|\\bsize:\\s*4096\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*4096\\b|\\bRSAKeyGenParameterSpec\\(\\s*4096\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*4096\\b|\\bRsa::generate\\(\\s*4096\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b4096\\b|\\bEVP_RSA_gen\\(\\s*4096\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*4096\\b|[\"']private_key_bits[\"']\\s*=>\\s*4096\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?4096\\b|\\bdefault_bits\\s*=\\s*4096\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]4096\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+4096\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]4096\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*4096\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*4096\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b4096\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?4096\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*4096\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*4096\\b|\\bmodulusLength\\s*:\\s*4096\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*4096\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*4096\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?4096\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:4096\\b|\\brsa_keygen_bits:4096\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+4096\\b|-keysize\\s+4096\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+4096\\b|-KeyLength\\s+4096\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*4096\\b|\\brsa_bits\\s*=\\s*4096\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*4096\\b|\\bsize:\\s*4096\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*4096\\b|\\bRSAKeyGenParameterSpec\\(\\s*4096\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*4096\\b|\\bRsa::generate\\(\\s*4096\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b4096\\b|\\bEVP_RSA_gen\\(\\s*4096\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*4096\\b|[\"']private_key_bits[\"']\\s*=>\\s*4096\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?4096\\b|\\bdefault_bits\\s*=\\s*4096\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]4096\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+4096\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]4096\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b4096\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*4096\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*4096\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -51,7 +51,7 @@
       "protocol_version": null
     },
     {
-      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*8192\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b8192\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?8192\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*8192\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*8192\\b|\\bmodulusLength\\s*:\\s*8192\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*8192\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*8192\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?8192\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:8192\\b|\\brsa_keygen_bits:8192\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+8192\\b|-keysize\\s+8192\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+8192\\b|-KeyLength\\s+8192\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*8192\\b|\\brsa_bits\\s*=\\s*8192\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*8192\\b|\\bsize:\\s*8192\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*8192\\b|\\bRSAKeyGenParameterSpec\\(\\s*8192\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*8192\\b|\\bRsa::generate\\(\\s*8192\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b8192\\b|\\bEVP_RSA_gen\\(\\s*8192\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*8192\\b|[\"']private_key_bits[\"']\\s*=>\\s*8192\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?8192\\b|\\bdefault_bits\\s*=\\s*8192\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]8192\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+8192\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]8192\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*8192\\b",
+      "regex": "\\brsa\\.GenerateKey\\([^)\\n]{0,60}?,\\s*8192\\s*\\)|\\brsa\\.generate_private_key\\([^)]{0,120}?\\b8192\\b|\\bRSA(?:Key)?\\.(?:generate|new|Create)\\(\\s*(?:bits\\s*=\\s*)?8192\\b|\\bRSA(?:CryptoServiceProvider|Cng|OpenSsl)\\(\\s*8192\\b|[\"'](?:rsa|RSA(?:SSA-PKCS1-v1_5|-PSS|-OAEP))[\"'][^}]{0,120}?\\bmodulusLength\\s*:\\s*8192\\b|\\bmodulusLength\\s*:\\s*8192\\b|\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*rsa\\s[^\\n]{0,80}?-b\\s*8192\\b|\\bssh-keygen\\s[^\\n]{0,80}?-b\\s*8192\\s[^\\n]{0,80}?-t\\s*rsa\\b|\\bopenssl\\s+genrsa\\s(?:[^\\n]{0,80}?\\s)?8192\\b|-algorithm\\s+RSA\\s[^\\n]{0,80}?\\brsa_keygen_bits:8192\\b|\\brsa_keygen_bits:8192\\b|-keyalg\\s+RSA\\s[^\\n]{0,80}?-keysize\\s+8192\\b|-keysize\\s+8192\\s[^\\n]{0,80}?-keyalg\\s+RSA\\b|-KeyAlgorithm\\s+RSA\\s[^\\n]{0,80}?-KeyLength\\s+8192\\b|-KeyLength\\s+8192\\s[^\\n]{0,80}?-KeyAlgorithm\\s+RSA\\b|\\balgorithm\\s*=\\s*\"RSA\"\\s+rsa_bits\\s*=\\s*8192\\b|\\brsa_bits\\s*=\\s*8192\\b|\\balgorithm:\\s*RSA\\s+(?:encoding:\\s*\\w+\\s+)?size:\\s*8192\\b|\\bsize:\\s*8192\\s+algorithm:\\s*RSA\\b|\\bgetInstance\\(\\s*\"RSA\"[^)]{0,40}\\)[^{}]{0,120}?\\.initialize\\(\\s*8192\\b|\\bRSAKeyGenParameterSpec\\(\\s*8192\\b|\\bRsaPrivateKey::new\\([^,)]{0,40},\\s*8192\\b|\\bRsa::generate\\(\\s*8192\\b|\\bRSA_generate_key(?:_ex)?\\([^;]{0,60}?\\b8192\\b|\\bEVP_RSA_gen\\(\\s*8192\\b|\\bset_rsa_keygen_bits\\([^)]{0,40},\\s*8192\\b|[\"']private_key_bits[\"']\\s*=>\\s*8192\\b(?:[^\\])]{0,80}?\\bOPENSSL_KEYTYPE_RSA\\b)?|\\bkey_type\\s*=\\s*\"?rsa\"?\\s+key_bits\\s*=\\s*\"?8192\\b|\\bdefault_bits\\s*=\\s*8192\\b|(?:--key-type\\s+rsa\\s+)?--rsa-key-size[ =]8192\\b(?:\\s+--key-type\\s+rsa\\b)?|--keylength\\s+8192\\b|--kty[ =]RSA\\s[^\\n]{0,80}?--size[ =]8192\\b|\\bmbedtls_rsa_gen_key\\([^;]{0,60}?\\b8192\\b|\\bwc_MakeRsaKey\\([^,;]{0,30},\\s*8192\\b|\"algo\"\\s*:\\s*\"rsa\"\\s*,\\s*\"size\"\\s*:\\s*8192\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -1141,6 +1141,256 @@
       "protocol_version": null
     },
     {
+      "regex": "\\bCKM_(?:\\w+_)?RSA(?:_\\w+)?\\b|\\bCKK_RSA\\b|\\b(?:BCRYPT|NCRYPT)_RSA(?:_SIGN)?_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_RSA_(?:KEYX|SIGN)\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmbedtls_rsa_\\w+|\\bMBEDTLS_PK_RSA\\w*|\\bPSA_(?:ALG|KEY_TYPE)_RSA_\\w+|\\bwc_(?:MakeRsaKey|Rsa\\w+)\\b|\\bGCRY_PK_RSA\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_ECDSA(?:_\\w+)?\\b|\\bCKM_EC_KEY_PAIR_GEN\\w*|\\bCKK_EC(?:DSA)?\\b|\\b(?:BCRYPT|NCRYPT)_ECDSA_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_ECDSA\\b",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmbedtls_ecdsa_\\w+|\\bMBEDTLS_PK_EC(?:KEY|DSA)\\b|\\bPSA_ALG_(?:DETERMINISTIC_)?ECDSA\\w*|\\bPSA_KEY_TYPE_ECC_\\w+|\\bwc_ecc_(?:make_key|sign|verify)\\w*|\\bGCRY_PK_EC(?:C|DSA)\\b|\\bkSecAttrKeyTypeEC(?:SECPrimeRandom)?\\b",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDSA_P256_ALG(?:ORITHM|_HANDLE)\\b",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDH_P256_ALG(?:ORITHM|_HANDLE)\\b|\\bDHKEM_P256_\\w+",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDSA_P384_ALG(?:ORITHM|_HANDLE)\\b",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDH_P384_ALG(?:ORITHM|_HANDLE)\\b|\\bDHKEM_P384_\\w+",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDSA_P521_ALG(?:ORITHM|_HANDLE)\\b",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:BCRYPT|NCRYPT)_ECDH_P521_ALG(?:ORITHM|_HANDLE)\\b|\\bDHKEM_P521_\\w+",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 521,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_ECDH\\w+|\\b(?:BCRYPT|NCRYPT)_ECDH_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_ECDH(?:_EPHEM)?\\b|\\bmbedtls_ecdh_\\w+|\\bPSA_ALG_ECDH\\b|\\bwc_ecc_shared_secret\\w*|\\bGCRY_PK_ECDH\\b",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_EDDSA\\b|\\bCK[MK]_EC_EDWARDS\\w*|\\bwc_ed25519_\\w+|\\bGCRY_PK_EDDSA\\b|\\bed25519_dalek\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCK[MK]_EC_MONTGOMERY\\w*|\\bwc_curve25519_\\w+|\\bDHKEM_X25519_\\w+|\\bx25519_dalek\\b",
+      "algorithm_name": "X25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:DH_PKCS|X9_42_DH)_\\w+|\\bCKK_(?:X9_42_)?DH\\b|\\b(?:BCRYPT|NCRYPT)_DH_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_DH_(?:SF|EPHEM)\\b|\\bmbedtls_dhm_\\w+|\\bPSA_ALG_FFDH\\b|\\bwc_Dh\\w+",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_DSA(?:_\\w+)?\\b|\\bCKK_DSA\\b|\\b(?:BCRYPT|NCRYPT)_DSA_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_DSS_SIGN\\b|\\bGCRY_PK_DSA\\b|\\bwc_Dsa\\w+",
+      "algorithm_name": "DSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:PBE_SHA1_)?DES[23]_\\w+|\\bCKK_DES[23]\\b|\\b(?:BCRYPT|NCRYPT)_3DES_(?:\\w+_)?ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_3DES(?:_112)?\\b|\\bmbedtls_des3_\\w+|\\bwc_Des3_?\\w+",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 168,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:PBE_MD[25]_)?DES_\\w+|\\bCKK_DES\\b|\\b(?:BCRYPT|NCRYPT)_DES_(?:\\w+_)?ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_DES\\b|\\bmbedtls_des_\\w+|\\bwc_Des_\\w+|\\bGCRY_CIPHER_DES\\b",
+      "algorithm_name": "DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 56,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:PBE_SHA1_)?RC4\\w*|\\bCKK_RC4\\b|\\b(?:BCRYPT|NCRYPT)_RC4_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_RC4\\b|\\bmbedtls_arc4_\\w+|\\bGCRY_CIPHER_ARCFOUR\\b",
+      "algorithm_name": "RC4",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "stream_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:PBE_SHA1_)?RC2_\\w+|\\bCKK_RC2\\b|\\b(?:BCRYPT|NCRYPT)_RC2_(?:\\w+_)?ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_RC2\\b",
+      "algorithm_name": "RC2",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:\\w+_)?MD5(?:_\\w+)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:HMAC_)?MD5_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_MD5\\b|\\bmbedtls_md5\\w*|\\bMBEDTLS_MD_MD5\\b|\\bPSA_ALG_MD5\\b|\\bGCRY_MD_MD5\\b|\\bwc_(?:Init)?Md5\\w*",
+      "algorithm_name": "MD5",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:\\w+_)?SHA_?1(?:_\\w+)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:HMAC_)?SHA1_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_SHA1?\\b|\\bmbedtls_sha1\\w*|\\bMBEDTLS_MD_SHA1\\b|\\bPSA_ALG_SHA_1\\b|\\bGCRY_MD_SHA1\\b|\\bwc_(?:InitSha|Sha(?:Update|Final|Hash))\\b",
+      "algorithm_name": "SHA-1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:\\w+_)?SHA256(?:_(?:HMAC|KEY|RSA)\\w*)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:HMAC_)?SHA256_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_SHA_256\\b|\\bmbedtls_sha256\\w*|\\bMBEDTLS_MD_SHA256\\b|\\bPSA_ALG_SHA_256\\b|\\bGCRY_MD_SHA256\\b",
+      "algorithm_name": "SHA-256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:\\w+_)?SHA384(?:_(?:HMAC|KEY|RSA)\\w*)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:HMAC_)?SHA384_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_SHA_384\\b|\\bmbedtls_sha384\\w*|\\bMBEDTLS_MD_SHA384\\b|\\bPSA_ALG_SHA_384\\b|\\bGCRY_MD_SHA384\\b",
+      "algorithm_name": "SHA-384",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCKM_(?:\\w+_)?SHA512(?:_(?:HMAC|KEY|RSA)\\w*)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:HMAC_)?SHA512_ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_SHA_512\\b|\\bmbedtls_sha512\\w*|\\bMBEDTLS_MD_SHA512\\b|\\bPSA_ALG_SHA_512\\b|\\bGCRY_MD_SHA512\\b",
+      "algorithm_name": "SHA-512",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "hash",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bCK[MK]_AES(?:_\\w+)?\\b|\\b(?:BCRYPT|NCRYPT)_(?:XTS_)?AES_(?:\\w+_)?ALG(?:ORITHM|_HANDLE)\\b|\\bCALG_AES\\b|\\bmbedtls_aes_\\w+|\\bPSA_KEY_TYPE_AES\\b|\\bGCRY_CIPHER_AES\\b|\\bwc_Aes\\w+",
+      "algorithm_name": "AES",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
       "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",
@@ -1281,7 +1531,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?ECDSA\\b|\\becdsa-with-SHA\\d+\\b",
+      "regex": "(?i)\\b(?:NONE|SHA[-_]?(?:1|224|256|384|512))_?with_?ECDSA(?:inP1363Format)?\\b|\\becdsa-with-SHA\\d+\\b",
       "algorithm_name": "ECDSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
