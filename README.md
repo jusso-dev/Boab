@@ -6,11 +6,11 @@
 
 Boab is a Rust command-line tool that helps Australian organisations
 prepare for and execute the transition to post-quantum cryptography
-(PQC). It scans codebases, TLS endpoints, and certificate stores;
-produces a deduplicated cryptographic inventory; scores assets against
-a published risk rubric aligned to ASD guidance; generates transition
-plans against the 2026, 2028, and 2030 milestones; and exports the
-result as JSON, CycloneDX 1.6 CBOM, OASIS SARIF 2.1.0, Markdown,
+(PQC). It scans codebases, TLS endpoints, certificate stores, Linux hosts
+and cloud KMS exports; produces a deduplicated cryptographic inventory;
+scores assets against a published risk rubric aligned to ASD guidance;
+generates transition plans against the 2026, 2028, and 2030 milestones;
+and exports the result as JSON, CycloneDX 1.6 CBOM, OASIS SARIF 2.1.0, Markdown,
 self-contained HTML, and styled A4 PDF executive reports. Available as
 a compiled Rust CLI, a PowerShell 7 module ([`powershell/`](powershell/README.md)),
 and a self-contained single-file .NET 11 C# binary ([`dotnet/`](dotnet/README.md)).

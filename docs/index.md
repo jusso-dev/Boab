@@ -35,7 +35,7 @@ hide:
 <div class="boab-grid">
   <div class="boab-card">
     <h3>5 Scanners, 1 Deduplicated Inventory</h3>
-    <p>Codebases (Rust, Go, Python, JS/TS, Java/Kotlin, .NET), TLS endpoints, X.509/PKCS#12/JKS/JCEKS stores, Linux host crypto (SSH, sshd_config, crypto-policies, OpenSSL), and offline AWS/Azure/GCP KMS exports.</p>
+    <p>Source code, infrastructure code and settings in more than a dozen languages; web, mail, directory and database servers over TLS; certificates and keystores, also inside Kubernetes and Terraform files; Linux hosts (SSH, VPN, OpenSSL, web servers, databases and mail); and offline AWS, Azure and GCP KMS exports.</p>
   </div>
   <div class="boab-card">
     <h3>ASD &amp; SOCI Risk Rubric</h3>
@@ -43,7 +43,7 @@ hide:
   </div>
   <div class="boab-card">
     <h3>Built for Sensitive Enclaves</h3>
-    <p>Zero telemetry, zero phone-home, read-only target scanning, private keys never recorded or opened, atomic workspace writes, memory zeroisation, and air-gapped relay import via <code>boab scan import</code>.</p>
+    <p>Zero telemetry, zero phone-home, read-only target scanning, private keys never recorded, atomic workspace writes, memory zeroisation, and air-gapped relay import via <code>boab scan import</code>.</p>
   </div>
   <div class="boab-card">
     <h3>Repeatable Iteration &amp; CI Gates</h3>
