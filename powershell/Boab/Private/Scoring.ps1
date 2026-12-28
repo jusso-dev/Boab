@@ -77,7 +77,7 @@ function Get-BoabAlgorithmVulnerabilityScore {
         (Test-BoabContainsSha1 $algo) -or
         ((& $has 'rsa') -and $tooShort) -or
         ((& $has 'dsa') -and -not (& $has 'ecdsa') -and -not (& $has 'eddsa') -and $tooShort) -or
-        (& $has 'rc4') -or (& $has 'rc2') -or (& $has 'blowfish') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -ceq 'none') {
+        (& $has 'rc4') -or (& $has 'rc2') -or (& $has 'blowfish') -or (& $has '3des') -or (& $has 'des-') -or $algo -ceq 'des' -or $algo -cin 'none', 'ssl-3.0', 'tls-1.0', 'tls-1.1') {
         return 10
     }
 
@@ -276,7 +276,7 @@ function Get-BoabBrokenAlgorithmAction {
         'certificate' { return 'Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim' }
         'key' { return 'Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65' }
         'algorithm' { return 'Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm' }
-        'protocol_endpoint' { return 'Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM' }
+        'protocol_endpoint' { return 'Disable the broken cipher or protocol version now; migrate to TLS 1.3 with a PQ hybrid KEM' }
         'library_dependency' { return 'Stop using the broken primitive now; upgrade to a PQC-capable build' }
     }
     $null

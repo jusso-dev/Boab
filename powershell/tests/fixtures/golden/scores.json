@@ -72275,6 +72275,24 @@
       ],
       "pqc_status": "unknown",
       "score": 9
+    },
+    {
+      "name": "SSL 3.0",
+      "params": {},
+      "pqc_status": "vulnerable",
+      "score": 10
+    },
+    {
+      "name": "TLS 1.0",
+      "params": {},
+      "pqc_status": "vulnerable",
+      "score": 10
+    },
+    {
+      "name": "TLS 1.1",
+      "params": {},
+      "pqc_status": "vulnerable",
+      "score": 10
     }
   ],
   "full": [

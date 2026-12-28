@@ -85,6 +85,7 @@ pub fn algo_vuln_score(asset: &CryptoAsset) -> u8 {
         || algo.contains("des-")
         || algo == "des"
         || algo == "none"
+        || matches!(algo.as_str(), "ssl-3.0" | "tls-1.0" | "tls-1.1")
     {
         return 10;
     }
@@ -377,7 +378,7 @@ pub fn broken_algorithm_action(asset_type: AssetType) -> String {
             "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm".to_string()
         }
         AssetType::ProtocolEndpoint => {
-            "Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM".to_string()
+            "Disable the broken cipher or protocol version now; migrate to TLS 1.3 with a PQ hybrid KEM".to_string()
         }
         AssetType::LibraryDependency => {
             "Stop using the broken primitive now; upgrade to a PQC-capable build".to_string()
@@ -480,6 +481,15 @@ mod tests {
             algo_vuln_score(&algo_asset("ecdsa-with-SHA512", json!({}))),
             9
         );
+    }
+
+    #[test]
+    fn deprecated_tls_versions_are_broken_today() {
+        for name in ["SSL 3.0", "TLS 1.0", "TLS 1.1"] {
+            assert_eq!(algo_vuln_score(&algo_asset(name, json!({}))), 10, "{name}");
+        }
+        let limit = algo_asset("TLS 1.2 maximum", json!({}));
+        assert!(algo_vuln_score(&limit) < CLASSICALLY_BROKEN);
     }
 
     #[test]

@@ -25,7 +25,7 @@
 | 2 | SHA-1 (codebase/python) | SHA-1 | vulnerable | 5.7 | 1 | Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm |
 | 3 | web01.example.internal sshd HostKeyAlgorithms: ssh-rsa | RSA-SHA-1 | vulnerable | 5.7 | 1 | Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm |
 | 4 | web01.example.internal:/etc/ssh/ssh_host_dsa_key | DSA | vulnerable | 5.7 | 1 | Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65 |
-| 5 | web01.example.internal crypto-policies DEFAULT:SHA1 | crypto-policies:DEFAULT:SHA1 | vulnerable | 5.7 | 1 | Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM |
+| 5 | web01.example.internal crypto-policies DEFAULT:SHA1 | crypto-policies:DEFAULT:SHA1 | vulnerable | 5.7 | 1 | Disable the broken cipher or protocol version now; migrate to TLS 1.3 with a PQ hybrid KEM |
 | 6 | web01.example.internal sshd HostKeyAlgorithms: ecdsa-sha2-nistp256 | ECDSA-P256 | vulnerable | 5.4 | 3 | Plan replacement during the 2029 to 2030 rollout window |
 | 7 | arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab | RSA | vulnerable | 5.4 | 3 | Track key for rotation during the 2029 to 2030 rollout window |
 | 8 | /srv/app/tests/fixtures/keystores/app.jks\|CN=p521.example, O=Boab Test, C=AU | ecdsa-with-SHA256 | vulnerable | 5.4 | 3 | Track certificate for replacement during the 2029 to 2030 rollout window |

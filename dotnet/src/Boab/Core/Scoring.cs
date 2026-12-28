@@ -65,7 +65,7 @@ public static class Scoring
             (algo.Contains("rsa") && tooShort) ||
             (algo.Contains("dsa") && !algo.Contains("ecdsa") && !algo.Contains("eddsa") && tooShort) ||
             algo.Contains("rc4") || algo.Contains("rc2") || algo.Contains("blowfish") || algo.Contains("3des") || algo.Contains("des-") ||
-            algo == "des" || algo == "none")
+            algo == "des" || algo is "none" or "ssl-3.0" or "tls-1.0" or "tls-1.1")
             return 10;
 
         // PQ/T hybrids by name, before the classical checks: `SecP384r1MLKEM1024` contains `p384`.
@@ -194,7 +194,7 @@ public static class Scoring
             {
                 AssetType.Certificate => "Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim",
                 AssetType.Key => "Rotate now: key material is classically broken; move to ML-KEM-768 or ML-DSA-65",
-                AssetType.ProtocolEndpoint => "Disable the broken cipher now; migrate to TLS 1.3 with a PQ hybrid KEM",
+                AssetType.ProtocolEndpoint => "Disable the broken cipher or protocol version now; migrate to TLS 1.3 with a PQ hybrid KEM",
                 AssetType.LibraryDependency => "Stop using the broken primitive now; upgrade to a PQC-capable build",
                 _ => "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
             };
