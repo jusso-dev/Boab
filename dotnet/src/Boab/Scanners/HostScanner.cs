@@ -64,11 +64,30 @@ public static class HostScanner
         return scan;
     }
 
+    /// <summary>
+    /// This machine's name, found as the other editions find it, because it is part of what identifies a keystore
+    /// entry. .NET's own name for the machine leaves out the domain on Linux and macOS.
+    /// </summary>
+    internal static string LocalHostLabel()
+    {
+        foreach (var name in new[] { "HOSTNAME", "COMPUTERNAME" })
+            if (Environment.GetEnvironmentVariable(name)?.Trim() is { Length: > 0 } value) return value;
+        foreach (var path in new[] { "/etc/hostname", "/proc/sys/kernel/hostname" })
+        {
+            try
+            {
+                if (File.ReadLines(path).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l[0] != '#') is { } line) return line;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return "localhost";
+    }
+
     private static string HostLabel(HostRoot files)
     {
         var label = files.ReadLines("/etc/hostname")?.FirstOrDefault(l => l.Length > 0 && !l.StartsWith('#'));
         if (label is not null) return label;
-        return files.Root == Path.GetPathRoot(files.Root) ? Environment.MachineName : files.Root;
+        return files.Root == Path.GetPathRoot(files.Root) ? LocalHostLabel() : files.Root;
     }
 
     internal static string StripComment(string line)

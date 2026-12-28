@@ -31,6 +31,7 @@ public static class Program
         Run("Codebase scan and idempotent dedup", () => TestCodebaseScan(repoRoot));
         Run("Certificate store scan", () => TestCertScan(repoRoot));
         Run("Certificates and Java keystores match the Rust edition", () => TestCertificateGolden(repoRoot));
+        Run("The machine is named as in the other editions", () => TestHostLabel(repoRoot));
         Run("Host crypto scan never opens private keys", () => TestHostScan(repoRoot));
         Run("Host scan inventories authorized_keys without comments or options", TestAuthorizedKeys);
         Run("KMS offline JSON scan", () => TestKmsScan(repoRoot));
@@ -635,6 +636,20 @@ public static class Program
         Dedup.PromoteIntoWorkspace(ws, failed);
         Assert(BoabWorkspace.LoadInventory(ws).Count == 1, "a wrong password emptied the inventory");
     });
+
+    /// <summary>The name is part of a keystore entry's identity, so every edition has to find the same one.</summary>
+    private static void TestHostLabel(string repoRoot)
+    {
+        var before = Environment.GetEnvironmentVariable("HOSTNAME");
+        try
+        {
+            Environment.SetEnvironmentVariable("HOSTNAME", " web01.example.test ");
+            var store = Path.Combine(repoRoot, "tests", "fixtures", "keystores");
+            var keys = CertStoreScanner.ScanDirectory(Path.Combine(store, "app.jks"), Path.Combine(store, "password.txt")).Findings.Where(f => f.Evidence["kind"]!.GetValue<string>() == "keystore_entry").ToList();
+            Assert(keys.Count > 0 && keys.All(f => f.Evidence["parameter_set"]!["host"]!.GetValue<string>() == "web01.example.test"), "keystore entries must have the full host name");
+        }
+        finally { Environment.SetEnvironmentVariable("HOSTNAME", before); }
+    }
 
     private static void TestCertificateGolden(string repoRoot)
     {

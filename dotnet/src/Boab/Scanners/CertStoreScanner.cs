@@ -25,7 +25,7 @@ public static class CertStoreScanner
             throw new InvalidOperationException($"certificate path does not exist: {rootPath}");
         var root = BoabWorkspace.CanonicalPath(rootPath);
         var password = string.IsNullOrWhiteSpace(passwordFile) ? null : ReadPassword(passwordFile);
-        var host = string.IsNullOrWhiteSpace(hostLabel) ? Environment.MachineName : hostLabel.Trim();
+        var host = string.IsNullOrWhiteSpace(hostLabel) ? HostScanner.LocalHostLabel() : hostLabel.Trim();
         var scan = new Scan
         {
             Name = name ?? $"certs:{root}",

@@ -658,9 +658,7 @@ public static class Dedup
                     ["source_root"] = sourceRoot,
                     ["fingerprint_sha256"] = fp,
                     ["subject"] = subject,
-                    ["issuer"] = issuer,
-                    ["public_key_algorithm"] = pk,
-                    ["signature_algorithm"] = sig
+                    ["issuer"] = issuer
                 };
                 if (f.Evidence["public_key_bits"] != null) ps["key_size_bits"] = f.Evidence["public_key_bits"]!.DeepClone();
                 if (f.Evidence["public_key_curve"] != null) ps["public_key_curve"] = f.Evidence["public_key_curve"]!.DeepClone();
