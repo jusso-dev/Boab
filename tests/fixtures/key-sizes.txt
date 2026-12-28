@@ -51,3 +51,16 @@ DH | 1024 | phase1_dh_group_numbers = [2]
 DH | 2048 | phase2_dh_group_numbers = [14]
 ECDH | 384 | esp=aes256gcm16-ecp384
 ECDH | 256 | dh_group = "ECP256"
+RSA | 2048 | certbot certonly --key-type rsa --rsa-key-size 2048 -d example.com
+RSA | 4096 | certbot renew --rsa-key-size 4096
+RSA | 2048 | acme.sh --issue -d example.com --keylength 2048
+RSA | 2048 | step certificate create x x.crt x.key --kty RSA --size 2048
+RSA | 2048 | {"CN":"x","key":{"algo":"rsa","size":2048}}
+RSA | 2048 | lego --key-type rsa2048 run
+ECDSA-P-256 | 256 | acme.sh --issue -d example.com --keylength ec-256
+ECDSA-P-384 | 384 | step crypto keypair a b --kty EC --curve P-384
+ECDSA-P-256 | 256 | key_type p256
+ECDSA-P-384 | 384 | key_type = "P384"
+ECDSA-P-256 | 256 | ecdhCurves:\n- P-256
+ECDH | 256 | CurvePreferences: []tls.CurveID{tls.CurveP256}
+ECDH | 521 | curvePreferences = ["CurveP521"]

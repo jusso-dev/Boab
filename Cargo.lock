@@ -250,6 +250,7 @@ dependencies = [
  "p12-keystore",
  "predicates",
  "regex",
+ "regex-syntax",
  "rustls",
  "rustls-pki-types",
  "serde",

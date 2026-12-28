@@ -149,6 +149,9 @@ fn key_sizes() -> Vec<AlgorithmPattern> {
         r#"["']private_key_bits["']\s*=>\s*{bits}\b(?:[^\])]{0,80}?\bOPENSSL_KEYTYPE_RSA\b)?"#,
         r#"\bkey_type\s*=\s*"?rsa"?\s+key_bits\s*=\s*"?{bits}\b"#,
         r"\bdefault_bits\s*=\s*{bits}\b",
+        r"(?:--key-type\s+rsa\s+)?--rsa-key-size[ =]{bits}\b(?:\s+--key-type\s+rsa\b)?|--keylength\s+{bits}\b",
+        r"--kty[ =]RSA\s[^\n]{0,80}?--size[ =]{bits}\b",
+        r#""algo"\s*:\s*"rsa"\s*,\s*"size"\s*:\s*{bits}\b"#,
     ];
     const DH: &[&str] = &[
         r"\bopenssl\s+dhparam\s(?:[^\n]{0,80}?\s)?{bits}\b",
@@ -323,7 +326,15 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
     for (name, version, minor, suffix) in
         [("TLS 1.0", "TLSv1", 0, ""), ("TLS 1.1", "TLSv1.1", 1, "_1")]
     {
+        // Elasticsearch, then Erlang, which RabbitMQ is written in.
+        let erlang = if minor == 0 { r"tlsv1" } else { r"tlsv1\.1" };
         let regex = [
+            format!(
+                r#"\bsupported_protocols["']?\s*[:=]\s*\[?["' ]*(?:TLSv[0-9.]+["']?[ ,]+["']?)*TLSv1{}{END}"#,
+                if minor == 0 { "" } else { r"\.1" }
+            ),
+            format!(r"\bssl_options\.versions\.\d+\s*=\s*{erlang}{END}"),
+            format!(r"\{{versions,\s*\[[^\]]{{0,80}}?'{erlang}'"),
             format!(r"\bprotocols\s+tls1\.{minor}\b"),
             format!(r"\b(?:SecurityPolicy|securityPolicy|security_policy){SET}TLS_1_{minor}{END}"),
             format!(r"\bPolicy-Min-TLS-1-{minor}-"),
@@ -334,6 +345,9 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
         ];
         patterns.push(pattern(name, version, regex.join("|")));
     }
+    // OpenShift's name for a profile that starts at TLS 1.0.
+    let openshift = r#"\btlsSecurityProfile["']?\s*:\s*\{?\s*["']?type["']?\s*:\s*["']?Old\b"#;
+    patterns.push(pattern("TLS 1.0", "TLSv1", openshift.into()));
     let spelled = r"TLS[_ ]?v?1[._]?2";
     let regex = [
         format!(r"{}{SET}(?i:{spelled}|1\.2){END}", tls_key("max")),
@@ -433,6 +447,15 @@ const USES: &[Use] = {
         ("ECDH", Vulnerable, "key_agreement", Some(256), r#"\bKEM_ECDH_P256\b"#),
         ("ECDH", Vulnerable, "key_agreement", Some(384), r#"\bKEM_ECDH_P384\b"#),
         ("ECDSA", Vulnerable, "signature", None, r#"(?i)\bkey[-_]?type["']?\s*[:=]\s*["']?EC(?:-HSM)?(?:["'\s,;]|$)"#),
+        // Certificate tools: certbot, acme.sh, lego, Caddy and step. Then curves in Go and Traefik.
+        ("ECDSA-P-256", Vulnerable, "signature", Some(256), r#"--keylength\s+ec-256\b|--kty[ =]EC\s[^\n]{0,80}?--(?:curve|crv)[ =]P-256\b|(?i:\bkey[-_]?type["']?\s*[:=]?\s*["']?(?:p|ec)256\b)"#),
+        ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"--keylength\s+ec-384\b|--kty[ =]EC\s[^\n]{0,80}?--(?:curve|crv)[ =]P-384\b|(?i:\bkey[-_]?type["']?\s*[:=]?\s*["']?(?:p|ec)384\b)"#),
+        ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"--keylength\s+ec-521\b|--kty[ =]EC\s[^\n]{0,80}?--(?:curve|crv)[ =]P-521\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(256), r#"\bCurveP256\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(384), r#"\bCurveP384\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(521), r#"\bCurveP521\b"#),
+        ("RSA", Vulnerable, "signature", None, r#"--key-type\s+rsa\b|--kty[ =]RSA\b|\b[Kk]ey[-_]?[Aa]lgorithm["']?\s*[:=]\s*["']?RSA\b"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"\b[Kk]ey[-_]?[Aa]lgorithm["']?\s*[:=]\s*["']?ECDSA\b"#),
         ("AES-128", SymmetricOk, "block_cipher", Some(128), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?128\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*128\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*128\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*128\b"#),
         ("AES-192", SymmetricOk, "block_cipher", Some(192), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?192\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*192\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*192\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*192\b"#),
         ("AES-256", SymmetricOk, "block_cipher", Some(256), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?256\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*256\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*256\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*256\b"#),
@@ -968,7 +991,7 @@ fn names() -> Vec<AlgorithmPattern> {
         },
         AlgorithmPattern {
             regex: rx(
-                r#"(?i)(?:\b|_)(?:secp256r1|prime256v1)\b|["'`]P-256["'`]|\bnistP256\b|\belliptic\.P256\b|\bp256::ecdsa\b|\bP256\.Signing\b"#,
+                r#"(?i)(?:\b|_)(?:secp256r1|prime256v1)\b|["'`]P-256["'`]|- P-256\b|\bnistP256\b|\belliptic\.P256\b|\bp256::ecdsa\b|\bP256\.Signing\b"#,
             ),
             algorithm_name: "ECDSA-P-256",
             pqc_status: PqcStatus::Vulnerable,
@@ -980,7 +1003,7 @@ fn names() -> Vec<AlgorithmPattern> {
         },
         AlgorithmPattern {
             regex: rx(
-                r#"(?i)(?:\b|_)(?:secp384r1)\b|["'`]P-384["'`]|\bnistP384\b|\belliptic\.P384\b|\bp384::ecdsa\b|\bP384\.Signing\b"#,
+                r#"(?i)(?:\b|_)(?:secp384r1)\b|["'`]P-384["'`]|- P-384\b|\bnistP384\b|\belliptic\.P384\b|\bp384::ecdsa\b|\bP384\.Signing\b"#,
             ),
             algorithm_name: "ECDSA-P-384",
             pqc_status: PqcStatus::Vulnerable,
@@ -992,7 +1015,7 @@ fn names() -> Vec<AlgorithmPattern> {
         },
         AlgorithmPattern {
             regex: rx(
-                r#"(?i)(?:\b|_)(?:secp521r1)\b|["'`]P-521["'`]|\bnistP521\b|\belliptic\.P521\b|\bp521::ecdsa\b|\bP521\.Signing\b"#,
+                r#"(?i)(?:\b|_)(?:secp521r1)\b|["'`]P-521["'`]|- P-521\b|\bnistP521\b|\belliptic\.P521\b|\bp521::ecdsa\b|\bP521\.Signing\b"#,
             ),
             algorithm_name: "ECDSA-P-521",
             pqc_status: PqcStatus::Vulnerable,
@@ -1292,15 +1315,27 @@ mod tests {
         }
     }
 
-    /// A character class before the first letters stops the regex engine from
-    /// searching for them, which made every scan ten times slower.
+    /// The regex engine first searches for the text that a match can start with.
+    /// With a character class in front, or too many beginnings, it cannot, and
+    /// every scan becomes ten times slower. Move a new spelling that breaks this
+    /// into a pattern of its own.
     #[test]
     fn patterns_start_with_text_to_search_for() {
+        use regex_syntax::hir::literal::Extractor;
+        let searchable = |regex: &str| {
+            let parsed = regex_syntax::parse(regex).unwrap();
+            let mut starts = Extractor::new().extract(&parsed);
+            starts.optimize_for_prefix_by_preference();
+            starts.literals().is_some_and(|l| l.len() <= 64)
+        };
         for p in GENERIC.iter() {
-            let start = p.regex.as_str().trim_start_matches("(?i)");
-            let slow = start.starts_with('[') && !start.starts_with("[\"'`]")
-                || start.starts_with(r"(?:\b|[");
-            assert!(!slow, "{}", p.regex);
+            assert!(searchable(p.regex.as_str()), "{}", p.regex);
+        }
+        for slow in [
+            r"(?:\b|[A-Z_])MLKEM",
+            r#"(?i)(?:\b|_)(?:alg|algorithm|key[-_]?(?:type|algorithm)|kty)["']?\s*[:=]\s*["']?RSA\b"#,
+        ] {
+            assert!(!searchable(slow), "{slow}");
         }
     }
 
