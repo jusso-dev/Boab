@@ -305,7 +305,9 @@ export function triageTier(priorityVal, migDiff, algoVuln) {
   return 4;
 }
 
-export function recommendedCertificateAction(tier, algoVuln) {
+export function recommendedCertificateAction(tier, algoVuln, expired = false) {
+  // A certificate that has expired is not waiting for a milestone.
+  if (expired) return "Expired: retire it, or reissue it now";
   if (algoVuln >= CLASSICALLY_BROKEN) {
     return "Reissue now: signature or key is classically broken; use ML-DSA-65, or RSA-3072+ with SHA-256 as an interim";
   }
@@ -356,7 +358,11 @@ export function scoreCertificate(cert, context = {}) {
   const migDiff = migDiffScore(migrationDifficulty);
   const priority = computePriority(algoVuln, hndl, dataSens, sysCrit, migDiff);
   const tier = triageTier(priority, migDiff, algoVuln);
-  const recommendedAction = recommendedCertificateAction(tier, algoVuln);
+  const recommendedAction = recommendedCertificateAction(
+    tier,
+    algoVuln,
+    cert.notAfterUnix != null && cert.notAfterUnix < Date.now() / 1000
+  );
 
   const keyLabel = cert.publicKeyCurve
     ? `${cert.publicKeyAlgorithm} (${cert.publicKeyCurve})`

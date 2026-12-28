@@ -575,7 +575,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "algo:md5:_:crypto.py"
     },
@@ -611,7 +611,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "algo:sha-1:_:crypto.py"
     },

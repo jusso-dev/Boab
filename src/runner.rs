@@ -348,7 +348,7 @@ fn cmd_system(workspace_root: &std::path::Path, sub: &SystemCommand) -> Result<i
                 table.add_row(vec![
                     Cell::new(a.id),
                     Cell::new(&a.name),
-                    Cell::new(&a.algorithm_name),
+                    Cell::new(crate::scoring::algorithm_label(a)),
                     Cell::new(crate::scanners::pqc_status_str(a.pqc_status)),
                     Cell::new(format!("{:.1}", score.priority)),
                     Cell::new(score.triage_tier),
@@ -677,7 +677,7 @@ fn cmd_inventory(workspace_root: &std::path::Path, sub: &InventoryCommand) -> Re
                         table.add_row(vec![
                             Cell::new(a.id),
                             Cell::new(&a.name),
-                            Cell::new(&a.algorithm_name),
+                            Cell::new(crate::scoring::algorithm_label(a)),
                             Cell::new(crate::scanners::pqc_status_str(a.pqc_status)),
                             Cell::new(format!("{:.1}", score.priority)),
                             Cell::new(score.triage_tier),

@@ -72,6 +72,7 @@ function New-BoabTransitionPlan {
 
 function Test-BoabDefaultPlanAction {
     param([int]$Tier, [string]$Action)
+    if ($script:BoabSpecificActions.Values -ccontains $Action) { return $true }
     foreach ($at in $script:BoabEnums.AssetType) {
         if ((Get-BoabRecommendedAction -Tier $Tier -AssetType $at) -ceq $Action) { return $true }
         if ((Get-BoabBrokenAlgorithmAction -AssetType $at) -ceq $Action) { return $true }

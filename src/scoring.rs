@@ -3,7 +3,7 @@
 use time::OffsetDateTime;
 
 use crate::config::ScoringConfig;
-use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus};
+use crate::model::asset::{AssetType, CryptoAsset, MigrationDifficulty, PqcStatus, Primitive};
 use crate::model::score::RiskScore;
 use crate::model::system::{Classification, Criticality, System};
 
@@ -387,6 +387,51 @@ pub fn broken_algorithm_action(asset_type: AssetType) -> String {
     }
 }
 
+/// A certificate that has expired is not waiting for a milestone.
+pub const EXPIRED_CERTIFICATE_ACTION: &str = "Expired: retire it, or reissue it now";
+const BROKEN_HASH_ACTION: &str = "Replace now: classically broken; use SHA-384 or SHA-512";
+const BROKEN_CIPHER_ACTION: &str = "Replace now: classically broken; use AES-256-GCM";
+const SHORT_KEY_ACTION: &str =
+    "Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place";
+
+/// Every action that depends on more than the tier and the type of asset.
+pub const SPECIFIC_ACTIONS: [&str; 4] = [
+    EXPIRED_CERTIFICATE_ACTION,
+    BROKEN_HASH_ACTION,
+    BROKEN_CIPHER_ACTION,
+    SHORT_KEY_ACTION,
+];
+
+fn action_for(asset: &CryptoAsset, tier: u8, broken: bool, today: OffsetDateTime) -> String {
+    let expiry = asset.parameter_set["not_after_unix"].as_i64();
+    if asset.asset_type == AssetType::Certificate
+        && expiry.is_some_and(|t| t < today.unix_timestamp())
+    {
+        return EXPIRED_CERTIFICATE_ACTION.into();
+    }
+    match asset.primitive {
+        _ if !broken => recommended_action(tier, asset.asset_type),
+        _ if asset.asset_type != AssetType::Algorithm => broken_algorithm_action(asset.asset_type),
+        Some(Primitive::Hash | Primitive::Mac) => BROKEN_HASH_ACTION.into(),
+        Some(Primitive::BlockCipher | Primitive::StreamCipher) => BROKEN_CIPHER_ACTION.into(),
+        Some(_) if key_size_bits(asset).is_some_and(|b| (1..=1024).contains(&b)) => {
+            SHORT_KEY_ACTION.into()
+        }
+        _ => broken_algorithm_action(asset.asset_type),
+    }
+}
+
+/// The algorithm with its key size, when the name does not say it: `RSA (2048-bit)`.
+pub fn algorithm_label(asset: &CryptoAsset) -> String {
+    let name = &asset.algorithm_name;
+    match key_size_bits(asset) {
+        Some(bits) if bits > 0 && !name.contains(|c: char| c.is_ascii_digit()) => {
+            format!("{name} ({bits}-bit)")
+        }
+        _ => name.clone(),
+    }
+}
+
 pub fn score_asset(
     asset: &CryptoAsset,
     system: Option<&System>,
@@ -409,11 +454,7 @@ pub fn score_asset_with_weights(
     let priority_value =
         priority_with_weights(algo_vuln, hndl, data_sens, sys_crit, mig_diff, weights);
     let tier = triage_tier(priority_value, mig_diff, algo_vuln);
-    let action = if algo_vuln >= CLASSICALLY_BROKEN {
-        broken_algorithm_action(asset.asset_type)
-    } else {
-        recommended_action(tier, asset.asset_type)
-    };
+    let action = action_for(asset, tier, algo_vuln >= CLASSICALLY_BROKEN, today);
 
     RiskScore {
         algorithm_vulnerability: algo_vuln,
@@ -850,6 +891,29 @@ mod tests {
     fn tier_4_fallthrough() {
         let p = priority(0, 0, 0, 0, 1);
         assert_eq!(triage_tier(p, 1, 0), 4);
+    }
+
+    #[test]
+    fn actions_and_labels_say_what_the_asset_is() {
+        let scored = |asset: &CryptoAsset| score_asset(asset, None, today()).recommended_action;
+        let mut weak = algo_asset("RSA", json!({"key_size_bits": 1024}));
+        for (primitive, action) in [
+            (Primitive::Hash, BROKEN_HASH_ACTION),
+            (Primitive::StreamCipher, BROKEN_CIPHER_ACTION),
+            (Primitive::Signature, SHORT_KEY_ACTION),
+        ] {
+            weak.primitive = Some(primitive);
+            assert_eq!(scored(&weak), action);
+        }
+        assert_eq!(algorithm_label(&weak), "RSA (1024-bit)");
+        let named = algo_asset("ECDSA-P-256", json!({"key_size_bits": 256}));
+        assert_eq!(algorithm_label(&named), "ECDSA-P-256");
+
+        let mut certificate = algo_asset("RSA", json!({"not_after_unix": 1}));
+        certificate.asset_type = AssetType::Certificate;
+        assert_eq!(scored(&certificate), EXPIRED_CERTIFICATE_ACTION);
+        certificate.parameter_set["not_after_unix"] = json!(i64::MAX);
+        assert_ne!(scored(&certificate), EXPIRED_CERTIFICATE_ACTION);
     }
 
     #[test]

@@ -594,7 +594,7 @@ function New-BoabMarkdownReport {
         $name = if ($null -ne $place) { "$($asset.name) ($place)" } else { $asset.name }
         & $add ("| {0} | {1} | {2} | {3} | {4} | {5} | {6} |`n" -f ($i + 1),
             (ConvertTo-BoabMarkdownEscaped $name),
-            (ConvertTo-BoabMarkdownEscaped $asset.algorithm_name),
+            (ConvertTo-BoabMarkdownEscaped (Get-BoabAlgorithmLabel $asset)),
             $asset.pqc_status,
             (Format-BoabFixed -Value ([double]$score.priority) -Decimals 1),
             $score.triage_tier,

@@ -248,7 +248,7 @@ function Invoke-BoabRunSystem {
                 $trows.Add(@(
                         [string]$a.id,
                         [string]$a.name,
-                        [string]$a.algorithm_name,
+                        (Get-BoabAlgorithmLabel $a),
                         [string]$a.pqc_status,
                         (Format-BoabFixed ([single]$r.Score.priority) 1),
                         [string]$r.Score.triage_tier,
@@ -499,7 +499,7 @@ function Invoke-BoabRunInventory {
             $a = $r.Asset
             $sysName = if ($null -ne $r.System) { $r.System.name } else { '-' }
             $table.Add(@(
-                    [string]$a.id, $a.name, $a.algorithm_name, $a.pqc_status,
+                    [string]$a.id, $a.name, (Get-BoabAlgorithmLabel $a), $a.pqc_status,
                     (Format-BoabFixed -Value ([double]$r.Score.priority) -Decimals 1), [string]$r.Score.triage_tier,
                     $sysName, (ConvertTo-BoabCanonicalRfc3339 -Text $a.last_seen_at)))
         }

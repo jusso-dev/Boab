@@ -148,7 +148,7 @@
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "locations": [
         {
@@ -181,7 +181,7 @@
         "priority": 5.7,
         "system": null,
         "migrationStatus": "not_started",
-        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "recommendedAction": "Replace now: classically broken; use SHA-384 or SHA-512",
         "classicallyBroken": true,
         "fingerprintKey": "codebase:python:algo:sha-1:_:python",
         "occurrences": 2
@@ -191,7 +191,7 @@
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "locations": [
         {
@@ -224,7 +224,7 @@
         "priority": 5.7,
         "system": null,
         "migrationStatus": "not_started",
-        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "recommendedAction": "Replace now: classically broken; use SHA-384 or SHA-512",
         "classicallyBroken": true,
         "fingerprintKey": "codebase:python:algo:sha-1:_:python",
         "occurrences": 2
@@ -234,7 +234,7 @@
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "locations": [
         {
@@ -267,7 +267,7 @@
         "priority": 5.7,
         "system": null,
         "migrationStatus": "not_started",
-        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "recommendedAction": "Replace now: classically broken; use SHA-384 or SHA-512",
         "classicallyBroken": true,
         "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py",
         "occurrences": 2
@@ -277,7 +277,7 @@
       "ruleId": "BOAB-PQC-001",
       "level": "error",
       "message": {
-        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "text": "Uses SHA-1 [classically broken] (pqc_status=vulnerable, tier 1, priority 5.7). Recommended action: Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "locations": [
         {
@@ -310,7 +310,7 @@
         "priority": 5.7,
         "system": null,
         "migrationStatus": "not_started",
-        "recommendedAction": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+        "recommendedAction": "Replace now: classically broken; use SHA-384 or SHA-512",
         "classicallyBroken": true,
         "fingerprintKey": "codebase:src/my app/café [old]/100%#1.py:algo:sha-1:_:crypto.py",
         "occurrences": 2
@@ -434,7 +434,7 @@
       "ruleId": "BOAB-PQC-002",
       "level": "error",
       "message": {
-        "text": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X uses ecdsa-with-SHA256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Track certificate for replacement during the 2029 to 2030 rollout window"
+        "text": "/srv/certs/secp256k1.crt|DC=au, DC=gov, O=Example, \"Quoted\" Org, OU=A + OU=B, CN=odd ✓, Email=a@example.com, title=T, OID(2.5.4.97)=X uses ecdsa-with-SHA256 (256-bit) (pqc_status=vulnerable, tier 3, priority 5.4). Recommended action: Expired: retire it, or reissue it now"
       },
       "locations": [
         {
@@ -463,7 +463,7 @@
         "priority": 5.4,
         "system": null,
         "migrationStatus": "not_started",
-        "recommendedAction": "Track certificate for replacement during the 2029 to 2030 rollout window",
+        "recommendedAction": "Expired: retire it, or reissue it now",
         "classicallyBroken": false,
         "fingerprintKey": "cert:1279f226948d4ef9e6932d73eb02a61968c055362256934e9f53181140b90d8a"
       }

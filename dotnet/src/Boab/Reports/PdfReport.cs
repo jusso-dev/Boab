@@ -301,7 +301,7 @@ public static class PdfReport
             var place = MarkdownReport.CodeLocation(a) is { } where ? $" &middot; {Esc(where)}" : "";
             var status = Badge(HtmlReport.Key(a.PqcStatus), a.PqcStatus == PqcStatus.Resistant ? "Resistant" : HtmlReport.Label(a.PqcStatus));
             var type = a.AssetType == AssetType.ProtocolEndpoint ? "TLS / Protocol" : HtmlReport.TypeLabel(a);
-            h.Append($"      <tr><td class=\"num\">{++n}</td><td><span class=\"an-host\">{Esc(a.Name)}{(row.Broken ? "<span class=\"tag tag-broken\">Broken today</span>" : "")}</span><span class=\"aa\">{type} &middot; {Esc(a.AlgorithmName)}{place}</span></td><td>{Esc(row.System?.Name ?? "Unassigned")}</td><td>{status}</td>");
+            h.Append($"      <tr><td class=\"num\">{++n}</td><td><span class=\"an-host\">{Esc(a.Name)}{(row.Broken ? "<span class=\"tag tag-broken\">Broken today</span>" : "")}</span><span class=\"aa\">{type} &middot; {Esc(Scoring.AlgorithmLabel(a))}{place}</span></td><td>{Esc(row.System?.Name ?? "Unassigned")}</td><td>{status}</td>");
             h.Append($"<td class=\"num\"><strong>{CanonicalJson.Fixed(s.Priority)}</strong></td><td>{Badge($"t{s.TriageTier}", $"Tier {s.TriageTier}")}</td><td style=\"color:var(--ink-2)\">{Esc(ActionFor(row))}</td></tr>\n");
         }
         h.Append("    </tbody>\n  </table>\n</section>\n");

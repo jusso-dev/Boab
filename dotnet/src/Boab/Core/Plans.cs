@@ -123,7 +123,8 @@ public static class Plans
             : throw new InvalidOperationException($"invalid target_date '{text}': expected a calendar date as YYYY-MM-DD");
 
     private static bool IsDefaultAction(int tier, AssetType assetType, string action) =>
-        string.Equals(Scoring.RecommendedAction(tier, assetType, 0), action, StringComparison.Ordinal)
+        Scoring.SpecificActions.Contains(action)
+        || string.Equals(Scoring.RecommendedAction(tier, assetType, 0), action, StringComparison.Ordinal)
         || string.Equals(Scoring.RecommendedAction(tier, assetType, Scoring.ClassicallyBroken), action, StringComparison.Ordinal);
 
     private static DateTimeOffset FrontLoadedDate(TargetMilestone m, int tier)

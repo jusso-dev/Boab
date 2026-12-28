@@ -282,6 +282,42 @@ function Get-BoabBrokenAlgorithmAction {
     $null
 }
 
+# Every action that depends on more than the tier and the type of asset.
+$script:BoabSpecificActions = [ordered]@{
+    Expired  = 'Expired: retire it, or reissue it now'
+    Hash     = 'Replace now: classically broken; use SHA-384 or SHA-512'
+    Cipher   = 'Replace now: classically broken; use AES-256-GCM'
+    ShortKey = 'Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place'
+}
+
+function Get-BoabAssetAction {
+    # scoring::action_for
+    param([System.Collections.IDictionary]$Asset, [int]$Tier, [int]$AlgoVuln)
+    $specific = $script:BoabSpecificActions
+    if ($Asset.asset_type -ceq 'certificate') {
+        $expiry = Get-BoabJsonField $Asset.parameter_set 'not_after_unix'
+        # A certificate that has expired is not waiting for a milestone.
+        if ($null -ne $expiry -and [long]$expiry -lt (Get-BoabNow).ToUnixTimeSeconds()) { return $specific.Expired }
+    }
+    if ($AlgoVuln -lt 10) { return (Get-BoabRecommendedAction -Tier $Tier -AssetType $Asset.asset_type) }
+    if ($Asset.asset_type -ceq 'algorithm') {
+        if ($Asset.primitive -cin @('hash', 'mac')) { return $specific.Hash }
+        if ($Asset.primitive -cin @('block_cipher', 'stream_cipher')) { return $specific.Cipher }
+        $bits = Get-BoabAssetKeySizeBits -Asset $Asset
+        if ($null -ne $Asset.primitive -and $bits -ge 1 -and $bits -le 1024) { return $specific.ShortKey }
+    }
+    Get-BoabBrokenAlgorithmAction -AssetType $Asset.asset_type
+}
+
+function Get-BoabAlgorithmLabel {
+    # scoring::algorithm_label: the key size too, when the name does not say it.
+    param([System.Collections.IDictionary]$Asset)
+    $name = [string]$Asset.algorithm_name
+    $bits = Get-BoabAssetKeySizeBits -Asset $Asset
+    if ($bits -gt 0 -and $name -notmatch '[0-9]') { return "$name ($bits-bit)" }
+    $name
+}
+
 function Get-BoabRiskScore {
     # scoring::score_asset_with_weights. Returns an [ordered] RiskScore record.
     [CmdletBinding()]
@@ -306,7 +342,7 @@ function Get-BoabRiskScore {
         migration_difficulty      = $mig
         priority                  = $priority
         triage_tier               = $tier
-        recommended_action        = $(if ($algo -ge 10) { Get-BoabBrokenAlgorithmAction -AssetType $Asset.asset_type } else { Get-BoabRecommendedAction -Tier $tier -AssetType $Asset.asset_type })
+        recommended_action        = Get-BoabAssetAction -Asset $Asset -Tier $tier -AlgoVuln $algo
     }
 }
 

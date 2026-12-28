@@ -340,7 +340,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use AES-256-GCM"
       },
       "snapshot_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rc4:_:go"
     },
@@ -455,7 +455,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:sha-1:_:python"
     },
@@ -495,7 +495,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place"
       },
       "snapshot_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:rsa:1024:python"
     },
@@ -728,7 +728,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use AES-256-GCM"
       },
       "snapshot_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:3des:168:js"
     },
@@ -1000,7 +1000,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "codebase:38:/fixtures/boab/tests/fixtures/codebase:algo:md5:_:rust"
     },
@@ -1740,7 +1740,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:md5:_:crypto.py"
     },
@@ -1779,7 +1779,7 @@
         "migration_difficulty": 6,
         "priority": 5.7,
         "triage_tier": 1,
-        "recommended_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm"
+        "recommended_action": "Replace now: classically broken; use SHA-384 or SHA-512"
       },
       "snapshot_key": "codebase:32:/fixtures/boab/examples/demo/app:algo:sha-1:_:crypto.py"
     },
@@ -2023,7 +2023,7 @@
         "migration_difficulty": 6,
         "priority": 5.4,
         "triage_tier": 3,
-        "recommended_action": "Track certificate for replacement during the 2029 to 2030 rollout window"
+        "recommended_action": "Expired: retire it, or reissue it now"
       },
       "snapshot_key": "cert:e6cd82b78dc009b04e7eb0f816dba0a6b5969780b910d7c7b3fac2ce924f57a9"
     },
@@ -2186,7 +2186,7 @@
           "algorithm_name": "3DES",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use AES-256-GCM",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2199,7 +2199,7 @@
           "algorithm_name": "MD5",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2212,7 +2212,7 @@
           "algorithm_name": "MD5",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2225,7 +2225,7 @@
           "algorithm_name": "RC4",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use AES-256-GCM",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2238,7 +2238,7 @@
           "algorithm_name": "RSA",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2251,7 +2251,7 @@
           "algorithm_name": "SHA-1",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2264,7 +2264,7 @@
           "algorithm_name": "SHA-1",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002028-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2337,7 +2337,7 @@
           "algorithm_name": "3DES",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use AES-256-GCM",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2350,7 +2350,7 @@
           "algorithm_name": "MD5",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2363,7 +2363,7 @@
           "algorithm_name": "MD5",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2376,7 +2376,7 @@
           "algorithm_name": "RC4",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use AES-256-GCM",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2389,7 +2389,7 @@
           "algorithm_name": "RSA",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2402,7 +2402,7 @@
           "algorithm_name": "SHA-1",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2415,7 +2415,7 @@
           "algorithm_name": "SHA-1",
           "triage_tier": 1,
           "priority": 5.7,
-          "target_action": "Replace now: classically broken; use SHA-256+, AES-GCM or a NIST FIPS 203/204/205 algorithm",
+          "target_action": "Replace now: classically broken; use SHA-384 or SHA-512",
           "target_date": "+002030-03-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,
@@ -2441,7 +2441,7 @@
           "algorithm_name": "sha256WithRSAEncryption",
           "triage_tier": 3,
           "priority": 5.4,
-          "target_action": "Track certificate for replacement during the 2029 to 2030 rollout window",
+          "target_action": "Expired: retire it, or reissue it now",
           "target_date": "+002030-09-01T00:00:00.000000000Z",
           "assignee": null,
           "notes": null,

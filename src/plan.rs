@@ -133,6 +133,9 @@ pub fn regenerate(ws: &Workspace, plan_id: Uuid) -> Result<Plan> {
 
 fn is_default_action(tier: u8, action: &str) -> bool {
     use crate::model::asset::AssetType;
+    if scoring::SPECIFIC_ACTIONS.contains(&action) {
+        return true;
+    }
     [
         AssetType::Algorithm,
         AssetType::Certificate,

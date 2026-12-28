@@ -162,6 +162,11 @@ test("ASD LATICE scoring matches Rust src/scoring.rs rules", () => {
   assert.equal(scored.pqcStatus, PQC_STATUS.VULNERABLE);
   assert.equal(scored.scores.priority, 8.1);
   assert.equal(scored.scores.triageTier, 1);
+
+  const expiry = (notAfterUnix) =>
+    scoreCertificate({ publicKeyAlgorithm: "RSA", publicKeyBits: 2048, signatureAlgorithm: "sha256WithRSAEncryption", notAfterUnix }).recommendedAction;
+  assert.match(expiry(1717200000), /^Expired: /);
+  assert.doesNotMatch(expiry(Date.now() / 1000 + 86400), /^Expired: /);
 });
 
 test("Domain normalisation, CDN edge detection, and crt.sh JSON parser", () => {

@@ -62,7 +62,7 @@ internal static class MarkdownReport
         foreach (var (index, (asset, score)) in scored.Take(25).Index())
         {
             var name = CodeLocation(asset) is { } place ? $"{asset.Name} ({place})" : asset.Name;
-            Number($"| {index + 1} | {Cell(name)} | {Cell(asset.AlgorithmName)} | {asset.PqcStatus.WireName()} | {CanonicalJson.Fixed(score.Priority)} | {score.TriageTier} | {Cell(score.RecommendedAction)} |");
+            Number($"| {index + 1} | {Cell(name)} | {Cell(Scoring.AlgorithmLabel(asset))} | {asset.PqcStatus.WireName()} | {CanonicalJson.Fixed(score.Priority)} | {score.TriageTier} | {Cell(score.RecommendedAction)} |");
         }
         Line();
 

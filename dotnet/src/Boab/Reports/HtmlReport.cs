@@ -257,7 +257,7 @@ public static class HtmlReport
             var (name, subject) = DisplayName(asset.Name);
             subject ??= MarkdownReport.CodeLocation(asset);
             h.Append($"<tr><td class=\"num\">{++n}</td><td><span class=\"an\" title=\"{Esc(asset.Name)}\">{Esc(name)}{(row.Broken ? " <span class=\"tag tag-broken\">Broken today</span>" : "")}</span>");
-            h.Append($"<span class=\"aa\">{TypeLabel(asset)} &middot; <code>{Esc(asset.AlgorithmName)}</code>{(subject is null ? "" : $" &middot; {Esc(subject)}")}</span></td><td>{(row.System is { } s ? Esc(s.Name) : "&ndash;")}</td><td>{Badge(asset.PqcStatus)}</td>");
+            h.Append($"<span class=\"aa\">{TypeLabel(asset)} &middot; <code>{Esc(Scoring.AlgorithmLabel(asset))}</code>{(subject is null ? "" : $" &middot; {Esc(subject)}")}</span></td><td>{(row.System is { } s ? Esc(s.Name) : "&ndash;")}</td><td>{Badge(asset.PqcStatus)}</td>");
             h.Append($"<td><span class=\"score\"><span class=\"meter\"><span class=\"mf t-{tier}\" style=\"width:{int.Parse(priority.Replace(".", ""))}%\"></span></span>{priority}</span></td><td>{Badge($"t{tier}", $"Tier {tier}")}</td><td>{Esc(row.Score.RecommendedAction)}</td></tr>\n");
         }
         if (n == 0) h.Append($"<tr><td colspan=\"7\" class=\"empty\">{empty}</td></tr>\n");

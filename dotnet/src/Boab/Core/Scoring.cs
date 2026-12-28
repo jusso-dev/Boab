@@ -186,6 +186,32 @@ public static class Scoring
         return 4;
     }
 
+    /// <summary>A certificate that has expired is not waiting for a milestone.</summary>
+    public const string ExpiredCertificateAction = "Expired: retire it, or reissue it now";
+    private const string BrokenHashAction = "Replace now: classically broken; use SHA-384 or SHA-512";
+    private const string BrokenCipherAction = "Replace now: classically broken; use AES-256-GCM";
+    private const string ShortKeyAction = "Replace now: the key is too short; use RSA-3072 or P-384 until ML-KEM and ML-DSA are in place";
+
+    /// <summary>Every action that depends on more than the tier and the type of asset.</summary>
+    public static readonly string[] SpecificActions = [ExpiredCertificateAction, BrokenHashAction, BrokenCipherAction, ShortKeyAction];
+
+    private static string ActionFor(CryptoAsset asset, int tier, int algoVuln, DateTimeOffset today)
+    {
+        if (asset.AssetType == AssetType.Certificate && asset.ParameterSet["not_after_unix"] is JsonValue v && v.TryGetValue<long>(out var expiry) && expiry < today.ToUnixTimeSeconds())
+            return ExpiredCertificateAction;
+        if (algoVuln >= ClassicallyBroken && asset.AssetType == AssetType.Algorithm)
+        {
+            if (asset.Primitive is Primitive.Hash or Primitive.Mac) return BrokenHashAction;
+            if (asset.Primitive is Primitive.BlockCipher or Primitive.StreamCipher) return BrokenCipherAction;
+            if (asset.Primitive is not null && KeySizeBits(asset) is >= 1 and <= 1024) return ShortKeyAction;
+        }
+        return RecommendedAction(tier, asset.AssetType, algoVuln);
+    }
+
+    /// <summary>The algorithm with its key size, when the name does not say it: `RSA (2048-bit)`.</summary>
+    public static string AlgorithmLabel(CryptoAsset asset) =>
+        KeySizeBits(asset) is > 0 and var bits && !asset.AlgorithmName.Any(char.IsAsciiDigit) ? $"{asset.AlgorithmName} ({bits}-bit)" : asset.AlgorithmName;
+
     public static string RecommendedAction(int tier, AssetType assetType, int algoVuln)
     {
         if (algoVuln >= ClassicallyBroken)
@@ -240,7 +266,7 @@ public static class Scoring
             MigrationDifficulty = md,
             Priority = p,
             TriageTier = tier,
-            RecommendedAction = RecommendedAction(tier, asset.AssetType, av)
+            RecommendedAction = ActionFor(asset, tier, av, today)
         };
     }
 }

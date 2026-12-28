@@ -329,7 +329,7 @@ function Add-BoabHtmlAssetTable {
         $brokenTag = if ($broken) { ' <span class="tag tag-broken">Broken today</span>' } else { '' }
         $subject = if ($null -ne $display.Subject) { ' &middot; ' + (ConvertTo-BoabHtmlEscaped $display.Subject) } else { '' }
         [void]$Sb.Append('<tr><td class="num">' + $n + '</td><td><span class="an" title="' + (ConvertTo-BoabHtmlEscaped $asset.name) + '">' + (ConvertTo-BoabHtmlEscaped $display.Short) + $brokenTag +
-            '</span><span class="aa">' + (Get-BoabHtmlAssetTypeLabel $asset) + ' &middot; <code>' + (ConvertTo-BoabHtmlEscaped $asset.algorithm_name) +
+            '</span><span class="aa">' + (Get-BoabHtmlAssetTypeLabel $asset) + ' &middot; <code>' + (ConvertTo-BoabHtmlEscaped (Get-BoabAlgorithmLabel $asset)) +
             '</code>' + $subject + '</span></td><td>' + $sysName + '</td><td>' + (Get-BoabHtmlStatusBadge $asset.pqc_status) +
             '</td><td><span class="score"><span class="meter"><span class="mf t-' + $score.triage_tier + '" style="width:' + [int]::Parse($p.Replace('.', ''), [System.Globalization.CultureInfo]::InvariantCulture) +
             '%"></span></span>' + $p + '</span></td><td>' + (Get-BoabHtmlTierBadge $score.triage_tier) + '</td><td>' + (ConvertTo-BoabHtmlEscaped $score.recommended_action) + "</td></tr>`n")

@@ -166,7 +166,7 @@ public static partial class Program
         if (rows.Count == 0) { Console.WriteLine("(no assets linked to this system)"); return 0; }
         PrintTable(["ID", "NAME", "ALGORITHM", "PQC", "PRIORITY", "TIER", "STATUS"], rows.Select(r => new[]
         {
-            r.Asset.Id.ToString(), r.Asset.Name, r.Asset.AlgorithmName, r.Asset.PqcStatus.WireName(), Fixed(r.Score.Priority), $"{r.Score.TriageTier}", r.Asset.MigrationStatus.WireName()
+            r.Asset.Id.ToString(), r.Asset.Name, Scoring.AlgorithmLabel(r.Asset), r.Asset.PqcStatus.WireName(), Fixed(r.Score.Priority), $"{r.Score.TriageTier}", r.Asset.MigrationStatus.WireName()
         }));
         return 0;
     }
@@ -287,7 +287,7 @@ public static partial class Program
                 if (rows.Count == 0) { Console.WriteLine("(no inventory entries)"); return 0; }
                 PrintTable(["ID", "NAME", "ALGORITHM", "PQC", "PRIORITY", "TIER", "SYSTEM", "LAST_SEEN"], rows.Select(r => new[]
                 {
-                    r.Asset.Id.ToString(), r.Asset.Name, r.Asset.AlgorithmName, r.Asset.PqcStatus.WireName(), Fixed(r.Score.Priority), $"{r.Score.TriageTier}", r.System?.Name ?? "-", CanonicalJson.Time(r.Asset.LastSeenAt)
+                    r.Asset.Id.ToString(), r.Asset.Name, Scoring.AlgorithmLabel(r.Asset), r.Asset.PqcStatus.WireName(), Fixed(r.Score.Priority), $"{r.Score.TriageTier}", r.System?.Name ?? "-", CanonicalJson.Time(r.Asset.LastSeenAt)
                 }));
                 return 0;
             }

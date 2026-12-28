@@ -813,7 +813,7 @@ fn asset_table<'a>(
                 ""
             },
             asset_type_label(asset),
-            esc(&asset.algorithm_name),
+            esc(&crate::scoring::algorithm_label(asset)),
             match subject {
                 Some(s) => format!(" &middot; {}", esc(s)),
                 None => String::new(),

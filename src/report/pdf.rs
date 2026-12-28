@@ -815,7 +815,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 esc(&a.name),
                 broken_tag,
                 asset_type_label(a.asset_type),
-                esc(&a.algorithm_name),
+                esc(&crate::scoring::algorithm_label(a)),
                 super::code_location(a)
                     .map(|place| format!(" &middot; {}", esc(&place)))
                     .unwrap_or_default(),

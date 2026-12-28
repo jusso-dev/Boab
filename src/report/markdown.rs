@@ -127,7 +127,7 @@ pub fn write(ws: &Workspace, out: &Path) -> Result<()> {
             "| {} | {} | {} | {} | {:.1} | {} | {} |\n",
             i + 1,
             escape_md(&name),
-            escape_md(&asset.algorithm_name),
+            escape_md(&scoring::algorithm_label(asset)),
             pqc_status_str(asset.pqc_status),
             score.priority,
             score.triage_tier,
