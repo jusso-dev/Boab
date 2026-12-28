@@ -494,6 +494,10 @@ falls back to TLS 1.2 if needed. Per target it records:
 - PQ hybrid group recognition by codepoint, including
   `X25519MLKEM768` (`0x11EC`) and `X25519Kyber768Draft00` (`0x6399`).
 
+SMTP, IMAP, POP3, FTP, LDAP, PostgreSQL and MySQL servers start in plain text.
+Boab recognises them by port and asks for TLS first. For an unusual port, name
+the protocol, such as `postgres://db.example.com:6432`.
+
 Defaults: 10 second connection timeout, 1 host per second rate limit
 (overridable with `--rate-limit`). `--probe-pqc` makes one extra handshake
 per target to check for post-quantum key exchange. HSTS probing requires `--probe-hsts`

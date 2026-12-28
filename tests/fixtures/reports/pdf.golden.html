@@ -27,11 +27,11 @@
   <div>
     <p class="eyebrow">Overall posture &middot; Example &amp; Co</p>
     <p class="posture"><span class="pip"></span>Partial PQ transport adoption</p>
-    <p class="headline"><strong>2 of 3 verified HTTPS endpoints</strong> negotiate TLS 1.3 (1 with post-quantum hybrid key exchange, 2 without). 1 additional target(s) could not be verified. Observed leaf certificates remain classical pending public CA ML-DSA rollout.</p>
+    <p class="headline"><strong>2 of 3 verified TLS endpoints</strong> negotiate TLS 1.3 (1 with post-quantum hybrid key exchange, 2 without). 1 additional target(s) could not be verified. Observed leaf certificates remain classical pending public CA ML-DSA rollout.</p>
   </div>
   <div class="hero-figure">
     <span class="big">33.3%</span>
-    <span class="cap">of verified HTTPS endpoints negotiate PQ hybrid KEX (1/3)</span>
+    <span class="cap">of verified TLS endpoints negotiate PQ hybrid KEX (1/3)</span>
   </div>
 </section>
 <section class="kpis">
@@ -45,8 +45,8 @@
   <h2>Recommended actions</h2>
   <p class="sub">Prioritised next steps aligned to ASD post-quantum transition milestones</p>
   <ol class="actions">
-    <li><strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> 2 verified HTTPS endpoint(s) did not negotiate post-quantum key exchange. Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group. Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.</li>
-    <li><strong>Review 1 failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-HTTPS services, or misconfigured custom domains.</li>
+    <li><strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> 2 verified TLS endpoint(s) did not negotiate post-quantum key exchange. Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group. Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.</li>
+    <li><strong>Review 1 failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-TLS services, or misconfigured custom domains.</li>
     <li><strong>Extend inventory beyond external TLS.</strong> Complement this external baseline with internal <code>boab scan codebase</code>, <code>boab scan host</code>, <code>boab scan certs</code>, and <code>boab scan kms</code> runs to satisfy the full ASD 2026 inventory milestone.</li>
   </ol>
 </section>
@@ -75,7 +75,7 @@
   </section>
   <section class="card">
     <h2>Certificate authorities &amp; TLS tiers</h2>
-    <p class="sub">Leaf issuers observed across verified HTTPS endpoints</p>
+    <p class="sub">Leaf issuers observed across verified TLS endpoints</p>
     <ul class="bars">
       <li><div class="bl"><strong>Issuing &lt;1&gt;</strong><span>Verified leaf issuer</span></div><span class="track"><span class="fill t-hybrid" style="width:100.0%"></span></span><span class="bv">1</span></li>
       <li><div class="bl"><strong>Root</strong><span>Verified leaf issuer</span></div><span class="track"><span class="fill t-hybrid" style="width:100.0%"></span></span><span class="bv">1</span></li>

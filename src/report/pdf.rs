@@ -299,7 +299,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
         if verified == 0 {
             (
                 "tone-warning",
-                "No verified HTTPS endpoints".to_string(),
+                "No verified TLS endpoints".to_string(),
                 format!(
                     "{} TLS endpoint scan(s) did not complete a verified handshake. Inspect failure reasons below.",
                     failed
@@ -312,18 +312,18 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 "tone-hybrid",
                 "PQ hybrid transport enabled".to_string(),
                 format!(
-                    "All <strong>{} verified HTTPS endpoints</strong> negotiate TLS 1.3 with post-quantum hybrid key exchange. All observed leaf certificates remain classical WebPKI pending public CA ML-DSA issuance.",
+                    "All <strong>{} verified TLS endpoints</strong> negotiate TLS 1.3 with post-quantum hybrid key exchange. All observed leaf certificates remain classical WebPKI pending public CA ML-DSA issuance.",
                     verified
                 ),
                 "100%".to_string(),
-                format!("of verified HTTPS endpoints negotiate PQ hybrid KEX ({}/{})", pq_hybrid, verified),
+                format!("of verified TLS endpoints negotiate PQ hybrid KEX ({}/{})", pq_hybrid, verified),
             )
         } else if pq_hybrid > 0 {
             (
                 "tone-warning",
                 "Partial PQ transport adoption".to_string(),
                 format!(
-                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} with post-quantum hybrid key exchange, {} without). {} Observed leaf certificates remain classical pending public CA ML-DSA rollout.",
+                    "<strong>{} of {} verified TLS endpoints</strong> negotiate TLS 1.3 ({} with post-quantum hybrid key exchange, {} without). {} Observed leaf certificates remain classical pending public CA ML-DSA rollout.",
                     tls13,
                     verified,
                     pq_hybrid,
@@ -335,7 +335,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                     }
                 ),
                 format!("{:.1}%", pq_pct),
-                format!("of verified HTTPS endpoints negotiate PQ hybrid KEX ({}/{})", pq_hybrid, verified),
+                format!("of verified TLS endpoints negotiate PQ hybrid KEX ({}/{})", pq_hybrid, verified),
             )
         } else {
             let tone = if broken > 0 || t1 > 0 {
@@ -356,7 +356,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                 tone,
                 posture.to_string(),
                 format!(
-                    "<strong>{} of {} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({} TLS 1.2-only; {} broken classical findings). {} {}",
+                    "<strong>{} of {} verified TLS endpoints</strong> negotiate TLS 1.3 ({} TLS 1.2-only; {} broken classical findings). {} {}",
                     tls13,
                     verified,
                     verified.saturating_sub(tls13),
@@ -373,7 +373,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
                     }
                 ),
                 format!("{:.1}%", (tls13 as f32) * 100.0 / (verified as f32)),
-                format!("of verified HTTPS endpoints negotiate TLS 1.3 ({}/{})", tls13, verified),
+                format!("of verified TLS endpoints negotiate TLS 1.3 ({}/{})", tls13, verified),
             )
         }
     } else {
@@ -673,7 +673,7 @@ pub fn render_html(ws: &Workspace, options: &PdfOptions) -> Result<String> {
 
     // Right: Leaf CAs (if TLS-focused) OR Migration Priority Tiers
     if is_tls_focused && !tls_data.leaf_ca_counts.is_empty() {
-        h.push_str("  <section class=\"card\">\n    <h2>Certificate authorities &amp; TLS tiers</h2>\n    <p class=\"sub\">Leaf issuers observed across verified HTTPS endpoints</p>\n    <ul class=\"bars\">\n");
+        h.push_str("  <section class=\"card\">\n    <h2>Certificate authorities &amp; TLS tiers</h2>\n    <p class=\"sub\">Leaf issuers observed across verified TLS endpoints</p>\n    <ul class=\"bars\">\n");
         let mut ca_vec: Vec<(&String, &usize)> = tls_data.leaf_ca_counts.iter().collect();
         ca_vec.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
         let max_ca = ca_vec.first().map(|(_, c)| **c).unwrap_or(1).max(1);
@@ -1450,7 +1450,7 @@ fn build_actions(
         let classical_verified = tls.verified_count.saturating_sub(tls.pq_hybrid_count);
         if classical_verified > 0 {
             actions.push(format!(
-                "<strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {} verified HTTPS endpoint(s) did not negotiate post-quantum key exchange. {} Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.",
+                "<strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {} verified TLS endpoint(s) did not negotiate post-quantum key exchange. {} Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.",
                 classical_verified,
                 if tls.pq_probed_count == tls.verified_count {
                     "Boab&rsquo;s post-quantum probe confirmed that none of them accepts an ML-KEM group yet."
@@ -1461,7 +1461,7 @@ fn build_actions(
         }
         if tls.failed_count > 0 {
             actions.push(format!(
-                "<strong>Review {} failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-HTTPS services, or misconfigured custom domains.",
+                "<strong>Review {} failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-TLS services, or misconfigured custom domains.",
                 tls.failed_count
             ));
         }

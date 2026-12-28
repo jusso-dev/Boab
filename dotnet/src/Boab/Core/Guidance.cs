@@ -353,13 +353,11 @@ public static partial class Guidance
     {
         var groups = p == Profile.Nsa ? "SecP384r1MLKEM1024:P-384" : "X25519MLKEM768:X25519";
         var hybrid = groups.Split(':')[0];
-        // These start in plain text and then turn to TLS, which `scan tls` does not do.
-        string StartTls(string protocol, int port) => $"`openssl s_client -starttls {protocol} -groups {hybrid} -connect <host>:{port}`";
         var check = software switch
         {
-            "PostgreSQL" => StartTls("postgres", 5432),
-            "MariaDB" => StartTls("mysql", 3306),
-            "Postfix" => StartTls("smtp", 25),
+            "PostgreSQL" => "`boab scan tls --probe-pqc <host>:5432`",
+            "MariaDB" => "`boab scan tls --probe-pqc <host>:3306`",
+            "Postfix" => "`boab scan tls --probe-pqc <host>:25`",
             _ => "`boab scan tls --probe-pqc`"
         };
         // No setting makes MySQL hybrid.

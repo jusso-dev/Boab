@@ -596,9 +596,8 @@ function Invoke-BoabAssessTlsConfig {
             default { "``SSLOpenSSLConfCmd Groups $wanted`` and ``SSLProtocol -all +TLSv1.2 +TLSv1.3``" }
         }
         $needs = switch -CaseSensitive ($software) { 'PostgreSQL' { ' 18 or later' } 'Postfix' { ' 3.11 or later' } default { '' } }
-        # These start in plain text and then turn to TLS, which `scan tls` does not do.
-        $startTls = switch -CaseSensitive ($software) { 'PostgreSQL' { 'postgres', 5432 } 'MariaDB' { 'mysql', 3306 } 'Postfix' { 'smtp', 25 } }
-        $check = if ($startTls) { "``openssl s_client -starttls $($startTls[0]) -groups $($wanted.Split(':')[0]) -connect <host>:$($startTls[1])``" } else { '`boab scan tls --probe-pqc`' }
+        $port = switch -CaseSensitive ($software) { 'PostgreSQL' { ' <host>:5432' } 'MariaDB' { ' <host>:3306' } 'Postfix' { ' <host>:25' } }
+        $check = "``boab scan tls --probe-pqc$port``"
         $rec = "Run $software$needs with OpenSSL 3.5 or later, set $settings, and check the result with $check."
         # No setting makes MySQL hybrid.
         if ($software -ceq 'MySQL') { $rec = 'MySQL 9.7 and earlier cannot use hybrid key exchange. Until a release that can, carry its connections inside one that does, such as a TLS 1.3 tunnel or proxy with OpenSSL 3.5, and set `tls_version = TLSv1.2,TLSv1.3`.' }

@@ -96,28 +96,28 @@ internal sealed class TlsSummary
     public (string Tone, string Posture, string Headline, string Big, string Caption) Hero(int broken, int tier1)
     {
         if (Verified == 0)
-            return ("warning", "No verified HTTPS endpoints", $"{Failed} TLS endpoint scan(s) did not complete a verified handshake. Inspect failure reasons below.", "0%", "of endpoints completed TLS verification");
+            return ("warning", "No verified TLS endpoints", $"{Failed} TLS endpoint scan(s) did not complete a verified handshake. Inspect failure reasons below.", "0%", "of endpoints completed TLS verification");
         string Share(int part) => Core.CanonicalJson.Fixed(part * 100f / Verified) + "%";
-        var hybridCaption = $"of verified HTTPS endpoints negotiate PQ hybrid KEX ({Hybrid}/{Verified})";
+        var hybridCaption = $"of verified TLS endpoints negotiate PQ hybrid KEX ({Hybrid}/{Verified})";
         if (Hybrid == Verified && Failed == 0)
-            return ("hybrid", "PQ hybrid transport enabled", $"All <strong>{Verified} verified HTTPS endpoints</strong> negotiate TLS 1.3 with post-quantum hybrid key exchange. All observed leaf certificates remain classical WebPKI pending public CA ML-DSA issuance.", "100%", hybridCaption);
+            return ("hybrid", "PQ hybrid transport enabled", $"All <strong>{Verified} verified TLS endpoints</strong> negotiate TLS 1.3 with post-quantum hybrid key exchange. All observed leaf certificates remain classical WebPKI pending public CA ML-DSA issuance.", "100%", hybridCaption);
         if (Hybrid > 0)
-            return ("warning", "Partial PQ transport adoption", $"<strong>{Tls13} of {Verified} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({Hybrid} with post-quantum hybrid key exchange, {Verified - Hybrid} without). {(Failed > 0 ? $"{Failed} additional target(s) could not be verified." : "")} Observed leaf certificates remain classical pending public CA ML-DSA rollout.", Share(Hybrid), hybridCaption);
+            return ("warning", "Partial PQ transport adoption", $"<strong>{Tls13} of {Verified} verified TLS endpoints</strong> negotiate TLS 1.3 ({Hybrid} with post-quantum hybrid key exchange, {Verified - Hybrid} without). {(Failed > 0 ? $"{Failed} additional target(s) could not be verified." : "")} Observed leaf certificates remain classical pending public CA ML-DSA rollout.", Share(Hybrid), hybridCaption);
         return (
             broken > 0 || tier1 > 0 ? "critical" : Failed > 0 || Tls13 < Verified ? "warning" : "serious",
             broken > 0 ? "Classically weak TLS detected" : Tls13 == Verified ? "Modern TLS 1.3 · Classical baseline" : "Classical TLS baseline",
-            $"<strong>{Tls13} of {Verified} verified HTTPS endpoints</strong> negotiate TLS 1.3 ({Verified - Tls13} TLS 1.2-only; {broken} broken classical findings). {(Failed > 0 ? $"{Failed} target(s) did not complete a verified handshake." : "")} "
+            $"<strong>{Tls13} of {Verified} verified TLS endpoints</strong> negotiate TLS 1.3 ({Verified - Tls13} TLS 1.2-only; {broken} broken classical findings). {(Failed > 0 ? $"{Failed} target(s) did not complete a verified handshake." : "")} "
             + (AllProbed ? "Boab&rsquo;s post-quantum probe found no server that accepts an ML-KEM group." : "This does not rule out post-quantum support: run <code>boab scan tls --probe-pqc</code> to test for it."),
-            Share(Tls13), $"of verified HTTPS endpoints negotiate TLS 1.3 ({Tls13}/{Verified})");
+            Share(Tls13), $"of verified TLS endpoints negotiate TLS 1.3 ({Tls13}/{Verified})");
     }
 
     public List<string> Actions(DateTimeOffset today)
     {
         var actions = new List<string>();
         if (Verified - Hybrid is > 0 and var without)
-            actions.Add($"<strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {without} verified HTTPS endpoint(s) did not negotiate post-quantum key exchange. {(AllProbed ? "Boab&rsquo;s post-quantum probe confirmed that none of them accepts an ML-KEM group yet." : "Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group.")} Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.");
+            actions.Add($"<strong>Enable TLS 1.3 ML-KEM hybrid key exchange.</strong> {without} verified TLS endpoint(s) did not negotiate post-quantum key exchange. {(AllProbed ? "Boab&rsquo;s post-quantum probe confirmed that none of them accepts an ML-KEM group yet." : "Run <code>boab scan tls --probe-pqc</code> to see which of them also accept a post-quantum group.")} Turn on <code>X25519MLKEM768</code> or <code>SecP384r1MLKEM1024</code> where it is missing.");
         if (Failed > 0)
-            actions.Add($"<strong>Review {Failed} failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-HTTPS services, or misconfigured custom domains.");
+            actions.Add($"<strong>Review {Failed} failed or unreachable TLS target(s).</strong> Confirm whether endpoints returning connection timeouts or certificate trust errors are retired, non-TLS services, or misconfigured custom domains.");
         if (Chain.Values.Count(c => ExpiresSoon(c, today)) is > 0 and var soon)
             actions.Add($"<strong>Prepare for intermediate CA rotation &amp; certificate agility.</strong> {soon} observed intermediate certificate(s) expire within 12 months. Verify automated ACME/renewal pipelines across your CAs are ready to swap cleanly to future FIPS 204 (ML-DSA) chains.");
         actions.Add("<strong>Extend inventory beyond external TLS.</strong> Complement this external baseline with internal <code>boab scan codebase</code>, <code>boab scan host</code>, <code>boab scan certs</code>, and <code>boab scan kms</code> runs to satisfy the full ASD 2026 inventory milestone.");

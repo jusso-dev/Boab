@@ -95,6 +95,10 @@ data. Run `boab config set scanner.probe_pqc true` to do this on every TLS
 scan, so results stay comparable over time. See
 [TLS endpoint scanner](scanners.md#tls-endpoint-scanner).
 
+Mail, directory and database servers work too: `boab scan tls db.example.com:5432`
+asks PostgreSQL to turn to TLS first. For a server on an unusual port, name the
+protocol, as in `postgres://db.example.com:6432`.
+
 Rate limit is 1 host/second by default. Override with `--rate-limit`.
 HSTS probing (`--probe-hsts`) is forbidden when the workspace is in
 air-gapped mode (the default).

@@ -34,6 +34,9 @@ use crate::scanners::{
     non_nist_ec_curve, pqc_status_str,
 };
 
+mod starttls;
+use starttls::{split_target, StartTls};
+
 /// Upper bound on `--timeout-seconds` to prevent unbounded hangs in CI or batch runs.
 pub const MAX_TIMEOUT_SECONDS: u64 = 600;
 /// Maximum size of a `--targets-file` input (4 MiB).
@@ -162,16 +165,27 @@ pub async fn scan_targets(targets: &[String], options: &TlsOptions) -> Result<Ve
         if target.is_empty() {
             continue;
         }
-        if options.exclude.iter().any(|x| x.trim() == target) {
+        let (address, starttls) = split_target(target);
+        // Someone may paste a database URL. Results and messages must not repeat its password.
+        if address.contains('@') {
+            return Err(anyhow!(
+                "a TLS target contains '@': give host:port without a user name or password"
+            ));
+        }
+        if options
+            .exclude
+            .iter()
+            .any(|x| x.trim() == target || split_target(x.trim()).0 == address)
+        {
             continue;
         }
-        if !seen.insert(target.to_string()) {
+        if !seen.insert(address.to_string()) {
             continue;
         }
         if !scans.is_empty() {
             tokio::time::sleep(delay).await;
         }
-        scans.push(scan_one(target, options).await);
+        scans.push(scan_one(address, starttls, options).await);
     }
     Ok(scans)
 }
@@ -206,7 +220,7 @@ impl HandshakeError {
     }
 }
 
-async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
+async fn scan_one(target: &str, starttls: Option<StartTls>, options: &TlsOptions) -> Scan {
     let mut scan = Scan::new(
         options
             .name
@@ -219,6 +233,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
 
     match handshake(
         target,
+        starttls,
         options.timeout_seconds,
         TlsVersionPolicy::PreferTls13,
         options.probe_hsts,
@@ -227,7 +242,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
     {
         Ok(mut result) => {
             if options.probe_pqc {
-                apply_pqc_probe(target, options.timeout_seconds, &mut result).await;
+                apply_pqc_probe(target, starttls, options.timeout_seconds, &mut result).await;
             }
             populate_findings(&mut scan, target, &result);
             scan.status = ScanStatus::Completed;
@@ -239,6 +254,7 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
         Err(HandshakeError::Tls(e_first)) => {
             match handshake(
                 target,
+                starttls,
                 options.timeout_seconds,
                 TlsVersionPolicy::Tls12Only,
                 options.probe_hsts,
@@ -247,7 +263,8 @@ async fn scan_one(target: &str, options: &TlsOptions) -> Scan {
             {
                 Ok(mut result) => {
                     if options.probe_pqc {
-                        apply_pqc_probe(target, options.timeout_seconds, &mut result).await;
+                        apply_pqc_probe(target, starttls, options.timeout_seconds, &mut result)
+                            .await;
                     }
                     populate_findings(&mut scan, target, &result);
                     scan.status = ScanStatus::Completed;
@@ -282,6 +299,8 @@ struct HandshakeResult {
     alpn: Option<String>,
     certificate_trusted: bool,
     hsts: Option<HstsProbeResult>,
+    /// Protocol spoken before TLS, for servers that start in plain text.
+    starttls: Option<StartTls>,
     /// Outcome of `--probe-pqc`, when it was requested.
     pqc_probe: Option<PqcProbe>,
     /// Group a client without post-quantum support gets, when the probe found one with it.
@@ -318,10 +337,15 @@ const HELLO_RETRY_RANDOM: [u8; 32] = [
 
 /// Ask whether the endpoint supports post-quantum key exchange. When it does,
 /// `group` becomes what a post-quantum capable client negotiates.
-async fn apply_pqc_probe(target: &str, timeout_seconds: u64, result: &mut HandshakeResult) {
+async fn apply_pqc_probe(
+    target: &str,
+    starttls: Option<StartTls>,
+    timeout_seconds: u64,
+    result: &mut HandshakeResult,
+) {
     // Post-quantum groups exist only in TLS 1.3, which the first handshake offered.
     let probe = if result.negotiated_version == "TLSv1.3" {
-        probe_pqc_group(target, timeout_seconds)
+        probe_pqc_group(target, starttls, timeout_seconds)
             .await
             .unwrap_or_else(|e| {
                 tracing::debug!("post-quantum probe of {target} inconclusive: {e:#}");
@@ -339,11 +363,15 @@ async fn apply_pqc_probe(target: &str, timeout_seconds: u64, result: &mut Handsh
 /// Offer only post-quantum groups with an empty key share. RFC 8446 (4.2.8)
 /// makes a server that supports one name it in a HelloRetryRequest, so support
 /// is proven without implementing ML-KEM or completing the handshake.
-async fn probe_pqc_group(target: &str, timeout_seconds: u64) -> Result<PqcProbe> {
+async fn probe_pqc_group(
+    target: &str,
+    starttls: Option<StartTls>,
+    timeout_seconds: u64,
+) -> Result<PqcProbe> {
     let (host, port) = parse_target(target)?;
     let hello = pqc_probe_client_hello(&host)?;
     let deadline = Instant::now() + Duration::from_secs(timeout_seconds);
-    let mut stream = timeout_at(deadline, TcpStream::connect((host.as_str(), port))).await??;
+    let mut stream = open_stream(&host, port, starttls, deadline).await?;
     timeout_at(deadline, stream.write_all(&hello)).await??;
 
     let mut header = [0u8; 5];
@@ -517,8 +545,29 @@ impl ServerCertVerifier for RecordingVerifier {
     }
 }
 
+/// Connect, and bring a server that starts in plain text to the point where TLS begins.
+async fn open_stream(
+    host: &str,
+    port: u16,
+    starttls: Option<StartTls>,
+    deadline: Instant,
+) -> Result<TcpStream> {
+    let mut stream = timeout_at(deadline, TcpStream::connect((host, port)))
+        .await
+        .map_err(|_| anyhow!("TCP connect timeout"))?
+        .context("TCP connect")?;
+    if let Some(protocol) = starttls {
+        timeout_at(deadline, protocol.negotiate(&mut stream))
+            .await
+            .map_err(|_| anyhow!("{} STARTTLS timeout", protocol.name()))?
+            .with_context(|| format!("{} STARTTLS", protocol.name()))?;
+    }
+    Ok(stream)
+}
+
 async fn handshake(
     target: &str,
+    starttls: Option<StartTls>,
     timeout_seconds: u64,
     policy: TlsVersionPolicy,
     probe_hsts: bool,
@@ -558,16 +607,9 @@ async fn handshake(
         .with_context(|| format!("invalid server name: {}", host))
         .map_err(HandshakeError::PreTls)?;
 
-    let connect_addr = if host.contains(':') {
-        format!("[{}]:{}", host, port)
-    } else {
-        format!("{}:{}", host, port)
-    };
     let deadline = Instant::now() + Duration::from_secs(timeout_seconds);
-    let stream = timeout_at(deadline, TcpStream::connect(&connect_addr))
+    let stream = open_stream(&host, port, starttls, deadline)
         .await
-        .map_err(|_| HandshakeError::PreTls(anyhow!("TCP connect timeout")))?
-        .context("TCP connect")
         .map_err(HandshakeError::PreTls)?;
     let mut tls = timeout_at(deadline, connector.connect(server_name, stream))
         .await
@@ -602,7 +644,8 @@ async fn handshake(
         (version_name, cipher_name, group, cert_chain, alpn)
     };
 
-    let hsts = if probe_hsts {
+    // HSTS is an HTTP header: do not send an HTTP request to a mail server or database.
+    let hsts = if probe_hsts && starttls.is_none() {
         Some(probe_hsts_header(&mut tls, &host, port, deadline).await)
     } else {
         None
@@ -616,6 +659,7 @@ async fn handshake(
         alpn,
         certificate_trusted: !verifier.untrusted.load(Ordering::Relaxed),
         hsts,
+        starttls,
         pqc_probe: None,
         classical_group: None,
     })
@@ -745,6 +789,9 @@ fn populate_findings(scan: &mut Scan, target: &str, result: &HandshakeResult) {
         "certificate_trusted": result.certificate_trusted,
         "pqc_status": pqc_status_str(endpoint_pqc_status),
     });
+    if let Some(protocol) = result.starttls {
+        endpoint_ev["starttls"] = json!(protocol.name());
+    }
     if let (Some(hsts), Some(obj)) = (&result.hsts, endpoint_ev.as_object_mut()) {
         obj.insert("hsts_present".to_string(), Value::from(hsts.present));
         obj.insert("hsts_header".to_string(), json!(hsts.header));

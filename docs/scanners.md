@@ -147,6 +147,7 @@ Per target:
   public key algorithm and approximate size, validity window, SHA-256
   fingerprint).
 - Negotiated cipher suite, ALPN.
+- `starttls`: the protocol Boab used to reach TLS, when there was one.
 - `certificate_trusted`: whether the chain verifies against public roots.
   Self-signed, expired and internal-CA certificates are recorded with
   `false`, not treated as a failed scan. Boab sends no data to the endpoint.
@@ -158,6 +159,34 @@ Per target:
 - `--targets-file` reads are bounded to 4 MiB, duplicate endpoints are
   deduplicated before probing, and pre-TLS failures (DNS, TCP refused,
   timeouts) skip the TLS 1.2 retry.
+
+Mail, directory and database servers start in plain text and then turn to TLS.
+Boab asks for TLS in the protocol that the port usually speaks:
+
+| Protocol | Ports | Prefix for another port |
+| --- | --- | --- |
+| SMTP | 25, 587 | `smtp://` |
+| IMAP | 143 | `imap://` |
+| POP3 | 110 | `pop3://` |
+| FTP | 21 | `ftp://` |
+| LDAP | 389 | `ldap://` |
+| PostgreSQL | 5432 | `postgres://` |
+| MySQL, MariaDB | 3306 | `mysql://` |
+
+```sh
+boab scan tls --probe-pqc mail.example.com:25 db.example.com:5432 postgres://db2.example.com:6432
+```
+
+Any other port is treated as TLS from the first byte. Write `tls://host:port` if
+a server does that on one of the ports above. Prefixes also work in a targets
+file and in saved targets. Results always show plain `host:port`. Boab never logs in, and it
+refuses a target with a user name or password in it. A server that does not
+offer TLS is reported as a failed scan.
+
+MySQL and MariaDB count connections that never log in, and block a host after
+100 in a row by default (`max_connect_errors`). A successful login from the same
+host resets the count. If you scan often, run Boab from a host that no
+application shares.
 
 Hybrid and pure PQ groups are recognised by IANA codepoint:
 

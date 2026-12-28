@@ -638,6 +638,76 @@ Describe 'TLS scanner (offline)' {
         (Split-BoabTlsTarget -Target '::1:8443')[0] | Should -BeExactly '::1'
     }
 
+    It 'names the STARTTLS protocol by prefix or port' {
+        $fixture = Get-Content -Raw (Join-Path $PSScriptRoot '../../tests/fixtures/starttls.json') | ConvertFrom-Json
+        foreach ($case in $fixture.targets) {
+            $split = Split-BoabStartTlsTarget -Target $case.target
+            $split.Address | Should -BeExactly $case.address -Because $case.target
+            $split.Protocol | Should -BeExactly $case.protocol -Because $case.target
+        }
+    }
+
+    It 'asks for TLS and nothing more' {
+        $latin1 = [System.Text.Encoding]::Latin1
+        $fixture = Get-Content -Raw (Join-Path $PSScriptRoot '../../tests/fixtures/starttls.json') | ConvertFrom-Json
+        foreach ($case in $fixture.conversations) {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $client = [System.Net.Sockets.TcpClient]::new()
+            $server = $null
+            try {
+                $client.Connect($listener.LocalEndpoint)
+                $server = $listener.AcceptTcpClient()
+                $reply = $latin1.GetBytes($case.reply)
+                $peer = $server.GetStream() # not available once the sending side is shut
+                $peer.Write($reply, 0, $reply.Length)
+                $server.Client.Shutdown('Send')
+                $result = 'ok'
+                try { Invoke-BoabStartTls -Protocol $case.protocol -Stream $client.GetStream() -Deadline ([datetime]::UtcNow.AddSeconds(10)) }
+                catch { $result = Get-BoabTlsErrorText $_.Exception }
+                $because = $case | ConvertTo-Json -Compress
+                $result | Should -BeExactly $(if ($case.result -ceq 'ok') { 'ok' } else { "$($case.protocol) STARTTLS: $($case.result)" }) -Because $because
+                if ($result -ceq 'ok') { $client.GetStream().ReadByte() | Should -Be 22 -Because $because }
+                $sent = [byte[]]::new($case.sent.Length)
+                $server.ReceiveTimeout = 10000
+                $peer.ReadExactly($sent, 0, $sent.Length)
+                $latin1.GetString($sent) | Should -BeExactly $case.sent -Because $because
+                $server.Available | Should -Be 0 -Because $because
+            }
+            finally {
+                $client.Dispose()
+                if ($server) { $server.Dispose() }
+                $listener.Stop()
+            }
+        }
+    }
+
+    It 'records the key exchange group of a TLS 1.2 server' {
+        $certs = Join-Path $PSScriptRoot '../../examples/demo/certs'
+        $pem = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPemFile("$certs/rsa2048.crt", "$certs/rsa2048.key")
+        $cert = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadPkcs12($pem.Export('Pkcs12'), $null)
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        $client = [System.Net.Sockets.TcpClient]::new()
+        try {
+            $client.Connect($listener.LocalEndpoint)
+            $ssl = [System.Net.Security.SslStream]::new($listener.AcceptTcpClient().GetStream())
+            $null = $ssl.AuthenticateAsServerAsync($cert, $false, [System.Security.Authentication.SslProtocols]::Tls12, $false)
+            $result = Invoke-BoabTlsProtocol -Stream $client.GetStream() -HostName 'localhost' -IsDns $true -OfferTls13 $true -Deadline ([datetime]::UtcNow.AddSeconds(10))
+            $result.NegotiatedVersion | Should -BeExactly 'TLSv1.2'
+            Get-BoabTlsGroupName -Codepoint $result.KeyExchangeGroup | Should -BeIn 'x25519', 'secp256r1', 'secp384r1'
+        }
+        finally {
+            $client.Dispose()
+            $listener.Stop()
+        }
+    }
+
+    It 'refuses a pasted database URL without repeating it' {
+        { Invoke-BoabTlsScan -Targets 'postgres://app:hunter2@db.example:5432' } |
+            Should -Throw -ExpectedMessage "a TLS target contains '@': give host:port without a user name or password"
+    }
+
     It 'validates server names like rustls-pki-types' {
         Test-BoabDnsName -Name 'example.com' | Should -BeTrue
         Test-BoabDnsName -Name 'example.com.' | Should -BeTrue

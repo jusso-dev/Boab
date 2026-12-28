@@ -1777,15 +1777,11 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
         GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768:X25519",
     };
     let hybrid = groups.split(':').next().unwrap_or_default();
-    // These start in plain text and then turn to TLS, which `scan tls` does not do.
-    let starttls = |protocol: &str, port: u16| {
-        format!("`openssl s_client -starttls {protocol} -groups {hybrid} -connect <host>:{port}`")
-    };
     let check = match software {
-        "PostgreSQL" => starttls("postgres", 5432),
-        "MariaDB" => starttls("mysql", 3306),
-        "Postfix" => starttls("smtp", 25),
-        _ => "`boab scan tls --probe-pqc`".to_string(),
+        "PostgreSQL" => "`boab scan tls --probe-pqc <host>:5432`",
+        "MariaDB" => "`boab scan tls --probe-pqc <host>:3306`",
+        "Postfix" => "`boab scan tls --probe-pqc <host>:25`",
+        _ => "`boab scan tls --probe-pqc`",
     };
     match software {
         // No setting makes MySQL hybrid.

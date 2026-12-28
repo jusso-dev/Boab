@@ -246,7 +246,7 @@ public static class PdfReport
         }
         if (tls is { LeafIssuers.Count: > 0 })
         {
-            h.Append("  <section class=\"card\">\n    <h2>Certificate authorities &amp; TLS tiers</h2>\n    <p class=\"sub\">Leaf issuers observed across verified HTTPS endpoints</p>\n    <ul class=\"bars\">\n");
+            h.Append("  <section class=\"card\">\n    <h2>Certificate authorities &amp; TLS tiers</h2>\n    <p class=\"sub\">Leaf issuers observed across verified TLS endpoints</p>\n    <ul class=\"bars\">\n");
             foreach (var (issuer, count) in tls.LeafIssuers.OrderByDescending(i => i.Value)) Bar(Esc(issuer), "Verified leaf issuer", "hybrid", count, tls.LeafIssuers.Values.Max());
             h.Append("    </ul>\n    <h2 style=\"margin-top:10px;font-size:12px\">Migration priority tiers</h2>\n    <ul class=\"bars\" style=\"margin-top:4px\">\n");
         }

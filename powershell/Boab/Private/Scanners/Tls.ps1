@@ -11,7 +11,7 @@
 #     and the same signature schemes;
 #   * it parses the ServerHello (version, cipher suite, key_share group) and
 #     follows a HelloRetryRequest;
-#   * TLS 1.2: it reads the plaintext Certificate message;
+#   * TLS 1.2: it reads the plaintext Certificate and ServerKeyExchange messages;
 #     TLS 1.3: it does the (EC)DHE exchange (pure-PowerShell X25519, or .NET
 #     ECDiffieHellman for P-256/P-384 after a retry), derives the handshake
 #     keys (HKDF), decrypts EncryptedExtensions/Certificate, and reads the chain;
@@ -940,6 +940,7 @@ function Invoke-BoabTlsProtocol {
 
     $certs = $null
     $version = $null
+    $group = $null
     if ($sh.SelectedVersion -eq 0x0304) {
         if (-not $OfferTls13) { throw 'TLS: unexpected TLS 1.3' }
         if ($tls13Suites -notcontains $sh.CipherSuite) { throw 'TLS: bad cipher suite' }
@@ -997,12 +998,14 @@ function Invoke-BoabTlsProtocol {
                 default { throw 'TLS: expected Certificate' }
             }
         }
+        # ServerKeyExchange names the curve: curve_type 3 (named_curve), then the group.
+        $m = & $readPlainMessage
+        if ([int]$m[0] -eq 12 -and $m.Length -gt 6 -and $m[4] -eq 3) { $group = Get-BoabU16 $m 5 }
     }
     else {
         throw 'TLS: unsupported protocol version'
     }
 
-    $group = $null
     if ($version -eq 'TLSv1.3') { $group = $sh.KeyShareGroup }
     return [pscustomobject]@{
         NegotiatedVersion = $version
@@ -1019,8 +1022,8 @@ function Invoke-BoabTlsHandshake {
     .SYNOPSIS
     Port of tls.rs `handshake`. Returns NegotiatedVersion ('TLSv1.3' or
     'TLSv1.2'), CipherSuite (rustls name), CertChain (DER list as the server
-    sent it), Alpn ($null; Boab offers no ALPN) and KeyExchangeGroup (TLS 1.3
-    group codepoint; informational only).
+    sent it), Alpn ($null; Boab offers no ALPN) and KeyExchangeGroup
+    (group codepoint).
     .DESCRIPTION
     Throws an exception whose message is the outer Rust error text:
     "target must be host:port, got <t>", "invalid port in target <t>",
@@ -1032,7 +1035,8 @@ function Invoke-BoabTlsHandshake {
     param(
         [Parameter(Mandatory)] [string] $Target,
         [UInt64] $TimeoutSeconds = 10,
-        [ValidateSet('PreferTls13', 'Tls12Only')] [string] $Policy = 'PreferTls13'
+        [ValidateSet('PreferTls13', 'Tls12Only')] [string] $Policy = 'PreferTls13',
+        [string] $StartTls
     )
     $hp = Split-BoabTlsTarget -Target $Target
     $hostName = [string]$hp[0]
@@ -1058,6 +1062,7 @@ function Invoke-BoabTlsHandshake {
         if (-not $done) { throw [System.Exception]::new('TCP connect timeout') }
 
         $deadline = [datetime]::UtcNow.AddMilliseconds($timeoutMs)
+        if ($StartTls) { Invoke-BoabStartTls -Protocol $StartTls -Stream $client.GetStream() -Deadline $deadline }
         try {
             $result = Invoke-BoabTlsProtocol -Stream $client.GetStream() -HostName $hostName -IsDns $isDns -OfferTls13 ($Policy -eq 'PreferTls13') -Deadline $deadline
             $sn = if ($isDns) { $hostName } else { '' }
@@ -1084,6 +1089,182 @@ function Invoke-BoabTlsHandshake {
     }
     finally {
         $client.Dispose()
+    }
+}
+
+# ----------------------------------------------------------------------------
+# STARTTLS. Port of src/scanners/tls/starttls.rs.
+# ----------------------------------------------------------------------------
+
+# Most plain text read before TLS, from a server that may never stop talking.
+$script:BoabStartTlsMaxReply = 16 * 1024
+
+# Name in results and error messages, prefixes, and usual ports.
+$script:BoabStartTlsProtocols = @(
+    @{ Name = 'SMTP'; Prefixes = @('smtp'); Ports = @(25, 587) }
+    @{ Name = 'IMAP'; Prefixes = @('imap'); Ports = @(143) }
+    @{ Name = 'POP3'; Prefixes = @('pop3'); Ports = @(110) }
+    @{ Name = 'FTP'; Prefixes = @('ftp'); Ports = @(21) }
+    @{ Name = 'LDAP'; Prefixes = @('ldap'); Ports = @(389) }
+    @{ Name = 'PostgreSQL'; Prefixes = @('postgres', 'postgresql'); Ports = @(5432) }
+    @{ Name = 'MySQL'; Prefixes = @('mysql', 'mariadb'); Ports = @(3306) }
+)
+
+function Split-BoabStartTlsTarget {
+    <#
+    .SYNOPSIS
+    Split a target into Address (host:port) and Protocol, the one to speak
+    before TLS. A prefix such as postgres:// names it, tls:// rules it out, and
+    without one the usual port decides.
+    #>
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Target)
+    $address = $Target
+    $row = $null
+    if ($Target -match '(?s)^(.*?)://(.*)$') {
+        $scheme = $Matches[1].ToLowerInvariant()
+        $rest = $Matches[2]
+        if ($scheme -ceq 'tls') { return [pscustomobject]@{ Address = $rest; Protocol = $null } }
+        $row = $script:BoabStartTlsProtocols | Where-Object { $_.Prefixes -ccontains $scheme } | Select-Object -First 1
+        if ($row) { $address = $rest }
+    }
+    if (-not $row -and $Target -match ':\+?([0-9]{1,5})$') {
+        $port = [int]$Matches[1]
+        $row = $script:BoabStartTlsProtocols | Where-Object { $_.Ports -contains $port } | Select-Object -First 1
+    }
+    [pscustomobject]@{ Address = $address; Protocol = $(if ($row) { $row.Name }) }
+}
+
+function Read-BoabStartTlsLine {
+    # One line in upper case, read a byte at a time so that no TLS byte is lost.
+    param([System.IO.Stream] $Stream, [datetime] $Deadline)
+    $line = [System.Collections.Generic.List[byte]]::new()
+    while (($next = (Read-BoabExact -Stream $Stream -Count 1 -Deadline $Deadline)[0]) -ne 10) {
+        $line.Add($next)
+        if ($line.Count -gt $script:BoabStartTlsMaxReply) { throw 'unexpected reply' }
+    }
+    return [System.Text.Encoding]::UTF8.GetString($line.ToArray()).TrimEnd().ToUpperInvariant()
+}
+
+function Read-BoabNumberedReply {
+    # A reply of SMTP or FTP: "220-" starts a longer one, which "220 " ends.
+    param([System.IO.Stream] $Stream, [datetime] $Deadline)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $size = 0
+    while ($true) {
+        $line = Read-BoabStartTlsLine -Stream $Stream -Deadline $Deadline
+        $numbered = $line -match '^[0-9]{3}'
+        if (-not $numbered -and $lines.Count -eq 0) { throw 'unexpected reply' }
+        $lines.Add($line)
+        if ($numbered -and ($line.Length -eq 3 -or $line[3] -eq ' ')) {
+            return [pscustomobject]@{ Code = [int]$line.Substring(0, 3); Lines = $lines }
+        }
+        $size += $line.Length + 1
+        if ($size -gt $script:BoabStartTlsMaxReply) { throw 'unexpected reply' }
+    }
+}
+
+function Get-BoabLdapResult {
+    # Result code of an ExtendedResponse: message ID, then [APPLICATION 24]
+    # holding the code as its first value.
+    param([byte[]] $Message)
+    if ($Message.Length -gt 2 -and $Message[0] -eq 0x02) {
+        $at = 2 + $Message[1]
+        if ($Message.Length -gt $at + 1 -and $Message[$at] -eq 0x78) {
+            $at += 2 + $(if ($Message[$at + 1] -lt 0x80) { 0 } else { $Message[$at + 1] -band 0x7f })
+            if ($Message.Length -gt $at + 2 -and $Message[$at] -eq 0x0a -and $Message[$at + 1] -eq 0x01) { return [int]$Message[$at + 2] }
+        }
+    }
+    throw 'unexpected reply'
+}
+
+function Request-BoabStartTls {
+    <#
+    .SYNOPSIS
+    Ask a server that starts in plain text to turn to TLS: $true when it agrees,
+    and the next byte then belongs to TLS. Says just enough for that: it never
+    logs in, and any other answer ends the connection.
+    #>
+    param([string] $Protocol, [System.IO.Stream] $Stream, [datetime] $Deadline)
+    $io = @{ Stream = $Stream; Deadline = $Deadline }
+    $send = { param([byte[]] $Data) $Stream.Write($Data, 0, $Data.Length); $Stream.Flush() }
+    $say = { param([string] $Text) & $send ([System.Text.Encoding]::ASCII.GetBytes("$Text`r`n")) }
+    $expect = { param([bool] $Condition) if (-not $Condition) { throw 'unexpected reply' } }
+    switch -CaseSensitive ($Protocol) {
+        'SMTP' {
+            & $expect ((Read-BoabNumberedReply @io).Code -eq 220)
+            & $say 'EHLO boab.invalid'
+            $reply = Read-BoabNumberedReply @io
+            if ($reply.Code -ne 250 -or -not ($reply.Lines -cmatch '^.{4}STARTTLS$')) { return $false }
+            & $say 'STARTTLS'
+            return (Read-BoabNumberedReply @io).Code -eq 220
+        }
+        'FTP' {
+            & $expect ((Read-BoabNumberedReply @io).Code -eq 220)
+            & $say 'AUTH TLS'
+            return (Read-BoabNumberedReply @io).Code -eq 234
+        }
+        'IMAP' {
+            & $expect ((Read-BoabStartTlsLine @io).StartsWith('* OK', [StringComparison]::Ordinal))
+            & $say 'a1 STARTTLS'
+            while ($true) {
+                $line = Read-BoabStartTlsLine @io
+                if ($line.StartsWith('A1 ', [StringComparison]::Ordinal)) { return $line.StartsWith('A1 OK', [StringComparison]::Ordinal) }
+            }
+        }
+        'POP3' {
+            & $expect ((Read-BoabStartTlsLine @io).StartsWith('+OK', [StringComparison]::Ordinal))
+            & $say 'STLS'
+            return (Read-BoabStartTlsLine @io).StartsWith('+OK', [StringComparison]::Ordinal)
+        }
+        'LDAP' {
+            # ExtendedRequest for StartTLS (RFC 4511, section 4.14).
+            & $send ([byte[]](0x30, 0x1d, 0x02, 0x01, 0x01, 0x77, 0x18, 0x80, 0x16) + [System.Text.Encoding]::ASCII.GetBytes('1.3.6.1.4.1.1466.20037'))
+            $header = Read-BoabExact @io -Count 2
+            & $expect ($header[0] -eq 0x30 -and ($header[1] -le 0x7f -or ($header[1] -ge 0x81 -and $header[1] -le 0x84)))
+            [long]$length = $header[1]
+            if ($length -gt 0x7f) {
+                $length = 0
+                foreach ($b in (Read-BoabExact @io -Count ($header[1] -band 0x7f))) { $length = $length * 256 + $b }
+            }
+            & $expect ($length -le $script:BoabStartTlsMaxReply)
+            return (Get-BoabLdapResult -Message (Read-BoabExact @io -Count $length)) -eq 0
+        }
+        'PostgreSQL' {
+            # SSLRequest: length 8, then the code 1234.5679.
+            & $send ([byte[]](0, 0, 0, 8, 4, 210, 22, 47))
+            $answer = [char](Read-BoabExact @io -Count 1)[0]
+            & $expect ($answer -ceq 'S' -or $answer -ceq 'N')
+            return $answer -ceq 'S'
+        }
+        'MySQL' {
+            $header = Read-BoabExact @io -Count 4
+            $length = $header[0] + 256 * $header[1]
+            & $expect ($header[2] -eq 0 -and $length -le $script:BoabStartTlsMaxReply)
+            $greeting = Read-BoabExact @io -Count $length
+            & $expect ($length -gt 0 -and $greeting[0] -eq 10)
+            # The version text, a connection ID (4), part of the challenge (8) and a
+            # filler (1) come before the lower capability flags.
+            $versionEnd = [Array]::IndexOf($greeting, [byte]0)
+            & $expect ($versionEnd -ge 0 -and $length -ge $versionEnd + 16)
+            if (-not ($greeting[$versionEnd + 15] -band 0x08)) { return $false }
+            # SSLRequest: protocol 4.1, TLS and secure authentication, 16 MiB
+            # packets, UTF-8, then 23 unused bytes.
+            & $send ([byte[]](32, 0, 0, 1, 0x00, 0x8a, 0, 0, 0, 0, 0, 1, 33) + [byte[]]::new(23))
+            return $true
+        }
+    }
+}
+
+function Invoke-BoabStartTls {
+    <# Turn the connection to TLS, or throw "<protocol> STARTTLS" with the reason inside. #>
+    param([string] $Protocol, [System.IO.Stream] $Stream, [datetime] $Deadline)
+    try {
+        if (-not (Request-BoabStartTls -Protocol $Protocol -Stream $Stream -Deadline $Deadline)) { throw 'the server does not offer it' }
+    }
+    catch {
+        if ($_.Exception.GetBaseException() -is [System.TimeoutException]) { throw [System.Exception]::new("$Protocol STARTTLS timeout") }
+        $reason = if ($_.Exception.Message -ceq 'TLS: connection closed') { [System.Exception]::new('connection closed') } else { $_.Exception }
+        throw [System.Exception]::new("$Protocol STARTTLS", $reason)
     }
 }
 
@@ -1154,7 +1335,7 @@ function Invoke-BoabPqcProbe {
     supports an offered group name it in a HelloRetryRequest when the client
     sends no key share, so support is proven without implementing ML-KEM.
     #>
-    param([string] $Target, [UInt64] $TimeoutSeconds)
+    param([string] $Target, [UInt64] $TimeoutSeconds, [string] $StartTls)
     $client = [System.Net.Sockets.TcpClient]::new()
     try {
         $hp = Split-BoabTlsTarget -Target $Target
@@ -1162,6 +1343,7 @@ function Invoke-BoabPqcProbe {
         $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
         if (-not $client.ConnectAsync($hostName, [int]$hp[1]).Wait([int]($TimeoutSeconds * 1000))) { throw 'TCP connect timeout' }
         $stream = $client.GetStream()
+        if ($StartTls) { Invoke-BoabStartTls -Protocol $StartTls -Stream $stream -Deadline $deadline }
         $sni = if (Test-BoabDnsName -Name $hostName) { $hostName } else { $null }
         Send-BoabTlsHandshakeRecord -Stream $stream -Message (New-BoabPqcProbeClientHello -ServerName $sni)
         $record = Read-BoabTlsRecord -Stream $stream -Deadline $deadline
@@ -1176,7 +1358,7 @@ function Invoke-BoabPqcProbe {
 
 function Get-BoabTlsPopulatedFindings {
     <# Port of `populate_findings` + `cert_finding_from_der`. #>
-    param([string] $ScanId, [string] $Target, $Result, $PqcProbe)
+    param([string] $ScanId, [string] $Target, $Result, $PqcProbe, [string] $StartTls)
     $out = [System.Collections.Generic.List[object]]::new()
     $group = $Result.KeyExchangeGroup
     $classicalGroup = $null
@@ -1200,6 +1382,7 @@ function Get-BoabTlsPopulatedFindings {
         certificate_trusted = [bool]$Result.CertificateTrusted
         pqc_status   = $endpointPqc
     }
+    if ($StartTls) { $endpoint['starttls'] = $StartTls }
     if ($null -ne $PqcProbe) {
         $endpoint['pqc_probe'] = $PqcProbe.Outcome
         $endpoint['classical_group'] = $classicalGroup
@@ -1260,7 +1443,7 @@ function Invoke-BoabTlsScan {
     if ($TimeoutSeconds -lt 1 -or $TimeoutSeconds -gt 600) {
         throw "invalid timeout_seconds $TimeoutSeconds (expected 1..=600)"
     }
-    if ($null -eq $Exclude) { $Exclude = @() }
+    $excluded = @(foreach ($x in $Exclude) { (Split-BoabStartTlsTarget -Target $x.Trim()).Address })
     $hasName = $PSBoundParameters.ContainsKey('Name') -and $null -ne $Name
     $hasRate = $PSBoundParameters.ContainsKey('RateLimit') -and $null -ne $RateLimit
     $delay = [TimeSpan]::FromSeconds(1)
@@ -1273,7 +1456,11 @@ function Invoke-BoabTlsScan {
     foreach ($rawTarget in $Targets) {
         $target = $rawTarget.Trim()
         if ($target.Length -eq 0) { continue }
-        if ($Exclude -ccontains $target) { continue }
+        $startTls = (Split-BoabStartTlsTarget -Target $target).Protocol
+        $target = (Split-BoabStartTlsTarget -Target $target).Address
+        # Someone may paste a database URL. Results and messages must not repeat its password.
+        if ($target.Contains('@')) { throw "a TLS target contains '@': give host:port without a user name or password" }
+        if ($excluded -ccontains $target) { continue }
         if (-not $seen.Add($target)) { continue }
         if ($scans.Count -gt 0) { Start-Sleep -Milliseconds ([int]$delay.TotalMilliseconds) }
         $scanName = if ($hasName) { $Name } else { "tls:$target" }
@@ -1283,11 +1470,11 @@ function Invoke-BoabTlsScan {
         $err13 = $null
         $preTls = $false
         try {
-            $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'PreferTls13'
+            $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'PreferTls13' -StartTls $startTls
         }
         catch {
             $err13 = Get-BoabTlsErrorText $_.Exception
-            if ($err13.StartsWith('target must be host:port,') -or $err13.StartsWith('invalid port in target ') -or $err13.StartsWith('invalid server name: ') -or $err13.StartsWith('TCP connect')) {
+            if ($err13.StartsWith('target must be host:port,') -or $err13.StartsWith('invalid port in target ') -or $err13.StartsWith('invalid server name: ') -or $err13.StartsWith('TCP connect') -or $err13 -cmatch '^\w+ STARTTLS') {
                 $preTls = $true
             }
         }
@@ -1298,7 +1485,7 @@ function Invoke-BoabTlsScan {
             }
             else {
                 try {
-                    $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'Tls12Only'
+                    $result = Invoke-BoabTlsHandshake -Target $target -TimeoutSeconds $TimeoutSeconds -Policy 'Tls12Only' -StartTls $startTls
                 }
                 catch {
                     $scan.status = 'failed'
@@ -1310,10 +1497,10 @@ function Invoke-BoabTlsScan {
             $probe = $null
             if ($ProbePqc) {
                 # Post-quantum groups exist only in TLS 1.3, which the first handshake offered.
-                $probe = if ($result.NegotiatedVersion -ceq 'TLSv1.3') { Invoke-BoabPqcProbe -Target $target -TimeoutSeconds $TimeoutSeconds }
+                $probe = if ($result.NegotiatedVersion -ceq 'TLSv1.3') { Invoke-BoabPqcProbe -Target $target -TimeoutSeconds $TimeoutSeconds -StartTls $startTls }
                 else { [pscustomobject]@{ Outcome = 'not_supported'; Group = $null } }
             }
-            $scan.findings.AddRange((Get-BoabTlsPopulatedFindings -ScanId $scan.id -Target $target -Result $result -PqcProbe $probe))
+            $scan.findings.AddRange((Get-BoabTlsPopulatedFindings -ScanId $scan.id -Target $target -Result $result -PqcProbe $probe -StartTls $startTls))
             $scan.status = 'completed'
         }
         $scan.config=[ordered]@{coverage_complete=($scan.status -ceq "completed")}

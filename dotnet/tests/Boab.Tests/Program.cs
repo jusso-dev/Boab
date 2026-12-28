@@ -56,6 +56,7 @@ public static class Program
         await RunAsync("TLS scan records untrusted endpoints", TestTlsUntrustedAsync);
         Run("Post-quantum probe setting and diff comparability", TestPqcProbeConsistency);
         Run("Post-quantum probe replies are classified like the Rust scanner", TestPqcProbeReplies);
+        await RunAsync("Servers that start in plain text are asked for TLS and nothing more", () => TestStartTls(repoRoot));
         Run("TOML reader accepts valid manifests and rejects mistakes", TestToml);
         await RunAsync("Push sends the CBOM once, retries only what can recover and hides the token", TestPushAsync);
         Run("Text files written by Windows tools are read", () => TestWindowsText(repoRoot));
@@ -965,6 +966,39 @@ public static class Program
         var full = HelloRetry(0x11EC, 32);
         for (var end = 0; end < full.Length; end++)
             Assert(TlsScanner.ClassifyPqcProbeReply(22, full.AsSpan(0, end)).Outcome == "inconclusive", $"truncated reply ({end} bytes) must be inconclusive");
+    }
+
+    /// <summary>Replays the server side that every edition's tests share.</summary>
+    private static async Task TestStartTls(string repoRoot)
+    {
+        var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot, "tests", "fixtures", "starttls.json")))!;
+        foreach (var c in fixture["targets"]!.AsArray())
+            Assert(StartTls.SplitTarget((string)c!["target"]!) == ((string)c["address"]!, (string?)c["protocol"]), $"wrong protocol for {c}");
+        foreach (var c in fixture["conversations"]!.AsArray())
+        {
+            using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync((System.Net.IPEndPoint)listener.LocalEndpoint);
+            using var server = await listener.AcceptTcpClientAsync();
+            var peer = server.GetStream(); // not available once the sending side is shut
+            await peer.WriteAsync(System.Text.Encoding.Latin1.GetBytes((string)c!["reply"]!));
+            server.Client.Shutdown(SocketShutdown.Send);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var result = "ok";
+            try { await StartTls.NegotiateAsync((string)c["protocol"]!, client.GetStream(), limit.Token); }
+            catch (InvalidOperationException ex) { result = ex.Message; }
+            Assert(result == (string)c["result"]!, $"got '{result}' for {c}");
+            if (result == "ok") Assert(client.GetStream().ReadByte() == 22, $"TLS byte lost: {c}");
+            var sent = new byte[((string)c["sent"]!).Length];
+            await peer.ReadExactlyAsync(sent, limit.Token);
+            Assert(System.Text.Encoding.Latin1.GetString(sent) == (string)c["sent"]! && server.Available == 0, $"sent something else for {c}");
+        }
+        var pasted = "";
+        try { await TlsScanner.ScanTargetsAsync(["postgres://app:hunter2@db.example:5432"], new TlsScanOptions()); }
+        catch (InvalidOperationException ex) { pasted = ex.Message; }
+        Assert(pasted.Contains("without a user name or password") && !pasted.Contains("hunter2"), "a pasted database URL must be refused without repeating it");
+        Assert(TlsScanner.ActiveTargets(["postgres://a:6432", "a:6432", "smtp://b:2525"], ["b:2525"]).SequenceEqual(["postgres://a:6432"]), "a prefix must not make a second endpoint");
     }
 
     /// <summary>Answers one connection per reply, in order. A null reply reads the request and never answers.</summary>

@@ -47,6 +47,9 @@ public static class TlsScanner
             throw new InvalidOperationException($"invalid timeout_seconds {options.TimeoutSeconds} (expected 1..={MaxTimeoutSeconds})");
         var scans = new List<Scan>();
         var list = ActiveTargets(targets, options.Exclude);
+        // Someone may paste a database URL. Results and messages must not repeat its password.
+        if (list.Any(t => t.Contains('@')))
+            throw new InvalidOperationException("a TLS target contains '@': give host:port without a user name or password");
 
         for (int i = 0; i < list.Count; i++)
         {
@@ -62,8 +65,13 @@ public static class TlsScanner
     private const long MaxTargetsFileBytes = 4 * 1024 * 1024;
 
     /// <summary>Endpoints to scan: trimmed, without excluded ones, and each once.</summary>
-    public static List<string> ActiveTargets(IEnumerable<string> targets, HashSet<string> exclude) =>
-        targets.Select(t => t.Trim()).Where(t => t.Length > 0 && !exclude.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    public static List<string> ActiveTargets(IEnumerable<string> targets, HashSet<string> exclude)
+    {
+        static string Address(string target) => StartTls.SplitTarget(target.Trim()).Address;
+        var excluded = exclude.Select(Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return targets.Select(t => t.Trim()).Where(t => t.Length > 0 && !excluded.Contains(Address(t)))
+            .DistinctBy(Address, StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>One endpoint per line; blank lines and `#` comments are ignored.</summary>
     public static List<string> ReadTargetsFile(string path)
@@ -109,8 +117,9 @@ public static class TlsScanner
         return (host, port);
     }
 
-    private static async Task<Scan> ScanOneAsync(string target, TlsScanOptions options)
+    private static async Task<Scan> ScanOneAsync(string given, TlsScanOptions options)
     {
+        var (target, protocol) = StartTls.SplitTarget(given);
         var scan = new Scan
         {
             Name = options.Name ?? $"tls:{target}",
@@ -126,6 +135,18 @@ public static class TlsScanner
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(options.TimeoutSeconds));
             using var tcp = new TcpClient();
             await tcp.ConnectAsync(host, port, cts.Token);
+            if (protocol is not null)
+            {
+                stage = $"{protocol} STARTTLS";
+                try
+                {
+                    await StartTls.NegotiateAsync(protocol, tcp.GetStream(), cts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException($"{stage}: {ex.Message}", ex);
+                }
+            }
             stage = "TLS handshake";
 
             var chainDer = new List<byte[]>();
@@ -181,7 +202,7 @@ public static class TlsScanner
             tcp.Dispose();
 
             // Probe even after TLS 1.2: the platform TLS policy may not have offered TLS 1.3.
-            var probe = options.ProbePqc ? await ProbePqcAsync(host, port, options.TimeoutSeconds) : null;
+            var probe = options.ProbePqc ? await ProbePqcAsync(host, port, protocol, options.TimeoutSeconds) : null;
 
             var epEvidence = new JsonObject
             {
@@ -194,6 +215,7 @@ public static class TlsScanner
                 ["alpn"] = alpn,
                 ["pqc_status"] = pqcStatus
             };
+            if (protocol is not null) epEvidence["starttls"] = protocol;
             if (probe is not null)
             {
                 // Record what a post-quantum capable client negotiates.
@@ -287,7 +309,7 @@ public static class TlsScanner
     /// Offer only post-quantum groups with an empty key share. RFC 8446 (4.2.8) makes a server that
     /// supports one name it in a HelloRetryRequest, so support is proven without implementing ML-KEM.
     /// </summary>
-    private static async Task<PqcProbe> ProbePqcAsync(string host, int port, int timeoutSeconds)
+    private static async Task<PqcProbe> ProbePqcAsync(string host, int port, string? protocol, int timeoutSeconds)
     {
         try
         {
@@ -295,6 +317,7 @@ public static class TlsScanner
             using var tcp = new TcpClient();
             await tcp.ConnectAsync(host, port, cts.Token);
             var stream = tcp.GetStream();
+            if (protocol is not null) await StartTls.NegotiateAsync(protocol, stream, cts.Token);
             await stream.WriteAsync(PqcProbeClientHello(host), cts.Token);
             var header = new byte[5];
             await stream.ReadExactlyAsync(header, cts.Token);
@@ -304,7 +327,7 @@ public static class TlsScanner
             await stream.ReadExactlyAsync(body, cts.Token);
             return ClassifyPqcProbeReply(header[0], body);
         }
-        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or InvalidOperationException)
         {
             return new PqcProbe("inconclusive", null);
         }

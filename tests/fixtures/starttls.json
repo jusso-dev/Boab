@@ -1,0 +1,280 @@
+{
+  "targets": [
+    {
+      "target": "db.example:5432",
+      "address": "db.example:5432",
+      "protocol": "PostgreSQL"
+    },
+    {
+      "target": "postgres://db.example:6432",
+      "address": "db.example:6432",
+      "protocol": "PostgreSQL"
+    },
+    {
+      "target": "PostgreSQL://db.example:6432",
+      "address": "db.example:6432",
+      "protocol": "PostgreSQL"
+    },
+    {
+      "target": "tls://db.example:5432",
+      "address": "db.example:5432",
+      "protocol": null
+    },
+    {
+      "target": "db.example:6432",
+      "address": "db.example:6432",
+      "protocol": null
+    },
+    {
+      "target": "www.example:443",
+      "address": "www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "mx.example:25",
+      "address": "mx.example:25",
+      "protocol": "SMTP"
+    },
+    {
+      "target": "mx.example:587",
+      "address": "mx.example:587",
+      "protocol": "SMTP"
+    },
+    {
+      "target": "mx.example:465",
+      "address": "mx.example:465",
+      "protocol": null
+    },
+    {
+      "target": "smtp://mx.example:2525",
+      "address": "mx.example:2525",
+      "protocol": "SMTP"
+    },
+    {
+      "target": "[::1]:143",
+      "address": "[::1]:143",
+      "protocol": "IMAP"
+    },
+    {
+      "target": "imap://[::1]:1143",
+      "address": "[::1]:1143",
+      "protocol": "IMAP"
+    },
+    {
+      "target": "mx.example:110",
+      "address": "mx.example:110",
+      "protocol": "POP3"
+    },
+    {
+      "target": "ftp.example:21",
+      "address": "ftp.example:21",
+      "protocol": "FTP"
+    },
+    {
+      "target": "dir.example:389",
+      "address": "dir.example:389",
+      "protocol": "LDAP"
+    },
+    {
+      "target": "dir.example:636",
+      "address": "dir.example:636",
+      "protocol": null
+    },
+    {
+      "target": "db.example:3306",
+      "address": "db.example:3306",
+      "protocol": "MySQL"
+    },
+    {
+      "target": "mariadb://db.example:3307",
+      "address": "db.example:3307",
+      "protocol": "MySQL"
+    },
+    {
+      "target": "https://www.example:443",
+      "address": "https://www.example:443",
+      "protocol": null
+    },
+    {
+      "target": "db.example",
+      "address": "db.example",
+      "protocol": null
+    }
+  ],
+  "conversations": [
+    {
+      "protocol": "SMTP",
+      "reply": "220 mx ESMTP\r\n250-mx\r\n250-SIZE 1\r\n250-STARTTLS\r\n250 HELP\r\n220 Go\r\n\u0016",
+      "sent": "EHLO boab.invalid\r\nSTARTTLS\r\n",
+      "result": "ok"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "220-mx\r\n220 ready\r\n250 starttls\r\n220 Go\r\n\u0016",
+      "sent": "EHLO boab.invalid\r\nSTARTTLS\r\n",
+      "result": "ok"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "220 mx\r\n250-mx\r\n250 SIZE 1\r\n",
+      "sent": "EHLO boab.invalid\r\n",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "220 mx\r\n250-mx\r\n250 STARTTLS\r\n454 TLS not available\r\n",
+      "sent": "EHLO boab.invalid\r\nSTARTTLS\r\n",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "554 No service\r\n",
+      "sent": "",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "HTTP/1.1 400 Bad Request\r\n",
+      "sent": "",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "SMTP",
+      "reply": "220 mx",
+      "sent": "",
+      "result": "connection closed"
+    },
+    {
+      "protocol": "FTP",
+      "reply": "220-Welcome\r\nno code here\r\n220 ready\r\n234 AUTH TLS OK\r\n\u0016",
+      "sent": "AUTH TLS\r\n",
+      "result": "ok"
+    },
+    {
+      "protocol": "FTP",
+      "reply": "220 ready\r\n530 Please log in\r\n",
+      "sent": "AUTH TLS\r\n",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "IMAP",
+      "reply": "* OK [CAPABILITY IMAP4rev1] ready\r\n* note\r\na1 OK Begin TLS\r\n\u0016",
+      "sent": "a1 STARTTLS\r\n",
+      "result": "ok"
+    },
+    {
+      "protocol": "IMAP",
+      "reply": "* OK ready\r\na1 BAD unknown\r\n",
+      "sent": "a1 STARTTLS\r\n",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "IMAP",
+      "reply": "* BYE too many connections\r\n",
+      "sent": "",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "POP3",
+      "reply": "+OK ready\r\n+OK Begin TLS\r\n\u0016",
+      "sent": "STLS\r\n",
+      "result": "ok"
+    },
+    {
+      "protocol": "POP3",
+      "reply": "+OK ready\r\n-ERR no\r\n",
+      "sent": "STLS\r\n",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "POP3",
+      "reply": "-ERR busy\r\n",
+      "sent": "",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "LDAP",
+      "reply": "0\f\u0002\u0001\u0001x\u0007\n\u0001\u0000\u0004\u0000\u0004\u0000\u0016",
+      "sent": "0\u001d\u0002\u0001\u0001w\u0018\u0080\u00161.3.6.1.4.1.1466.20037",
+      "result": "ok"
+    },
+    {
+      "protocol": "LDAP",
+      "reply": "0\u0084\u0000\u0000\u0000\u0010\u0002\u0001\u0001x\u0084\u0000\u0000\u0000\u0007\n\u0001\u0000\u0004\u0000\u0004\u0000\u0016",
+      "sent": "0\u001d\u0002\u0001\u0001w\u0018\u0080\u00161.3.6.1.4.1.1466.20037",
+      "result": "ok"
+    },
+    {
+      "protocol": "LDAP",
+      "reply": "0\f\u0002\u0001\u0001x\u0007\n\u0001\u0002\u0004\u0000\u0004\u0000",
+      "sent": "0\u001d\u0002\u0001\u0001w\u0018\u0080\u00161.3.6.1.4.1.1466.20037",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "LDAP",
+      "reply": "0\u0005\u0002\u0001\u0001a\u0000",
+      "sent": "0\u001d\u0002\u0001\u0001w\u0018\u0080\u00161.3.6.1.4.1.1466.20037",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "LDAP",
+      "reply": "\u0015\u0003\u0001\u0000\u0002\u0002\n",
+      "sent": "0\u001d\u0002\u0001\u0001w\u0018\u0080\u00161.3.6.1.4.1.1466.20037",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "PostgreSQL",
+      "reply": "S\u0016",
+      "sent": "\u0000\u0000\u0000\b\u0004\u00d2\u0016/",
+      "result": "ok"
+    },
+    {
+      "protocol": "PostgreSQL",
+      "reply": "N",
+      "sent": "\u0000\u0000\u0000\b\u0004\u00d2\u0016/",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "PostgreSQL",
+      "reply": "E\u0000\u0000\u0000 ",
+      "sent": "\u0000\u0000\u0000\b\u0004\u00d2\u0016/",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "PostgreSQL",
+      "reply": "",
+      "sent": "\u0000\u0000\u0000\b\u0004\u00d2\u0016/",
+      "result": "connection closed"
+    },
+    {
+      "protocol": "MySQL",
+      "reply": "I\u0000\u0000\u0000\n8.4.3\u0000\u0007\u0000\u0000\u000012345678\u0000\u00ff\u00ff!\u0002\u0000\u00ff\u00df\u0015\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000abcdefghijkl\u0000caching_sha2_password\u0000\u0016",
+      "sent": " \u0000\u0000\u0001\u0000\u008a\u0000\u0000\u0000\u0000\u0000\u0001!\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "result": "ok"
+    },
+    {
+      "protocol": "MySQL",
+      "reply": "R\u0000\u0000\u0000\n11.4.2-MariaDB\u0000\u0007\u0000\u0000\u000012345678\u0000\u00ff\u00ff!\u0002\u0000\u00ff\u00df\u0015\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000abcdefghijkl\u0000caching_sha2_password\u0000\u0016",
+      "sent": " \u0000\u0000\u0001\u0000\u008a\u0000\u0000\u0000\u0000\u0000\u0001!\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "result": "ok"
+    },
+    {
+      "protocol": "MySQL",
+      "reply": "I\u0000\u0000\u0000\n8.4.3\u0000\u0007\u0000\u0000\u000012345678\u0000\u00ff\u00f7!\u0002\u0000\u00ff\u00df\u0015\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000abcdefghijkl\u0000caching_sha2_password\u0000",
+      "sent": "",
+      "result": "the server does not offer it"
+    },
+    {
+      "protocol": "MySQL",
+      "reply": "\u0012\u0000\u0000\u0000\u00ffi\u0004Host is blocked",
+      "sent": "",
+      "result": "unexpected reply"
+    },
+    {
+      "protocol": "MySQL",
+      "reply": "\u0001\u0000\u0001\u0000\n",
+      "sent": "",
+      "result": "unexpected reply"
+    }
+  ]
+}
