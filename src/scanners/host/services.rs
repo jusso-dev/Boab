@@ -40,7 +40,8 @@ fn unquoted(value: &str) -> &str {
 }
 
 impl Ctx<'_> {
-    /// `/etc/postgresql/17/main/postgresql.conf`, as Debian and Ubuntu place them.
+    /// Debian and Ubuntu keep `postgresql.conf` under `/etc/postgresql/17/main`.
+    /// Red Hat, SUSE and container images keep it with the data.
     pub(super) fn postgresql_configs(&self) -> Vec<PathBuf> {
         let mut found = Vec::new();
         for (_, version) in self.fs.list_dir(&self.root.join("etc/postgresql")) {
@@ -50,12 +51,33 @@ impl Ctx<'_> {
                 }
             }
         }
+        for (home, data) in [
+            ("var/lib/pgsql", "data"),
+            ("var/lib/postgresql", "data"),
+            ("var/lib/postgresql", "docker"),
+        ] {
+            let home = self.root.join(home);
+            found.push(home.join(data).join("postgresql.conf"));
+            // One directory for each version, such as `/var/lib/pgsql/16/data`.
+            for (name, version) in self.fs.list_dir(&home) {
+                if name.starts_with(|c: char| c.is_ascii_digit()) {
+                    found.push(version.join(data).join("postgresql.conf"));
+                }
+            }
+        }
         found
     }
 
     pub(super) fn postgresql_server(&self, path: &Path, out: &mut Vec<Server>) {
         let mut settings = Settings::new();
         self.read_postgresql(path, &mut settings, &mut BTreeSet::new(), 0);
+        let data = match settings.get("data_directory") {
+            Some(directory) if directory.starts_with('/') => self.rebase(directory),
+            _ => path.parent().unwrap_or(self.root).to_path_buf(),
+        };
+        // What `ALTER SYSTEM` sets beats every other file.
+        let auto = data.join("postgresql.auto.conf");
+        self.read_postgresql(&auto, &mut settings, &mut BTreeSet::new(), 0);
         let get = |key: &str| settings.get(key).map(String::as_str).unwrap_or("");
         if !matches!(
             get("ssl").to_ascii_lowercase().as_str(),
@@ -66,7 +88,16 @@ impl Ctx<'_> {
         let location = self.host_path(path);
         let mut parts = location.rsplit('/').skip(1);
         let cluster = parts.next().unwrap_or_default();
-        let version = parts.next().unwrap_or_default();
+        let version = if location.starts_with("/etc/postgresql/") {
+            parts.next().map(str::to_string)
+        } else {
+            self.first_value_line(&data.join("PG_VERSION"))
+        };
+        let name = match &version {
+            Some(version) => format!("{version}/{cluster}"),
+            None => cluster.to_string(),
+        };
+        let version = version.unwrap_or_default();
         let mut tls = Tls::default();
         tls.settings.min_protocol = tls_version(get("ssl_min_protocol_version"));
         tls.settings.max_protocol = tls_version(get("ssl_max_protocol_version"));
@@ -85,7 +116,7 @@ impl Ctx<'_> {
         };
         out.push(Server {
             product: "PostgreSQL",
-            name: format!("{version}/{cluster}"),
+            name,
             location,
             tls,
             fallback: Fallback::Own(PqcStatus::Vulnerable, reason),

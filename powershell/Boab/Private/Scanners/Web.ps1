@@ -27,7 +27,7 @@ function Add-BoabHostWebServers {
             if (-not (Test-BoabHostPath -Files $files -Path $path -Type File)) { continue }
             if (-not $seen.Add((Get-BoabHostRealPath -Files $files -Path $path))) { continue }
             $more = if ($reader.Key -ceq 'Get-BoabPostfixServer') { @{ Packages = $Ctx.Packages } } else { @{} }
-            foreach ($server in (& $reader.Key -Files $files -Path $path @more)) { $servers.Add(@{ Server = $server; Packaged = $path.StartsWith('/etc/', [System.StringComparison]::Ordinal) }) }
+            foreach ($server in (& $reader.Key -Files $files -Path $path @more)) { $servers.Add(@{ Server = $server; Packaged = $path -cmatch '^/(etc|var)/' }) }
         }
     }
     # A name used twice in one file is one site, such as IPv4 and IPv6.

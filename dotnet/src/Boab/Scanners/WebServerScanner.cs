@@ -35,7 +35,7 @@ internal static class WebServerScanner
         bool FirstTime(string path) => files.IsFile(path) && seen.Add(files.RealPath(path)!);
         // Software built under /usr/local can have its own OpenSSL.
         IEnumerable<(Server Server, SystemOpenSsl? OpenSsl)> Read(string[] paths, Func<HostRoot, string, IEnumerable<Server>> read) =>
-            paths.Where(FirstTime).SelectMany(p => read(files, p).Select(s => (s, p.StartsWith("/etc/", StringComparison.Ordinal) ? openSsl : null)));
+            paths.Where(FirstTime).SelectMany(p => read(files, p).Select(s => (s, p.StartsWith("/etc/", StringComparison.Ordinal) || p.StartsWith("/var/", StringComparison.Ordinal) ? openSsl : null)));
         var servers = Read(NginxPaths, Nginx).Concat(Read(ApachePaths, Apache)).Concat(Read(HaproxyPaths, Haproxy))
             .Concat(Read(["/etc/postfix/main.cf"], (f, p) => ServiceScanner.Postfix(f, p, packages)))
             .Concat(Read(["/etc/dovecot/dovecot.conf"], ServiceScanner.Dovecot))

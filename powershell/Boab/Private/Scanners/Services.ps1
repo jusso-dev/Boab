@@ -39,12 +39,21 @@ function New-BoabServiceTls {
 }
 
 function Get-BoabPostgreSqlConfig {
-    # `/etc/postgresql/17/main/postgresql.conf`, as Debian and Ubuntu place them.
+    # Debian and Ubuntu keep `postgresql.conf` under `/etc/postgresql/17/main`. Red Hat,
+    # SUSE and container images keep it with the data.
     param([hashtable]$Files)
     foreach ($version in (Get-BoabHostDirectory -Files $Files -Path '/etc/postgresql')) {
         $directory = "/etc/postgresql/$version"
         if (-not (Test-BoabHostPath -Files $Files -Path $directory -Type Directory)) { continue }
         foreach ($cluster in (Get-BoabHostDirectory -Files $Files -Path $directory)) { "$directory/$cluster/postgresql.conf" }
+    }
+    foreach ($place in @('/var/lib/pgsql', 'data'), @('/var/lib/postgresql', 'data'), @('/var/lib/postgresql', 'docker')) {
+        $homeDirectory, $data = $place
+        "$homeDirectory/$data/postgresql.conf"
+        # One directory for each version, such as `/var/lib/pgsql/16/data`.
+        foreach ($version in (Get-BoabHostDirectory -Files $Files -Path $homeDirectory)) {
+            if ($version -cmatch '^[0-9]') { "$homeDirectory/$version/$data/postgresql.conf" }
+        }
     }
 }
 
@@ -53,18 +62,24 @@ function Get-BoabPostgreSqlServer {
     # A plain hashtable gives $null for settings that are not set.
     $settings = [hashtable]::new([System.StringComparer]::Ordinal)
     Read-BoabPostgreSqlFile -Files $Files -Path $Path -Settings $settings -Visited ([System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)) -Depth 0
-    if ("$($settings['ssl'])".ToLowerInvariant() -cnotin 'on', 'true', 'yes', '1') { return }
     $location = Format-BoabHostPath $Path
+    $data = if ("$($settings['data_directory'])".StartsWith('/')) { $settings['data_directory'] } else { $Path.Substring(0, $Path.LastIndexOf('/')) }
+    # What `ALTER SYSTEM` sets beats every other file.
+    Read-BoabPostgreSqlFile -Files $Files -Path "$data/postgresql.auto.conf" -Settings $settings -Visited ([System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)) -Depth 0
+    if ("$($settings['ssl'])".ToLowerInvariant() -cnotin 'on', 'true', 'yes', '1') { return }
     $version, $cluster = $location.Split('/')[-3, -2]
+    if (-not $location.StartsWith('/etc/postgresql/', [System.StringComparison]::Ordinal)) {
+        $version = Read-BoabHostLines -Files $Files -Path "$data/PG_VERSION" | ForEach-Object { $_ } | Where-Object { $_ } | Select-Object -First 1
+    }
     $major = 0
-    $reason = if ([int]::TryParse($version.Split('.')[0], [ref]$major) -and $major -lt 18) {
+    $reason = if ([int]::TryParse("$version".Split('.')[0], [ref]$major) -and $major -lt 18) {
         "PostgreSQL $version takes one classical curve, whatever OpenSSL offers: 18 is the first version that takes a hybrid group"
     }
     else { "PostgreSQL's own default groups are classical, whatever OpenSSL offers: ssl_groups has to name a hybrid group" }
     # `ssl_ecdh_curve` is the older name, and still works.
     $tls = New-BoabServiceTls -Min $settings['ssl_min_protocol_version'] -Max $settings['ssl_max_protocol_version'] -Cipher $settings['ssl_ciphers'] `
         -Suites $settings['ssl_tls13_ciphers'] -Groups ($settings['ssl_groups'] ?? $settings['ssl_ecdh_curve'])
-    @{ Software = 'PostgreSQL'; Location = $location; Name = "$version/$cluster"; Tls = $tls; Fallback = @{ Status = 'vulnerable'; Reason = $reason } }
+    @{ Software = 'PostgreSQL'; Location = $location; Name = $(if ($version) { "$version/$cluster" } else { $cluster }); Tls = $tls; Fallback = @{ Status = 'vulnerable'; Reason = $reason } }
 }
 
 function Read-BoabPostgreSqlFile {

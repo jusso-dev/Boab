@@ -31,20 +31,37 @@ internal static class ServiceScanner
         return value.Length >= 2 && value[0] is '\'' or '"' && value[^1] == value[0] ? value[1..^1] : value;
     }
 
-    /// <summary>`/etc/postgresql/17/main/postgresql.conf`, as Debian and Ubuntu place them.</summary>
-    public static IEnumerable<string> PostgreSqlConfigs(HostRoot files) =>
-        from version in files.List("/etc/postgresql").Select(n => $"/etc/postgresql/{n}")
-        where files.IsDirectory(version)
-        from cluster in files.List(version)
-        select $"{version}/{cluster}/postgresql.conf";
+    /// <summary>
+    /// Debian and Ubuntu keep `postgresql.conf` under `/etc/postgresql/17/main`. Red Hat, SUSE and container
+    /// images keep it with the data.
+    /// </summary>
+    public static IEnumerable<string> PostgreSqlConfigs(HostRoot files)
+    {
+        foreach (var version in files.List("/etc/postgresql").Select(n => $"/etc/postgresql/{n}").Where(files.IsDirectory))
+            foreach (var cluster in files.List(version))
+                yield return $"{version}/{cluster}/postgresql.conf";
+        foreach (var (home, data) in new[] { ("/var/lib/pgsql", "data"), ("/var/lib/postgresql", "data"), ("/var/lib/postgresql", "docker") })
+        {
+            yield return $"{home}/{data}/postgresql.conf";
+            // One directory for each version, such as `/var/lib/pgsql/16/data`.
+            foreach (var version in files.List(home).Where(n => char.IsAsciiDigit(n[0])))
+                yield return $"{home}/{version}/{data}/postgresql.conf";
+        }
+    }
 
     public static IEnumerable<WebServerScanner.Server> PostgreSql(HostRoot files, string path)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
         ReadPostgreSql(files, path, settings, new HashSet<string>(StringComparer.Ordinal), 0);
+        var location = HostRoot.Normalise(path);
+        var data = settings.GetValueOrDefault("data_directory") is { } directory && directory.StartsWith('/') ? directory : path[..path.LastIndexOf('/')];
+        // What `ALTER SYSTEM` sets beats every other file.
+        ReadPostgreSql(files, data + "/postgresql.auto.conf", settings, new HashSet<string>(StringComparer.Ordinal), 0);
         if (settings.GetValueOrDefault("ssl", "").ToLowerInvariant() is not ("on" or "true" or "yes" or "1")) yield break;
-        var parts = HostRoot.Normalise(path).Split('/');
-        var (version, cluster) = (parts[^3], parts[^2]);
+        var parts = location.Split('/');
+        var version = location.StartsWith("/etc/postgresql/", StringComparison.Ordinal)
+            ? parts[^3]
+            : files.ReadLines(data + "/PG_VERSION")?.Select(HostScanner.StripComment).FirstOrDefault(l => l.Length > 0);
         var tls = new OpenSslSettings();
         if (OpenSslSettings.Version(settings.GetValueOrDefault("ssl_min_protocol_version", "")) is { } min) tls.Set("MinProtocol", min);
         if (OpenSslSettings.Version(settings.GetValueOrDefault("ssl_max_protocol_version", "")) is { } max) tls.Set("MaxProtocol", max);
@@ -52,10 +69,10 @@ internal static class ServiceScanner
         tls.Set("Ciphersuites", settings.GetValueOrDefault("ssl_tls13_ciphers", ""));
         // `ssl_ecdh_curve` is the older name, and still works.
         tls.Set("Groups", settings.GetValueOrDefault("ssl_groups") ?? settings.GetValueOrDefault("ssl_ecdh_curve", ""));
-        var reason = uint.TryParse(version.Split('.')[0], out var major) && major < 18
+        var reason = uint.TryParse(version?.Split('.')[0], out var major) && major < 18
             ? $"PostgreSQL {version} takes one classical curve, whatever OpenSSL offers: 18 is the first version that takes a hybrid group"
             : "PostgreSQL's own default groups are classical, whatever OpenSSL offers: ssl_groups has to name a hybrid group";
-        yield return new("PostgreSQL", HostRoot.Normalise(path), $"{version}/{cluster}", tls, new("vulnerable", reason));
+        yield return new("PostgreSQL", location, version is null ? parts[^2] : $"{version}/{parts[^2]}", tls, new("vulnerable", reason));
     }
 
     /// <summary>`name = value` or `name value`. The last value wins.</summary>
