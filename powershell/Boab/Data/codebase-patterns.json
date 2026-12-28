@@ -801,6 +801,76 @@
       "protocol_version": null
     },
     {
+      "regex": "\\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\\.generate_key\\(\\s*(?:bit_length\\s*=\\s*)?128\\b|[\"']AES-(?:GCM|CBC|CTR|KW)[\"']\\s*,\\s*length\\s*:\\s*128\\b|\\bgetInstance\\(\\s*\"AES\"[^)]{0,40}\\)[^{}]{0,120}?\\.init\\(\\s*128\\b|\\b[Aa]es\\w{0,12}\\.KeySize\\s*=\\s*128\\b",
+      "algorithm_name": "AES-128",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 128,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\\.generate_key\\(\\s*(?:bit_length\\s*=\\s*)?192\\b|[\"']AES-(?:GCM|CBC|CTR|KW)[\"']\\s*,\\s*length\\s*:\\s*192\\b|\\bgetInstance\\(\\s*\"AES\"[^)]{0,40}\\)[^{}]{0,120}?\\.init\\(\\s*192\\b|\\b[Aa]es\\w{0,12}\\.KeySize\\s*=\\s*192\\b",
+      "algorithm_name": "AES-192",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 192,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\\.generate_key\\(\\s*(?:bit_length\\s*=\\s*)?256\\b|[\"']AES-(?:GCM|CBC|CTR|KW)[\"']\\s*,\\s*length\\s*:\\s*256\\b|\\bgetInstance\\(\\s*\"AES\"[^)]{0,40}\\)[^{}]{0,120}?\\.init\\(\\s*256\\b|\\b[Aa]es\\w{0,12}\\.KeySize\\s*=\\s*256\\b",
+      "algorithm_name": "AES-256",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*ecdsa\\s[^\\n]{0,80}?-b\\s*256\\b",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*ecdsa\\s[^\\n]{0,80}?-b\\s*384\\b",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bssh-keygen\\s[^\\n]{0,80}?-t\\s*ecdsa\\s[^\\n]{0,80}?-b\\s*521\\b",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\\b",
+      "algorithm_name": "AES",
+      "pqc_status": "symmetric_ok",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
       "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",

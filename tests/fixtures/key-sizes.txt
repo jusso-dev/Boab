@@ -37,3 +37,8 @@ RSA | 512 | RSA.Create(512)
 RSA | 2048 | EVP_RSA_gen(2048)
 DH | 2048 | dh.generate_parameters(generator=2, key_size=2048)
 RSA | 2048 | RSA_2048
+ECDSA-P-256 | 256 | ssh-keygen -t ecdsa -b 256
+AES-128 | 128 | aes.KeySize = 128;
+AES-256 | 256 | KeyGenerator kg = KeyGenerator.getInstance("AES"); kg.init(256);
+AES-128 | 128 | key = AESGCM.generate_key(bit_length=128)
+AES-256 | 256 | crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"])

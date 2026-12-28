@@ -404,6 +404,13 @@ const USES: &[Use] = {
         ("ECDH", Vulnerable, "key_agreement", Some(256), r#"\bKEM_ECDH_P256\b"#),
         ("ECDH", Vulnerable, "key_agreement", Some(384), r#"\bKEM_ECDH_P384\b"#),
         ("ECDSA", Vulnerable, "signature", None, r#"(?i)\bkey[-_]?type["']?\s*[:=]\s*["']?EC(?:-HSM)?(?:["'\s,;]|$)"#),
+        ("AES-128", SymmetricOk, "block_cipher", Some(128), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?128\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*128\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*128\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*128\b"#),
+        ("AES-192", SymmetricOk, "block_cipher", Some(192), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?192\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*192\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*192\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*192\b"#),
+        ("AES-256", SymmetricOk, "block_cipher", Some(256), r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\.generate_key\(\s*(?:bit_length\s*=\s*)?256\b|["']AES-(?:GCM|CBC|CTR|KW)["']\s*,\s*length\s*:\s*256\b|\bgetInstance\(\s*"AES"[^)]{0,40}\)[^{}]{0,120}?\.init\(\s*256\b|\b[Aa]es\w{0,12}\.KeySize\s*=\s*256\b"#),
+        ("ECDSA-P-256", Vulnerable, "signature", Some(256), r#"\bssh-keygen\s[^\n]{0,80}?-t\s*ecdsa\s[^\n]{0,80}?-b\s*256\b"#),
+        ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"\bssh-keygen\s[^\n]{0,80}?-t\s*ecdsa\s[^\n]{0,80}?-b\s*384\b"#),
+        ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"\bssh-keygen\s[^\n]{0,80}?-t\s*ecdsa\s[^\n]{0,80}?-b\s*521\b"#),
+        ("AES", SymmetricOk, "block_cipher", None, r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\b"#),
         // Java, Go and X.509 names such as SHA256withRSA.
         ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
         ("RSA", Vulnerable, "signature", None, r#"["'`](?:RSA|rsa)["'`/]"#),

@@ -258,3 +258,4 @@ ECDSA | key_type = "EC-HSM"
 RSA | keytool -genkeypair -keyalg RSA -alias x
 RSA | New-SelfSignedCertificate -KeyAlgorithm RSA
 RSA | let rsa = Rsa::generate(bits)?;
+AES | cipher = AESGCM(key)
