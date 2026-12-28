@@ -241,7 +241,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bSLH[-_]?DSA\\b",
+      "regex": "(?i)(?:\\b|_)SLH[-_]?DSA(?:\\b|_)",
       "algorithm_name": "SLH-DSA",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -491,7 +491,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)\\bX-?Wing(?:MLKEM768X25519)?\\b",
+      "regex": "(?i)(?:\\b|_)X-?Wing(?:MLKEM768X25519)?\\b",
       "algorithm_name": "X-Wing",
       "pqc_status": "hybrid",
       "confidence": "high",
@@ -542,6 +542,116 @@
     },
     {
       "regex": "\\bECDsa\\.Create\\b|\\becdsa\\.GenerateKey\\b|\\bec\\.generate_private_key\\b|\\bgenerateKeyPair(?:Sync)?\\(\\s*[\"']ec[\"']|\\bKeyPairGenerator\\.getInstance\\(\\s*\"EC\"",
+      "algorithm_name": "ECDSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_2048(?:\\b|_)|\\bKeySpecRsa2048\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 2048,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_3072(?:\\b|_)|\\bKeySpecRsa3072\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 3072,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_4096(?:\\b|_)|\\bKeySpecRsa4096\\b",
+      "algorithm_name": "RSA",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 4096,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bECC_NIST_P256\\b|\\bKeySpecEccNistP256\\b|\\bEC_SIGN_P256_SHA256\\b|\\becdsa_curve\\s*=\\s*\"P256\"",
+      "algorithm_name": "ECDSA-P-256",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bECC_NIST_P384\\b|\\bKeySpecEccNistP384\\b|\\bEC_SIGN_P384_SHA384\\b|\\becdsa_curve\\s*=\\s*\"P384\"",
+      "algorithm_name": "ECDSA-P-384",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bECC_NIST_P521\\b|\\bKeySpecEccNistP521\\b|\\becdsa_curve\\s*=\\s*\"P521\"",
+      "algorithm_name": "ECDSA-P-521",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 521,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bECC_SECG_P256K1\\b|\\bKeySpecEccSecgP256k1\\b|\\bEC_SIGN_SECP256K1_SHA256\\b",
+      "algorithm_name": "ECDSA-secp256k1",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bECC_NIST_EDWARDS25519\\b|\\bEC_SIGN_ED25519\\b",
+      "algorithm_name": "Ed25519",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "signature",
+      "key_size_bits": 255,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bKEM_ECDH_P256\\b",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bKEM_ECDH_P384\\b",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "(?i)\\bkey[-_]?type[\"']?\\s*[:=]\\s*[\"']?EC(?:-HSM)?(?:[\"'\\s,;]|$)",
       "algorithm_name": "ECDSA",
       "pqc_status": "vulnerable",
       "confidence": "high",
@@ -891,7 +1001,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?512(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key512\\b",
+      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?512(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key512\\b",
       "algorithm_name": "ML-KEM-512",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -901,7 +1011,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?768(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key768\\b",
+      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?768(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key768\\b",
       "algorithm_name": "ML-KEM-768",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -911,7 +1021,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM[-_]?1024(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key1024\\b",
+      "regex": "(?i)(?:\\b|_)ML[-_]?KEM[-_]?1024(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)|\\bmlkem\\.(?:Generate|New)\\w*Key1024\\b",
       "algorithm_name": "ML-KEM-1024",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -921,7 +1031,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?44(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?44(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-44",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -931,7 +1041,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?65(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?65(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-65",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -941,7 +1051,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA[-_]?87(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
+      "regex": "(?i)(?:\\b|_)ML[-_]?DSA[-_]?87(?:\\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)",
       "algorithm_name": "ML-DSA-87",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -951,7 +1061,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?KEM(?:\\b|_)",
+      "regex": "(?i)(?:\\b|_)ML[-_]?KEM(?:\\b|_)",
       "algorithm_name": "ML-KEM",
       "pqc_status": "resistant",
       "confidence": "high",
@@ -961,7 +1071,7 @@
       "protocol_version": null
     },
     {
-      "regex": "(?i)(?:\\b|[a-z]_)ML[-_]?DSA(?:\\b|_)",
+      "regex": "(?i)(?:\\b|_)ML[-_]?DSA(?:\\b|_)",
       "algorithm_name": "ML-DSA",
       "pqc_status": "resistant",
       "confidence": "high",

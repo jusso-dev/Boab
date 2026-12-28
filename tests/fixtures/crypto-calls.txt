@@ -231,3 +231,27 @@ X25519MLKEM768 | ecdh_curves: [X25519_MLKEM768, X25519]
 X25519MLKEM768 | SSL_GROUP_X25519_MLKEM768
 SecP256r1MLKEM768 | SECP256R1_MLKEM768
 SecP384r1MLKEM1024 | NID_SecP384r1MLKEM1024
+# Keys declared for AWS KMS, Google Cloud KMS, Vault and Azure.
+ECDSA-P-256 | KeySpec: ECC_NIST_P256
+ECDSA-P-384 | customer_master_key_spec = "ECC_NIST_P384"
+ECDSA-P-521 | "KeySpec": "ECC_NIST_P521"
+ECDSA-P-256 | KeySpec: types.KeySpecEccNistP256,
+ECDSA-secp256k1 | KeySpec: ECC_SECG_P256K1
+Ed25519 | key_spec = "ECC_NIST_EDWARDS25519"
+RSA | KeySpec: types.KeySpecRsa2048,
+RSA | algorithm = "RSA_SIGN_PKCS1_2048_SHA256"
+RSA | algorithm = "RSA_DECRYPT_OAEP_3072_SHA256"
+RSA | algorithm = "RSA_SIGN_RAW_PKCS1_4096"
+ECDSA-P-256 | algorithm = "EC_SIGN_P256_SHA256"
+ECDSA-P-384 | algorithm = "EC_SIGN_P384_SHA384"
+ECDSA-secp256k1 | algorithm = "EC_SIGN_SECP256K1_SHA256"
+Ed25519 | algorithm = "EC_SIGN_ED25519"
+ECDH | algorithm = "KEM_ECDH_P256"
+X-Wing | algorithm = "KEM_XWING"
+SLH-DSA | algorithm = "PQ_SIGN_SLH_DSA_SHA2_128S"
+ML-DSA-65 | algorithm = "PQ_SIGN_ML_DSA_65"
+ECDSA-P-384 | ecdsa_curve = "P384"
+ECDSA | vault write pki/roles/web key_type=ec key_bits=256
+ECDSA | key_type = "EC-HSM"
+ | key_type = "ecs-task"
+ | record_type: "EC2"

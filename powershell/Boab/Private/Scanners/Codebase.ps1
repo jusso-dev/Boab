@@ -854,6 +854,8 @@ function Get-BoabCodebaseFileFindings {
     # Where two patterns match the same text for the same algorithm, the first,
     # which may know the key size, wins.
     $taken = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[int]]]::new([System.StringComparer]::Ordinal)
+    # `X25519_MLKEM768` is not a use of ML-KEM alone.
+    $hybrids = [System.Collections.Generic.HashSet[int]]::new()
     $patterns = if (Test-BoabLockFile ([System.IO.Path]::GetFileName($File))) { @() } else { Get-BoabGenericPatterns }
     foreach ($pat in $patterns) {
         # A name with its parameter set says more.
@@ -862,11 +864,15 @@ function Get-BoabCodebaseFileFindings {
         $used = $null
         [void]$taken.TryGetValue($pat.AlgorithmName, [ref]$used)
         foreach ($m in $pat.Regex.Matches($content)) {
-            if ($null -eq $used -or -not $used.Overlaps([System.Linq.Enumerable]::Range($m.Index, $m.Length))) { $found.Add($m) }
+            $range = [System.Linq.Enumerable]::Range($m.Index, $m.Length)
+            if (($null -eq $used -or -not $used.Overlaps($range)) -and ($hybrids.Count -eq 0 -or -not $hybrids.Overlaps($range))) { $found.Add($m) }
         }
         if ($found.Count -eq 0) { continue }
         if ($null -eq $used) { $used = $taken[$pat.AlgorithmName] = [System.Collections.Generic.HashSet[int]]::new() }
-        foreach ($m in $found) { $used.UnionWith([System.Linq.Enumerable]::Range($m.Index, $m.Length)) }
+        foreach ($m in $found) {
+            $used.UnionWith([System.Linq.Enumerable]::Range($m.Index, $m.Length))
+            if ($pat.PqcStatus -ceq 'hybrid') { $hybrids.UnionWith([System.Linq.Enumerable]::Range($m.Index, $m.Length)) }
+        }
         $first = $true
         foreach ($m in $found) {
             if ($Budget.recorded -ge $script:BoabMaxFindings) { return ,$out }

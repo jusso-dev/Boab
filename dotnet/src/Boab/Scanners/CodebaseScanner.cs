@@ -144,11 +144,13 @@ public static class CodebaseScanner
 
         // Where two patterns match the same text for the same algorithm, the first, which may know the key size, wins.
         var taken = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
+        // `X25519_MLKEM768` is not a use of ML-KEM alone.
+        var hybrids = new List<(int Start, int End)>();
         foreach (var pattern in LibraryVersions.IsLockFile(Path.GetFileName(file)) ? [] : Patterns.Value.Algorithms)
         {
             // A name with its parameter set says more.
             if (pattern.Unless is { } prefix && taken.Keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal))) continue;
-            var earlier = taken.GetValueOrDefault(pattern.Name, []);
+            List<(int Start, int End)> earlier = [.. taken.GetValueOrDefault(pattern.Name, []).Union(hybrids).Order()];
             var matches = new List<Match>();
             var next = 0;
             foreach (Match match in pattern.Regex.Matches(content))
@@ -158,6 +160,7 @@ public static class CodebaseScanner
             }
             if (matches.Count == 0) continue;
             taken[pattern.Name] = [.. earlier.Concat(matches.Select(m => (m.Index, m.Index + m.Length))).Order()];
+            if (pattern.Status == "hybrid") hybrids.AddRange(matches.Select(m => (m.Index, m.Index + m.Length)));
             foreach (var (n, match) in matches.Index())
             {
                 if (recorder.Full) return;

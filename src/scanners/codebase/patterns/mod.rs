@@ -123,7 +123,7 @@ pub static GENERIC: Lazy<Vec<AlgorithmPattern>> = Lazy::new(|| {
 
 /// ML-KEM and ML-DSA with their parameter set, which decides whether a use meets
 /// the guidance, then without. Underscores count as the edge of a name, as in
-/// `NID_ML_KEM_768`, but not after a digit: `X25519_MLKEM768` is a hybrid.
+/// `NID_ML_KEM_768`.
 fn post_quantum() -> Vec<AlgorithmPattern> {
     const SIZED: &[(&str, &str, &str, &str)] = &[
         ("ML-KEM-512", "kem", "KEM", "512"),
@@ -147,7 +147,7 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         .iter()
         .map(|(name, primitive, kind, size)| {
             let end = r"(?:\b|_|Priv|Pub|Param|Key|Encap|Decap|Cipher|Sign|Verif|Algorithm|Spec)";
-            let mut regex = format!(r"(?i)(?:\b|[a-z]_)ML[-_]?{kind}[-_]?{size}{end}");
+            let mut regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}[-_]?{size}{end}");
             if *kind == "KEM" {
                 // Go puts the size in the function name.
                 regex.push_str(&format!(r"|\bmlkem\.(?:Generate|New)\w*Key{size}\b"));
@@ -159,7 +159,7 @@ fn post_quantum() -> Vec<AlgorithmPattern> {
         ("ML-KEM", "kem", "KEM", "ML-KEM-"),
         ("ML-DSA", "signature", "DSA", "ML-DSA-"),
     ] {
-        let regex = format!(r"(?i)(?:\b|[a-z]_)ML[-_]?{kind}(?:\b|_)");
+        let regex = format!(r"(?i)(?:\b|_)ML[-_]?{kind}(?:\b|_)");
         patterns.push(pattern(name, primitive, regex, Some(sized)));
     }
     patterns
@@ -272,12 +272,18 @@ fn tls_settings() -> Vec<AlgorithmPattern> {
 
 /// Visit each use of an algorithm in `content`, until `visit` returns false. It
 /// is told whether the use is the first that this pattern found. Text already
-/// taken by an earlier pattern for the same algorithm is skipped.
+/// taken by an earlier pattern for the same algorithm is skipped, and so are the
+/// parts of a hybrid's name: `X25519_MLKEM768` is not a use of ML-KEM alone.
 pub fn for_each_algorithm(
     content: &str,
     mut visit: impl FnMut(&'static AlgorithmPattern, bool, Match<'_>) -> bool,
 ) {
     let mut taken: HashMap<&str, BTreeMap<usize, usize>> = HashMap::new();
+    let mut hybrids: BTreeMap<usize, usize> = BTreeMap::new();
+    let overlaps = |uses: &BTreeMap<usize, usize>, m: &Match<'_>| {
+        let before = uses.range(..m.end()).next_back();
+        before.is_some_and(|(_, end)| *end > m.start())
+    };
     // One at a time: each pattern starts with literals that make it quick to
     // rule out, and a single automaton for all of them is 30 times slower.
     for pattern in GENERIC.iter() {
@@ -292,11 +298,13 @@ pub fn for_each_algorithm(
         let taken = taken.entry(pattern.algorithm_name).or_default();
         let mut first = true;
         for m in pattern.regex.find_iter(content) {
-            let before = taken.range(..m.end()).next_back();
-            if before.is_some_and(|(_, end)| *end > m.start()) {
+            if overlaps(taken, &m) || overlaps(&hybrids, &m) {
                 continue;
             }
             taken.insert(m.start(), m.end());
+            if pattern.pqc_status == PqcStatus::Hybrid {
+                hybrids.insert(m.start(), m.end());
+            }
             if !visit(pattern, first, m) {
                 return;
             }
@@ -317,6 +325,19 @@ type Use = (
 const USES: &[Use] = {
     use PqcStatus::{Hybrid, SymmetricOk, Vulnerable};
     &[
+        // Keys that Terraform, CloudFormation and SDKs create in AWS and Google Cloud
+        // KMS, with the size in the name.
+        ("RSA", Vulnerable, "signature", Some(2048), r#"\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_2048(?:\b|_)|\bKeySpecRsa2048\b"#),
+        ("RSA", Vulnerable, "signature", Some(3072), r#"\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_3072(?:\b|_)|\bKeySpecRsa3072\b"#),
+        ("RSA", Vulnerable, "signature", Some(4096), r#"\bRSA_(?:SIGN_(?:PSS|PKCS1|RAW_PKCS1)|DECRYPT_OAEP)_4096(?:\b|_)|\bKeySpecRsa4096\b"#),
+        ("ECDSA-P-256", Vulnerable, "signature", Some(256), r#"\bECC_NIST_P256\b|\bKeySpecEccNistP256\b|\bEC_SIGN_P256_SHA256\b|\becdsa_curve\s*=\s*"P256""#),
+        ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"\bECC_NIST_P384\b|\bKeySpecEccNistP384\b|\bEC_SIGN_P384_SHA384\b|\becdsa_curve\s*=\s*"P384""#),
+        ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"\bECC_NIST_P521\b|\bKeySpecEccNistP521\b|\becdsa_curve\s*=\s*"P521""#),
+        ("ECDSA-secp256k1", Vulnerable, "signature", Some(256), r#"\bECC_SECG_P256K1\b|\bKeySpecEccSecgP256k1\b|\bEC_SIGN_SECP256K1_SHA256\b"#),
+        ("Ed25519", Vulnerable, "signature", Some(255), r#"\bECC_NIST_EDWARDS25519\b|\bEC_SIGN_ED25519\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(256), r#"\bKEM_ECDH_P256\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(384), r#"\bKEM_ECDH_P384\b"#),
+        ("ECDSA", Vulnerable, "signature", None, r#"(?i)\bkey[-_]?type["']?\s*[:=]\s*["']?EC(?:-HSM)?(?:["'\s,;]|$)"#),
         // Java, Go and X.509 names such as SHA256withRSA.
         ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
         ("RSA", Vulnerable, "signature", None, r#"["'`](?:RSA|rsa)["'`/]"#),
@@ -619,7 +640,7 @@ fn names() -> Vec<AlgorithmPattern> {
         },
         // PQC.
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bSLH[-_]?DSA\b"#),
+            regex: rx(r#"(?i)(?:\b|_)SLH[-_]?DSA(?:\b|_)"#),
             algorithm_name: "SLH-DSA",
             pqc_status: PqcStatus::Resistant,
             confidence: Confidence::High,
@@ -881,7 +902,7 @@ fn names() -> Vec<AlgorithmPattern> {
             protocol_version: None,
         },
         AlgorithmPattern {
-            regex: rx(r#"(?i)\bX-?Wing(?:MLKEM768X25519)?\b"#),
+            regex: rx(r#"(?i)(?:\b|_)X-?Wing(?:MLKEM768X25519)?\b"#),
             algorithm_name: "X-Wing",
             pqc_status: PqcStatus::Hybrid,
             confidence: Confidence::High,
@@ -1137,6 +1158,18 @@ mod tests {
             let stored: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             assert_eq!(stored, current, "run with BOAB_UPDATE_GOLDEN=1");
+        }
+    }
+
+    /// A character class before the first letters stops the regex engine from
+    /// searching for them, which made every scan ten times slower.
+    #[test]
+    fn patterns_start_with_text_to_search_for() {
+        for p in GENERIC.iter() {
+            let start = p.regex.as_str().trim_start_matches("(?i)");
+            let slow = start.starts_with('[') && !start.starts_with("[\"'`]")
+                || start.starts_with(r"(?:\b|[");
+            assert!(!slow, "{}", p.regex);
         }
     }
 
