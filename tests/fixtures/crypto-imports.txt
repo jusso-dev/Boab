@@ -81,6 +81,49 @@ rs | openssl | use openssl::ssl;
 dart | pointycastle | import 'package:pointycastle/export.dart';
 dart | crypto | import 'package:crypto/crypto.dart';
 pl | Digest | use Digest::MD5;
+c | PKCS#11 | #include <pkcs11.h>
+c | PKCS#11 | #include "pkcs11/cryptoki.h"
+c | PKCS#11 | #include <p11-kit/pkcs11.h>
+c | gnutls | #include <gnutls/pkcs11.h>
+c | nss | #include <nss/pk11pub.h>
+c | libssh | #include <libssh/libssh.h>
+c | libssh2 | #include <libssh2.h>
+c | libtomcrypt | #include <tomcrypt.h>
+c | GPGME | #include <gpgme.h>
+go | PKCS#11 | "github.com/miekg/pkcs11"
+go | PKCS#11 | "github.com/ThalesGroup/crypto11"
+go | go-crypto | "github.com/ProtonMail/go-crypto/openpgp"
+go | liboqs-go | "github.com/open-quantum-safe/liboqs-go/oqs"
+go | Tink | "github.com/tink-crypto/tink-go/v2/aead"
+py | PKCS#11 | import pkcs11
+py | PKCS#11 | from PyKCS11 import *
+py | python-gnupg | import gnupg
+py | Tink | import tink
+py | asyncssh | import asyncssh
+java | PKCS#11 | import iaik.pkcs.pkcs11.Module;
+java | Jasypt | import org.jasypt.util.text.BasicTextEncryptor;
+java | jose4j | import org.jose4j.jws.JsonWebSignature;
+java | Spring Security Crypto | import org.springframework.security.crypto.encrypt.Encryptors;
+java | JSch | import com.jcraft.jsch.JSch;
+java | Apache MINA SSHD | import org.apache.sshd.client.SshClient;
+cs | PKCS#11 | using Net.Pkcs11Interop.HighLevelAPI;
+cs | SSH.NET | using Renci.SshNet;
+js | PKCS#11 | const graphene = require('graphene-pk11')
+js | ssh2 | const { Client } = require('ssh2')
+js | node:tls | import tls from 'node:tls'
+rs | PKCS#11 | use cryptoki::context::Pkcs11;
+rs | ecdsa | use ecdsa::SigningKey;
+rs | des | use des::Des;
+rs | russh | use russh::client;
+rs | snow | use snow::Builder;
+rs | sequoia-openpgp | use sequoia_openpgp::cert;
+rs | josekit | use josekit::jws;
+rb | net-ssh | require 'net/ssh'
+rb | ed25519 | require 'ed25519'
+php | lcobucci/jwt | use Lcobucci\JWT\Configuration;
+swift | CryptoSwift | import CryptoSwift
+swift | SwiftNIO SSL | import NIOSSL
+dart | encrypt | import 'package:encrypt/encrypt.dart';
 py | | import bcrypt
 py | | import ssl_helpers
 js | | import x from "./crypto"

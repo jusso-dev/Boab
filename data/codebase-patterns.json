@@ -2137,6 +2137,48 @@
       "confidence": "medium"
     },
     {
+      "regex": "\\buse\\s+(?:cryptoki|pkcs11)(?:::|;)",
+      "library_name": "PKCS#11",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:ecdsa)(?:::|;)",
+      "library_name": "ecdsa",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:des)(?:::|;)",
+      "library_name": "des",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:russh)(?:::|;)",
+      "library_name": "russh",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:snow)(?:::|;)",
+      "library_name": "snow",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:sequoia_openpgp)(?:::|;)",
+      "library_name": "sequoia-openpgp",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\buse\\s+(?:josekit)(?:::|;)",
+      "library_name": "josekit",
+      "language": "Rust",
+      "confidence": "medium"
+    },
+    {
       "regex": "\"crypto(?:/[a-z0-9]+)+\"",
       "library_name": "stdlib crypto",
       "language": "Go",
@@ -2169,6 +2211,30 @@
     {
       "regex": "\"filippo\\.io/age",
       "library_name": "age",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/(?:miekg/pkcs11|ThalesGroup/crypto11|ThalesIgnite/crypto11)",
+      "library_name": "PKCS#11",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/ProtonMail/go-crypto/",
+      "library_name": "go-crypto",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/open-quantum-safe/liboqs-go/",
+      "library_name": "liboqs-go",
+      "language": "Go",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\"github\\.com/(?:tink-crypto/tink-go|google/tink/go)",
+      "library_name": "Tink",
       "language": "Go",
       "confidence": "medium"
     },
@@ -2257,6 +2323,30 @@
       "confidence": "medium"
     },
     {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:pkcs11|PyKCS11)\\b",
+      "library_name": "PKCS#11",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:gnupg)\\b",
+      "library_name": "python-gnupg",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:tink)\\b",
+      "library_name": "Tink",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:from|import)\\s+(?:asyncssh)\\b",
+      "library_name": "asyncssh",
+      "language": "Python",
+      "confidence": "medium"
+    },
+    {
       "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:(?:node:)?crypto)[\"']",
       "library_name": "node:crypto",
       "language": "JavaScript",
@@ -2319,6 +2409,24 @@
     {
       "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:openpgp)[\"']",
       "library_name": "openpgp",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:graphene-pk11|pkcs11js)[\"']",
+      "library_name": "PKCS#11",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:(?:node:)?tls)[\"']",
+      "library_name": "node:tls",
+      "language": "JavaScript",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?:\\brequire\\(\\s*|\\bfrom\\s+|\\bimport\\s*\\(?\\s*)[\"'](?:ssh2)[\"']",
+      "library_name": "ssh2",
       "language": "JavaScript",
       "confidence": "medium"
     },
@@ -2395,6 +2503,42 @@
       "confidence": "medium"
     },
     {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:iaik\\.pkcs\\.pkcs11|sun\\.security\\.pkcs11)\\.",
+      "library_name": "PKCS#11",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.jasypt)\\.",
+      "library_name": "Jasypt",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.jose4j)\\.",
+      "library_name": "jose4j",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.springframework\\.security\\.crypto)\\.",
+      "library_name": "Spring Security Crypto",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:com\\.jcraft\\.jsch)\\.",
+      "library_name": "JSch",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+(?:static\\s+)?(?:org\\.apache\\.sshd)\\.",
+      "library_name": "Apache MINA SSHD",
+      "language": "Java",
+      "confidence": "medium"
+    },
+    {
       "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:System\\.Security\\.Cryptography)\\b",
       "library_name": "System.Security.Cryptography",
       "language": "DotNet",
@@ -2421,6 +2565,18 @@
     {
       "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:NSec\\.Cryptography)\\b",
       "library_name": "NSec",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:Net\\.Pkcs11Interop)\\b",
+      "library_name": "PKCS#11",
+      "language": "DotNet",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\b(?:using|Imports|open)\\s+(?:static\\s+)?(?:Renci\\.SshNet)\\b",
+      "library_name": "SSH.NET",
       "language": "DotNet",
       "confidence": "medium"
     },
@@ -2497,8 +2653,38 @@
       "confidence": "medium"
     },
     {
-      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:pk11pub\\.h|nss\\.h)",
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:nss/)?(?:pk11pub\\.h|nss\\.h)",
       "library_name": "nss",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:(?:(?:pkcs11|p11-kit|cryptoki)/)?(?:pkcs11|cryptoki)\\w*\\.h)",
+      "library_name": "PKCS#11",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:libssh/)",
+      "library_name": "libssh",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:libssh2\\.h)",
+      "library_name": "libssh2",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:tomcrypt\\.h)",
+      "library_name": "libtomcrypt",
+      "language": "C",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*#\\s*(?:include|import)\\s*[<\"](?:gpgme\\.h)",
+      "library_name": "GPGME",
       "language": "C",
       "confidence": "medium"
     },
@@ -2527,6 +2713,18 @@
       "confidence": "medium"
     },
     {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:net/ssh)[\"'/]",
+      "library_name": "net-ssh",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*require\\s+[\"'](?:ed25519)[\"'/]",
+      "library_name": "ed25519",
+      "language": "Ruby",
+      "confidence": "medium"
+    },
+    {
       "regex": "\\bopenssl_[a-z0-9_]+\\s*\\(",
       "library_name": "openssl",
       "language": "Php",
@@ -2551,6 +2749,12 @@
       "confidence": "medium"
     },
     {
+      "regex": "\\bLcobucci\\\\JWT\\\\",
+      "library_name": "lcobucci/jwt",
+      "language": "Php",
+      "confidence": "medium"
+    },
+    {
       "regex": "(?m)^[ \\t]*(?:@\\w+\\s+)?import\\s+(?:CryptoKit|Crypto)\\b",
       "library_name": "CryptoKit",
       "language": "Swift",
@@ -2563,6 +2767,18 @@
       "confidence": "medium"
     },
     {
+      "regex": "(?m)^[ \\t]*(?:@\\w+\\s+)?import\\s+CryptoSwift\\b",
+      "library_name": "CryptoSwift",
+      "language": "Swift",
+      "confidence": "medium"
+    },
+    {
+      "regex": "(?m)^[ \\t]*(?:@\\w+\\s+)?import\\s+NIOSSL\\b",
+      "library_name": "SwiftNIO SSL",
+      "language": "Swift",
+      "confidence": "medium"
+    },
+    {
       "regex": "\\bimport\\s+[\"']package:pointycastle/",
       "library_name": "pointycastle",
       "language": "Dart",
@@ -2571,6 +2787,12 @@
     {
       "regex": "\\bimport\\s+[\"']package:(?:crypto|cryptography)/",
       "library_name": "crypto",
+      "language": "Dart",
+      "confidence": "medium"
+    },
+    {
+      "regex": "\\bimport\\s+[\"']package:encrypt/",
+      "library_name": "encrypt",
       "language": "Dart",
       "confidence": "medium"
     },
