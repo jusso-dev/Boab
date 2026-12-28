@@ -21,6 +21,11 @@ UTF-8, UTF-16 (with a byte order mark) and Latin-1 sources are read; other
 binary files are skipped. Private key blocks inside a stored snippet are
 replaced with `[REDACTED PRIVATE KEY]`.
 
+In Markdown files (`.md`, `.mdx`, `.markdown`), only fenced code blocks are
+searched. "SHA-1 is not accepted" is not a use of SHA-1, but `openssl genrsa
+1024` in a runbook's code block is. Cryptography that is only described in prose
+is therefore not in the inventory.
+
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
 the same patterns, exported to `data/codebase-patterns.json`.

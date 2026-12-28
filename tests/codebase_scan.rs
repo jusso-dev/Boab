@@ -415,3 +415,37 @@ fn the_go_version_is_reported_only_for_code_that_uses_cryptography() {
         .collect();
     assert!(names.contains(&"\"Go 1.22\"".to_string()), "{names:?}");
 }
+
+/// The .NET and PowerShell suites check the same file.
+#[test]
+fn only_code_blocks_count_in_markdown() {
+    let (ws, code) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/prose.md");
+    std::fs::copy(fixture, code.path().join("README.md")).unwrap();
+    scan_code(ws.path(), code.path());
+    let scans = ws.path().join(".boab/scans");
+    let scan = std::fs::read_dir(scans).unwrap().next().unwrap().unwrap();
+    let scan: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(scan.path()).unwrap()).unwrap();
+    let mut found: Vec<(u64, String)> = scan["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let e = &f["evidence"];
+            let name = e["algorithm_name"].as_str().unwrap().to_string();
+            (e["line"].as_u64().unwrap(), name)
+        })
+        .collect();
+    found.sort();
+    let expected = [
+        (7, "RSA"),
+        (13, "SHA-1"),
+        (17, "DH"),
+        (19, "RC4"),
+        (23, "3DES"),
+        (25, "DSA"),
+        (33, "Ed25519"),
+    ];
+    assert_eq!(found, expected.map(|(line, name)| (line, name.to_string())));
+}

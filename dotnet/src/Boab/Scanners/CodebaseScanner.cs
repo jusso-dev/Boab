@@ -142,6 +142,8 @@ public static class CodebaseScanner
         var source = new SourceText(content);
         var folder = relative.Split('/', '\\')[0];
 
+        // "SHA-1 is not accepted" is not a use of SHA-1, but a command in a runbook is.
+        var searched = extension is "md" or "mdx" or "markdown" ? FencedCode(content) : content;
         // Where two patterns match the same text for the same algorithm, the first, which may know the key size, wins.
         var taken = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
         // `X25519_MLKEM768` is not a use of ML-KEM alone.
@@ -153,7 +155,7 @@ public static class CodebaseScanner
             List<(int Start, int End)> earlier = [.. taken.GetValueOrDefault(pattern.Name, []).Union(hybrids).Order()];
             var matches = new List<Match>();
             var next = 0;
-            foreach (Match match in pattern.Regex.Matches(content))
+            foreach (Match match in pattern.Regex.Matches(searched))
             {
                 while (next < earlier.Count && earlier[next].End <= match.Index) next++;
                 if (next == earlier.Count || earlier[next].Start >= match.Index + match.Length) matches.Add(match);
@@ -214,6 +216,35 @@ public static class CodebaseScanner
                 }, pattern.Confidence);
             }
         }
+    }
+
+    /// <summary>
+    /// A code fence, which can be in a quote or at the start of a list item. The groups are the fence and what
+    /// follows it.
+    /// </summary>
+    private static readonly Regex Fence = new(@"^[ \t>]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)?(`{3,}|~{3,})(.*)$", RegexOptions.Singleline | RegexOptions.Compiled);
+
+    /// <summary>
+    /// The fenced code blocks of a Markdown file, with everything else blanked out so that offsets and line
+    /// numbers stay the same.
+    /// </summary>
+    private static string FencedCode(string content)
+    {
+        var text = new StringBuilder(content.Length);
+        string? open = null;
+        var lines = content.Split('\n');
+        foreach (var (i, line) in lines.Index())
+        {
+            var match = Fence.Match(line);
+            var (fence, rest) = (match.Groups[1].Value, match.Groups[2].Value);
+            var keep = open is not null;
+            if (match.Success && open is null && (fence[0] == '~' || !rest.Contains('`'))) open = fence;
+            else if (match.Success && open is not null && fence.StartsWith(open, StringComparison.Ordinal) && string.IsNullOrWhiteSpace(rest)) (open, keep) = (null, false);
+            if (keep) text.Append(line);
+            else text.Append(' ', line.Length);
+            if (i < lines.Length - 1) text.Append('\n');
+        }
+        return text.ToString();
     }
 
     /// <summary>

@@ -45,6 +45,7 @@ public static class Program
         Run("Certificate classification counts key and signature", TestCertificateClassification);
         Run("Library calls, configuration and commands are found in code", () => TestCryptoCalls(repoRoot));
         Run("Pinned library versions are compared with the first post-quantum release", () => TestLibraryVersions(repoRoot));
+        Run("Only code blocks count in Markdown", () => TestMarkdown(repoRoot));
         Run("Key sizes given as an argument are recorded", () => TestKeySizes(repoRoot));
         Run("Crypto libraries are recognised in each language", () => TestCryptoImports(repoRoot));
         Run("Codebase scan follows ignore files, includes and excludes", TestIgnoreRules);
@@ -258,8 +259,8 @@ public static class Program
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, text);
         }
-        Write(".gitignore", "a/**/z.txt\n*.{bak,tmp}\n!q.tmp\n[a-c]?.md\n/only/*.py\nlogs/\nunclosed[\n");
-        foreach (var name in new[] { "a/z.txt", "a/b/c/z.txt", "o.bak", "p.tmp", "q.tmp", "ab.md", "dz.md", "only/m.py", "only/s/m.py", "logs/x.txt", "sub/logs/x.txt", "sub/logs.txt", "unclosed[", "sub/deep.log", "sub/keep.log", "vendor/v.go", ".hidden.py", "utf16.txt" })
+        Write(".gitignore", "a/**/z.txt\n*.{bak,tmp}\n!q.tmp\n[a-c]?.cfg\n/only/*.py\nlogs/\nunclosed[\n");
+        foreach (var name in new[] { "a/z.txt", "a/b/c/z.txt", "o.bak", "p.tmp", "q.tmp", "ab.cfg", "dz.cfg", "only/m.py", "only/s/m.py", "logs/x.txt", "sub/logs/x.txt", "sub/logs.txt", "unclosed[", "sub/deep.log", "sub/keep.log", "vendor/v.go", ".hidden.py", "utf16.txt" })
             Write(name, "MD5\n");
         Write("sub/.gitignore", "*.log\n!keep.log\n");
         File.WriteAllText(Path.Combine(tmp, "utf16.txt"), "MD5 \u00e9\n", System.Text.Encoding.Unicode);
@@ -269,8 +270,8 @@ public static class Program
         void Expect(List<string> found, params string[] want) =>
             Assert(found.SequenceEqual(want.Order(StringComparer.Ordinal).Select(w => w + ":1")), "unexpected files: " + string.Join(", ", found));
 
-        Expect(Found(), "dz.md", "only/s/m.py", "q.tmp", "sub/keep.log", "sub/logs.txt", "utf16.txt");
-        Expect(Found(["sub", "q.tmp"]), "dz.md", "only/s/m.py", "utf16.txt");
+        Expect(Found(), "dz.cfg", "only/s/m.py", "q.tmp", "sub/keep.log", "sub/logs.txt", "utf16.txt");
+        Expect(Found(["sub", "q.tmp"]), "dz.cfg", "only/s/m.py", "utf16.txt");
         // An include limits the scan and can bring back a default exclude; an exclude still wins.
         Expect(Found(includes: ["*.go", "*.py"]), ".hidden.py", "only/m.py", "only/s/m.py");
         Expect(Found(["only"], ["vendor", "vendor/**", "*.py"]), ".hidden.py", "vendor/v.go");
@@ -752,6 +753,14 @@ public static class Program
             Assert(JsonNode.DeepEquals(expected["parameter_set"], asset.ParameterSet), $"{expected["name"]}: {asset.ParameterSet.ToJsonString()}");
             Assert(asset.Name == expected["name"]!.GetValue<string>() && asset.PqcStatus.WireName() == expected["pqc_status"]!.GetValue<string>(), $"{asset.Name}: {asset.PqcStatus}");
         }
+    });
+
+    /// <summary>The Rust and PowerShell suites check the same file.</summary>
+    private static void TestMarkdown(string repoRoot) => WithTempDir(tmp =>
+    {
+        File.Copy(Path.Combine(repoRoot, "tests", "fixtures", "prose.md"), Path.Combine(tmp, "README.md"));
+        var found = CodebaseScanner.ScanDirectory(tmp).Findings.Select(f => $"{f.Evidence["line"]} {f.Evidence["algorithm_name"]}").Order(StringComparer.Ordinal);
+        Assert(string.Join(", ", found) == "13 SHA-1, 17 DH, 19 RC4, 23 3DES, 25 DSA, 33 Ed25519, 7 RSA", string.Join(", ", found));
     });
 
     /// <summary>The Rust and PowerShell suites check the same file.</summary>

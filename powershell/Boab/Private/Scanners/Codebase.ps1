@@ -783,6 +783,26 @@ function Get-BoabLineAndSnippet {
     return @($lineNo, (Hide-BoabPrivateKey $snippet))
 }
 
+function Get-BoabFencedCode {
+    # The fenced code blocks of a Markdown file, with everything else blanked out so that
+    # offsets and line numbers stay the same.
+    param([string]$Content)
+    # A fence can be in a quote or at the start of a list item.
+    $fence = [regex]::new('^[ \t>]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)?(`{3,}|~{3,})(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $open = $null
+    $lines = foreach ($line in $Content.Split([char]10)) {
+        $m = $fence.Match($line)
+        $keep = $null -ne $open
+        if ($m.Success) {
+            $mark, $rest = $m.Groups[1].Value, $m.Groups[2].Value
+            if ($null -eq $open) { if ($mark[0] -eq '~' -or -not $rest.Contains('`')) { $open = $mark } }
+            elseif ($mark.StartsWith($open, [System.StringComparison]::Ordinal) -and [string]::IsNullOrWhiteSpace($rest)) { $open = $null; $keep = $false }
+        }
+        if ($keep) { $line } else { ' ' * $line.Length }
+    }
+    $lines -join "`n"
+}
+
 function Get-BoabCodebaseFileFindings {
     <#
     .SYNOPSIS
@@ -851,6 +871,8 @@ function Get-BoabCodebaseFileFindings {
     $lines = Split-BoabRustLines -Content $content
 
     $folder = $rel.Split([char[]]'/\')[0]
+    # "SHA-1 is not accepted" is not a use of SHA-1, but a command in a runbook is.
+    $searched = if ($File -match '\.(md|mdx|markdown)$') { Get-BoabFencedCode $content } else { $content }
     # Where two patterns match the same text for the same algorithm, the first,
     # which may know the key size, wins.
     $taken = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[int]]]::new([System.StringComparer]::Ordinal)
@@ -863,7 +885,7 @@ function Get-BoabCodebaseFileFindings {
         $found = [System.Collections.Generic.List[object]]::new()
         $used = $null
         [void]$taken.TryGetValue($pat.AlgorithmName, [ref]$used)
-        foreach ($m in $pat.Regex.Matches($content)) {
+        foreach ($m in $pat.Regex.Matches($searched)) {
             $range = [System.Linq.Enumerable]::Range($m.Index, $m.Length)
             if (($null -eq $used -or -not $used.Overlaps($range)) -and ($hybrids.Count -eq 0 -or -not $hybrids.Overlaps($range))) { $found.Add($m) }
         }

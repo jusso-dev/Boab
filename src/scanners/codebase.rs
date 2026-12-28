@@ -4,6 +4,7 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
@@ -287,11 +288,13 @@ fn scan_file(
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     // Algorithm-name patterns (generic, language-agnostic).
     let text = if manifests::is_lock_file(&name) {
-        ""
+        Cow::Borrowed("")
+    } else if is_markdown(&name) {
+        Cow::Owned(fenced_code(&content))
     } else {
-        content.as_str()
+        Cow::Borrowed(content.as_str())
     };
-    for_each_algorithm(text, |pat, first, m| {
+    for_each_algorithm(&text, |pat, first, m| {
         if recorder.full() {
             return false;
         }
@@ -380,6 +383,66 @@ fn scan_file(
     }
 
     Ok(out)
+}
+
+fn is_markdown(file_name: &str) -> bool {
+    let name = file_name.to_ascii_lowercase();
+    [".md", ".mdx", ".markdown"]
+        .iter()
+        .any(|ext| name.ends_with(ext))
+}
+
+/// The fenced code blocks of a Markdown file, with everything else blanked out so
+/// that offsets and line numbers stay the same. "SHA-1 is not accepted" is not a
+/// use of SHA-1, but a command in a runbook is.
+fn fenced_code(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    // The character and length of the fence that opened the current block.
+    let mut open: Option<(char, usize)> = None;
+    for line in content.split_inclusive('\n') {
+        let fence = fence_of(line);
+        let keep = match (open, fence) {
+            (None, Some((mark, length, rest))) if mark == '~' || !rest.contains('`') => {
+                open = Some((mark, length));
+                false
+            }
+            (Some((mark, length)), Some((m, l, rest)))
+                if m == mark && l >= length && rest.trim().is_empty() =>
+            {
+                open = None;
+                false
+            }
+            _ => open.is_some(),
+        };
+        if keep {
+            out.push_str(line);
+        } else {
+            let blank = |c| if c == '\n' { '\n' } else { ' ' };
+            out.extend(line.bytes().map(|b| blank(char::from(b))));
+        }
+    }
+    out
+}
+
+/// The character, length and remainder of a code fence, which can be in a quote or
+/// at the start of a list item.
+fn fence_of(line: &str) -> Option<(char, usize, &str)> {
+    let mut text = line.trim_start_matches([' ', '\t', '>']);
+    let digits = text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marker = match text[digits..].chars().next() {
+        Some('-' | '*' | '+') if digits == 0 => Some(1),
+        Some('.' | ')') if digits > 0 => Some(digits + 1),
+        _ => None,
+    };
+    if let Some(rest) = marker.map(|end| &text[end..]) {
+        if rest.starts_with([' ', '\t']) {
+            text = rest.trim_start_matches([' ', '\t']);
+        }
+    }
+    let mark = text.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let rest = text.trim_start_matches(mark);
+    let length = text.len() - rest.len();
+    (length >= 3).then_some((mark, length, rest))
 }
 
 /// Source text, or `None` for binary content. Older Windows and legacy sources

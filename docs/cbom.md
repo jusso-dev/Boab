@@ -49,7 +49,8 @@ Every component says where Boab found it, in `evidence.occurrences[]`:
   workspace) and `line`. They come from the newest code scan that saw the asset.
 - Certificates and TLS endpoints: the file, or `host:port`.
 
-An asset with no known place, such as one added by hand, has no `evidence`.
+An asset with no known place, such as code whose scan record was deleted, has no
+`evidence`.
 
 Every component also has `boab:` properties, so an importer can rank entries
 without recalculating anything: `boab:asset_type`, `boab:location` (not for
