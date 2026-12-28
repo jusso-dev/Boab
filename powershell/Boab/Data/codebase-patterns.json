@@ -871,6 +871,146 @@
       "protocol_version": null
     },
     {
+      "regex": "\\bmodp768\\b|\\bDHGroup(?:1)\\b|\\bpfs_group[\"']?\\s*[:=]\\s*[\"']PFS(?:1)[\"']",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 768,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp1024\\b|\\bDHGroup(?:2)\\b|\\bpfs_group[\"']?\\s*[:=]\\s*[\"']PFS(?:2)[\"']|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b2\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 1024,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp1536\\b|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b5\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 1536,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp2048\\b|\\bDHGroup(?:14|24|2048)\\b|\\bpfs_group[\"']?\\s*[:=]\\s*[\"']PFS(?:14|24|2048)[\"']|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b14\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 2048,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp3072\\b|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b15\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 3072,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp4096\\b|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b16\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 4096,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp6144\\b|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b17\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 6144,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\bmodp8192\\b|\\bphase[12]_dh_group_numbers\\s*=\\s*\\[[^\\]]{0,60}?\\b18\\b",
+      "algorithm_name": "DH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 8192,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\becp256\\b|\\b(?:dh|pfs)_group[\"']?\\s*[:=]\\s*[\"']ECP256[\"']",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 256,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\becp384\\b|\\b(?:dh|pfs)_group[\"']?\\s*[:=]\\s*[\"']ECP384[\"']",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 384,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\becp521\\b|\\b(?:dh|pfs)_group[\"']?\\s*[:=]\\s*[\"']ECP521[\"']",
+      "algorithm_name": "ECDH",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "key_agreement",
+      "key_size_bits": 521,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:ike|ipsec)_encryption[\"']?\\s*[:=]\\s*[\"']DES3[\"']",
+      "algorithm_name": "3DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 168,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\b(?:ike|ipsec)_encryption[\"']?\\s*[:=]\\s*[\"']DES[\"']",
+      "algorithm_name": "DES",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "block_cipher",
+      "key_size_bits": 56,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
+      "regex": "\\barcfour(?:128|256)\\b",
+      "algorithm_name": "RC4",
+      "pqc_status": "vulnerable",
+      "confidence": "high",
+      "primitive": "stream_cipher",
+      "key_size_bits": null,
+      "unless": null,
+      "protocol_version": null
+    },
+    {
       "regex": "(?i)\\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\\b",
       "algorithm_name": "RSA",
       "pqc_status": "vulnerable",

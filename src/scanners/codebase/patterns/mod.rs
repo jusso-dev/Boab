@@ -440,6 +440,22 @@ const USES: &[Use] = {
         ("ECDSA-P-384", Vulnerable, "signature", Some(384), r#"\bssh-keygen\s[^\n]{0,80}?-t\s*ecdsa\s[^\n]{0,80}?-b\s*384\b"#),
         ("ECDSA-P-521", Vulnerable, "signature", Some(521), r#"\bssh-keygen\s[^\n]{0,80}?-t\s*ecdsa\s[^\n]{0,80}?-b\s*521\b"#),
         ("AES", SymmetricOk, "block_cipher", None, r#"\bAES(?:GCM|CCM|SIV|GCMSIV|OCB3)\b"#),
+        // VPN settings: strongSwan and Libreswan proposals, then the group names and
+        // numbers in Azure and AWS infrastructure code. Group 2 has 1024 bits.
+        ("DH", Vulnerable, "key_agreement", Some(768), r#"\bmodp768\b|\bDHGroup(?:1)\b|\bpfs_group["']?\s*[:=]\s*["']PFS(?:1)["']"#),
+        ("DH", Vulnerable, "key_agreement", Some(1024), r#"\bmodp1024\b|\bDHGroup(?:2)\b|\bpfs_group["']?\s*[:=]\s*["']PFS(?:2)["']|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b2\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(1536), r#"\bmodp1536\b|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b5\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(2048), r#"\bmodp2048\b|\bDHGroup(?:14|24|2048)\b|\bpfs_group["']?\s*[:=]\s*["']PFS(?:14|24|2048)["']|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b14\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(3072), r#"\bmodp3072\b|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b15\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(4096), r#"\bmodp4096\b|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b16\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(6144), r#"\bmodp6144\b|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b17\b"#),
+        ("DH", Vulnerable, "key_agreement", Some(8192), r#"\bmodp8192\b|\bphase[12]_dh_group_numbers\s*=\s*\[[^\]]{0,60}?\b18\b"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(256), r#"\becp256\b|\b(?:dh|pfs)_group["']?\s*[:=]\s*["']ECP256["']"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(384), r#"\becp384\b|\b(?:dh|pfs)_group["']?\s*[:=]\s*["']ECP384["']"#),
+        ("ECDH", Vulnerable, "key_agreement", Some(521), r#"\becp521\b|\b(?:dh|pfs)_group["']?\s*[:=]\s*["']ECP521["']"#),
+        ("3DES", Vulnerable, "block_cipher", Some(168), r#"\b(?:ike|ipsec)_encryption["']?\s*[:=]\s*["']DES3["']"#),
+        ("DES", Vulnerable, "block_cipher", Some(56), r#"\b(?:ike|ipsec)_encryption["']?\s*[:=]\s*["']DES["']"#),
+        ("RC4", Vulnerable, "stream_cipher", None, r#"\barcfour(?:128|256)\b"#),
         // Java, Go and X.509 names such as SHA256withRSA.
         ("RSA", Vulnerable, "signature", None, r#"(?i)\b(?:NONE|MD[245]|SHA[-_]?(?:1|224|256|384|512)|RIPEMD[-_]?160)_?with_?RSA(?:and_?MGF1|_?PSS|_?Encryption)?\b"#),
         ("RSA", Vulnerable, "signature", None, r#"["'`](?:RSA|rsa)["'`/]"#),

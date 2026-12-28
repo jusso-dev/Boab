@@ -42,3 +42,12 @@ AES-128 | 128 | aes.KeySize = 128;
 AES-256 | 256 | KeyGenerator kg = KeyGenerator.getInstance("AES"); kg.init(256);
 AES-128 | 128 | key = AESGCM.generate_key(bit_length=128)
 AES-256 | 256 | crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"])
+DH | 2048 | ike=aes128-sha256-modp2048
+DH | 1024 | proposals = aes256-sha256-modp1024
+DH | 1024 | dh_group = "DHGroup2"
+DH | 2048 | dh_group = "DHGroup14"
+DH | 1024 | pfs_group = "PFS2"
+DH | 1024 | phase1_dh_group_numbers = [2]
+DH | 2048 | phase2_dh_group_numbers = [14]
+ECDH | 384 | esp=aes256gcm16-ecp384
+ECDH | 256 | dh_group = "ECP256"

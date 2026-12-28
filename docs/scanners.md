@@ -29,7 +29,7 @@ is therefore not in the inventory.
 Per-language pattern packs live in
 `src/scanners/codebase/patterns/mod.rs`. The .NET and PowerShell editions use
 the same patterns, exported to `data/codebase-patterns.json`.
-`tests/fixtures/crypto-calls.txt` lists about 270 spellings that all three
+`tests/fixtures/crypto-calls.txt` lists about 280 spellings that all three
 editions must find. The packs detect
 both:
 
@@ -62,6 +62,10 @@ both:
 - Keys that Terraform, CloudFormation, Vault and SDK calls create in AWS KMS,
   Google Cloud KMS and Azure Key Vault, such as `ECC_NIST_P256`,
   `RSA_SIGN_PKCS1_2048_SHA256` and `EC_SIGN_P384_SHA384`, with their size.
+- VPN proposals and groups in strongSwan files and in AWS and Azure
+  infrastructure code, such as `aes256-sha256-modp2048`, `DHGroup2` and
+  `phase1_dh_group_numbers`. WireGuard files are left to `boab scan host`,
+  because their private key sits beside the text that would be quoted.
 - TLS version settings that need changing: SSL 3.0, TLS 1.0 or TLS 1.1 allowed,
   or a TLS 1.2 maximum, which rules out post-quantum key exchange. They are read
   from Terraform and other infrastructure files (`min_tls_version`,
