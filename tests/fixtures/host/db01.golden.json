@@ -1,0 +1,196 @@
+[
+  {
+    "algorithm_name": "OpenSSL MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/ssl/openssl.cnf",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "openssl_config",
+      "host": "db01.example.internal",
+      "location": "/etc/ssl/openssl.cnf",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "config_files": [
+        "/etc/ssl/openssl.cnf"
+      ],
+      "ssl_section": null,
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "the TLS library's default groups apply, and the installed OpenSSL (3.5.4) offers X25519MLKEM768 by default",
+      "asset_key": "openssl_config:db01.example.internal:/etc/ssl/openssl.cnf",
+      "target": "/etc/ssl/openssl.cnf"
+    },
+    "pqc_status": "hybrid",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "Dovecot MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/dovecot/dovecot.conf:dovecot",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/dovecot/dovecot.conf",
+      "server_software": "Dovecot",
+      "server_name": "dovecot",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": null,
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "the TLS library's default groups apply, and the installed OpenSSL (3.5.4) offers X25519MLKEM768 by default",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/dovecot/dovecot.conf:dovecot",
+      "target": "/etc/dovecot/dovecot.conf"
+    },
+    "pqc_status": "hybrid",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "Postfix MinProtocol TLSv1.1",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/postfix/main.cf:smtpd",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/postfix/main.cf",
+      "server_software": "Postfix",
+      "server_name": "smtpd",
+      "min_protocol": "TLSv1.1",
+      "max_protocol": "TLSv1.3",
+      "allowed_protocols": [
+        "TLSv1.1",
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "the default curves of Postfix 3.10.5 are classical, whatever OpenSSL offers: 3.11 is the first version that offers X25519MLKEM768",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/postfix/main.cf:smtpd",
+      "target": "/etc/postfix/main.cf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "PostgreSQL MinProtocol TLSv1",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/postgresql/16/legacy/postgresql.conf:16/legacy",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/postgresql/16/legacy/postgresql.conf",
+      "server_software": "PostgreSQL",
+      "server_name": "16/legacy",
+      "min_protocol": "TLSv1",
+      "max_protocol": null,
+      "allowed_protocols": [
+        "TLSv1",
+        "TLSv1.1",
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "PostgreSQL 16 takes one classical curve, whatever OpenSSL offers: 18 is the first version that takes a hybrid group",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/postgresql/16/legacy/postgresql.conf:16/legacy",
+      "target": "/etc/postgresql/16/legacy/postgresql.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "PostgreSQL MinProtocol TLSv1.2",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/postgresql/18/hybrid/postgresql.conf:18/hybrid",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/postgresql/18/hybrid/postgresql.conf",
+      "server_software": "PostgreSQL",
+      "server_name": "18/hybrid",
+      "min_protocol": "TLSv1.2",
+      "max_protocol": null,
+      "allowed_protocols": [
+        "TLSv1.2",
+        "TLSv1.3"
+      ],
+      "cipher_string": null,
+      "ciphersuites": [],
+      "groups": [
+        "X25519MLKEM768",
+        "X25519"
+      ],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "the configured groups include a post-quantum hybrid group",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/postgresql/18/hybrid/postgresql.conf:18/hybrid",
+      "target": "/etc/postgresql/18/hybrid/postgresql.conf"
+    },
+    "pqc_status": "hybrid",
+    "primitive": null
+  },
+  {
+    "algorithm_name": "PostgreSQL MinProtocol default",
+    "asset_type": "protocol_endpoint",
+    "migration_difficulty": "medium",
+    "name": "db01.example.internal:/etc/postgresql/18/main/postgresql.conf:18/main",
+    "parameter_set": {
+      "source_root": "db01.example.internal",
+      "kind": "tls_server_config",
+      "host": "db01.example.internal",
+      "location": "/etc/postgresql/18/main/postgresql.conf",
+      "server_software": "PostgreSQL",
+      "server_name": "18/main",
+      "min_protocol": null,
+      "max_protocol": null,
+      "allowed_protocols": null,
+      "cipher_string": "HIGH:!aNULL#x",
+      "ciphersuites": [],
+      "groups": [],
+      "signature_algorithms": [],
+      "installed_openssl": [
+        "3.5.4"
+      ],
+      "pqc_reason": "PostgreSQL's own default groups are classical, whatever OpenSSL offers: ssl_groups has to name a hybrid group",
+      "asset_key": "tls_server_config:db01.example.internal:/etc/postgresql/18/main/postgresql.conf:18/main",
+      "target": "/etc/postgresql/18/main/postgresql.conf"
+    },
+    "pqc_status": "vulnerable",
+    "primitive": null
+  }
+]

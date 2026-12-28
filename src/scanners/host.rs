@@ -44,6 +44,7 @@ use crate::model::scan::{Scan, ScanStatus, ScanType};
 
 mod openssl;
 mod packages;
+mod services;
 mod vpn;
 mod web;
 

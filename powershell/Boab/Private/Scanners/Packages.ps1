@@ -6,7 +6,7 @@ function Get-BoabHostPackages {
     # Boab uses are kept.
     param([hashtable]$Files)
     # `libssl3`, `libssl3t64` or `libssl1.1`, but not `libssl-dev`.
-    $wanted = '^(libssl[0-9][A-Za-z0-9.]*|openssh-server)$'
+    $wanted = '^(libssl[0-9][A-Za-z0-9.]*|openssh-server|postfix)$'
     # `3.0.13` from `1:3.0.13-0ubuntu3.5`. OpenSSL 1.1.1k has a patch letter; 3.5.0beta1
     # and 9.6p1 do not.
     $upstream = '^(?:[0-9]*:)?([0-9]+(?:\.[0-9]+){1,2}(?![0-9]|\.[0-9.])(?:[a-z](?![A-Za-z0-9]))?)'
@@ -25,7 +25,7 @@ function Get-BoabHostPackages {
         if (-not $text) { continue }
         foreach ($stanza in $text.Replace("`r`n", "`n").Split("`n`n")) {
             # Most packages are not wanted, so look before parsing.
-            if (-not ($stanza.Contains('libssl', [System.StringComparison]::Ordinal) -or $stanza.Contains('openssh-server', [System.StringComparison]::Ordinal))) { continue }
+            if (-not ($stanza.Contains('libssl', [System.StringComparison]::Ordinal) -or $stanza.Contains('openssh-server', [System.StringComparison]::Ordinal) -or $stanza.Contains('postfix', [System.StringComparison]::Ordinal))) { continue }
             $field = { param($Key) $m = [regex]::Match($stanza, "(?m)^${Key}:(.*)$"); if ($m.Success) { $m.Groups[1].Value.Trim() } }
             # A removed package can leave its record behind.
             $status = & $field 'Status'

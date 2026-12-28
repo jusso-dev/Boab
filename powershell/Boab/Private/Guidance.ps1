@@ -588,10 +588,14 @@ function Invoke-BoabAssessTlsConfig {
         $wanted = if ($Profile -ceq 'nsa-pqc-2026') { 'SecP384r1MLKEM1024:P-384' } else { 'X25519MLKEM768:X25519' }
         $settings = switch -CaseSensitive ($software) {
             'nginx' { "``ssl_ecdh_curve $wanted;`` and ``ssl_protocols TLSv1.2 TLSv1.3;``" }
+            'PostgreSQL' { "``ssl_groups = '$wanted'`` and ``ssl_min_protocol_version = 'TLSv1.2'``" }
+            'Postfix' { "``tls_eecdh_auto_curves = ?$($wanted.Split(':')[0]):DEFAULT`` and ``smtpd_tls_protocols = >=TLSv1.2``" }
+            'Dovecot' { "``ssl_curve_list = $wanted`` and ``ssl_min_protocol = TLSv1.2``" }
             'HAProxy' { "``ssl-default-bind-curves $wanted`` and ``ssl-default-bind-options ssl-min-ver TLSv1.2``" }
             default { "``SSLOpenSSLConfCmd Groups $wanted`` and ``SSLProtocol -all +TLSv1.2 +TLSv1.3``" }
         }
-        $rec = "Run $software with OpenSSL 3.5 or later, set $settings, and check the result with ``boab scan tls --probe-pqc``."
+        $needs = switch -CaseSensitive ($software) { 'PostgreSQL' { ' 18 or later' } 'Postfix' { ' 3.11 or later' } default { '' } }
+        $rec = "Run $software$needs with OpenSSL 3.5 or later, set $settings, and check the result with ``boab scan tls --probe-pqc``."
     }
     $okIssue = switch -CaseSensitive ($Profile) {
         'nsa-pqc-2026' { 'CNSA 2.0 key exchange group configured' }

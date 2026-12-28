@@ -19,16 +19,27 @@ internal static class WebServerScanner
     /// <summary>Hosting servers can have thousands of sites with the same settings.</summary>
     private const int MaxServers = 1000;
 
-    private sealed record Server(string Software, string Location, string Name, OpenSslSettings Tls);
+    /// <param name="Fallback">Which groups it uses when its settings name none: null for those in openssl.cnf and then the library.</param>
+    internal sealed record Server(string Software, string Location, string Name, OpenSslSettings Tls, Fallback? Fallback = null);
 
-    public static IEnumerable<HostAsset> Servers(HostRoot files, string host, SystemOpenSsl openSsl)
+    /// <summary>A server's own default groups, with their status and why.</summary>
+    internal sealed record Fallback(string Status, string Reason)
+    {
+        /// <summary>Those built into the library, whatever openssl.cnf says.</summary>
+        public static readonly Fallback BuiltIn = new("", "");
+    }
+
+    public static IEnumerable<HostAsset> Servers(HostRoot files, string host, SystemOpenSsl openSsl, HostPackages packages)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool FirstTime(string path) => files.IsFile(path) && seen.Add(files.RealPath(path)!);
         // Software built under /usr/local can have its own OpenSSL.
         IEnumerable<(Server Server, SystemOpenSsl? OpenSsl)> Read(string[] paths, Func<HostRoot, string, IEnumerable<Server>> read) =>
             paths.Where(FirstTime).SelectMany(p => read(files, p).Select(s => (s, p.StartsWith("/etc/", StringComparison.Ordinal) ? openSsl : null)));
-        var servers = Read(NginxPaths, Nginx).Concat(Read(ApachePaths, Apache)).Concat(Read(HaproxyPaths, Haproxy));
+        var servers = Read(NginxPaths, Nginx).Concat(Read(ApachePaths, Apache)).Concat(Read(HaproxyPaths, Haproxy))
+            .Concat(Read(["/etc/postfix/main.cf"], (f, p) => ServiceScanner.Postfix(f, p, packages)))
+            .Concat(Read(["/etc/dovecot/dovecot.conf"], ServiceScanner.Dovecot))
+            .Concat(Read(ServiceScanner.PostgreSqlConfigs(files).ToArray(), ServiceScanner.PostgreSql));
         // A name used twice in one file is one site, such as IPv4 and IPv6.
         return servers.DistinctBy(s => (s.Server.Location, s.Server.Name)).Take(MaxServers).Select(s => Asset(host, s.Server, s.OpenSsl));
     }
@@ -38,8 +49,11 @@ internal static class WebServerScanner
         var tls = server.Tls;
         var versions = openSsl?.Versions ?? [];
         // A server with no groups of its own takes those in openssl.cnf.
-        var inherited = tls.Groups.Length == 0 && openSsl?.Config is { } config && config.Settings.Groups.Length > 0 ? config : default;
-        var (status, reason) = SystemOpenSsl.KeyExchange(inherited.Settings?.Groups ?? tls.Groups, tls.HasTls13, versions);
+        var inherited = server.Fallback is null && tls.Groups.Length == 0 && openSsl?.Config is { } config && config.Settings.Groups.Length > 0 ? config : default;
+        var own = tls.Groups.Length == 0 ? server.Fallback : null;
+        var (status, reason) = own is not null && own != Fallback.BuiltIn && tls.HasTls13
+            ? (own.Status, own.Reason)
+            : SystemOpenSsl.KeyExchange(own == Fallback.BuiltIn ? ["DEFAULT"] : inherited.Settings?.Groups ?? tls.Groups, tls.HasTls13, versions);
         if (inherited.Path is { } path) reason += $" (groups from {path})";
         var extra = new JsonObject { ["server_software"] = server.Software, ["server_name"] = server.Name };
         tls.WriteInto(extra);

@@ -287,9 +287,10 @@ What it reads:
 | sshd algorithm lists | `/etc/ssh/sshd_config`, its `Include` files (wildcards supported), then `/etc/crypto-policies/back-ends/opensshserver.config` for directives sshd_config leaves unset. `Match` blocks are skipped. First value wins, as in sshd | `ssh_config_algorithm` (`algorithm`), one per entry of `HostKeyAlgorithms`, `KexAlgorithms`, `Ciphers`, `MACs`. When `KexAlgorithms` is not set, or only adds to or removes from the defaults, one more entry named `default` says what sshd offers |
 | RHEL/Fedora crypto policy | `/etc/crypto-policies/state/current`, else `/etc/crypto-policies/config`; the back-end file list; TLS settings from `back-ends/opensslcnf.config` | `os_crypto_policy` (`protocol_endpoint`) |
 | OpenSSL config | `/etc/ssl/openssl.cnf`, `/etc/pki/tls/openssl.cnf`, `/usr/lib/ssl/openssl.cnf`, `/usr/local/ssl/openssl.cnf`, `/etc/openssl/openssl.cnf`, following `.include`. Settings come only from the section OpenSSL applies system-wide (`openssl_conf` -> `ssl_conf` -> `system_default`, recorded as `ssl_section`); a later assignment in that section replaces an earlier one. Without that chain nothing is recorded and `allowed_protocols` is `null` (OpenSSL defaults) | `openssl_config` (`protocol_endpoint`) |
-| Installed OpenSSL and OpenSSH | The `libssl` and `openssh-server` records in `/var/lib/dpkg/status`, `/var/lib/dpkg/status.d` and the apk database (`/lib/apk/db/installed`), and versions in library file names such as `/usr/lib64/libssl.so.3.5.1` (RHEL, Fedora, SUSE). Not used for software under `/usr/local`, which can have its own copy | `installed_openssl` on the OpenSSL config and web server assets, `installed_openssh` on the default sshd key exchange |
+| Installed OpenSSL, OpenSSH and Postfix | The `libssl`, `openssh-server` and `postfix` records in `/var/lib/dpkg/status`, `/var/lib/dpkg/status.d` and the apk database (`/lib/apk/db/installed`), and versions in library file names such as `/usr/lib64/libssl.so.3.5.1` (RHEL, Fedora, SUSE). Not used for software under `/usr/local`, which can have its own copy | `installed_openssl` on the OpenSSL config and web server assets, `installed_openssh` on the default sshd key exchange |
 | VPN connections | strongSwan `swanctl.conf` and `ipsec.conf`, and Libreswan `ipsec.conf`, under `/etc`, `/etc/strongswan` and `/usr/local/etc`, following includes, section references, `also=` and `conn %default`. WireGuard: the names of `/etc/wireguard/*.conf`, which are never opened because they hold the private key. `ipsec.secrets` is never opened | `vpn_connection` (`algorithm`), one per connection |
 | Web servers | nginx (`nginx.conf` under `/etc/nginx`, `/usr/local/nginx/conf`, `/usr/local/etc/nginx` and `/opt/homebrew/etc/nginx`), Apache httpd (`/etc/httpd/conf/httpd.conf`, `/etc/apache2/apache2.conf` or `httpd.conf`, `/usr/local/apache2/conf/httpd.conf`) and HAProxy (`haproxy.cfg` under `/etc/haproxy` and `/usr/local/etc/haproxy`), following includes and applying outer settings to each server. Only TLS versions, ciphers, groups and server names are kept. Certificate, key and password files that they name are never opened | `tls_server_config` (`protocol_endpoint`), one per TLS server |
+| Databases and mail servers | PostgreSQL (`/etc/postgresql/<version>/<cluster>/postgresql.conf`, as Debian and Ubuntu place it, with its includes), Postfix (`/etc/postfix/main.cf`) and Dovecot (`/etc/dovecot/dovecot.conf`, with its includes). PostgreSQL under `/var/lib/pgsql`, overrides in Postfix `master.cf` and settings inside Dovecot blocks are not read | `tls_server_config` (`protocol_endpoint`), one per server with TLS turned on |
 
 SSH key comments (often `user@host`) and `authorized_keys` options (which can
 hold commands and addresses) are never recorded. The account name and file path
@@ -331,6 +332,11 @@ PQC status:
   enabled, and `vulnerable` when they do not or it is not. A packaged server with
   no groups of its own uses those in `openssl.cnf`.
   `boab scan tls --probe-pqc` shows what a running server accepts.
+- Databases and mail servers: decided by `ssl_groups`, `tls_eecdh_auto_curves` or
+  `ssl_curve_list` in the same way, but a new OpenSSL is not always enough when
+  they are not set. PostgreSQL's own default is classical, and before version 18
+  it takes only one curve. Postfix offers ML-KEM by default from 3.11. Dovecot
+  uses the OpenSSL default.
 - OpenSSL config: decided by `Groups` in the same way.
 - When neither sets any groups, or the list is `DEFAULT`, the installed OpenSSL
   decides (`installed_openssl`). Version 3.5 and later offer X25519MLKEM768 by

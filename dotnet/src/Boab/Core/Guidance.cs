@@ -352,13 +352,17 @@ public static partial class Guidance
     private static string WebServerAdvice(Profile p, string software)
     {
         var groups = p == Profile.Nsa ? "SecP384r1MLKEM1024:P-384" : "X25519MLKEM768:X25519";
+        var needs = software switch { "PostgreSQL" => " 18 or later", "Postfix" => " 3.11 or later", _ => "" };
         var settings = software switch
         {
+            "PostgreSQL" => $"`ssl_groups = '{groups}'` and `ssl_min_protocol_version = 'TLSv1.2'`",
+            "Postfix" => $"`tls_eecdh_auto_curves = ?{groups.Split(':')[0]}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`",
+            "Dovecot" => $"`ssl_curve_list = {groups}` and `ssl_min_protocol = TLSv1.2`",
             "nginx" => $"`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`",
             "HAProxy" => $"`ssl-default-bind-curves {groups}` and `ssl-default-bind-options ssl-min-ver TLSv1.2`",
             _ => $"`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`"
         };
-        return $"Run {software} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.";
+        return $"Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.";
     }
 
     private static Assessment AssessCertificate(Profile p, CryptoAsset asset, DateTimeOffset today)

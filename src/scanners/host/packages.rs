@@ -65,7 +65,11 @@ impl Packages {
 }
 
 fn is_wanted(name: &str) -> bool {
-    is_openssl_package(name) || is_openssh_package(name)
+    is_openssl_package(name) || is_openssh_package(name) || is_postfix_package(name)
+}
+
+pub(super) fn is_postfix_package(name: &str) -> bool {
+    name == "postfix"
 }
 
 pub(super) fn is_openssh_package(name: &str) -> bool {

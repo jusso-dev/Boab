@@ -1,0 +1,8 @@
+# Example main.cf for Boab tests
+myhostname = db01.example.internal
+smtpd_tls_cert_file = /etc/ssl/certs/mail.pem
+smtpd_tls_security_level = may
+smtpd_tls_mandatory_protocols = >=TLSv1.3
+smtpd_tls_protocols = !SSLv2,
+    # a comment between continued lines
+    !SSLv3, !TLSv1

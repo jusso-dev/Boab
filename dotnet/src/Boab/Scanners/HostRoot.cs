@@ -105,12 +105,12 @@ internal sealed class HostRoot(string root)
     });
 
     /// <summary>Trimmed lines of a UTF-8 file, or null when missing or unreadable.</summary>
-    public string[]? ReadLines(string hostPath)
-    {
-        if (ReadBytes(hostPath) is not { } bytes) return null;
-        return Try(hostPath, _ => new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes))
-            ?.Split('\n').Select(l => l.Trim()).ToArray();
-    }
+    public string[]? ReadLines(string hostPath) => ReadText(hostPath)?.Split('\n').Select(l => l.Trim()).ToArray();
+
+    /// <summary>A UTF-8 file, or null when missing or unreadable.</summary>
+    public string? ReadText(string hostPath) => ReadBytes(hostPath) is { } bytes
+        ? Try(hostPath, _ => new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes))
+        : null;
 
     /// <summary>Entry names in a directory, sorted. Empty when it is missing or unreadable.</summary>
     public List<string> List(string hostPath) =>

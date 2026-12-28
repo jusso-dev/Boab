@@ -1776,7 +1776,23 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
         GuidanceProfile::NsaPqc2026 => "SecP384r1MLKEM1024:P-384",
         GuidanceProfile::AsdPqc | GuidanceProfile::NistIr8547 => "X25519MLKEM768:X25519",
     };
+    let mut needs = "";
     let settings = match software {
+        "PostgreSQL" => {
+            needs = " 18 or later";
+            format!("`ssl_groups = '{groups}'` and `ssl_min_protocol_version = 'TLSv1.2'`")
+        }
+        "Postfix" => {
+            needs = " 3.11 or later";
+            // Its default list, which keeps the curves that other mail servers need.
+            let hybrid = groups.split(':').next().unwrap_or_default();
+            format!(
+                "`tls_eecdh_auto_curves = ?{hybrid}:DEFAULT` and `smtpd_tls_protocols = >=TLSv1.2`"
+            )
+        }
+        "Dovecot" => {
+            format!("`ssl_curve_list = {groups}` and `ssl_min_protocol = TLSv1.2`")
+        }
         "nginx" => {
             format!("`ssl_ecdh_curve {groups};` and `ssl_protocols TLSv1.2 TLSv1.3;`")
         }
@@ -1787,7 +1803,7 @@ fn web_server_advice(profile: GuidanceProfile, software: &str) -> String {
             format!("`SSLOpenSSLConfCmd Groups {groups}` and `SSLProtocol -all +TLSv1.2 +TLSv1.3`")
         }
     };
-    format!("Run {software} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.")
+    format!("Run {software}{needs} with OpenSSL 3.5 or later, set {settings}, and check the result with `boab scan tls --probe-pqc`.")
 }
 
 fn assess_tls_config(profile: GuidanceProfile, asset: &CryptoAsset) -> Assessment {

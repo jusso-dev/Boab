@@ -49,7 +49,7 @@ public static class HostScanner
         collector.SshAlgorithmLists(ssh);
         collector.CryptoPolicy();
         var openSsl = collector.OpenSslConfigs();
-        foreach (var asset in VpnScanner.Connections(files, host).Concat(WebServerScanner.Servers(files, host, openSsl)))
+        foreach (var asset in VpnScanner.Connections(files, host).Concat(WebServerScanner.Servers(files, host, openSsl, collector.Packages)))
             scan.Findings.Add(asset.ToFinding(scan.Id, SourceType.Host, Confidence.High));
 
         if (files.Errors.Count > 0)
@@ -154,7 +154,7 @@ public static class HostScanner
 
     private sealed class Collector(HostRoot files, string host, Scan scan)
     {
-        private readonly HostPackages _packages = new(files);
+        public HostPackages Packages { get; } = new(files);
 
         private void Add(string kind, string location, string assetName, string algorithm, string status, string? primitive, int? bits, JsonObject extra) =>
             scan.Findings.Add(new HostAsset(kind, host, location, assetName, algorithm, status, primitive, bits, extra).ToFinding(scan.Id, SourceType.Host, Confidence.High));
@@ -345,7 +345,7 @@ public static class HostScanner
             var (value, location) = setting ?? ("", Main);
             if (value.Length > 0 && value[0] is not ('+' or '-' or '^')) return;
             var removed = value.StartsWith('-') ? value[1..].Split(',', StringSplitOptions.TrimEntries) : [];
-            var versions = _packages.OpenSsh;
+            var versions = Packages.OpenSsh;
             var installed = string.Join(", ", versions);
             // The hybrid methods in the default list, and the release that added each.
             var hybrids = new[] { ("mlkem768x25519-sha256", (9, 9)), ("sntrup761x25519-sha512", (9, 9)), ("sntrup761x25519-sha512@openssh.com", (8, 9)) }
@@ -422,7 +422,7 @@ public static class HostScanner
 
         public SystemOpenSsl OpenSslConfigs()
         {
-            var system = SystemOpenSsl.Find(files, _packages);
+            var system = SystemOpenSsl.Find(files, Packages);
             // Distro symlinks often point several of these at one file.
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var path in OpenSslConfigPaths)

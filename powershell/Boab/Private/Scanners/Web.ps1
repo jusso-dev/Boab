@@ -18,12 +18,16 @@ function Add-BoabHostWebServers {
         'Get-BoabNginxServer'   = '/etc/nginx/nginx.conf', '/usr/local/nginx/conf/nginx.conf', '/usr/local/etc/nginx/nginx.conf', '/opt/homebrew/etc/nginx/nginx.conf'
         'Get-BoabApacheServer'  = '/etc/httpd/conf/httpd.conf', '/etc/apache2/apache2.conf', '/etc/apache2/httpd.conf', '/usr/local/apache2/conf/httpd.conf'
         'Get-BoabHaproxyServer' = '/etc/haproxy/haproxy.cfg', '/usr/local/etc/haproxy/haproxy.cfg'
+        'Get-BoabPostfixServer' = , '/etc/postfix/main.cf'
+        'Get-BoabDovecotServer' = , '/etc/dovecot/dovecot.conf'
+        'Get-BoabPostgreSqlServer' = @(Get-BoabPostgreSqlConfig -Files $files)
     }
     foreach ($reader in $readers.GetEnumerator()) {
         foreach ($path in $reader.Value) {
             if (-not (Test-BoabHostPath -Files $files -Path $path -Type File)) { continue }
             if (-not $seen.Add((Get-BoabHostRealPath -Files $files -Path $path))) { continue }
-            foreach ($server in (& $reader.Key -Files $files -Path $path)) { $servers.Add(@{ Server = $server; Packaged = $path.StartsWith('/etc/', [System.StringComparison]::Ordinal) }) }
+            $more = if ($reader.Key -ceq 'Get-BoabPostfixServer') { @{ Packages = $Ctx.Packages } } else { @{} }
+            foreach ($server in (& $reader.Key -Files $files -Path $path @more)) { $servers.Add(@{ Server = $server; Packaged = $path.StartsWith('/etc/', [System.StringComparison]::Ordinal) }) }
         }
     }
     # A name used twice in one file is one site, such as IPv4 and IPv6.
@@ -42,9 +46,14 @@ function Add-BoabWebFinding {
     $system = if ($Packaged) { $Ctx.OpenSsl } else { @{ Versions = @(); Config = $null } }
     $versions = [string[]]@($system.Versions)
     # A server with no groups of its own takes those in openssl.cnf.
-    $inherited = -not $tls.Groups.Count -and $null -ne $system.Config -and $system.Config.Groups.Count
+    $inherited = $null -eq $Server['Fallback'] -and -not $tls.Groups.Count -and $null -ne $system.Config -and $system.Config.Groups.Count
     $groups = if ($inherited) { $system.Config.Groups } else { $tls.Groups }
-    $status, $reason = Get-BoabTlsKeyExchange -Groups $groups -HasTls13 (Test-BoabOpenSslTls13 $tls) -Versions $versions
+    # Some servers have default groups of their own, with their status and why.
+    $own = if (-not $tls.Groups.Count) { $Server['Fallback'] }
+    $hasTls13 = Test-BoabOpenSslTls13 $tls
+    if ($own -and $own['BuiltIn']) { $groups = @('DEFAULT') }
+    $status, $reason = if ($own -and -not $own['BuiltIn'] -and $hasTls13) { $own.Status, $own.Reason }
+    else { Get-BoabTlsKeyExchange -Groups $groups -HasTls13 $hasTls13 -Versions $versions }
     if ($inherited) { $reason += " (groups from $($system.Path))" }
     $extra = [ordered]@{ server_software = $Server.Software; server_name = $Server.Name }
     Add-BoabOpenSslSettings -Settings $tls -Extra $extra

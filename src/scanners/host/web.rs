@@ -11,6 +11,7 @@ use serde_json::{json, Map};
 
 use super::openssl::{key_exchange, SystemOpenSsl};
 use super::{strip_comment, Ctx, OpenSslSettings, TLS_VERSIONS};
+use crate::model::asset::PqcStatus;
 use crate::model::finding::Finding;
 use crate::scanners::{HostAsset, KIND_TLS_SERVER_CONFIG};
 
@@ -38,15 +39,15 @@ const MAX_SERVERS: usize = 1000;
 
 /// What the settings of one server, or of the block around it, say.
 #[derive(Debug, Clone, Default)]
-struct Tls {
-    settings: OpenSslSettings,
+pub(super) struct Tls {
+    pub settings: OpenSslSettings,
     /// Versions turned off between the lowest and the highest allowed.
     excluded: BTreeSet<String>,
 }
 
 impl Tls {
     /// Allow exactly these versions.
-    fn set_protocols(&mut self, allowed: &[String]) {
+    pub fn set_protocols(&mut self, allowed: &[String]) {
         let listed = |v: &&&str| allowed.iter().any(|a| a == **v);
         self.settings.min_protocol = TLS_VERSIONS.iter().find(listed).map(|v| v.to_string());
         self.settings.max_protocol = TLS_VERSIONS
@@ -82,7 +83,7 @@ impl Tls {
         }
     }
 
-    fn allowed(&self) -> Option<Vec<String>> {
+    pub fn allowed(&self) -> Option<Vec<String>> {
         let mut allowed = self.settings.allowed_protocols()?;
         allowed.retain(|v| !self.excluded.contains(v));
         Some(allowed)
@@ -98,22 +99,34 @@ impl Tls {
 }
 
 #[derive(Debug)]
-struct Server {
-    product: &'static str,
-    location: String,
-    name: String,
-    tls: Tls,
+pub(super) struct Server {
+    pub product: &'static str,
+    pub location: String,
+    pub name: String,
+    pub tls: Tls,
+    pub fallback: Fallback,
+}
+
+/// Which groups a server uses when its settings name none.
+#[derive(Debug)]
+pub(super) enum Fallback {
+    /// Those in openssl.cnf, then those built into the library.
+    Library,
+    /// Those built into the library, whatever openssl.cnf says.
+    BuiltIn,
+    /// Its own, with their status and why.
+    Own(PqcStatus, String),
 }
 
 /// `TLSv1.2` for any spelling of a version that nginx, Apache or HAProxy takes.
-fn tls_version(text: &str) -> Option<String> {
+pub(super) fn tls_version(text: &str) -> Option<String> {
     TLS_VERSIONS
         .iter()
         .find(|v| v.eq_ignore_ascii_case(text) || (text == "TLSv1.0" && **v == "TLSv1"))
         .map(|v| v.to_string())
 }
 
-fn list(value: &str) -> Vec<String> {
+pub(super) fn list(value: &str) -> Vec<String> {
     value
         .split([':', ','])
         .map(str::trim)
@@ -131,10 +144,12 @@ impl Ctx<'_> {
                 && seen.insert(self.fs.resolve(path).unwrap_or_else(|_| path.into()))
         };
         type Reader<'c> = fn(&Ctx<'c>, &Path, &mut Vec<Server>);
-        let software: [(&[&str], Reader<'_>); 3] = [
+        let software: [(&[&str], Reader<'_>); 5] = [
             (NGINX_PATHS, Ctx::nginx_servers),
             (APACHE_PATHS, Ctx::apache_servers),
             (HAPROXY_PATHS, Ctx::haproxy_servers),
+            (&["etc/postfix/main.cf"], Ctx::postfix_server),
+            (&["etc/dovecot/dovecot.conf"], Ctx::dovecot_server),
         ];
         for (paths, read) in software {
             for rel in paths {
@@ -146,6 +161,13 @@ impl Ctx<'_> {
                     let packaged = rel.starts_with("etc/");
                     servers.extend(found.into_iter().map(|s| (packaged, s)));
                 }
+            }
+        }
+        for path in self.postgresql_configs() {
+            if first_time(&path) {
+                let mut found = Vec::new();
+                self.postgresql_server(&path, &mut found);
+                servers.extend(found.into_iter().map(|s| (true, s)));
             }
         }
         // A name used twice in one file is one site, such as IPv4 and IPv6.
@@ -163,11 +185,21 @@ impl Ctx<'_> {
         let tls = &server.tls;
         let versions = openssl.map_or(&[][..], |o| &o.versions);
         // A server with no groups of its own takes those in openssl.cnf.
-        let inherited = openssl
-            .and_then(|o| o.config.as_ref())
-            .filter(|(conf, _)| tls.settings.groups.is_empty() && !conf.groups.is_empty());
+        let inherited = openssl.and_then(|o| o.config.as_ref()).filter(|(conf, _)| {
+            matches!(server.fallback, Fallback::Library)
+                && tls.settings.groups.is_empty()
+                && !conf.groups.is_empty()
+        });
         let groups = inherited.map_or(&tls.settings.groups, |(conf, _)| &conf.groups);
-        let (status, mut reason) = key_exchange(groups, tls.has_tls13(), versions);
+        let (status, mut reason) = match &server.fallback {
+            Fallback::Own(status, reason) if groups.is_empty() && tls.has_tls13() => {
+                (*status, reason.clone())
+            }
+            Fallback::BuiltIn if groups.is_empty() => {
+                key_exchange(&["DEFAULT".into()], tls.has_tls13(), versions)
+            }
+            _ => key_exchange(groups, tls.has_tls13(), versions),
+        };
         if let Some((_, path)) = inherited {
             reason.push_str(&format!(" (groups from {path})"));
         }
@@ -292,6 +324,7 @@ impl Ctx<'_> {
                 location: host.location,
                 name: host.name.unwrap_or(host.address),
                 tls: host.tls,
+                fallback: Fallback::Library,
             });
         }
     }
@@ -374,6 +407,7 @@ impl Ctx<'_> {
                             location: location.clone(),
                             name: section.1.clone(),
                             tls,
+                            fallback: Fallback::Library,
                         });
                     }
                 }
@@ -433,6 +467,7 @@ impl NginxBlock {
                 name: self.name(),
                 location: std::mem::take(&mut self.location),
                 tls: std::mem::take(&mut self.tls),
+                fallback: Fallback::Library,
             });
         }
         self.servers

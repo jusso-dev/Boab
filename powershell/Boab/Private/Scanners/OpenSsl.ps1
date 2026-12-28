@@ -52,7 +52,7 @@ function Get-BoabInstalledOpenSsl {
     # Versions of OpenSSL installed by the operating system, sorted.
     param([hashtable]$Files, [System.Collections.IDictionary]$Packages)
     $found = [System.Collections.Generic.SortedSet[string]]::new([System.StringComparer]::Ordinal)
-    foreach ($name in $Packages.Keys) { if ($name -cne 'openssh-server') { $found.UnionWith([string[]]@($Packages[$name])) } }
+    foreach ($name in $Packages.Keys) { if ($name -clike 'libssl*') { $found.UnionWith([string[]]@($Packages[$name])) } }
     # RHEL, Fedora and SUSE name the library file after its full version. Reading that
     # avoids opening the RPM database. OpenSSL has a single digit major version; LibreSSL
     # library files start at 40 or so.

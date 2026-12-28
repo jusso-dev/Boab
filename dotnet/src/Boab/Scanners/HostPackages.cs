@@ -21,7 +21,8 @@ internal sealed partial class HostPackages
 
     private static bool IsOpenSsl(string name) => OpenSslPackage().IsMatch(name);
     private static bool IsOpenSsh(string name) => name == "openssh-server";
-    private static bool IsWanted(string name) => IsOpenSsl(name) || IsOpenSsh(name);
+    private static bool IsPostfix(string name) => name == "postfix";
+    private static bool IsWanted(string name) => IsOpenSsl(name) || IsOpenSsh(name) || IsPostfix(name);
 
     public HostPackages(HostRoot files)
     {
@@ -35,6 +36,7 @@ internal sealed partial class HostPackages
 
     public IEnumerable<string> OpenSsl => Versions(IsOpenSsl);
     public string[] OpenSsh => [.. Versions(IsOpenSsh)];
+    public string[] Postfix => [.. Versions(IsPostfix)];
 
     private IEnumerable<string> Versions(Func<string, bool> isNamed) =>
         _installed.Where(p => isNamed(p.Name)).Select(p => p.Version).Distinct().Order(StringComparer.Ordinal);

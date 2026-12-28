@@ -1,0 +1,175 @@
+namespace Boab.Scanners;
+
+/// <summary>
+/// TLS settings of PostgreSQL, Postfix and Dovecot. Port of the Rust edition's `src/scanners/host/services.rs`.
+/// PostgreSQL and older Postfix versions set their own classical groups, so a new OpenSSL is not enough to make
+/// them hybrid.
+/// </summary>
+internal static class ServiceScanner
+{
+    /// <summary>Includes can nest, and can be circular.</summary>
+    private const int MaxDepth = 16;
+    private static readonly char[] Separators = [' ', '\t', ',', ':'];
+
+    /// <summary>Cut a comment that is not inside quotes, and trim.</summary>
+    private static string WithoutComment(string line)
+    {
+        char? quote = null;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var c = line[i];
+            if (quote is null && c == '#') return line[..i].Trim();
+            if (quote is null && c is '\'' or '"') quote ??= c;
+            else if (quote == c) quote = null;
+        }
+        return line.Trim();
+    }
+
+    private static string Unquoted(string value)
+    {
+        value = value.Trim();
+        return value.Length >= 2 && value[0] is '\'' or '"' && value[^1] == value[0] ? value[1..^1] : value;
+    }
+
+    /// <summary>`/etc/postgresql/17/main/postgresql.conf`, as Debian and Ubuntu place them.</summary>
+    public static IEnumerable<string> PostgreSqlConfigs(HostRoot files) =>
+        from version in files.List("/etc/postgresql").Select(n => $"/etc/postgresql/{n}")
+        where files.IsDirectory(version)
+        from cluster in files.List(version)
+        select $"{version}/{cluster}/postgresql.conf";
+
+    public static IEnumerable<WebServerScanner.Server> PostgreSql(HostRoot files, string path)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        ReadPostgreSql(files, path, settings, new HashSet<string>(StringComparer.Ordinal), 0);
+        if (settings.GetValueOrDefault("ssl", "").ToLowerInvariant() is not ("on" or "true" or "yes" or "1")) yield break;
+        var parts = HostRoot.Normalise(path).Split('/');
+        var (version, cluster) = (parts[^3], parts[^2]);
+        var tls = new OpenSslSettings();
+        if (OpenSslSettings.Version(settings.GetValueOrDefault("ssl_min_protocol_version", "")) is { } min) tls.Set("MinProtocol", min);
+        if (OpenSslSettings.Version(settings.GetValueOrDefault("ssl_max_protocol_version", "")) is { } max) tls.Set("MaxProtocol", max);
+        if (settings.TryGetValue("ssl_ciphers", out var ciphers)) tls.Set("CipherString", ciphers);
+        tls.Set("Ciphersuites", settings.GetValueOrDefault("ssl_tls13_ciphers", ""));
+        // `ssl_ecdh_curve` is the older name, and still works.
+        tls.Set("Groups", settings.GetValueOrDefault("ssl_groups") ?? settings.GetValueOrDefault("ssl_ecdh_curve", ""));
+        var reason = uint.TryParse(version.Split('.')[0], out var major) && major < 18
+            ? $"PostgreSQL {version} takes one classical curve, whatever OpenSSL offers: 18 is the first version that takes a hybrid group"
+            : "PostgreSQL's own default groups are classical, whatever OpenSSL offers: ssl_groups has to name a hybrid group";
+        yield return new("PostgreSQL", HostRoot.Normalise(path), $"{version}/{cluster}", tls, new("vulnerable", reason));
+    }
+
+    /// <summary>`name = value` or `name value`. The last value wins.</summary>
+    private static void ReadPostgreSql(HostRoot files, string path, Dictionary<string, string> settings, HashSet<string> visited, int depth)
+    {
+        if (depth > MaxDepth || files.RealPath(path) is not { } real || !visited.Add(real)) return;
+        foreach (var line in (files.ReadLines(path) ?? []).Select(WithoutComment))
+        {
+            var end = 0;
+            while (end < line.Length && line[end] != '=' && !char.IsWhiteSpace(line[end])) end++;
+            var name = line[..end].ToLowerInvariant();
+            var value = line[end..].TrimStart();
+            value = Unquoted(value.StartsWith('=') ? value[1..] : value);
+            var pattern = name switch
+            {
+                "include" or "include_if_exists" => value,
+                "include_dir" => value.TrimEnd('/') + "/*.conf",
+                _ => null
+            };
+            if (pattern is not null)
+                foreach (var file in VpnScanner.IncludedFiles(files, path, pattern)) ReadPostgreSql(files, file, settings, visited, depth + 1);
+            else if (name.Length > 0) settings[name] = value;
+        }
+    }
+
+    public static IEnumerable<WebServerScanner.Server> Postfix(HostRoot files, string path, HostPackages packages)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? current = null;
+        foreach (var line in (files.ReadText(path) ?? "").Split('\n'))
+        {
+            if (line.Trim() is not { Length: > 0 } text || text[0] == '#') continue;
+            // A line that starts with a space continues the one before.
+            if (line[0] is ' ' or '\t')
+            {
+                if (current is not null) settings[current] += " " + text;
+            }
+            else if (line.IndexOf('=') is var eq and >= 0)
+            {
+                current = line[..eq].Trim();
+                settings[current] = line[(eq + 1)..].Trim();
+            }
+        }
+
+        // Settings can name one another: `smtpd_tls_mandatory_protocols = $smtpd_tls_protocols`.
+        string? Get(string key)
+        {
+            if (settings.GetValueOrDefault(key) is not { } value || !value.StartsWith('$')) return settings.GetValueOrDefault(key);
+            return settings.GetValueOrDefault(value.StartsWith("${", StringComparison.Ordinal) && value.EndsWith('}') ? value[2..^1] : value[1..]);
+        }
+
+        var level = Get("smtpd_tls_security_level") ?? "";
+        var mandatory = level == "encrypt" || (level.Length == 0 && Get("smtpd_enforce_tls") == "yes");
+        if (!mandatory && level != "may" && !(level.Length == 0 && Get("smtpd_use_tls") == "yes")) yield break;
+        var prefix = mandatory ? "smtpd_tls_mandatory" : "smtpd_tls";
+        var tls = new OpenSslSettings();
+        if (Get($"{prefix}_protocols") is { } protocols) tls.SetProtocols(PostfixProtocols(protocols));
+        if (Get($"{prefix}_ciphers") is { } ciphers) tls.Set("CipherString", ciphers);
+        var curves = Get("tls_eecdh_auto_curves");
+        tls.Set("Groups", string.Join(':', (curves ?? "").Split(Separators, StringSplitOptions.RemoveEmptyEntries)));
+        var versions = packages.Postfix;
+        WebServerScanner.Fallback? fallback =
+            curves is not null ? null // An empty value leaves the choice to OpenSSL.
+            : versions.Length == 0 ? new("unknown", "Postfix's own default curves apply: 3.11 and later offer X25519MLKEM768 with OpenSSL 3.5, earlier versions do not")
+            : versions.Min(HostPackages.MajorMinor).CompareTo((3, 11)) >= 0 ? WebServerScanner.Fallback.BuiltIn
+            : new("vulnerable", $"the default curves of Postfix {string.Join(", ", versions)} are classical, whatever OpenSSL offers: 3.11 is the first version that offers X25519MLKEM768");
+        yield return new("Postfix", HostRoot.Normalise(path), "smtpd", tls, fallback);
+    }
+
+    /// <summary>`&gt;=TLSv1.2`, `!SSLv2, !SSLv3, !TLSv1` or `TLSv1.2 TLSv1.3`.</summary>
+    private static IEnumerable<string> PostfixProtocols(string value)
+    {
+        string[] all = ["TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"];
+        int? At(string v) => Array.IndexOf(all, OpenSslSettings.Version(v)) is var i and >= 0 ? i : null;
+        var (low, high) = (0, all.Length - 1);
+        var (named, removed) = (new HashSet<int>(), new HashSet<int>());
+        foreach (var word in value.Split(Separators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (word.StartsWith(">=", StringComparison.Ordinal)) low = At(word[2..]) ?? low;
+            else if (word.StartsWith("<=", StringComparison.Ordinal)) high = At(word[2..]) ?? high;
+            else if (word[0] == '!') { if (At(word[1..]) is { } i) removed.Add(i); }
+            else if (At(word) is { } i) named.Add(i);
+        }
+        return all.Where((_, i) => i >= low && i <= high && (named.Count == 0 || named.Contains(i)) && !removed.Contains(i));
+    }
+
+    public static IEnumerable<WebServerScanner.Server> Dovecot(HostRoot files, string path)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        ReadDovecot(files, path, settings, new HashSet<string>(StringComparer.Ordinal), 0);
+        // TLS is on unless it is turned off, but only works with a certificate.
+        var certificate = new[] { "ssl_server_cert_file", "ssl_cert", "ssl_cert_file" }.Any(k => settings.GetValueOrDefault(k, "").Length > 0);
+        if (settings.GetValueOrDefault("ssl") == "no" || !certificate) yield break;
+        var tls = new OpenSslSettings();
+        if (OpenSslSettings.Version(settings.GetValueOrDefault("ssl_min_protocol", "")) is { } min) tls.Set("MinProtocol", min);
+        if (settings.TryGetValue("ssl_cipher_list", out var ciphers)) tls.Set("CipherString", ciphers);
+        tls.Set("Ciphersuites", settings.GetValueOrDefault("ssl_cipher_suites", ""));
+        tls.Set("Groups", settings.GetValueOrDefault("ssl_curve_list", ""));
+        yield return new("Dovecot", HostRoot.Normalise(path), "dovecot", tls);
+    }
+
+    /// <summary>Settings outside every block. The last value wins.</summary>
+    private static void ReadDovecot(HostRoot files, string path, Dictionary<string, string> settings, HashSet<string> visited, int depth)
+    {
+        if (depth > MaxDepth || files.RealPath(path) is not { } real || !visited.Add(real)) return;
+        var blocks = 0;
+        foreach (var line in (files.ReadLines(path) ?? []).Select(WithoutComment))
+        {
+            var include = new[] { "!include_try", "!include" }.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
+            if (include is not null)
+                foreach (var file in VpnScanner.IncludedFiles(files, path, Unquoted(line[include.Length..]))) ReadDovecot(files, file, settings, visited, depth + 1);
+            else if (line.EndsWith('{')) blocks++;
+            else if (line == "}") blocks = Math.Max(0, blocks - 1);
+            else if (blocks == 0 && line.IndexOf('=') is var eq and >= 0) settings[line[..eq].Trim()] = Unquoted(line[(eq + 1)..]);
+        }
+    }
+}
