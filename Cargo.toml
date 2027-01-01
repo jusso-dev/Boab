@@ -70,7 +70,7 @@ predicates = "3"
 insta = { version = "1", features = ["json"] }
 tempfile = "3"
 regex-syntax = "0.8"
-jsonschema = { version = "0.67", default-features = false }
+jsonschema = { version = "0.68", default-features = false }
 
 [profile.release]
 lto = "thin"
